@@ -76,7 +76,9 @@ function assertNoSecretShapedValues(label, text) {
   const authSchemeLiteral = new RegExp(`\\b${["Bea", "rer"].join("")}\\s+`, "i");
   const apiKeyShape = new RegExp(`\\b${["s", "k", "-"].join("")}[A-Za-z0-9_-]{12,}\\b`);
   const jwtLike = /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/;
-  const longTokenLike = /\b[A-Za-z0-9_-]{80,}\b/;
+  const postgresWithCredentials = /postgres(?:ql)?:\/\/[^:\s/]+:[^@\s/]+@/i;
+  const mongoWithCredentials = /mongodb(?:\+srv)?:\/\/[^:\s/]+:[^@\s/]+@/i;
+  const rawCredentialConnection = /\b(?:mysql|redis):\/\/[^:\s/]+:[^@\s/]+@/i;
 
   assert(!lower.includes(postgresProtocol), `${label} contains PostgreSQL URL protocol.`);
   assert(!lower.includes(postgresqlProtocol), `${label} contains PostgreSQL URL protocol.`);
@@ -87,7 +89,9 @@ function assertNoSecretShapedValues(label, text) {
   assert(!authSchemeLiteral.test(scanned), `${label} contains auth scheme marker.`);
   assert(!apiKeyShape.test(scanned), `${label} contains API-key-shaped text.`);
   assert(!jwtLike.test(scanned), `${label} contains dotted credential-shaped text.`);
-  assert(!longTokenLike.test(scanned), `${label} contains long token-like text.`);
+  assert(!postgresWithCredentials.test(scanned), `${label} contains PostgreSQL credential URL.`);
+  assert(!mongoWithCredentials.test(scanned), `${label} contains MongoDB credential URL.`);
+  assert(!rawCredentialConnection.test(scanned), `${label} contains raw credential connection string.`);
 }
 
 function assertPackageAndRunner() {

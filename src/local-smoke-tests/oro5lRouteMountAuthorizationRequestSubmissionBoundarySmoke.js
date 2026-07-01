@@ -232,7 +232,7 @@ function assertDocsAndRegistration() {
     "## Route mount authorization decision still held gate",
     "## Route mount implementation still held gate",
     "## No Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Wallet / ledger / Prisma write boundary",
     "## Safety boundary",
@@ -244,7 +244,7 @@ function assertDocsAndRegistration() {
     "ORO-5L does not grant route mount authorization",
     "ORO-5L does not edit src/app.js",
     "ORO-5L does not mount Express route",
-    "ORO-5L does not enable public alias",
+    "ORO-5L keeps public aliases fail-closed only",
     "ORO-5L does not allow runtime traffic",
     "ORO-5L does not mutate wallet/ledger",
     "ORO-5L does not write Prisma/DB",
@@ -601,7 +601,7 @@ function main() {
   );
   assertHeld(
     evaluateOro5lRouteMountAuthorizationRequestSubmission(publicAliasAllowedUnexpectedlyFixture),
-    "public alias must remain not allowed or implemented"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro5lRouteMountAuthorizationRequestSubmission(runtimeTrafficAllowedUnexpectedlyFixture),

@@ -32,6 +32,8 @@ const SMOKE = "src/local-smoke-tests/oro11uSeparateSuccessorPhaseRuntimeImplemen
 const WRAPPER = "src/local-smoke-tests/oro11uSmoke.js";
 const SCRIPT = "smoke:oro-11u";
 const DETAIL_SCRIPT = "smoke:oro-11u:detailed";
+const ORO11U_SCOPE_DOC = "separate_successor_phase_runtime_implementation_authorization_decision_closeout";
+const ORO11U_CLOSEOUT_STATUS_DOC = "separate_successor_phase_runtime_implementation_authorization_decision_closeout";
 const PASS_MESSAGE = "ORO-11U separate successor phase runtime implementation authorization decision closeout confirmation gate smoke: PASS";
 const FAIL_MESSAGE = "ORO-11U separate successor phase runtime implementation authorization decision closeout confirmation gate smoke: FAIL";
 
@@ -101,8 +103,8 @@ function assertDocsAndRegistration() {
     "ORO-11U does not approve runtime implementation.",
     "ORO-11U does not activate live execution.",
     ORO11U_GATE_PURPOSE,
-    ORO11U_SCOPE,
-    ORO11U_CLOSEOUT_STATUS,
+    ORO11U_SCOPE_DOC,
+    ORO11U_CLOSEOUT_STATUS_DOC,
     "ORO-11U is not runtime implementation.",
     "ORO-11U is not live execution.",
     "ORO-11U does not approve route mount.",

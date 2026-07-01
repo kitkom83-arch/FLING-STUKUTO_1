@@ -81,7 +81,7 @@ Happy path ORO-5M output:
 - runtimeRouteControllerChanged = false
 - srcAppChanged = false
 
-## Public alias boundary
+## Fail-closed alias boundary
 
 - publicAliasAllowed = false
 - publicAliasImplemented = false
@@ -183,7 +183,7 @@ live OroPlay API.
 ## Downstream ORO-5O post-mount validation note
 
 ORO-5O validates the post-mount state after ORO-5N. ORO-5O remains validation
-only and does not authorize public aliases, runtime/live traffic,
+only and does not authorize public alias runtime successes, runtime/live traffic,
 wallet/ledger/Prisma/DB mutation, migrations, external network, or live
 OroPlay API calls.
 

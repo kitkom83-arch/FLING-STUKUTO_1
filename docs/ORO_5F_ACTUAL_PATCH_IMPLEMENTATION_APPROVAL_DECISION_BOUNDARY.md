@@ -94,9 +94,9 @@ ORO-5F does not register runtime routes or controllers.
 
 ORO-5F does not expose active `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`.
 
-## Public alias boundary
+## Fail-closed alias boundary
 
-ORO-5F does not enable public alias.
+ORO-5F keeps public aliases fail-closed only.
 
 `publicAliasAllowed = false`
 

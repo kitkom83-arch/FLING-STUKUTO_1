@@ -18,7 +18,7 @@ ORO-5I does not edit src/app.js.
 
 ORO-5I does not mount Express route.
 
-ORO-5I does not enable public alias.
+ORO-5I keeps public aliases fail-closed only.
 
 ORO-5I does not allow runtime traffic.
 
@@ -116,9 +116,9 @@ ORO-5I does not register runtime routes or controllers.
 
 ORO-5I does not expose active `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`.
 
-## Public alias boundary
+## Fail-closed alias boundary
 
-ORO-5I does not enable public alias.
+ORO-5I keeps public aliases fail-closed only.
 
 `publicAliasAllowed = false`
 
@@ -265,7 +265,7 @@ mutation, no Prisma/DB write, and no live OroPlay API call.
 ## Downstream ORO-5O post-mount validation note
 
 ORO-5O validates the post-mount state after ORO-5N. ORO-5O remains validation
-only and does not authorize public aliases, runtime/live traffic,
+only and does not authorize public alias runtime successes, runtime/live traffic,
 wallet/ledger/Prisma/DB mutation, migrations, external network, or live
 OroPlay API calls.
 

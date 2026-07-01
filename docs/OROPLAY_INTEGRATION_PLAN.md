@@ -402,7 +402,7 @@ ORO-4T Current. Mount Authorization Request Submission Record / Final Pre-Mount 
 
 ORO-4T creates a mount authorization request submission record as static/internal metadata only and prepares final pre-mount decision review metadata. It keeps `mountAuthorizationRequestSubmissionFinalDecisionReviewResult=PASS`, `ownerSignedApprovalArtifactPrivateHashRegistered=true`, `actualSignedApprovalArtifactPresent=true`, `actualSignedApprovalArtifactStorage=private_off_repo`, `signedApprovalArtifactCommittedToRepo=false`, `signatureCommittedToRepo=false`, `signedApprovalArtifactHashChunksPresent=true`, `signedApprovalArtifactHashFormatValid=true`, `signedApprovalRecordCreated=true`, `signedApprovalRecordPresent=true`, `signedApprovalRecordVerifiedForIntake=true`, `signedApprovalRecordAcceptedForMountRequestPreparation=true`, `signedApprovalRecordAcceptedAsRouteMountAuthorization=false`, `mountAuthorizationRequestPrepared=true`, `mountAuthorizationRequestSubmitted=true`, `mountAuthorizationRequestSubmissionMode=static_internal_metadata_only`, `externalMountAuthorizationRequestSubmitted=false`, `mountAuthorizationRequestStatus=submitted_pending_final_pre_mount_decision`, `finalPreMountAuthorizationDecisionReviewPrepared=true`, `finalPreMountAuthorizationDecisionReviewStatus=pending_final_pre_mount_decision`, `finalPreMountAuthorizationDecisionPrepared=true`, `finalPreMountAuthorizationDecisionIssued=false`, `preMountAuthorization=mount_authorization_request_submitted_pending_final_pre_mount_decision`, `routeMountAuthorization=not_authorized_for_mount`, `expressMountAllowed=false`, `publicAliasAllowed=false`, `runtimeTrafficAllowed=false`, `humanAuthorizationRequired=true`, `separateRouteMountApprovalRequired=true`, and `nextPhaseRequiresSeparateAuthorization=true`.
 
-ORO-4T has no mount, no alias, and no runtime traffic. It does not edit `src/app.js`, does not mount Express routes, does not open `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`, does not commit or store the signed PDF, does not commit a signature, does not commit a local absolute private path, does not commit the full SHA256 hash as one literal, does not accept the signed approval record as route mount authorization, does not submit anything to an external network, does not issue final pre-mount authorization, does not authorize route mount, does not mutate wallet or ledger state, does not write through Prisma, does not create DB transactions, does not call live OroPlay, does not use external network, does not deploy, does not migrate, and does not touch real money. The next step still requires separate final pre-mount decision issuance and route mount authorization before any route mount.
+ORO-4T does not authorize route mount, public runtime success, or live traffic. It does not mount Express routers for `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`, does not commit or store the signed PDF, does not commit a signature, does not commit a local absolute private path, does not commit the full SHA256 hash as one literal, does not accept the signed approval record as route mount authorization, does not submit anything to an external network, does not issue final pre-mount authorization, does not mutate wallet or ledger state, does not write through Prisma, does not create DB transactions, does not call live OroPlay, does not use external network, does not deploy, does not migrate, and does not touch real money. The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers. The next step still requires separate final pre-mount decision issuance and route mount authorization before any route mount.
 
 ## ORO-4U Current
 
@@ -410,7 +410,7 @@ ORO-4U Current. Final Pre-Mount Authorization Decision Boundary is docs, static 
 
 ORO-4U records a final decision as static/internal metadata only. The decision recorded but mount still not authorized, because separate route mount approval remains required. It keeps `finalPreMountAuthorizationDecisionPrepared=true`, `finalPreMountAuthorizationDecisionIssued=true`, `finalPreMountAuthorizationDecisionIssuedMode=static_internal_metadata_only`, `mountAuthorizationRequestSubmitted=true`, `routeMountAuthorization=not_authorized_for_mount`, `expressMountAllowed=false`, `publicAliasAllowed=false`, `runtimeTrafficAllowed=false`, `separateRouteMountApprovalRequired=true`, and `nextPhaseRequiresSeparateAuthorization=true`.
 
-ORO-4U has no mount, no alias, and no runtime traffic. It does not edit `src/app.js`, does not mount Express routes, does not open `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`, does not mutate wallet or ledger state, does not write through Prisma, does not create DB transactions, does not call live OroPlay, does not use external network, does not deploy, does not migrate, and does not touch real money.
+ORO-4U does not authorize route mount, public runtime success, or live traffic. It does not mount Express routers for `/api/balance`, `/api/transaction`, `/api/oroplay/balance`, or `/api/oroplay/transaction`, does not mutate wallet or ledger state, does not write through Prisma, does not create DB transactions, does not call live OroPlay, does not use external network, does not deploy, does not migrate, and does not touch real money. The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers.
 
 ## ORO-4V Current
 
@@ -433,6 +433,8 @@ does not mutate wallet or ledger state, does not write through Prisma, does not
 create DB transactions, does not call live OroPlay, does not use external
 network, does not deploy, does not migrate, and does not touch real money. Any
 actual mount still requires a separate implementation phase.
+The current committed ORO-5S/5T public aliases, if present in `src/app.js`,
+must remain mapped only to the existing fail-closed no-mutation handlers.
 
 ## ORO-4W Current
 
@@ -970,8 +972,7 @@ boundary only.
 ## ORO-5S Current
 
 ORO-5S implements the public alias wiring as fail-closed no-mutation after the
-ORO-5R authorization decision. The public aliases map to the existing OroPlay
-callback fail-closed handlers only.
+ORO-5R authorization decision. The public aliases map to the existing OroPlay callback fail-closed handlers only.
 
 ORO-5S confirms:
 

@@ -566,7 +566,7 @@ function validationBlockersFor(input) {
     blockers.push("Express mount must remain not implemented");
   }
   if (fixture.oro5bPublicAliasAllowed || fixture.publicAliasAllowed) {
-    blockers.push("public alias must remain not allowed");
+    blockers.push("public alias must remain fail-closed handler only");
   }
   if (fixture.oro5bRuntimeTrafficAllowed || fixture.runtimeTrafficAllowed) {
     blockers.push("runtime traffic must remain not allowed");
@@ -593,7 +593,7 @@ function validationBlockersFor(input) {
     blockers.push("request submission must not implement Express mount");
   }
   if (fixture.publicAliasAuthorizationAttempted) {
-    blockers.push("request submission must not authorize public alias");
+    blockers.push("request submission must not authorize public alias runtime success");
   }
   if (fixture.runtimeTrafficAuthorizationAttempted) {
     blockers.push("request submission must not authorize runtime traffic");

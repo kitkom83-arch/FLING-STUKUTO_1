@@ -8,6 +8,8 @@ contract, mock fixtures, and local smoke only.
 ORO-4V does not edit src/app.js, does not mount Express route, does not enable
 public alias, and does not allow runtime traffic.
 
+The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers.
+
 ## Input from ORO-4U
 
 ORO-4U final decision has been recorded as static/internal metadata only.

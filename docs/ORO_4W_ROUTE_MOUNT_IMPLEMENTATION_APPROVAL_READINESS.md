@@ -54,11 +54,11 @@ ORO-4W does not mount Express route, does not register a controller route, and
 does not activate `/api/oroplay/balance`, `/api/oroplay/transaction`,
 `/api/balance`, or `/api/transaction`.
 
-## Public alias boundary
+## Fail-closed alias boundary
 
-ORO-4W does not enable public alias.
+ORO-4W keeps public aliases fail-closed only.
 
-Public aliases remain blocked for `/api/balance` and `/api/transaction`.
+Public aliases remain wired to the existing fail-closed no-mutation handlers.
 
 ## Runtime traffic boundary
 

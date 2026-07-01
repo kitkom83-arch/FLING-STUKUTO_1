@@ -208,7 +208,7 @@ function assertDocsAndRegistration() {
     "## Actual runtime implementation still held gate",
     "## Route mount authorization still held gate",
     "## No Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Wallet / ledger / Prisma write boundary",
     "## Safety boundary",
@@ -223,7 +223,7 @@ function assertDocsAndRegistration() {
     "ORO-5I does not apply actual runtime patch",
     "ORO-5I does not edit src/app.js",
     "ORO-5I does not mount Express route",
-    "ORO-5I does not enable public alias",
+    "ORO-5I keeps public aliases fail-closed only",
     "ORO-5I does not allow runtime traffic",
     "ORO-5I does not mutate wallet/ledger",
     "ORO-5I does not write Prisma/DB",
@@ -531,7 +531,7 @@ function main() {
   );
   assertHeld(
     evaluateOro5iActualPatchImplementationExecutionReadiness(publicAliasAllowedUnexpectedlyFixture),
-    "public alias must remain not allowed"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro5iActualPatchImplementationExecutionReadiness(runtimeTrafficAllowedUnexpectedlyFixture),

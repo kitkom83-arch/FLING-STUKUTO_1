@@ -126,14 +126,31 @@ function assertNoSrcAppJsEditMarkers() {
 
 function assertNoActiveRouteMountInApp() {
   const app = readRequired("src/app.js");
-  for (const route of [
-    "/api/oroplay/balance",
-    "/api/oroplay/transaction",
-    "/api/balance",
-    "/api/transaction",
-  ]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+  assert(
+    app.includes('app.use("/api/oroplay", oroplayCallbackStubRoutes);'),
+    'src/app.js must keep the /api/oroplay callback stub mount.'
+  );
+  for (const route of ["/api/oroplay/balance", "/api/oroplay/transaction"]) {
+    assert(!app.includes(route), `src/app.js must not contain direct ${route} mount.`);
   }
+  assert(
+    app.includes('handleOroplayBalanceStub'),
+    'src/app.js must wire /api/balance to handleOroplayBalanceStub.'
+  );
+  assert(
+    app.includes('handleOroplayTransactionStub'),
+    'src/app.js must wire /api/transaction to handleOroplayTransactionStub.'
+  );
+
+  const controller = readRequired("src/controllers/oroplayCallbackStub.controller.js");
+  assert(
+    controller.includes('return sendFailClosedStub(res, "balance");'),
+    'oroplay callback stub controller must fail closed for balance.'
+  );
+  assert(
+    controller.includes('return sendFailClosedStub(res, "transaction");'),
+    'oroplay callback stub controller must fail closed for transaction.'
+  );
 }
 
 function assertNoRuntimeImplementationText() {
@@ -187,7 +204,7 @@ function assertDocsAndRegistration() {
     "## Patch implementation authorization still held gate",
     "## Execution decision still pending gate",
     "## No actual Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Safety boundary",
     "## Required evidence checks",
@@ -202,7 +219,7 @@ function assertDocsAndRegistration() {
     "ORO-5A does not implement route mount patch",
     "ORO-5A does not edit src/app.js",
     "ORO-5A does not mount Express route",
-    "ORO-5A does not enable public alias",
+    "ORO-5A keeps public aliases fail-closed only",
     "ORO-5A does not allow runtime traffic",
     "ORO-5A does not mutate wallet/ledger",
     "ORO-5A does not write Prisma/DB",
@@ -573,7 +590,7 @@ function main() {
     evaluateOro5aRouteMountExecutionApprovalRequestSubmission(
       publicAliasAllowedTrueFixture
     ),
-    "public alias must remain not allowed"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro5aRouteMountExecutionApprovalRequestSubmission(

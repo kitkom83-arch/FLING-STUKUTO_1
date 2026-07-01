@@ -116,11 +116,11 @@ does not activate `/api/oroplay/balance`, `/api/oroplay/transaction`,
 
 ORO-5C does not treat request submission as actual route mount execution.
 
-## Public alias boundary
+## Fail-closed alias boundary
 
-ORO-5C does not enable public alias.
+ORO-5C keeps public aliases fail-closed only.
 
-Public aliases remain blocked for `/api/balance` and `/api/transaction`.
+Public aliases remain wired to the existing fail-closed no-mutation handlers.
 
 `publicAliasAllowed = false`.
 

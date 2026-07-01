@@ -125,17 +125,29 @@ function assertFailed(report, blocker) {
   assertResultHasNoSensitiveFields(report);
 }
 
-function assertNoActiveRouteMountInApp() {
+function assertFailClosedAliasWiringInApp() {
   const app = readRequired("src/app.js");
-  const forbiddenRoutes = [
-    "/api/oroplay/balance",
-    "/api/oroplay/transaction",
-    "/api/balance",
-    "/api/transaction",
-  ];
-  for (const route of forbiddenRoutes) {
-    const pattern = new RegExp(`app\\.(?:use|post|get|put|patch|delete)\\(\\s*["']${route.replace(/\//g, "\\/")}["']`, "i");
-    assert(!pattern.test(app), `src/app.js must not mount ${route}.`);
+  for (const marker of [
+    "handleOroplayBalanceStub,",
+    "handleOroplayTransactionStub,",
+    'app.use("/api/oroplay", oroplayCallbackStubRoutes);',
+    "app.post('/api/balance', handleOroplayBalanceStub);",
+    "app.post('/api/transaction', handleOroplayTransactionStub);",
+  ]) {
+    assert(app.includes(marker), `src/app.js missing marker ${marker}.`);
+  }
+
+  for (const marker of [
+    'app.use("/api/balance"',
+    "app.use('/api/balance'",
+    'app.use("/api/transaction"',
+    "app.use('/api/transaction'",
+    'app.use("/api/oroplay/balance"',
+    "app.use('/api/oroplay/balance'",
+    'app.use("/api/oroplay/transaction"',
+    "app.use('/api/oroplay/transaction'",
+  ]) {
+    assert(!app.includes(marker), `src/app.js must not mount a router at ${marker}.`);
   }
 }
 
@@ -265,7 +277,7 @@ function main() {
   assert.strictEqual(typeof validateMountAuthorizationHoldGate, "function");
 
   assertDocsAndRegistration();
-  assertNoActiveRouteMountInApp();
+  assertFailClosedAliasWiringInApp();
   assertNoSecretShapedValues();
 
   assertHappyPath(reportFor(baselinePendingActualSignedApprovalArtifactFixture));

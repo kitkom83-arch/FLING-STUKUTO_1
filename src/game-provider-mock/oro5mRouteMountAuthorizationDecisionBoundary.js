@@ -409,7 +409,7 @@ function validationBlockersFor(input) {
     blockers.push("Express mount must remain not allowed or implemented");
   }
   if (fixture.publicAliasAllowed || fixture.publicAliasImplemented) {
-    blockers.push("public alias must remain not allowed or implemented");
+    blockers.push("public alias must remain fail-closed handler only");
   }
   if (fixture.runtimeTrafficAllowed || fixture.runtimeTrafficEnabled) {
     blockers.push("runtime traffic must remain not allowed or enabled");

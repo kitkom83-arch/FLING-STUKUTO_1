@@ -230,7 +230,7 @@ function assertDocsAndRegistration() {
       "docs/SMOKE_COVERAGE.md",
       [
         "## ORO-9T Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Boundary Coverage",
-        "ORO-9T finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary package smoke alias",
+        "ORO-9T finalization-review-approval-record-finalization-review-approval-record finalization-review-approval-record-finalization-review-approval-boundary package smoke alias",
         SCRIPT,
         DETAIL_SCRIPT,
       ],

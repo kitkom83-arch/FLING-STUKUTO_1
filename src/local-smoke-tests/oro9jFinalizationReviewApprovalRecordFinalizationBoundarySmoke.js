@@ -254,7 +254,7 @@ function assertDocsAndRegistration() {
       "docs/SMOKE_COVERAGE.md",
       [
         "## ORO-9J Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Boundary Coverage",
-        "ORO-9J actual live execution final execution completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary package smoke alias",
+        "ORO-9J actual live execution final execution completion-record-review-approval-record-finalization-review-approval-record finalization-review-approval-record-finalization-review-approval-record finalization-boundary package smoke alias",
         SCRIPT,
       ],
     ],

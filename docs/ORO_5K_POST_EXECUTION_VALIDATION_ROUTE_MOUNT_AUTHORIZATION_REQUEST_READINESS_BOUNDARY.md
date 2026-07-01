@@ -16,7 +16,7 @@ ORO-5K does not mount Express route.
 
 ORO-5K does not edit src/app.js.
 
-ORO-5K does not enable public alias.
+ORO-5K keeps public aliases fail-closed only.
 
 ORO-5K does not allow runtime traffic.
 
@@ -104,7 +104,7 @@ ORO-5K does not mount Express route.
 - runtimeRouteControllerChanged = false
 - srcAppChanged = false
 
-## Public alias boundary
+## Fail-closed alias boundary
 
 - publicAliasAllowed = false
 - publicAliasImplemented = false
@@ -241,7 +241,7 @@ mutation, no Prisma/DB write, and no live OroPlay API call.
 ## Downstream ORO-5O post-mount validation note
 
 ORO-5O validates the post-mount state after ORO-5N. ORO-5O remains validation
-only and does not authorize public aliases, runtime/live traffic,
+only and does not authorize public alias runtime successes, runtime/live traffic,
 wallet/ledger/Prisma/DB mutation, migrations, external network, or live
 OroPlay API calls.
 

@@ -109,11 +109,11 @@ does not activate `/api/oroplay/balance`, `/api/oroplay/transaction`,
 ORO-5B does not treat final execution approval decision as actual route mount
 execution.
 
-## Public alias boundary
+## Fail-closed alias boundary
 
-ORO-5B does not enable public alias.
+ORO-5B keeps public aliases fail-closed only.
 
-Public aliases remain blocked for `/api/balance` and `/api/transaction`.
+Public aliases remain wired to the existing fail-closed no-mutation handlers.
 
 `publicAliasAllowed = false`.
 

@@ -32,6 +32,7 @@ const SMOKE = "src/local-smoke-tests/oro11rSeparateSuccessorPhaseImplementationR
 const WRAPPER = "src/local-smoke-tests/oro11rSmoke.js";
 const SCRIPT = "smoke:oro-11r";
 const DETAIL_SCRIPT = "smoke:oro-11r:detailed";
+const ORO11R_SCOPE_DOC = "separate_successor_phase_implementation_readiness_decision_closeout";
 const PASS_MESSAGE = "ORO-11R separate successor phase implementation readiness decision closeout confirmation gate smoke: PASS";
 const FAIL_MESSAGE = "ORO-11R separate successor phase implementation readiness decision closeout confirmation gate smoke: FAIL";
 
@@ -99,7 +100,7 @@ function assertDocsAndRegistration() {
     "ORO-11R Separate Successor Phase Implementation Readiness Decision Closeout Confirmation Gate is implementation readiness decision closeout confirmation only.",
     "ORO-11R is closeout confirmation before implementation and is not implementation itself.",
     ORO11R_GATE_PURPOSE,
-    ORO11R_SCOPE,
+    ORO11R_SCOPE_DOC,
     ORO11R_CLOSEOUT_STATUS,
     "ORO-11R is not runtime implementation.",
     "ORO-11R is not live execution.",

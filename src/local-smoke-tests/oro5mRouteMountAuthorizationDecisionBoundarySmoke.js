@@ -212,7 +212,7 @@ function assertDocsAndRegistration() {
     "## Decision issued / implementation still held boundary",
     "## Route mount implementation still held gate",
     "## No Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Wallet / ledger / Prisma write boundary",
     "## Safety boundary",
@@ -511,7 +511,7 @@ function main() {
   );
   assertHeld(
     evaluateOro5mRouteMountAuthorizationDecision(publicAliasAllowedUnexpectedlyFixture),
-    "public alias must remain not allowed or implemented"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro5mRouteMountAuthorizationDecision(runtimeTrafficAllowedUnexpectedlyFixture),

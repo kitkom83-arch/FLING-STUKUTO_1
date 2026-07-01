@@ -438,7 +438,7 @@ function validationBlockersFor(input) {
     blockers.push("Express mount must remain not implemented");
   }
   if (fixture.oro4xPublicAliasAllowed || fixture.publicAliasAllowed) {
-    blockers.push("public alias must remain not allowed");
+    blockers.push("public alias must remain fail-closed handler only");
   }
   if (fixture.oro4xRuntimeTrafficAllowed || fixture.runtimeTrafficAllowed) {
     blockers.push("runtime traffic must remain not allowed");
@@ -471,7 +471,7 @@ function validationBlockersFor(input) {
     blockers.push("readiness must not change runtime route or controller");
   }
   if (fixture.publicAliasAuthorizationAttempted) {
-    blockers.push("readiness must not authorize public alias");
+    blockers.push("readiness must not authorize public alias runtime success");
   }
   if (fixture.runtimeTrafficAuthorizationAttempted) {
     blockers.push("readiness must not authorize runtime traffic");

@@ -105,7 +105,7 @@ async function withEnv(overrides, fn) {
         process.env[key] = String(value);
       }
     }
-    return fn();
+    return await fn();
   } finally {
     for (const key of keys) {
       if (saved[key] === undefined) {

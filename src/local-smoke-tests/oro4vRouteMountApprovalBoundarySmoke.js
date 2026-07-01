@@ -90,16 +90,34 @@ function assertResultHasNoSensitiveFields(value) {
   }
 }
 
-function assertNoActiveRouteMountInApp() {
+function assertFailClosedAliasWiringInApp() {
   const app = readRequired("src/app.js");
-  for (const route of [
-    "/api/oroplay/balance",
-    "/api/oroplay/transaction",
-    "/api/balance",
-    "/api/transaction",
+  const controller = readRequired("src/controllers/oroplayCallbackStub.controller.js");
+  for (const marker of [
+    "handleOroplayBalanceStub,",
+    "handleOroplayTransactionStub,",
+    'app.use("/api/oroplay", oroplayCallbackStubRoutes);',
+    "app.post('/api/balance', handleOroplayBalanceStub);",
+    "app.post('/api/transaction', handleOroplayTransactionStub);",
   ]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+    assert(app.includes(marker), `src/app.js missing marker ${marker}.`);
   }
+
+  for (const marker of [
+    'app.use("/api/balance"',
+    "app.use('/api/balance'",
+    'app.use("/api/transaction"',
+    "app.use('/api/transaction'",
+    'app.use("/api/oroplay/balance"',
+    "app.use('/api/oroplay/balance'",
+    'app.use("/api/oroplay/transaction"',
+    "app.use('/api/oroplay/transaction'",
+  ]) {
+    assert(!app.includes(marker), `src/app.js must not mount a router at ${marker}.`);
+  }
+
+  assert(controller.includes('return sendFailClosedStub(res, "balance");'));
+  assert(controller.includes('return sendFailClosedStub(res, "transaction");'));
 }
 
 function assertChangedFilesStaticSafety() {
@@ -143,10 +161,10 @@ function assertDocsAndRegistration() {
     "ORO-4V creates a separate route mount approval boundary",
     "ORO-4V does not edit src/app.js",
     "ORO-4V does not mount Express route",
-    "ORO-4V does not enable public alias",
     "ORO-4V does not allow runtime traffic",
     "ORO-4V does not mutate wallet/ledger",
     "ORO-4V does not write Prisma/DB",
+    "The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers.",
     "future actual mount requires a separate implementation phase",
     "routeMountAuthorization remains not_authorized_for_mount",
     "expressMountAllowed = false",
@@ -181,6 +199,7 @@ function assertDocsAndRegistration() {
         "ORO-4V route mount approval boundary",
         "routeMountAuthorization=not_authorized_for_mount",
         "expressMountAllowed=false",
+        "The current committed POST /api/balance and POST /api/transaction aliases, if present from ORO-5S/5T, must remain mapped only to the existing fail-closed no-mutation handlers.",
       ],
     ],
     [
@@ -189,6 +208,7 @@ function assertDocsAndRegistration() {
         "## ORO-4V Current",
         "approval boundary recorded but mount not implemented",
         "nextPhaseRequiresSeparateImplementationApproval=true",
+        "The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers.",
       ],
     ],
     [
@@ -205,6 +225,10 @@ function assertDocsAndRegistration() {
         "ORO-4V Route Mount Approval Boundary Coverage",
         SCRIPT,
         "approval boundary recorded but mount not implemented",
+        "Confirms `src/app.js` keeps `app.use(\"/api/oroplay\", oroplayCallbackStubRoutes);`.",
+        "Confirms `POST /api/balance` remains wired only to the existing fail-closed balance handler.",
+        "Confirms `POST /api/transaction` remains wired only to the existing fail-closed transaction handler.",
+        "Confirms current committed public aliases remain fail-closed no-mutation only.",
       ],
     ],
   ]) {
@@ -298,7 +322,7 @@ function main() {
 
   assertDocsAndRegistration();
   assertFixtureCoverage();
-  assertNoActiveRouteMountInApp();
+  assertFailClosedAliasWiringInApp();
   assertChangedFilesStaticSafety();
 
   assertHappyPath(evaluateOro4vRouteMountApprovalBoundary(

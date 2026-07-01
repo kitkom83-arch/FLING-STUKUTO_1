@@ -93,14 +93,34 @@ function assertResultHasNoSensitiveFields(value) {
 
 function assertNoActiveRouteMountInApp() {
   const app = readRequired("src/app.js");
-  for (const route of [
-    "/api/oroplay/balance",
-    "/api/oroplay/transaction",
-    "/api/balance",
-    "/api/transaction",
-  ]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
-  }
+  assert(
+    app.includes('app.use("/api/oroplay", oroplayCallbackStubRoutes);'),
+    'src/app.js must keep the staged /api/oroplay router mount.'
+  );
+  assert(
+    !app.includes('app.post("/api/oroplay/balance"') &&
+      !app.includes("app.post('/api/oroplay/balance'") &&
+      !app.includes('app.post("/api/oroplay/transaction"') &&
+      !app.includes("app.post('/api/oroplay/transaction'"),
+    "src/app.js must not mount direct /api/oroplay callback routes."
+  );
+  assert(
+    app.includes("app.post('/api/balance', handleOroplayBalanceStub);"),
+    "src/app.js must keep /api/balance wired to the fail-closed balance handler."
+  );
+  assert(
+    app.includes("app.post('/api/transaction', handleOroplayTransactionStub);"),
+    "src/app.js must keep /api/transaction wired to the fail-closed transaction handler."
+  );
+  const controller = readRequired("src/controllers/oroplayCallbackStub.controller.js");
+  assert(
+    controller.includes('return sendFailClosedStub(res, "balance");'),
+    "balance callback stub must call sendFailClosedStub."
+  );
+  assert(
+    controller.includes('return sendFailClosedStub(res, "transaction");'),
+    "transaction callback stub must call sendFailClosedStub."
+  );
 }
 
 function assertNoRuntimeImplementationText() {
@@ -153,7 +173,7 @@ function assertDocsAndRegistration() {
     "## Implementation approval readiness rules",
     "## Separate implementation approval gate",
     "## No actual Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Safety boundary",
     "## Required evidence checks",
@@ -163,7 +183,7 @@ function assertDocsAndRegistration() {
     "ORO-4W prepares a separate implementation approval readiness boundary",
     "ORO-4W does not edit src/app.js",
     "ORO-4W does not mount Express route",
-    "ORO-4W does not enable public alias",
+    "ORO-4W keeps public aliases fail-closed only",
     "ORO-4W does not allow runtime traffic",
     "ORO-4W does not mutate wallet/ledger",
     "ORO-4W does not write Prisma/DB",
@@ -372,7 +392,7 @@ function main() {
   );
   assertHeld(
     evaluateOro4wRouteMountImplementationApprovalReadiness(publicAliasAllowedTrueFixture),
-    "public alias must remain not allowed"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro4wRouteMountImplementationApprovalReadiness(runtimeTrafficAllowedTrueFixture),

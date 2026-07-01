@@ -201,10 +201,29 @@ function assertBaselineHashChunks() {
   assert(/^[0-9A-F]{64}$/.test(normalized), "normalized SHA256 must be valid hex.");
 }
 
-function assertNoActiveRouteMountInApp() {
+function assertFailClosedAliasWiringInApp() {
   const app = readRequired("src/app.js");
-  for (const route of ["/api/oroplay/balance", "/api/oroplay/transaction", "/api/balance", "/api/transaction"]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+  for (const fragment of [
+    "handleOroplayBalanceStub,",
+    "handleOroplayTransactionStub,",
+    'app.use("/api/oroplay", oroplayCallbackStubRoutes);',
+    "app.post('/api/balance', handleOroplayBalanceStub);",
+    "app.post('/api/transaction', handleOroplayTransactionStub);",
+  ]) {
+    assert(app.includes(fragment), `src/app.js missing ${fragment}.`);
+  }
+
+  for (const route of [
+    'app.use("/api/balance"',
+    "app.use('/api/balance'",
+    'app.use("/api/transaction"',
+    "app.use('/api/transaction'",
+    'app.use("/api/oroplay/balance"',
+    "app.use('/api/oroplay/balance'",
+    'app.use("/api/oroplay/transaction"',
+    "app.use('/api/oroplay/transaction'",
+  ]) {
+    assert(!app.includes(route), `src/app.js must not mount ${route}.`);
   }
 }
 
@@ -339,32 +358,46 @@ function assertDocsAndRegistration() {
     [
       "docs/API_MAPPING.md",
       [
-        "ORO-4S callback staging route signed approval record mount authorization request preparation boundary",
-        "/api/oroplay/balance` and `/api/oroplay/transaction` remain not mounted",
-        "/api/balance` and `/api/transaction` still have no public alias",
+        "ORO-5S public alias implementation boundary",
+        "apiBalancePublicAliasMounted=true",
+        "apiTransactionPublicAliasMounted=true",
+        "apiBalancePublicAliasMode=fail_closed_no_mutation",
+        "apiTransactionPublicAliasMode=fail_closed_no_mutation",
+        "ORO-5T public alias post-implementation validation boundary",
+        "publicAliasPostImplementationValidationBoundaryResult=PASS",
       ],
     ],
     [
       "docs/OROPLAY_INTEGRATION_PLAN.md",
       [
-        "## ORO-4S Current",
-        "signed approval record metadata and prepares a mount authorization request draft only",
-        "still requires separate mount authorization request submission and final decision issuance",
+        "## ORO-5S Current",
+        "implements the public alias wiring as fail-closed no-mutation",
+        "The public aliases map to the existing OroPlay callback fail-closed handlers only.",
+        "## ORO-5T Current",
+        "fail-closed alias wiring is present. It is a validation boundary only.",
       ],
     ],
     [
       "docs/PHASE_ROADMAP.md",
       [
-        "ORO-4S current/signed approval record request preparation",
-        "not authorized for mount",
+        "ORO-5S current/local public alias implementation boundary",
+        "ORO-5T current/local public alias post-implementation validation boundary",
+        "/api/balance` public alias is mounted",
+        "/api/transaction` public alias is mounted",
+        "both aliases run in `fail_closed_no_mutation` mode",
       ],
     ],
     [
       "docs/SMOKE_COVERAGE.md",
       [
-        "ORO-4S OroPlay Callback Staging Route Signed Approval Record Mount Authorization Request Preparation Boundary Coverage",
+        "ORO-5S Public Alias Implementation Boundary Coverage",
+        "The phase wires the public aliases to the existing OroPlay callback fail-closed handlers after",
         SCRIPT,
-        "static/mock/signed-approval-record/request-preparation/no-mount smoke",
+        "Confirms `POST /api/balance` is wired to the existing fail-closed balance handler.",
+        "Confirms `POST /api/transaction` is wired to the existing fail-closed transaction handler.",
+        "Confirms both public aliases run in `fail_closed_no_mutation` mode.",
+        "ORO-5T Public Alias Post-Implementation Validation Boundary Coverage",
+        "The phase validates the committed ORO-5S public aliases after implementation",
       ],
     ],
     [
@@ -388,7 +421,7 @@ function main() {
   assert.strictEqual(typeof validateSignedApprovalRecordMountAuthorizationRequestPreparation, "function");
 
   assertDocsAndRegistration();
-  assertNoActiveRouteMountInApp();
+  assertFailClosedAliasWiringInApp();
   assertNoTrackedApprovalPdf();
   assertChangedFilesStaticSafety();
   assertBaselineHashChunks();

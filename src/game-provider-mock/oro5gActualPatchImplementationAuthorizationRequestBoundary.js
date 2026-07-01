@@ -539,7 +539,7 @@ function validationBlockersFor(input) {
     blockers.push("Express mount must remain not implemented");
   }
   if (fixture.oro5fPublicAliasAllowed || fixture.publicAliasAllowed) {
-    blockers.push("public alias must remain not allowed");
+    blockers.push("public alias must remain fail-closed handler only");
   }
   if (fixture.oro5fRuntimeTrafficAllowed || fixture.runtimeTrafficAllowed) {
     blockers.push("runtime traffic must remain not allowed");

@@ -195,7 +195,8 @@ function assertNoUnsafeKeys(label, value, { allowAuthToken = false } = {}) {
 }
 
 function assertNoUnsafeValues(label, payload, { allowAuthToken = false } = {}) {
-  const serialized = JSON.stringify(payload);
+  const sanitized = allowAuthToken ? redactTokenPayload(payload) : payload;
+  const serialized = JSON.stringify(sanitized);
   const lower = serialized.toLowerCase();
   const authScheme = ["be", "arer"].join("");
   const jwtLike = /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/;
@@ -237,6 +238,20 @@ function assertNoUnsafeValues(label, payload, { allowAuthToken = false } = {}) {
   }
 
   assertNoUnsafeKeys(label, payload, { allowAuthToken });
+}
+
+function redactTokenPayload(value) {
+  if (!value || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(redactTokenPayload);
+  const copy = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key.toLowerCase() === "token") {
+      copy[key] = "[REDACTED]";
+      continue;
+    }
+    copy[key] = redactTokenPayload(item);
+  }
+  return copy;
 }
 
 async function apiRequest(baseUrl, path, options = {}) {

@@ -216,11 +216,32 @@ function assertBaselineHashChunks() {
   assert(/^[0-9A-F]{64}$/.test(normalized), "normalized SHA256 must be valid hex.");
 }
 
-function assertNoActiveRouteMountInApp() {
+function assertFailClosedAliasWiringInApp() {
   const app = readRequired("src/app.js");
-  for (const route of ["/api/oroplay/balance", "/api/oroplay/transaction", "/api/balance", "/api/transaction"]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+  const controller = readRequired("src/controllers/oroplayCallbackStub.controller.js");
+  for (const marker of [
+    "handleOroplayBalanceStub,",
+    "handleOroplayTransactionStub,",
+    'app.use("/api/oroplay", oroplayCallbackStubRoutes);',
+    "app.post('/api/balance', handleOroplayBalanceStub);",
+    "app.post('/api/transaction', handleOroplayTransactionStub);",
+  ]) {
+    assert(app.includes(marker), `src/app.js missing marker ${marker}.`);
   }
+  for (const marker of [
+    'app.use("/api/balance"',
+    "app.use('/api/balance'",
+    'app.use("/api/transaction"',
+    "app.use('/api/transaction'",
+    'app.use("/api/oroplay/balance"',
+    "app.use('/api/oroplay/balance'",
+    'app.use("/api/oroplay/transaction"',
+    "app.use('/api/oroplay/transaction'",
+  ]) {
+    assert(!app.includes(marker), `src/app.js must not mount a router at ${marker}.`);
+  }
+  assert(controller.includes('return sendFailClosedStub(res, "balance");'));
+  assert(controller.includes('return sendFailClosedStub(res, "transaction");'));
 }
 
 function assertNoTrackedApprovalPdf() {
@@ -357,10 +378,13 @@ function assertDocsAndRegistration() {
     [
       "docs/API_MAPPING.md",
       [
-        "ORO-4T callback staging route mount authorization request submission final decision review boundary",
-        "/api/oroplay/balance` and `/api/oroplay/transaction` remain not mounted",
-        "/api/balance` and `/api/transaction` still have no public alias",
-        "static internal metadata only",
+        "ORO-5S public alias implementation boundary",
+        "apiBalancePublicAliasMounted=true",
+        "apiTransactionPublicAliasMounted=true",
+        "apiBalancePublicAliasMode=fail_closed_no_mutation",
+        "apiTransactionPublicAliasMode=fail_closed_no_mutation",
+        "ORO-5T public alias post-implementation validation boundary",
+        "publicAliasPostImplementationValidationBoundaryResult=PASS",
       ],
     ],
     [
@@ -368,23 +392,33 @@ function assertDocsAndRegistration() {
       [
         "## ORO-4T Current",
         "mount authorization request submission record",
-        "still requires separate final pre-mount decision issuance",
+        "The current committed ORO-5S/5T public aliases, if present in `src/app.js`, must remain mapped only to the existing fail-closed no-mutation handlers.",
+        "## ORO-5S Current",
+        "The public aliases map to the existing OroPlay callback fail-closed handlers only.",
+        "## ORO-5T Current",
         "does not authorize route mount",
       ],
     ],
     [
       "docs/PHASE_ROADMAP.md",
       [
-        "ORO-4T current/local pending",
-        "not authorized for mount",
+        "ORO-5S current/local public alias implementation boundary",
+        "ORO-5T current/local public alias post-implementation validation boundary",
+        "/api/balance` public alias is mounted",
+        "/api/transaction` public alias is mounted",
+        "both aliases run in `fail_closed_no_mutation` mode",
       ],
     ],
     [
       "docs/SMOKE_COVERAGE.md",
       [
         "ORO-4T OroPlay Callback Staging Route Mount Authorization Request Submission Final Decision Review Boundary Coverage",
+        "Confirms `POST /api/balance` remains wired only to the existing fail-closed balance handler.",
+        "Confirms `POST /api/transaction` remains wired only to the existing fail-closed transaction handler.",
+        "Confirms current committed public aliases remain fail-closed no-mutation only.",
         SCRIPT,
-        "static/mock/request-submission/final-decision-review/no-mount smoke",
+        "ORO-5S Public Alias Implementation Boundary Coverage",
+        "ORO-5T Public Alias Post-Implementation Validation Boundary Coverage",
       ],
     ],
     [
@@ -410,7 +444,7 @@ function main() {
   assert.strictEqual(typeof validateMountAuthorizationRequestSubmissionFinalDecisionReview, "function");
 
   assertDocsAndRegistration();
-  assertNoActiveRouteMountInApp();
+  assertFailClosedAliasWiringInApp();
   assertNoTrackedApprovalPdf();
   assertChangedFilesStaticSafety();
   assertBaselineHashChunks();

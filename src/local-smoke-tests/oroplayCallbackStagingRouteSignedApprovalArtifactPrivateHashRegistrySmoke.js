@@ -182,10 +182,29 @@ function assertBaselineHashChunks() {
   assert(/^[0-9A-F]{64}$/.test(normalized), "normalized SHA256 must be valid hex.");
 }
 
-function assertNoActiveRouteMountInApp() {
+function assertFailClosedAliasWiringInApp() {
   const app = readRequired("src/app.js");
-  for (const route of ["/api/oroplay/balance", "/api/oroplay/transaction", "/api/balance", "/api/transaction"]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+  for (const fragment of [
+    "handleOroplayBalanceStub,",
+    "handleOroplayTransactionStub,",
+    'app.use("/api/oroplay", oroplayCallbackStubRoutes);',
+    "app.post('/api/balance', handleOroplayBalanceStub);",
+    "app.post('/api/transaction', handleOroplayTransactionStub);",
+  ]) {
+    assert(app.includes(fragment), `src/app.js missing ${fragment}.`);
+  }
+
+  for (const route of [
+    'app.use("/api/balance"',
+    "app.use('/api/balance'",
+    'app.use("/api/transaction"',
+    "app.use('/api/transaction'",
+    'app.use("/api/oroplay/balance"',
+    "app.use('/api/oroplay/balance'",
+    'app.use("/api/oroplay/transaction"',
+    "app.use('/api/oroplay/transaction'",
+  ]) {
+    assert(!app.includes(route), `src/app.js must not mount ${route}.`);
   }
 }
 
@@ -358,7 +377,7 @@ function main() {
   assert.strictEqual(typeof validateSignedApprovalArtifactPrivateHashRegistry, "function");
 
   assertDocsAndRegistration();
-  assertNoActiveRouteMountInApp();
+  assertFailClosedAliasWiringInApp();
   assertNoTrackedApprovalPdf();
   assertChangedFilesStaticSafety();
   assertBaselineHashChunks();

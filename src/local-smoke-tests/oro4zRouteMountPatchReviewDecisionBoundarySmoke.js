@@ -122,14 +122,31 @@ function assertNoSrcAppJsEditMarkers() {
 
 function assertNoActiveRouteMountInApp() {
   const app = readRequired("src/app.js");
-  for (const route of [
-    "/api/oroplay/balance",
-    "/api/oroplay/transaction",
-    "/api/balance",
-    "/api/transaction",
-  ]) {
-    assert(!app.includes(route), `src/app.js must not contain ${route}.`);
+  assert(
+    app.includes('app.use("/api/oroplay", oroplayCallbackStubRoutes);'),
+    'src/app.js must keep the /api/oroplay callback stub mount.'
+  );
+  for (const route of ["/api/oroplay/balance", "/api/oroplay/transaction"]) {
+    assert(!app.includes(route), `src/app.js must not contain direct ${route} mount.`);
   }
+  assert(
+    app.includes('handleOroplayBalanceStub'),
+    'src/app.js must wire /api/balance to handleOroplayBalanceStub.'
+  );
+  assert(
+    app.includes('handleOroplayTransactionStub'),
+    'src/app.js must wire /api/transaction to handleOroplayTransactionStub.'
+  );
+
+  const controller = readRequired("src/controllers/oroplayCallbackStub.controller.js");
+  assert(
+    controller.includes('return sendFailClosedStub(res, "balance");'),
+    'oroplay callback stub controller must fail closed for balance.'
+  );
+  assert(
+    controller.includes('return sendFailClosedStub(res, "transaction");'),
+    'oroplay callback stub controller must fail closed for transaction.'
+  );
 }
 
 function assertNoRuntimeImplementationText() {
@@ -182,7 +199,7 @@ function assertDocsAndRegistration() {
     "## Patch review decision rules",
     "## Execution authorization still held gate",
     "## No actual Express mount boundary",
-    "## Public alias boundary",
+    "## Fail-closed alias boundary",
     "## Runtime traffic boundary",
     "## Safety boundary",
     "## Required evidence checks",
@@ -194,7 +211,7 @@ function assertDocsAndRegistration() {
     "ORO-4Z patch review result is ready for execution approval request only",
     "ORO-4Z does not edit src/app.js",
     "ORO-4Z does not mount Express route",
-    "ORO-4Z does not enable public alias",
+    "ORO-4Z keeps public aliases fail-closed only",
     "ORO-4Z does not allow runtime traffic",
     "ORO-4Z does not mutate wallet/ledger",
     "ORO-4Z does not write Prisma/DB",
@@ -520,7 +537,7 @@ function main() {
   );
   assertHeld(
     evaluateOro4zRouteMountPatchReviewDecisionBoundary(publicAliasAllowedTrueFixture),
-    "public alias must remain not allowed"
+    "public alias must remain fail-closed handler only"
   );
   assertHeld(
     evaluateOro4zRouteMountPatchReviewDecisionBoundary(runtimeTrafficAllowedTrueFixture),
@@ -540,7 +557,7 @@ function main() {
     evaluateOro4zRouteMountPatchReviewDecisionBoundary(
       attemptedPublicAliasAuthorizationFixture
     ),
-    "patch review decision must not authorize public alias"
+    "patch review decision must not authorize public alias runtime success"
   );
   assertHeld(
     evaluateOro4zRouteMountPatchReviewDecisionBoundary(

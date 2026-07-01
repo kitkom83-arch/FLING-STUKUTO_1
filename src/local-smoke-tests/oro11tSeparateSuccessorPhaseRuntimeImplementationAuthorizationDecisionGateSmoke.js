@@ -32,6 +32,7 @@ const SMOKE = "src/local-smoke-tests/oro11tSeparateSuccessorPhaseRuntimeImplemen
 const WRAPPER = "src/local-smoke-tests/oro11tSmoke.js";
 const SCRIPT = "smoke:oro-11t";
 const DETAIL_SCRIPT = "smoke:oro-11t:detailed";
+const ORO11T_SCOPE_DOC = "separate_successor_phase_runtime_implementation_authorization_decision";
 const PASS_MESSAGE = "ORO-11T separate successor phase runtime implementation authorization decision gate smoke: PASS";
 const FAIL_MESSAGE = "ORO-11T separate successor phase runtime implementation authorization decision gate smoke: FAIL";
 
@@ -101,7 +102,7 @@ function assertDocsAndRegistration() {
     "ORO-11T does not approve runtime implementation.",
     "ORO-11T does not activate live execution.",
     ORO11T_GATE_PURPOSE,
-    ORO11T_SCOPE,
+    ORO11T_SCOPE_DOC,
     ORO11T_DECISION_STATUS,
     "ORO-11T is not runtime implementation.",
     "ORO-11T is not live execution.",
