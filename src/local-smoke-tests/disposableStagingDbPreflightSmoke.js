@@ -200,7 +200,7 @@ function assertPackageRunnerAndCoverage() {
     "package.json missing disposable staging DB preflight smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assert(
     runner.includes("npm run smoke:disposable-staging-db-preflight"),
     "runAllLocalSmoke.js must include disposable staging DB preflight smoke."

@@ -41,7 +41,7 @@ const SMOKE =
   "src/local-smoke-tests/oro9nFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundarySmoke.js";
 const SCRIPT = "smoke:oro-9n";
 const DETAIL_SCRIPT =
-  "smoke:oro-9n-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary";
+  "smoke:oro-9n:detailed";
 const DEPENDS_ON_ORO9M_KEY =
   "dependsOnOro9mActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary";
 const ORO9M_PASSED_KEY =
@@ -211,9 +211,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [WRAPPER, SCRIPT, DETAIL_SCRIPT, "oro9n", DOC_9N]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

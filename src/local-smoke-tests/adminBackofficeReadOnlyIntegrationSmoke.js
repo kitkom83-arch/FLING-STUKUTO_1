@@ -141,7 +141,7 @@ async function main() {
   const routes = read("src/routes/admin.routes.js");
   const docs = read("docs/SMOKE_COVERAGE.md");
   const packageJson = read("package.json");
-  const runAll = read("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runAll = read("src/local-smoke-tests/runAllLocalSmoke.impl.js");
 
   assertIncludes("Admin backoffice HTML", html, [
     "Admin Backoffice Read-only Integration",

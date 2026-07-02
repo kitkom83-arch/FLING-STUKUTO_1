@@ -138,7 +138,7 @@ Safety proof flags must be true:
 - ORO-9H blocks sensitive-shaped output.
 - ORO-9H happy-path blockers = []
 - smoke:oro-9h
-- smoke:oro-9h-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9h:detailed
 
 ## Next phase requires separate approval record boundary
 

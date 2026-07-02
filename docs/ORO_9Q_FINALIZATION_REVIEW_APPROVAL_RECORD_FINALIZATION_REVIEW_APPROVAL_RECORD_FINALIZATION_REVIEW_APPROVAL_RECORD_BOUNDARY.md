@@ -233,7 +233,7 @@ ORO-9Q does not run migrations or deploy.
 - node --check src/local-smoke-tests/oro9qFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundarySmoke.js
 - node --check src/local-smoke-tests/oro9qSmoke.js
 - npm run smoke:oro-9q
-- npm run smoke:oro-9q-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- npm run smoke:oro-9q:detailed
 
 ## Next phase requires separate finalization review approval record finalization boundary
 

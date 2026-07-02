@@ -160,7 +160,7 @@ function assertDocsAndRegistration() {
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${SMOKE}`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [HARNESS, FIXTURES, SMOKE, SCRIPT]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

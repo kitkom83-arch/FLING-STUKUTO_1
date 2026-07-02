@@ -178,7 +178,7 @@ ORO-9E keeps all mutation and persistence paths closed:
 - ORO-9E keeps secretsLeaked = false.
 - ORO-9E fails closed on dependency, runtime, network, mutation, route, alias, finalization review approval record runtime application, live-execution acceptance, actual execution authorization, and sensitive-output fixtures.
 - smoke:oro-9e
-- smoke:oro-9e-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9e:detailed
 
 ## Next phase requirement
 

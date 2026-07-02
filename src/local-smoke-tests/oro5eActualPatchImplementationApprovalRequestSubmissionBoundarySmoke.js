@@ -65,7 +65,7 @@ const STATIC_SAFETY_FILES = Object.freeze([
   "src/local-smoke-tests/oro5eActualPatchImplementationApprovalRequestSubmissionBoundarySmoke.js",
   WRAPPER,
   "package.json",
-  "src/local-smoke-tests/runAllLocalSmoke.js",
+  "src/local-smoke-tests/runAllLocalSmoke.impl.js",
   "docs/API_MAPPING.md",
   "docs/OROPLAY_INTEGRATION_PLAN.md",
   "docs/PHASE_ROADMAP.md",
@@ -241,7 +241,7 @@ function assertDocsAndRegistration() {
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [WRAPPER, SCRIPT, "oro5e", "oro-5e"]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

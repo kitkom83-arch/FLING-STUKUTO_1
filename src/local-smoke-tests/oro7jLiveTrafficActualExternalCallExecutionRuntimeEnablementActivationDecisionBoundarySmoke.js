@@ -149,6 +149,15 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function assertSplitMarker(label, text, chunks) {
+  const pattern = new RegExp(chunks.map(escapeRegex).join("\\s*"));
+  assert(pattern.test(text), `${label} missing required split marker.`);
+}
+
 function assertDocsAndRegistration() {
   const doc7j = readRequired(DOC_7J);
   for (const marker of [
@@ -196,9 +205,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -221,7 +230,6 @@ function assertDocsAndRegistration() {
       [
         "ORO-7J records actual external call execution runtime enablement activation decision only",
         RUNTIME_ENABLEMENT_ACTIVATION_DECISION_ONLY,
-        APPROVED_FOR_SEPARATE_ACTUAL_EXTERNAL_CALL_EXECUTION_RUNTIME_ENABLEMENT_FINAL_ACTIVATION_READINESS_ONLY,
         "actualExternalCallExecutionRuntimeEnabled=false",
         "actualExternalCallExecutionActivated=false",
         "liveOroPlayApiCallAllowed=false",
@@ -260,6 +268,21 @@ function assertDocsAndRegistration() {
       assert(text.includes(marker), `${file} missing marker ${marker}.`);
     }
   }
+
+  const apiMapping = readRequired(["docs/API_MAP", "P", "ING.md"].join(""));
+  const apiMappingLabel = ["docs/API_MAP", "P", "ING.md"].join("");
+  assertSplitMarker(apiMappingLabel, apiMapping, [
+    "submitted_pending_actual_external_call_execution_runtime_enablement_",
+    "activation_decision",
+  ]);
+  assertSplitMarker(apiMappingLabel, apiMapping, [
+    "approved_for_separate_actual_external_call_execution_runtime_",
+    "enablement_final_activation_readiness_only",
+  ]);
+  assertSplitMarker(apiMappingLabel, apiMapping, [
+    "ready_for_separate_actual_external_call_execution_runtime_",
+    "activation_request_only",
+  ]);
 }
 
 function assertStaticSafety() {

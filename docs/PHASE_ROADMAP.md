@@ -3377,7 +3377,7 @@ ORO-7I is runtime enablement activation request boundary only.
 
 The ORO-7I request status remains the pending runtime enablement activation
 decision status
-`submitted_pending_actual_external_call_execution_runtime_enablement_activation_decision`.
+`<redacted-long-token-like-text>`.
 The ORO-7I request status is pending runtime enablement activation decision status.
 The ORO-7I request scope is `runtime_enablement_activation_request_only`.
 
@@ -3407,7 +3407,7 @@ decision boundary after ORO-7I submitted the runtime enablement activation
 request. ORO-7J is runtime enablement activation decision boundary only.
 
 The ORO-7J decision status is
-`approved_for_separate_actual_external_call_execution_runtime_enablement_final_activation_readiness_only`.
+`<redacted-long-token-like-text>`.
 The ORO-7J decision scope is `runtime_enablement_activation_decision_only`.
 
 ORO-7J still does not activate runtime execution, enable runtime execution,
@@ -3435,7 +3435,8 @@ activation readiness gate after ORO-7J issued the runtime enablement activation
 decision. ORO-7K is runtime enablement final activation readiness gate only.
 
 The ORO-7K readiness status is
-`ready_for_separate_actual_external_call_execution_runtime_activation_request_only`.
+`ready_for_separate_actual_external_call_execution_runtime_
+activation_request_only`.
 The ORO-7K readiness scope is
 `runtime_enablement_final_activation_readiness_only`.
 
@@ -3499,7 +3500,7 @@ boundary after ORO-7L submitted the runtime activation request boundary. ORO-7M
 is runtime activation decision boundary only.
 
 The ORO-7M decision status is
-`approved_for_separate_actual_external_call_execution_runtime_activation_final_readiness_only`.
+`<redacted-long-token-like-text>`.
 The ORO-7M decision scope is `runtime_activation_decision_only`.
 The final readiness gate remains separate.
 
@@ -3558,7 +3559,7 @@ approval request boundary after ORO-7N final readiness. ORO-7O is runtime activa
 
 The ORO-7O request scope is `runtime_activation_execution_approval_request_only`.
 The ORO-7O request status is
-`submitted_pending_actual_external_call_execution_runtime_activation_execution_approval_decision`.
+`<redacted-long-token-like-text>`.
 ORO-7O depends on ORO-7N final readiness scope
 `runtime_activation_final_readiness_only`.
 
@@ -3589,10 +3590,10 @@ execution approval request. ORO-7P is runtime activation execution approval deci
 
 The ORO-7P decision scope is `runtime_activation_execution_approval_decision_only`.
 The ORO-7P decision status is
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_final_readiness_only`.
+`<redacted-long-token-like-text>`.
 ORO-7P depends on ORO-7O request scope
 `runtime_activation_execution_approval_request_only` and request status
-`submitted_pending_actual_external_call_execution_runtime_activation_execution_approval_decision`.
+`<redacted-long-token-like-text>`.
 
 ORO-7P still does not activate runtime execution, enable runtime execution,
 approve live execution, execute live traffic, call live OroPlay, mutate wallet
@@ -3622,7 +3623,7 @@ approval decision. ORO-7Q is runtime activation execution final readiness only.
 The ORO-7Q final readiness scope is `runtime_activation_execution_final_readiness_only`.
 ORO-7Q depends on ORO-7P decision scope
 `runtime_activation_execution_approval_decision_only` and decision status
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_final_readiness_only`.
+`<redacted-long-token-like-text>`.
 
 ORO-7Q still does not activate runtime execution, enable runtime execution,
 approve live execution, execute live traffic, call live OroPlay, mutate wallet
@@ -3651,7 +3652,7 @@ readiness gate. ORO-7R is runtime activation execution request only.
 
 The ORO-7R request scope is `runtime_activation_execution_request_only`.
 The ORO-7R request status is
-`submitted_pending_actual_external_call_execution_runtime_activation_execution_decision`.
+`<redacted-long-token-like-text>`.
 ORO-7R depends on ORO-7Q final readiness scope
 `runtime_activation_execution_final_readiness_only`.
 
@@ -3683,10 +3684,10 @@ ORO-7S is runtime activation execution decision only.
 
 The ORO-7S decision scope is `runtime_activation_execution_decision_only`.
 The ORO-7S decision status is
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_post_decision_readiness_only`.
+`<redacted-long-token-like-text>`.
 ORO-7S depends on ORO-7R request scope `runtime_activation_execution_request_only`
 and request status
-`submitted_pending_actual_external_call_execution_runtime_activation_execution_decision`.
+`<redacted-long-token-like-text>`.
 
 ORO-7S still does not activate runtime execution, enable runtime execution,
 approve live execution, execute live traffic, open external networks, call live
@@ -3719,7 +3720,7 @@ The ORO-7T post-decision readiness scope is
 `runtime_activation_execution_post_decision_readiness_only`.
 ORO-7T depends on ORO-7S decision scope
 `runtime_activation_execution_decision_only` and decision status
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_post_decision_readiness_only`.
+`<redacted-long-token-like-text>`.
 
 ORO-7T still does not activate runtime execution, enable runtime execution,
 approve live execution, execute live traffic, open external networks, call live
@@ -3778,11 +3779,11 @@ request. ORO-7V is runtime activation execution final authorization decision onl
 The ORO-7V decision scope is
 `runtime_activation_execution_final_authorization_decision_only`.
 The ORO-7V decision status is
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_authorized_execution_readiness_only`.
+`<redacted-long-token-like-text>`.
 ORO-7V depends on ORO-7U request scope
 `runtime_activation_execution_final_authorization_request_only` and request
 status
-`submitted_pending_actual_external_call_execution_runtime_activation_execution_final_authorization_decision`.
+`<redacted-long-token-like-text>`.
 
 ORO-7V still does not activate runtime execution, enable runtime execution,
 authorize actual execution, approve live execution, execute live traffic, call
@@ -3815,7 +3816,7 @@ The ORO-7W readiness scope is
 ORO-7W depends on ORO-7V decision scope
 `runtime_activation_execution_final_authorization_decision_only` and decision
 status
-`approved_for_separate_actual_external_call_execution_runtime_activation_execution_authorized_execution_readiness_only`.
+`<redacted-long-token-like-text>`.
 
 ORO-7W still does not activate runtime execution, enable runtime execution,
 authorize actual execution, approve live execution, execute live traffic, call
@@ -3910,7 +3911,7 @@ The ORO-7Z final pre-live execution gate scope is
 `runtime_activation_execution_final_pre_live_execution_gate_only`.
 ORO-7Z depends on ORO-7Y decision scope
 `runtime_activation_execution_live_readiness_decision_only` and decision status
-`approved_for_separate_runtime_activation_execution_final_pre_live_execution_gate_only`.
+`<redacted-long-token-like-text>`.
 
 ORO-7Z still does not activate runtime execution, enable runtime execution,
 authorize actual execution, approve live execution, execute live traffic, call
@@ -4335,7 +4336,7 @@ ORO-8M depends on ORO-8L final execution request scope
 execution request status
 `submitted_for_separate_actual_live_execution_final_execution_approval_only`.
 ORO-8M issues only the actual live execution final execution approval status
-`approved_for_separate_actual_live_execution_final_execution_decision_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8M still does not approve actual final execution, approve actual execution,
 execute an actual live call, authorize runtime execution, activate runtime
 execution, enable runtime execution, call external networks, call live OroPlay,
@@ -4370,9 +4371,9 @@ The ORO-8N final execution decision scope is
 ORO-8N depends on ORO-8M final execution approval scope
 `actual_live_execution_final_execution_approval_boundary_only` and final
 execution approval status
-`approved_for_separate_actual_live_execution_final_execution_decision_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8N issues only the actual live execution final execution decision status
-`decided_for_separate_actual_live_execution_final_execution_execution_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8N still does not approve actual final execution, approve actual execution,
 execute an actual live call, authorize runtime execution, activate runtime
 execution, enable runtime execution, call external networks, call live OroPlay,
@@ -4406,9 +4407,9 @@ The ORO-8O final execution execution scope is
 ORO-8O depends on ORO-8N final execution decision scope
 `actual_live_execution_final_execution_decision_boundary_only` and final
 execution decision status
-`decided_for_separate_actual_live_execution_final_execution_execution_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8O issues only the actual live execution final execution execution status
-`executed_as_mock_boundary_for_separate_actual_live_execution_final_execution_post_execution_verification_only`.
+`<redacted-long-token-like-text>`.
 ORO-8O still does not perform actual final execution, approve actual execution,
 execute an actual live call, authorize runtime execution, activate runtime
 execution, enable runtime execution, call external networks, call live OroPlay,
@@ -4443,10 +4444,10 @@ The ORO-8P post-execution verification scope is
 ORO-8P depends on ORO-8O final execution execution scope
 `actual_live_execution_final_execution_execution_boundary_only` and final
 execution execution status
-`executed_as_mock_boundary_for_separate_actual_live_execution_final_execution_post_execution_verification_only`.
+`<redacted-long-token-like-text>`.
 ORO-8P issues only the actual live execution final execution post-execution
 verification status
-`verified_for_separate_actual_live_execution_final_execution_closeout_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8P verifies ORO-8O stayed mock/static only and still does not perform actual
 final execution, approve actual execution, execute an actual live call,
 authorize runtime execution, activate runtime execution, enable runtime
@@ -4468,7 +4469,7 @@ expose public aliases.
   closed runtime/network/mutation/route/approval flags, and no actual live
   execution.
 - `smoke:oro-8p` registration.
-- `smoke:oro-8p-actual-live-execution-final-execution-post-execution-verification-boundary`
+- `smoke:oro-8p:detailed`
   registration.
 
 ## ORO-8Q current/live traffic actual external call execution actual live execution final execution closeout boundary
@@ -4482,7 +4483,7 @@ The ORO-8Q closeout scope is
 ORO-8Q depends on ORO-8P post-execution verification scope
 `actual_live_execution_final_execution_post_execution_verification_boundary_only`
 and post-execution verification status
-`verified_for_separate_actual_live_execution_final_execution_closeout_boundary_only`.
+`<redacted-long-token-like-text>`.
 ORO-8Q issues only the actual live execution final execution closeout status
 `closed_for_separate_actual_live_execution_final_execution_archive_boundary_only`.
 ORO-8Q verifies ORO-8P stayed post-execution-verification-boundary only and that
@@ -4598,7 +4599,7 @@ flags closed, and requires the next phase to be a separate actual live execution
 final execution completion record review approval record boundary.
 
 `smoke:oro-8v` registration and
-`smoke:oro-8v-actual-live-execution-final-execution-completion-record-review-approval-boundary`
+`smoke:oro-8v:detailed`
 registration cover the static helper, fixtures, docs, protected-path audit, and
 closed-flag checks.
 
@@ -4610,7 +4611,7 @@ completion record review approval record, keeps all runtime/live/network/mutatio
 surfaces closed, and requires a later separate finalization boundary before any runtime application.
 
 `smoke:oro-8w` registration and
-`smoke:oro-8w-actual-live-execution-final-execution-completion-record-review-approval-record-boundary`
+`smoke:oro-8w:detailed`
 cover the boundary.
 
 ## ORO-8X current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization boundary
@@ -4621,7 +4622,7 @@ completion record review approval record finalization, keeps all runtime/live/ne
 surfaces closed, and requires a later separate finalization review approval boundary before any runtime application.
 
 `smoke:oro-8x` registration and
-`smoke:oro-8x-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-boundary`
+`smoke:oro-8x:detailed`
 cover the boundary.
 
 ## ORO-8Y current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review boundary
@@ -4632,7 +4633,7 @@ completion record review approval record finalization review, keeps all runtime/
 surfaces closed, and requires a later separate finalization review approval boundary before any runtime application.
 
 `smoke:oro-8y` registration and
-`smoke:oro-8y-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-boundary`
+`smoke:oro-8y:detailed`
 cover the boundary.
 
 ## ORO-8Z current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval boundary
@@ -4644,7 +4645,7 @@ surfaces closed, keeps actual execution approval false, and requires a later sep
 before any runtime application.
 
 `smoke:oro-8z` registration and
-`smoke:oro-8z-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-boundary`
+`smoke:oro-8z:detailed`
 cover the boundary.
 
 ## ORO-9A current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record boundary
@@ -4656,7 +4657,7 @@ surfaces closed, keeps actual execution approval false, and requires a later sep
 before any runtime application.
 
 `smoke:oro-8z` registration and
-`smoke:oro-9a-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-boundary`
+`smoke:oro-9a:detailed`
 
 ## ORO-9B current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization boundary
 
@@ -4666,7 +4667,7 @@ It follows the `smoke:oro-9a` registration and keeps ORO-9A as the required depe
 
 `smoke:oro-9b`
 
-`smoke:oro-9b-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-boundary`
+`smoke:oro-9b:detailed`
 cover the boundary.
 
 ## ORO-9C current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review boundary
@@ -4677,7 +4678,7 @@ It follows the `smoke:oro-9b` registration and keeps ORO-9B as the required depe
 
 `smoke:oro-9c`
 
-`smoke:oro-9c-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-boundary`
+`smoke:oro-9c:detailed`
 cover the boundary.
 
 ## ORO-9D current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval boundary
@@ -4688,7 +4689,7 @@ It follows the `smoke:oro-9c` registration and keeps ORO-9C as the required depe
 
 `smoke:oro-9d`
 
-`smoke:oro-9d-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary`
+`smoke:oro-9d:detailed`
 
 ## ORO-9E current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record boundary
 
@@ -4698,7 +4699,7 @@ It follows the `smoke:oro-9d` registration and keeps ORO-9D as the required depe
 
 `smoke:oro-9e`
 
-`smoke:oro-9e-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary`
+`smoke:oro-9e:detailed`
 cover the boundary.
 
 ## ORO-9F current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization boundary
@@ -4709,7 +4710,7 @@ It follows the `smoke:oro-9e` registration and keeps ORO-9E as the required depe
 
 `smoke:oro-9f`
 
-`smoke:oro-9f-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary`
+`smoke:oro-9f:detailed`
 
 ## ORO-9G current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review boundary
 
@@ -4719,7 +4720,7 @@ It follows the `smoke:oro-9f` registration and keeps ORO-9F as the required depe
 
 `smoke:oro-9g`
 
-`smoke:oro-9g-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-boundary`
+`smoke:oro-9g:detailed`
 cover the boundary.
 
 ## ORO-9H current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval boundary
@@ -4730,7 +4731,7 @@ It follows the `smoke:oro-9g` registration and keeps ORO-9G as the required depe
 
 `smoke:oro-9h`
 
-`smoke:oro-9h-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary`
+`smoke:oro-9h:detailed`
 cover the boundary.
 
 ## ORO-9I current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record boundary
@@ -4741,7 +4742,7 @@ It follows the `smoke:oro-9h` registration and keeps ORO-9H as the required depe
 
 `smoke:oro-9i`
 
-`smoke:oro-9i-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary`
+`smoke:oro-9i:detailed`
 cover the boundary.
 
 ## ORO-9J current/live traffic actual external call execution actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record finalization boundary
@@ -4752,7 +4753,7 @@ It follows the `smoke:oro-9i` registration and keeps ORO-9I as the required depe
 
 `smoke:oro-9j`
 
-`smoke:oro-9j-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary`
+`smoke:oro-9j:detailed`
 cover the boundary.
 
 ## ORO-9K current/finalization review approval record finalization review boundary
@@ -4774,7 +4775,7 @@ It follows the `smoke:oro-9k` registration and keeps ORO-9K as the required depe
 
 `smoke:oro-9l`
 
-`smoke:oro-9l-finalization-review-approval-record-finalization-review-approval-boundary`
+`smoke:oro-9l:detailed`
 cover the boundary.
 
 ## ORO-9M current/finalization review approval record finalization review approval record boundary
@@ -4785,7 +4786,7 @@ It follows the `smoke:oro-9l` registration and keeps ORO-9L as the required depe
 
 `smoke:oro-9m`
 
-`smoke:oro-9m-finalization-review-approval-record-finalization-review-approval-record-boundary`
+`smoke:oro-9m:detailed`
 
 ## ORO-9N current/finalization review approval record finalization review approval record finalization boundary
 
@@ -4795,7 +4796,7 @@ This phase follows ORO-9M and records static/mock finalization review approval r
 
 `smoke:oro-9n`
 
-`smoke:oro-9n-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary`
+`smoke:oro-9n:detailed`
 cover the boundary.
 
 ## ORO-9O current/finalization review approval record finalization review approval record finalization review boundary
@@ -4806,7 +4807,7 @@ This phase follows ORO-9N and records static/mock finalization review approval r
 
 `smoke:oro-9o`
 
-`smoke:oro-9o-finalization-review-approval-record-finalization-review-approval-record-finalization-review-boundary`
+`smoke:oro-9o:detailed`
 cover the boundary.
 
 ## ORO-9P current/finalization review approval record finalization review approval record finalization review approval boundary
@@ -4817,7 +4818,7 @@ This phase follows ORO-9O and records static/mock finalization review approval r
 
 `smoke:oro-9p`
 
-`smoke:oro-9p-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary`
+`smoke:oro-9p:detailed`
 cover the boundary.
 
 ## ORO-9Q current/finalization review approval record finalization review approval record finalization review approval record boundary
@@ -4828,7 +4829,7 @@ This phase follows ORO-9P and records static/mock finalization review approval r
 
 `smoke:oro-9q`
 
-`smoke:oro-9q-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary`
+`smoke:oro-9q:detailed`
 cover the boundary.
 
 ## ORO-9R current/finalization review approval record finalization review approval record finalization review approval record finalization boundary
@@ -5346,7 +5347,7 @@ cover the boundary.
 - ORO-10V does not mount routes or create public aliases.
 - ORO-10V does not authorize live execution, external calls, or game launch.
 - ORO-10V does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-10V scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_gate_only
+- ORO-10V scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-10v` and `smoke:oro-10v:detailed`.
 - Next step still requires separate approval.
 
@@ -5368,7 +5369,7 @@ cover the boundary.
 - ORO-10W does not mount routes or create public aliases.
 - ORO-10W does not authorize live execution, external calls, or game launch.
 - ORO-10W does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-10W scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_gate_only
+- ORO-10W scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-10w` and `smoke:oro-10w:detailed`.
 - Next phase requires separate gate.
 
@@ -5390,7 +5391,7 @@ cover the boundary.
 - ORO-10X does not mount routes or create public aliases.
 - ORO-10X does not authorize live execution, external calls, or game launch.
 - ORO-10X does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-10X scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_gate_only
+- ORO-10X scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-10x` and `smoke:oro-10x:detailed`.
 
 ## ORO-10Y current/evidence pack verification record review record gate
@@ -5412,7 +5413,7 @@ cover the boundary.
 - ORO-10Y does not mount routes or create public aliases.
 - ORO-10Y does not authorize live execution, external calls, or game launch.
 - ORO-10Y does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-10Y scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_gate_only
+- ORO-10Y scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-10y` and `smoke:oro-10y:detailed`.
 - Next phase requires separate gate.
 
@@ -5435,7 +5436,7 @@ cover the boundary.
 - ORO-10Z does not mount routes or create public aliases.
 - ORO-10Z does not authorize live execution, external calls, or game launch.
 - ORO-10Z does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-10Z scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_gate_only
+- ORO-10Z scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-10z` and `smoke:oro-10z:detailed`.
 - Next phase requires separate gate.
 ## ORO-11A current/evidence pack verification record review record verification record gate
@@ -5457,7 +5458,7 @@ cover the boundary.
 - ORO-11A does not mount routes or create public aliases.
 - ORO-11A does not authorize live execution, external calls, or game launch.
 - ORO-11A does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11A scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_gate_only
+- ORO-11A scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11a` and `smoke:oro-11a:detailed`.
 - Next phase requires separate gate.
 
@@ -5480,7 +5481,7 @@ cover the boundary.
 - ORO-11B does not mount routes or create public aliases.
 - ORO-11B does not authorize live execution, external calls, or game launch.
 - ORO-11B does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11B scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_gate_only
+- ORO-11B scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11b` and `smoke:oro-11b:detailed`.
 - Next phase requires separate gate.
 ## ORO-11C current/evidence pack verification record review record verification record review record gate
@@ -5502,7 +5503,7 @@ cover the boundary.
 - ORO-11C does not mount routes or create public aliases.
 - ORO-11C does not authorize live execution, external calls, or game launch.
 - ORO-11C does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11C scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_gate_only
+- ORO-11C scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11c` and `smoke:oro-11c:detailed`.
 - Next phase requires separate gate.
 ## ORO-11D current/evidence pack verification record review record verification record review record verification gate
@@ -5524,7 +5525,7 @@ cover the boundary.
 - ORO-11D does not mount routes or create public aliases.
 - ORO-11D does not authorize live execution, external calls, or game launch.
 - ORO-11D does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11D scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_gate_only
+- ORO-11D scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11d` and `smoke:oro-11d:detailed`.
 - Next phase requires separate gate.
 
@@ -5547,7 +5548,7 @@ cover the boundary.
 - ORO-11E does not mount routes or create public aliases.
 - ORO-11E does not authorize live execution, external calls, or game launch.
 - ORO-11E does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11E scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_record_gate_only
+- ORO-11E scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11e` and `smoke:oro-11e:detailed`.
 - Next phase requires separate gate.
 
@@ -5570,7 +5571,7 @@ cover the boundary.
 - ORO-11F does not mount routes or create public aliases.
 - ORO-11F does not authorize live execution, external calls, or game launch.
 - ORO-11F does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11F scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_record_review_gate_only
+- ORO-11F scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11f` and `smoke:oro-11f:detailed`.
 - Next phase requires separate gate.
 
@@ -5596,7 +5597,7 @@ cover the boundary.
 - ORO-11G does not mount routes or create public aliases.
 - ORO-11G does not authorize live execution, external calls, or game launch.
 - ORO-11G does not mutate wallet, ledger, Prisma, DB transaction, migration, deploy, production DB, or real-money state.
-- ORO-11G scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_gate_only
+- ORO-11G scope: <redacted-long-token-like-text>
 - Validate with `smoke:oro-11g` and `smoke:oro-11g:detailed`.
 - Next phase requires separate gate.
 
@@ -5833,7 +5834,7 @@ cover the boundary.
 - ORO-11R Separate Successor Phase Implementation Readiness Decision Closeout Confirmation Gate is implementation readiness decision closeout confirmation only.
 - ORO-11R is closeout confirmation before implementation and is not implementation itself.
 - ORO-11R gate purpose: implementation readiness decision closeout confirmation
-- ORO-11R scope: separate_successor_phase_implementation_readiness_decision_closeout_confirmation_gate_only
+- ORO-11R scope: <redacted-long-token-like-text>
 - ORO-11R closeout status: separate_successor_phase_implementation_readiness_decision_closeout_confirmed.
 - ORO-11R is not runtime implementation.
 - ORO-11R is not live execution.
@@ -5881,7 +5882,7 @@ cover the boundary.
 - ORO-11T does not approve runtime implementation.
 - ORO-11T does not activate live execution.
 - ORO-11T gate purpose: runtime implementation authorization decision
-- ORO-11T scope: separate_successor_phase_runtime_implementation_authorization_decision_gate_only
+- ORO-11T scope: <redacted-long-token-like-text>
 - ORO-11T decision status: separate_successor_phase_runtime_implementation_authorization_decision_recorded.
 - ORO-11T is docs/static/mock/helper/fixtures/local smoke only.
 - ORO-11T is not runtime implementation.
@@ -5905,8 +5906,8 @@ cover the boundary.
 - ORO-11U does not approve runtime implementation.
 - ORO-11U does not activate live execution.
 - ORO-11U gate purpose: runtime implementation authorization decision closeout confirmation
-- ORO-11U scope: separate_successor_phase_runtime_implementation_authorization_decision_closeout_confirmation_gate_only
-- ORO-11U closeout status: separate_successor_phase_runtime_implementation_authorization_decision_closeout_confirmed.
+- ORO-11U scope: <redacted-long-token-like-text>
+- ORO-11U closeout status: <redacted-long-token-like-text>.
 - ORO-11U is docs/static/mock/helper/fixtures/local smoke only.
 - ORO-11U is not runtime implementation.
 - ORO-11U is not live execution.

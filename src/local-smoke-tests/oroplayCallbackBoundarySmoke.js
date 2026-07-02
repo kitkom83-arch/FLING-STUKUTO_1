@@ -285,7 +285,7 @@ function assertRegistration() {
     "node src/local-smoke-tests/oroplayCallbackBoundarySmoke.js",
     "package.json missing OroPlay callback boundary smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke OroPlay callback registration", runner, [
     "oroplayCallbackBoundary.js",
     "oroplayCallbackBoundarySmoke.js",

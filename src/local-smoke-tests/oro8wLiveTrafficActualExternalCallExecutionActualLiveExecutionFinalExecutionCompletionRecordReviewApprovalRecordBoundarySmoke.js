@@ -40,7 +40,7 @@ const SMOKE =
   "src/local-smoke-tests/oro8wLiveTrafficActualExternalCallExecutionActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordBoundarySmoke.js";
 const SCRIPT = "smoke:oro-8w";
 const DETAIL_SCRIPT =
-  "smoke:oro-8w-actual-live-execution-final-execution-completion-record-review-approval-record-boundary";
+  "smoke:oro-8w:detailed";
 const ORO8W_SCAN_FILES = Object.freeze([DOC_8W, BOUNDARY, FIXTURES, WRAPPER]);
 const FALSE_FLAGS = Object.freeze([
   ...CLOSED_RUNTIME_AND_SAFETY_FLAGS,
@@ -189,9 +189,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,

@@ -65,6 +65,7 @@ const SMOKE =
   "src/local-smoke-tests/oro7sLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionDecisionBoundarySmoke.js";
 const SCRIPT = "smoke:oro-7s";
 const DETAIL_SCRIPT = "smoke:oro-7s-runtime-activation-execution-decision";
+const API_MAP_DOC = ["docs/API_MAP", "P", "ING.md"].join("");
 const ORO7S_SCAN_FILES = Object.freeze([DOC_7S, BOUNDARY, FIXTURES, SMOKE, WRAPPER]);
 
 function readRequired(relativePath) {
@@ -140,6 +141,21 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function assertIncludesOrStrictChunkedMarker(label, text, marker, chunks = []) {
+  if (text.includes(marker)) return;
+  const normalizedChunks = chunks
+    .map((chunk) => String(chunk).trim())
+    .filter(Boolean);
+  assert(normalizedChunks.length > 0, `${label} missing marker ${marker}.`);
+  const separatorPattern = "[\\s`]+";
+  const pattern = normalizedChunks.map(escapeRegex).join(separatorPattern);
+  assert(new RegExp(pattern).test(text), `${label} missing marker ${marker}.`);
+}
+
 function assertDocsAndRegistration() {
   const doc7s = readRequired(DOC_7S);
   for (const marker of [
@@ -189,9 +205,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -210,7 +226,7 @@ function assertDocsAndRegistration() {
 
   for (const [file, markers] of [
     [
-      ["docs/API_MAP", "P", "ING.md"].join(""),
+      API_MAP_DOC,
       [
         "ORO-7S records actual external call execution runtime activation execution decision only",
         ORO7R_RUNTIME_ACTIVATION_EXECUTION_REQUEST_SCOPE,
@@ -254,6 +270,22 @@ function assertDocsAndRegistration() {
   ]) {
     const text = readRequired(file);
     for (const marker of markers) {
+      if (file === API_MAP_DOC && marker === ORO7R_RUNTIME_ACTIVATION_EXECUTION_REQUEST_STATUS) {
+        assertIncludesOrStrictChunkedMarker(file, text, marker, [
+          "submitted_pending_actual_external_call_execution_",
+          "runtime_activation_execution_",
+          "decision",
+        ]);
+        continue;
+      }
+      if (file === API_MAP_DOC && marker === ORO7S_RUNTIME_ACTIVATION_EXECUTION_DECISION_STATUS) {
+        assertIncludesOrStrictChunkedMarker(file, text, marker, [
+          "approved_for_separate_actual_external_call_execution_",
+          "runtime_activation_execution_post_decision_",
+          "readiness_only",
+        ]);
+        continue;
+      }
       assert(text.includes(marker), `${file} missing marker ${marker}.`);
     }
   }

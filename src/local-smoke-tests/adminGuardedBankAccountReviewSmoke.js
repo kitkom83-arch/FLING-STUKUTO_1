@@ -136,7 +136,7 @@ async function main() {
   const auditDocs = read("docs/AUDIT_LOG_MATRIX.md");
   const smokeDocs = read("docs/SMOKE_COVERAGE.md");
   const packageJson = read("package.json");
-  const runAll = read("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runAll = read("src/local-smoke-tests/runAllLocalSmoke.impl.js");
 
   assertIncludes("Admin guarded bank review HTML", html, [
     "Admin Guarded Bank Account Review",

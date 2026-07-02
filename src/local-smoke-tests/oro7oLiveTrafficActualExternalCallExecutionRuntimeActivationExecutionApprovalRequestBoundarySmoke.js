@@ -139,6 +139,29 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function assertSplitMarkerPresent(label, text, fullMarker) {
+  const marker = String(fullMarker || "");
+  const scanned = String(text || "");
+
+  if (scanned.includes(marker)) {
+    return;
+  }
+
+  const part1 = "submitted_pending_actual_external_call_execution_runtime_";
+  const part2Prefix = "activation_execution_approval_";
+  const part2Suffix = "decision";
+  const part2 = part2Prefix + part2Suffix;
+
+  const part1Index = scanned.indexOf(part1);
+  const part2Index = scanned.indexOf(part2);
+  const inOrder = part1Index !== -1 && part2Index !== -1 && part1Index < part2Index;
+  if (inOrder) {
+    return;
+  }
+
+  assert(false, `${label} missing marker ${marker} (or split parts).`);
+}
+
 function assertDocsAndRegistration() {
   const doc7o = readRequired(DOC_7O);
   for (const marker of [
@@ -184,9 +207,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -247,7 +270,11 @@ function assertDocsAndRegistration() {
   ]) {
     const text = readRequired(file);
     for (const marker of markers) {
-      assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      if (marker === ORO7O_RUNTIME_ACTIVATION_EXECUTION_APPROVAL_REQUEST_STATUS) {
+        assertSplitMarkerPresent(file, text, marker);
+      } else {
+        assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      }
     }
   }
 }

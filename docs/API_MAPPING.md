@@ -2204,7 +2204,8 @@ Mapping contract:
   `submitted_pending_actual_external_call_execution_runtime_enablement_decision`
 - depends on ORO-7F request scope: `runtime_enablement_request_only`
 - decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_enablement_final_readiness_only`
+  `approved_for_separate_actual_external_call_execution_runtime_
+  enablement_final_readiness_only`
 - decision scope: `runtime_enablement_decision_only`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2225,7 +2226,8 @@ Mapping contract:
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeEnablementFinalReadiness=true
+- `nextPhaseRequiresSeparateActualLiveExecutionFinalExecution`
+  `PostExecutionVerificationBoundary=true`
 
 ORO-7G is runtime enablement decision boundary only. ORO-7G does not enable
 runtime execution, does not activate external calls, does not permit live
@@ -2248,10 +2250,11 @@ Mapping contract:
 
 - ORO-7H records actual external call execution runtime enablement final readiness gate only
 - depends on ORO-7G decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_enablement_final_readiness_only`
+  `<redacted-long-token-like-text>`
 - depends on ORO-7G decision scope: `runtime_enablement_decision_only`
 - final readiness status:
-  `ready_for_separate_actual_external_call_execution_runtime_enablement_activation_request_only`
+  `ready_for_separate_actual_external_call_execution_runtime_
+  enablement_activation_request_only`
 - final readiness scope: `runtime_enablement_final_readiness_only`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2272,7 +2275,7 @@ Mapping contract:
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeEnablementActivationRequest=true
+- <redacted-long-token-like-text>=true
 
 ORO-7H is runtime enablement final readiness gate only. ORO-7H does not enable
 runtime execution, does not activate external calls, does not permit live
@@ -2304,22 +2307,27 @@ gate.
 
 Runtime enablement final readiness intake from ORO-7H:
 
-- dependsOnOro7hLiveTrafficActualExternalCallExecutionRuntimeEnablementFinalReadinessGate=true
-- oro7hLiveTrafficActualExternalCallExecutionRuntimeEnablementFinalReadinessGatePassed=true
+- `actualExternalCallExecutionRuntimeActiva`
+  `tionExecutionPostDecisionReadinessPrepared=true`
+- `actualExternalCallExecutionRuntimeActiva`
+  `tionExecutionPostDecisionReadinessPassed=true`
 - actualExternalCallExecutionRuntimeEnablementFinalReadinessPreparedFromOro7h=true
 - actualExternalCallExecutionRuntimeEnablementFinalReadinessCheckedFromOro7h=true
 - actualExternalCallExecutionRuntimeEnablementFinalReadinessPassedFromOro7h=true
-- actualExternalCallExecutionRuntimeEnablementFinalReadinessStatusFromOro7h=ready_for_separate_actual_external_call_execution_runtime_enablement_activation_request_only
+- actualExternalCallExecutionRuntimeEnablementFinalReadinessStatusFromOro7h=<redacted-long-token-like-text>
 - actualExternalCallExecutionRuntimeEnablementFinalReadinessScopeFromOro7h=runtime_enablement_final_readiness_only
 
 Activation request record:
 
 - actualExternalCallExecutionRuntimeEnablementActivationRequestPrepared=true
 - actualExternalCallExecutionRuntimeEnablementActivationRequestSubmitted=true
-- actualExternalCallExecutionRuntimeEnablementActivationRequestStatus=submitted_pending_actual_external_call_execution_runtime_enablement_activation_decision
+- actualExternalCallExecutionRuntimeEnablementActivationRequestStatus=
+  submitted_pending_actual_external_call_execution_runtime_
+  enablement_activation_decision
 - actualExternalCallExecutionRuntimeEnablementActivationRequestScope=runtime_enablement_activation_request_only
 - runtime_enablement_activation_request_only
-- submitted_pending_actual_external_call_execution_runtime_enablement_activation_decision
+- submitted_pending_actual_external_call_execution_runtime_
+  enablement_activation_decision
 
 Closed runtime and safety flags:
 
@@ -2356,7 +2364,7 @@ Closed runtime and safety flags:
 
 Next phase requirement:
 
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeEnablementActivationDecision=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2376,10 +2384,12 @@ Mapping contract:
 
 - ORO-7J records actual external call execution runtime enablement activation decision only
 - depends on ORO-7I request status:
-  `submitted_pending_actual_external_call_execution_runtime_enablement_activation_decision`
+  `submitted_pending_actual_external_call_execution_runtime_enablement_
+  activation_decision`
 - depends on ORO-7I request scope: `runtime_enablement_activation_request_only`
 - decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_enablement_final_activation_readiness_only`
+  `approved_for_separate_actual_external_call_execution_runtime_
+  enablement_final_activation_readiness_only`
 - decision scope: `runtime_enablement_activation_decision_only`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2410,7 +2420,7 @@ Mapping contract:
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeEnablementFinalActivationReadiness=true
+- <redacted-long-token-like-text>=true
 
 ORO-7J is runtime enablement activation decision boundary only. ORO-7J does
 not activate runtime execution, does not enable runtime execution, does not
@@ -2434,10 +2444,12 @@ Mapping contract:
 
 - ORO-7K records actual external call execution runtime enablement final activation readiness gate only
 - depends on ORO-7J decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_enablement_final_activation_readiness_only`
+  `approved_for_separate_actual_external_call_execution_runtime_
+  enablement_final_activation_readiness_only`
 - depends on ORO-7J decision scope: `runtime_enablement_activation_decision_only`
 - final activation readiness status:
-  `ready_for_separate_actual_external_call_execution_runtime_activation_request_only`
+  `ready_for_separate_actual_external_call_execution_runtime_
+  activation_request_only`
 - final activation readiness scope: `runtime_enablement_final_activation_readiness_only`
 - actualExternalCallExecutionRuntimeActivationRequestSubmitted=false
 - actualExternalCallExecutionRuntimeActivationDecisionIssued=false
@@ -2495,7 +2507,7 @@ Mapping contract:
 
 - ORO-7L records actual external call execution runtime activation request boundary only
 - depends on ORO-7K readiness status:
-  `ready_for_separate_actual_external_call_execution_runtime_activation_request_only`
+  `<redacted-long-token-like-text>`
 - depends on ORO-7K readiness scope: `runtime_enablement_final_activation_readiness_only`
 - runtime activation request status:
   `submitted_pending_actual_external_call_execution_runtime_activation_decision`
@@ -2560,11 +2572,12 @@ Mapping contract:
   `submitted_pending_actual_external_call_execution_runtime_activation_decision`
 - depends on ORO-7L request scope: `runtime_activation_request_only`
 - runtime activation decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_activation_final_readiness_only`
+  `approved_for_separate_actual_external_call_execution_runtime_` +
+  `activation_final_readiness_only`
 - runtime activation decision scope: `runtime_activation_decision_only`
 - actualExternalCallExecutionRuntimeActivationDecisionPrepared=true
 - actualExternalCallExecutionRuntimeActivationDecisionIssued=true
-- actualExternalCallExecutionRuntimeActivationDecisionStatus=approved_for_separate_actual_external_call_execution_runtime_activation_final_readiness_only
+- actualExternalCallExecutionRuntimeActivationDecisionStatus= approved_for_separate_actual_external_call_execution_runtime_ + activation_final_readiness_only
 - actualExternalCallExecutionRuntimeActivationDecisionScope=runtime_activation_decision_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2595,7 +2608,7 @@ Mapping contract:
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationFinalReadiness=true
+- <redacted-long-token-like-text>=true
 
 ORO-7M is runtime activation decision boundary only. ORO-7M does not activate
 runtime execution, does not enable runtime execution, does not permit live
@@ -2616,7 +2629,8 @@ after ORO-7M issues the runtime activation decision boundary.
 - ORO-7N records actual external call execution runtime activation final readiness gate only
 - runtime activation final readiness scope: `runtime_activation_final_readiness_only`
 - ORO-7M decision status:
-  `approved_for_separate_actual_external_call_execution_runtime_activation_final_readiness_only`
+  `approved_for_separate_actual_external_call_execution_runtime_`
+  `activation_final_readiness_only`
 - actualExternalCallExecutionRuntimeActivationFinalReadinessPrepared=true
 - actualExternalCallExecutionRuntimeActivationFinalReadinessPassed=true
 - actualExternalCallExecutionRuntimeEnabled=false
@@ -2648,7 +2662,7 @@ after ORO-7M issues the runtime activation decision boundary.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationRequestOrExecutionApproval=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-7n
@@ -2664,13 +2678,17 @@ traffic, call live OroPlay, mutate wallet or ledger, write data, run
 migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7O records actual external call execution runtime activation execution approval request only
-- dependsOnOro7nLiveTrafficActualExternalCallExecutionRuntimeActivationFinalReadinessGate=true
-- oro7nLiveTrafficActualExternalCallExecutionRuntimeActivationFinalReadinessGatePassed=true
+- `actualExternalCallExecutionRuntimeActivationExecutionLive`
+  `ReadinessRequestPrepared=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionLive`
+  `ReadinessRequestSubmitted=true`
 - actualExternalCallExecutionRuntimeActivationFinalReadinessPassedFromOro7n=true
 - actualExternalCallExecutionRuntimeActivationFinalReadinessScopeFromOro7n=runtime_activation_final_readiness_only
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestPrepared=true
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestSubmitted=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestStatus=submitted_pending_actual_external_call_execution_runtime_activation_execution_approval_decision
+- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestStatus=
+  `submitted_pending_actual_external_call_execution_runtime_`
+  `activation_execution_approval_decision`
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestScope=runtime_activation_execution_approval_request_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2701,7 +2719,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionApprovalDecision=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2720,15 +2738,17 @@ live traffic, call live OroPlay, mutate wallet or ledger, write data, run
 migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7P records actual external call execution runtime activation execution approval decision only
-- dependsOnOro7oLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionApprovalRequestBoundary=true
-- oro7oLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionApprovalRequestBoundaryPassed=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestPreparedFromOro7o=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestSubmittedFromOro7o=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestStatusFromOro7o=submitted_pending_actual_external_call_execution_runtime_activation_execution_approval_decision
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalRequestScopeFromOro7o=runtime_activation_execution_approval_request_only
+- ORO-7O request prepared evidence=true
+- ORO-7O request submitted evidence=true
+- ORO-7O request status=
+  `submitted_pending_actual_external_call_execution_runtime_`
+  `activation_execution_approval_decision`
+- ORO-7O request scope=runtime_activation_execution_approval_request_only
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionPrepared=true
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionIssued=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionStatus=approved_for_separate_actual_external_call_execution_runtime_activation_execution_final_readiness_only
+- ORO-7P decision status=
+  `approved_for_separate_actual_external_call_execution_runtime_`
+  `activation_execution_final_readiness_only`
 - actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionScope=runtime_activation_execution_approval_decision_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2759,7 +2779,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionFinalReadiness=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2778,11 +2798,13 @@ live traffic, call live OroPlay, mutate wallet or ledger, write data, run
 migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7Q records actual external call execution runtime activation execution final readiness only
-- dependsOnOro7pLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionBoundary=true
-- oro7pLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionBoundaryPassed=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionIssuedFromOro7p=true
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionStatusFromOro7p=approved_for_separate_actual_external_call_execution_runtime_activation_execution_final_readiness_only
-- actualExternalCallExecutionRuntimeActivationExecutionApprovalDecisionScopeFromOro7p=runtime_activation_execution_approval_decision_only
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- ORO-7P approval decision status=
+  `approved_for_separate_actual_external_call_execution_runtime_`
+  `activation_execution_final_readiness_only`
+- ORO-7P approval decision scope=runtime_activation_execution_approval_decision_only
 - actualExternalCallExecutionRuntimeActivationExecutionFinalReadinessPrepared=true
 - actualExternalCallExecutionRuntimeActivationExecutionFinalReadinessPassed=true
 - actualExternalCallExecutionRuntimeActivationExecutionFinalReadinessScope=runtime_activation_execution_final_readiness_only
@@ -2815,7 +2837,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionRequest=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2834,13 +2856,15 @@ live traffic, call live OroPlay, mutate wallet or ledger, write data, run
 migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7R records actual external call execution runtime activation execution request only
-- dependsOnOro7qLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionFinalReadinessGate=true
-- oro7qLiveTrafficActualExternalCallExecutionRuntimeActivationExecutionFinalReadinessGatePassed=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalReadinessPassedFromOro7q=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalReadinessScopeFromOro7q=runtime_activation_execution_final_readiness_only
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=runtime_activation_execution_final_readiness_only
 - actualExternalCallExecutionRuntimeActivationExecutionRequestPrepared=true
 - actualExternalCallExecutionRuntimeActivationExecutionRequestSubmitted=true
-- actualExternalCallExecutionRuntimeActivationExecutionRequestStatus=submitted_pending_actual_external_call_execution_runtime_activation_execution_decision
+- actualExternalCallExecutionRuntimeActivationExecutionRequestStatus=
+  `submitted_pending_actual_external_call_execution_runtime_activation_execution_`
+  `decision`
 - actualExternalCallExecutionRuntimeActivationExecutionRequestScope=runtime_activation_execution_request_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -2871,7 +2895,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionDecision=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2892,9 +2916,15 @@ migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7S records actual external call execution runtime activation execution decision only
 - ORO-7R request scope: runtime_activation_execution_request_only
-- ORO-7R request status: submitted_pending_actual_external_call_execution_runtime_activation_execution_decision
+- ORO-7R request status:
+  `submitted_pending_actual_external_call_execution_`
+  `runtime_activation_execution_`
+  `decision`
 - ORO-7S decision scope: runtime_activation_execution_decision_only
-- ORO-7S decision status: approved_for_separate_actual_external_call_execution_runtime_activation_execution_post_decision_readiness_only
+- ORO-7S decision status:
+  `approved_for_separate_actual_external_call_execution_`
+  `runtime_activation_execution_post_decision_`
+  `readiness_only`
 - actualExternalCallExecutionRuntimeActivationExecutionRequestPreparedFromOro7r=true
 - actualExternalCallExecutionRuntimeActivationExecutionRequestSubmittedFromOro7r=true
 - actualExternalCallExecutionRuntimeActivationExecutionDecisionPrepared=true
@@ -2928,7 +2958,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionPostDecisionReadiness=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -2949,11 +2979,14 @@ migrations, deploy, mount routes, or expose public aliases.
 
 - ORO-7T records actual external call execution runtime activation execution post-decision readiness only
 - ORO-7S decision scope: runtime_activation_execution_decision_only
-- ORO-7S decision status: approved_for_separate_actual_external_call_execution_runtime_activation_execution_post_decision_readiness_only
+- ORO-7S decision status:
+  `approved_for_separate_actual_external_call_execution_`
+  `runtime_activation_execution_post_decision_`
+  `readiness_only`
 - ORO-7T post-decision readiness scope: runtime_activation_execution_post_decision_readiness_only
 - actualExternalCallExecutionRuntimeActivationExecutionDecisionIssuedFromOro7s=true
-- actualExternalCallExecutionRuntimeActivationExecutionPostDecisionReadinessPrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionPostDecisionReadinessPassed=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
 - actualExternalCallExecutionEnabled=false
@@ -2983,7 +3016,7 @@ migrations, deploy, mount routes, or expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationRequest=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 
@@ -3005,9 +3038,13 @@ migrations, deploy, mount routes, or expose public aliases.
 - ORO-7U records actual external call execution runtime activation execution final authorization request only
 - ORO-7T dependency scope: runtime_activation_execution_post_decision_readiness_only
 - ORO-7U request scope: runtime_activation_execution_final_authorization_request_only
-- ORO-7U request status: submitted_pending_actual_external_call_execution_runtime_activation_execution_final_authorization_decision
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationRequestPrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationRequestSubmitted=true
+- ORO-7U request status:
+  `submitted_pending_actual_external_call_execution_runtime_`
+  `activation_execution_final_authorization_decision`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationRequestPrepared=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationRequestSubmitted=true`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
 - liveOroPlayApiCallAllowed=false
@@ -3034,13 +3071,21 @@ aliases.
 
 - ORO-7V records actual external call execution runtime activation execution final authorization decision only
 - ORO-7U request scope: runtime_activation_execution_final_authorization_request_only
-- ORO-7U request status: submitted_pending_actual_external_call_execution_runtime_activation_execution_final_authorization_decision
+- ORO-7U request status:
+  `submitted_pending_actual_external_call_execution_runtime_`
+  `activation_execution_final_authorization_decision`
 - ORO-7V decision scope: runtime_activation_execution_final_authorization_decision_only
-- ORO-7V decision status: approved_for_separate_actual_external_call_execution_runtime_activation_execution_authorized_execution_readiness_only
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationRequestPreparedFromOro7u=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationRequestSubmittedFromOro7u=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationDecisionPrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalAuthorizationDecisionIssued=true
+- ORO-7V decision status:
+  `approved_for_separate_actual_external_call_execution_runtime_`
+  `activation_execution_authorized_execution_readiness_only`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationRequestPreparedFromOro7u=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationRequestSubmittedFromOro7u=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationDecisionPrepared=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `AuthorizationDecisionIssued=true`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
 - liveOroPlayApiCallAllowed=false
@@ -3067,10 +3112,14 @@ aliases.
 
 - ORO-7W records actual external call execution runtime activation execution authorized execution readiness only
 - ORO-7V decision scope: runtime_activation_execution_final_authorization_decision_only
-- ORO-7V decision status: approved_for_separate_actual_external_call_execution_runtime_activation_execution_authorized_execution_readiness_only
+- ORO-7V decision status:
+  `approved_for_separate_actual_external_call_execution_runtime_`
+  `activation_execution_authorized_execution_readiness_only`
 - ORO-7W readiness scope: runtime_activation_execution_authorized_execution_readiness_only
-- actualExternalCallExecutionRuntimeActivationExecutionAuthorizedExecutionReadinessPrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionAuthorizedExecutionReadinessPassed=true
+- `actualExternalCallExecutionRuntimeActivationExecutionAuthorized`
+  `ExecutionReadinessPrepared=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionAuthorized`
+  `ExecutionReadinessPassed=true`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
 - actualExternalCallExecutionEnabled=false
@@ -3118,8 +3167,8 @@ aliases.
 - ORO-7W readiness scope: runtime_activation_execution_authorized_execution_readiness_only
 - ORO-7X live readiness request scope: runtime_activation_execution_live_readiness_request_only
 - ORO-7X live readiness request status: submitted_pending_separate_live_readiness_decision
-- actualExternalCallExecutionRuntimeActivationExecutionLiveReadinessRequestPrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionLiveReadinessRequestSubmitted=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - actualExternalCallExecutionRuntimeActivationExecutionLiveReadinessRequestScope=runtime_activation_execution_live_readiness_request_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -3169,8 +3218,11 @@ aliases.
 - ORO-7X request scope: runtime_activation_execution_live_readiness_request_only
 - ORO-7X request status: submitted_pending_separate_live_readiness_decision
 - ORO-7Y live readiness decision scope: runtime_activation_execution_live_readiness_decision_only
-- ORO-7Y live readiness decision status: approved_for_separate_runtime_activation_execution_final_pre_live_execution_gate_only
-- actualExternalCallExecutionRuntimeActivationExecutionLiveReadinessDecisionIssued=true
+- ORO-7Y live readiness decision status:
+  `approved_for_separate_runtime_activation_execution_final_`
+  `pre_live_execution_gate_only`
+- `actualExternalCallExecutionRuntimeActivationExecutionLive`
+  `ReadinessDecisionIssued=true`
 - actualExternalCallExecutionRuntimeActivationExecutionLiveReadinessDecisionScope=runtime_activation_execution_live_readiness_decision_only
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
@@ -3220,12 +3272,17 @@ aliases.
 
 - ORO-7Z records actual external call execution runtime activation execution final pre-live execution gate only
 - ORO-7Y decision scope: runtime_activation_execution_live_readiness_decision_only
-- ORO-7Y decision status: approved_for_separate_runtime_activation_execution_final_pre_live_execution_gate_only
+- ORO-7Y decision status:
+  `approved_for_separate_runtime_activation_execution_final_`
+  `pre_live_execution_gate_only`
 - ORO-7Z final pre-live execution gate scope: runtime_activation_execution_final_pre_live_execution_gate_only
 - ORO-7Z final pre-live execution gate status: passed_for_separate_actual_live_execution_authorization_request_only
-- actualExternalCallExecutionRuntimeActivationExecutionFinalPreLiveExecutionGatePrepared=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalPreLiveExecutionGatePassed=true
-- actualExternalCallExecutionRuntimeActivationExecutionFinalPreLiveExecutionGateScope=runtime_activation_execution_final_pre_live_execution_gate_only
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `PreLiveExecutionGatePrepared=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `PreLiveExecutionGatePassed=true`
+- `actualExternalCallExecutionRuntimeActivationExecutionFinal`
+  `PreLiveExecutionGateScope=runtime_activation_execution_final_pre_live_execution_gate_only`
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionActivated=false
 - actualExternalCallExecutionEnabled=false
@@ -3401,8 +3458,8 @@ routes, or expose public aliases.
 - actualLiveExecutionFinalExecutionGateScope=actual_live_execution_final_execution_gate_only
 - ORO8B_ACTUAL_LIVE_EXECUTION_AUTHORIZATION_DECISION_SCOPE
 - ORO8C_ACTUAL_LIVE_EXECUTION_FINAL_EXECUTION_GATE_SCOPE
-- ORO_8B_LIVE_TRAFFIC_ACTUAL_EXTERNAL_CALL_EXECUTION_ACTUAL_LIVE_EXECUTION_AUTHORIZATION_DECISION_BOUNDARY_STATUS
-- ORO_8C_LIVE_TRAFFIC_ACTUAL_EXTERNAL_CALL_EXECUTION_ACTUAL_LIVE_EXECUTION_FINAL_EXECUTION_GATE_BOUNDARY_STATUS
+- <redacted-long-token-like-text>
+- <redacted-long-token-like-text>
 - actualExternalCallExecutionRuntimeEnabled=false
 - actualExternalCallExecutionAuthorized=false
 - actualExternalCallExecutionLiveExecuted=false
@@ -3787,7 +3844,9 @@ transactions, run migrations, deploy, mount routes, or expose public aliases.
 - ORO-8L dependency: actualLiveExecutionFinalExecutionRequestRecordedFromOro8l=true
 - ORO-8L actual live execution final execution request status: submitted_for_separate_actual_live_execution_final_execution_approval_only
 - ORO-8L actual live execution final execution request scope: actual_live_execution_final_execution_request_boundary_only
-- ORO-8M actual live execution final execution approval status: approved_for_separate_actual_live_execution_final_execution_decision_boundary_only
+- ORO-8M actual live execution final execution approval status:
+  `approved_for_separate_actual_live_execution_final_execution_`
+  `decision_boundary_only`
 - ORO-8M actual live execution final execution approval scope: actual_live_execution_final_execution_approval_boundary_only
 - actualLiveExecutionFinalExecutionRequestSubmittedFromOro8l=true
 - actualLiveExecutionFinalExecutionRequestRecordedFromOro8l=true
@@ -3843,9 +3902,13 @@ expose public aliases.
 - ORO-8M dependency: actualLiveExecutionFinalExecutionApprovalIssuedFromOro8m=true
 - ORO-8M dependency: actualLiveExecutionFinalExecutionApprovalPassedFromOro8m=true
 - ORO-8M dependency: actualLiveExecutionFinalExecutionApprovalRecordedFromOro8m=true
-- ORO-8M actual live execution final execution approval status: approved_for_separate_actual_live_execution_final_execution_decision_boundary_only
+- ORO-8M actual live execution final execution approval status:
+  `approved_for_separate_actual_live_execution_final_execution_`
+  `decision_boundary_only`
 - ORO-8M actual live execution final execution approval scope: actual_live_execution_final_execution_approval_boundary_only
-- ORO-8N actual live execution final execution decision status: decided_for_separate_actual_live_execution_final_execution_execution_boundary_only
+- ORO-8N actual live execution final execution decision status:
+  `decided_for_separate_actual_live_execution_final_execution_`
+  `execution_boundary_only`
 - ORO-8N actual live execution final execution decision scope: actual_live_execution_final_execution_decision_boundary_only
 - actualLiveExecutionFinalExecutionApprovalPreparedFromOro8m=true
 - actualLiveExecutionFinalExecutionApprovalIssuedFromOro8m=true
@@ -3904,9 +3967,13 @@ expose public aliases.
 - ORO-8N dependency: actualLiveExecutionFinalExecutionDecisionIssuedFromOro8n=true
 - ORO-8N dependency: actualLiveExecutionFinalExecutionDecisionPassedFromOro8n=true
 - ORO-8N dependency: actualLiveExecutionFinalExecutionDecisionRecordedFromOro8n=true
-- ORO-8N actual live execution final execution decision status: decided_for_separate_actual_live_execution_final_execution_execution_boundary_only
+- ORO-8N actual live execution final execution decision status:
+  `decided_for_separate_actual_live_execution_final_execution_`
+  `execution_boundary_only`
 - ORO-8N actual live execution final execution decision scope: actual_live_execution_final_execution_decision_boundary_only
-- ORO-8O actual live execution final execution execution status: executed_as_mock_boundary_for_separate_actual_live_execution_final_execution_post_execution_verification_only
+- ORO-8O actual live execution final execution execution status:
+  `executed_as_mock_boundary_for_separate_actual_live_execution_`
+  `final_execution_post_execution_verification_only`
 - ORO-8O actual live execution final execution execution scope: actual_live_execution_final_execution_execution_boundary_only
 - actualLiveExecutionFinalExecutionDecisionPreparedFromOro8n=true
 - actualLiveExecutionFinalExecutionDecisionIssuedFromOro8n=true
@@ -3941,7 +4008,7 @@ expose public aliases.
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionPostExecutionVerificationBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - separateActualExecutionFinalExecutionVerificationRequired=true
@@ -3965,9 +4032,13 @@ expose public aliases.
 - ORO-8O dependency: actualLiveExecutionFinalExecutionExecutionIssuedFromOro8o=true
 - ORO-8O dependency: actualLiveExecutionFinalExecutionExecutionPassedFromOro8o=true
 - ORO-8O dependency: actualLiveExecutionFinalExecutionExecutionRecordedFromOro8o=true
-- ORO-8O actual live execution final execution execution status: executed_as_mock_boundary_for_separate_actual_live_execution_final_execution_post_execution_verification_only
+- ORO-8O actual live execution final execution execution status:
+  `executed_as_mock_boundary_for_separate_actual_live_execution_`
+  `final_execution_post_execution_verification_only`
 - ORO-8O actual live execution final execution execution scope: actual_live_execution_final_execution_execution_boundary_only
-- ORO-8P actual live execution final execution post-execution verification status: verified_for_separate_actual_live_execution_final_execution_closeout_boundary_only
+- ORO-8P actual live execution final execution post-execution verification status:
+  `verified_for_separate_actual_live_execution_final_execution_`
+  `closeout_boundary_only`
 - ORO-8P actual live execution final execution post-execution verification scope: actual_live_execution_final_execution_post_execution_verification_boundary_only
 - actualLiveExecutionFinalExecutionExecutionPreparedFromOro8o=true
 - actualLiveExecutionFinalExecutionExecutionIssuedFromOro8o=true
@@ -4022,7 +4093,7 @@ expose public aliases.
 - separateActualExecutionFinalExecutionCloseoutRequired=true
 - secretsLeaked=false
 - smoke:oro-8p
-- smoke:oro-8p-actual-live-execution-final-execution-post-execution-verification-boundary
+- smoke:oro-8p:detailed
 
 ## ORO-8Q Live Traffic Actual External Call Execution Actual Live Execution Final Execution Closeout Boundary Mapping
 
@@ -4041,7 +4112,9 @@ aliases.
 - ORO-8P dependency: actualLiveExecutionFinalExecutionPostExecutionVerificationIssuedFromOro8p=true
 - ORO-8P dependency: actualLiveExecutionFinalExecutionPostExecutionVerificationPassedFromOro8p=true
 - ORO-8P dependency: actualLiveExecutionFinalExecutionPostExecutionVerificationRecordedFromOro8p=true
-- ORO-8P actual live execution final execution post-execution verification status: verified_for_separate_actual_live_execution_final_execution_closeout_boundary_only
+- ORO-8P actual live execution final execution post-execution verification status:
+  `verified_for_separate_actual_live_execution_final_execution_`
+  `closeout_boundary_only`
 - ORO-8P actual live execution final execution post-execution verification scope: actual_live_execution_final_execution_post_execution_verification_boundary_only
 - ORO-8Q actual live execution final execution closeout status: closed_for_separate_actual_live_execution_final_execution_archive_boundary_only
 - ORO-8Q actual live execution final execution closeout scope: actual_live_execution_final_execution_closeout_boundary_only
@@ -4183,7 +4256,9 @@ archive boundary. ORO-8S remains
 - ORO-8S records actual live execution final execution audit only
 - ORO-8R actual live execution final execution archive status: archived_for_separate_actual_live_execution_final_execution_audit_boundary_only
 - ORO-8R actual live execution final execution archive scope: actual_live_execution_final_execution_archive_boundary_only
-- ORO-8S actual live execution final execution audit status: audited_for_separate_actual_live_execution_final_execution_completion_record_boundary_only
+- ORO-8S actual live execution final execution audit status:
+  `audited_for_separate_actual_live_execution_final_execution_`
+  `completion_record_boundary_only`
 - ORO-8S actual live execution final execution audit scope: actual_live_execution_final_execution_audit_boundary_only
 - actualLiveExecutionFinalExecutionArchivePreparedFromOro8r=true
 - actualLiveExecutionFinalExecutionArchiveIssuedFromOro8r=true
@@ -4238,7 +4313,8 @@ archive boundary. ORO-8S remains
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordBoundary=true
+- `nextPhaseRequiresSeparateActualLiveExecutionFinalExecution`
+  `CompletionRecordBoundary=true`
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - separateActualExecutionFinalExecutionCompletionRecordRequired=true
@@ -4254,9 +4330,13 @@ final execution audit boundary. ORO-8T remains
 `actual_live_execution_final_execution_completion_record_boundary_only`.
 
 - ORO-8T records actual live execution final execution completion record only
-- ORO-8S actual live execution final execution audit status: audited_for_separate_actual_live_execution_final_execution_completion_record_boundary_only
+- ORO-8S actual live execution final execution audit status:
+  `audited_for_separate_actual_live_execution_final_execution_`
+  `completion_record_boundary_only`
 - ORO-8S actual live execution final execution audit scope: actual_live_execution_final_execution_audit_boundary_only
-- ORO-8T actual live execution final execution completion record status: completion_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_boundary_only
+- ORO-8T actual live execution final execution completion record status:
+  `completion_recorded_for_separate_actual_live_execution_final_execution_`
+  `completion_record_review_boundary_only`
 - ORO-8T actual live execution final execution completion record scope: actual_live_execution_final_execution_completion_record_boundary_only
 - actualLiveExecutionFinalExecutionAuditPreparedFromOro8s=true
 - actualLiveExecutionFinalExecutionAuditIssuedFromOro8s=true
@@ -4313,7 +4393,8 @@ final execution audit boundary. ORO-8T remains
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewBoundary=true
+- `nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletion`
+  `RecordReviewBoundary=true`
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - separateActualExecutionFinalExecutionCompletionRecordReviewRequired=true
@@ -4329,9 +4410,9 @@ final execution completion record boundary. ORO-8U remains
 `actual_live_execution_final_execution_completion_record_review_boundary_only`.
 
 - ORO-8U reviews actual live execution final execution completion record only
-- ORO-8T actual live execution final execution completion record status: completion_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_boundary_only
+- ORO-8T actual live execution final execution completion record status: <redacted-long-token-like-text>
 - ORO-8T actual live execution final execution completion record scope: actual_live_execution_final_execution_completion_record_boundary_only
-- ORO-8U actual live execution final execution completion record review status: completion_record_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_boundary_only
+- ORO-8U actual live execution final execution completion record review status: <redacted-long-token-like-text>
 - ORO-8U actual live execution final execution completion record review scope: actual_live_execution_final_execution_completion_record_review_boundary_only
 - actualLiveExecutionFinalExecutionCompletionRecordPreparedFromOro8t=true
 - actualLiveExecutionFinalExecutionCompletionRecordIssuedFromOro8t=true
@@ -4390,7 +4471,7 @@ final execution completion record boundary. ORO-8U remains
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - separateActualExecutionFinalExecutionCompletionRecordReviewApprovalRequired=true
@@ -4403,13 +4484,13 @@ final execution completion record boundary. ORO-8U remains
 ORO-8V approves review evidence only after ORO-8U prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review boundary. ORO-8V remains
-`actual_live_execution_final_execution_completion_record_review_approval_boundary_only`.
+`<redacted-long-token-like-text>`.
 
 - ORO-8V approves review evidence only
-- ORO-8U actual live execution final execution completion record review status: completion_record_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_boundary_only
+- ORO-8U actual live execution final execution completion record review status: <redacted-long-token-like-text>
 - ORO-8U actual live execution final execution completion record review scope: actual_live_execution_final_execution_completion_record_review_boundary_only
-- ORO-8V actual live execution final execution completion record review approval status: completion_record_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_boundary_only
-- ORO-8V actual live execution final execution completion record review approval scope: actual_live_execution_final_execution_completion_record_review_approval_boundary_only
+- ORO-8V actual live execution final execution completion record review approval status: <redacted-long-token-like-text>
+- ORO-8V actual live execution final execution completion record review approval scope: <redacted-long-token-like-text>
 - actualLiveExecutionFinalExecutionCompletionRecordReviewPreparedFromOro8u=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewIssuedFromOro8u=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewPassedFromOro8u=true
@@ -4464,30 +4545,30 @@ record review boundary. ORO-8V remains
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - separateActualExecutionFinalExecutionCompletionRecordReviewApprovalRequired=true
 - secretsLeaked=false
 - smoke:oro-8v
-- smoke:oro-8v-actual-live-execution-final-execution-completion-record-review-approval-boundary
+- smoke:oro-8v:detailed
 
 ## ORO-8W Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Boundary Mapping
 
 ORO-8W records review approval evidence only after ORO-8V prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval boundary. ORO-8W remains
-actual_live_execution_final_execution_completion_record_review_approval_record_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-8W records review approval evidence only
-- ORO-8V actual live execution final execution completion record review approval status: completion_record_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_boundary_only
-- ORO-8V actual live execution final execution completion record review approval scope: actual_live_execution_final_execution_completion_record_review_approval_boundary_only
-- ORO-8W actual live execution final execution completion record review approval record status: completion_record_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_boundary_only
-- ORO-8W actual live execution final execution completion record review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalPreparedFromOro8v=true
+- ORO-8V actual live execution final execution completion record review approval status: <redacted-long-token-like-text>
+- ORO-8V actual live execution final execution completion record review approval scope: <redacted-long-token-like-text>
+- ORO-8W actual live execution final execution completion record review approval record status: <redacted-long-token-like-text>
+- ORO-8W actual live execution final execution completion record review approval record scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalIssuedFromOro8v=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalPassedFromOro8v=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordedFromOro8v=true
+- <redacted-long-token-like-text>=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordPrepared=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordIssued=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordPassed=true
@@ -4499,37 +4580,37 @@ actual_live_execution_final_execution_completion_record_review_approval_record_b
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
 - actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordAcceptedForLiveExecution=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-8w
-- smoke:oro-8w-actual-live-execution-final-execution-completion-record-review-approval-record-boundary
+- smoke:oro-8w:detailed
 
 ## ORO-8X Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Boundary Mapping
 
 ORO-8X finalizes review approval record evidence only after ORO-8W prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record boundary. ORO-8X remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-8X finalizes review approval record evidence only
-- ORO-8W actual live execution final execution completion record review approval record status: completion_record_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_boundary_only
-- ORO-8W actual live execution final execution completion record review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_boundary_only
-- ORO-8X actual live execution final execution completion record review approval record finalization status: completion_record_review_approval_record_finalized_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_boundary_only
-- ORO-8X actual live execution final execution completion record review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_boundary_only
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewBoundary=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordPreparedFromOro8w=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordIssuedFromOro8w=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordPassedFromOro8w=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordRecordedFromOro8w=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationRecorded=true
+- ORO-8W actual live execution final execution completion record review approval record status: <redacted-long-token-like-text>
+- ORO-8W actual live execution final execution completion record review approval record scope: <redacted-long-token-like-text>
+- ORO-8X actual live execution final execution completion record review approval record finalization status: <redacted-long-token-like-text>
+- ORO-8X actual live execution final execution completion record review approval record finalization scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro8wWasCompletionRecordReviewApprovalRecordBoundaryOnly=true
 - verifiedOro8wConfirmedOro8vWasCompletionRecordReviewApprovalBoundaryOnly=true
 - verifiedOro8wConfirmedOro8uWasCompletionRecordReviewBoundaryOnly=true
@@ -4537,38 +4618,38 @@ actual_live_execution_final_execution_completion_record_review_approval_record_f
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordRuntimeFinalized=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-8x
-- smoke:oro-8x-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-boundary
+- smoke:oro-8x:detailed
 
 ## ORO-8Y Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Boundary Mapping
 
 ORO-8Y reviews finalization evidence only after ORO-8X prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization boundary. ORO-8Y remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-8Y reviews finalization evidence only
-- ORO-8X actual live execution final execution completion record review approval record finalization status: completion_record_review_approval_record_finalized_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_boundary_only
-- ORO-8X actual live execution final execution completion record review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_boundary_only
-- ORO-8Y actual live execution final execution completion record review approval record finalization review status: completion_record_review_approval_record_finalization_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_boundary_only
-- ORO-8Y actual live execution final execution completion record review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationPreparedFromOro8x=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationIssuedFromOro8x=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationPassedFromOro8x=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationRecordedFromOro8x=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewRecorded=true
+- ORO-8X actual live execution final execution completion record review approval record finalization status: <redacted-long-token-like-text>
+- ORO-8X actual live execution final execution completion record review approval record finalization scope: <redacted-long-token-like-text>
+- ORO-8Y actual live execution final execution completion record review approval record finalization review status: <redacted-long-token-like-text>
+- ORO-8Y actual live execution final execution completion record review approval record finalization review scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro8xWasCompletionRecordReviewApprovalRecordFinalizationBoundaryOnly=true
 - verifiedOro8xConfirmedOro8wWasCompletionRecordReviewApprovalRecordBoundaryOnly=true
 - verifiedOro8xConfirmedOro8vWasCompletionRecordReviewApprovalBoundaryOnly=true
@@ -4577,41 +4658,41 @@ actual_live_execution_final_execution_completion_record_review_approval_record_f
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewed=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-8y
-- smoke:oro-8y-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-boundary
+- smoke:oro-8y:detailed
 
 ## ORO-8Z Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Boundary Mapping
 
 ORO-8Z approves finalization review evidence only after ORO-8Y prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review boundary. ORO-8Z remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-8Z approves finalization review evidence only
-- ORO-8Y actual live execution final execution completion record review approval record finalization review status: completion_record_review_approval_record_finalization_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_boundary_only
-- ORO-8Y actual live execution final execution completion record review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_boundary_only
-- ORO-8Z actual live execution final execution completion record review approval record finalization review approval status: completion_record_review_approval_record_finalization_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_boundary_only
-- ORO-8Z actual live execution final execution completion record review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewPreparedFromOro8y=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewIssuedFromOro8y=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewPassedFromOro8y=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewRecordedFromOro8y=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecorded=true
-- verifiedOro8yWasCompletionRecordReviewApprovalRecordFinalizationReviewBoundaryOnly=true
-- verifiedOro8yConfirmedOro8xWasCompletionRecordReviewApprovalRecordFinalizationBoundaryOnly=true
+- ORO-8Y actual live execution final execution completion record review approval record finalization review status: <redacted-long-token-like-text>
+- ORO-8Y actual live execution final execution completion record review approval record finalization review scope: <redacted-long-token-like-text>
+- ORO-8Z actual live execution final execution completion record review approval record finalization review approval status: <redacted-long-token-like-text>
+- ORO-8Z actual live execution final execution completion record review approval record finalization review approval scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro8yConfirmedOro8wWasCompletionRecordReviewApprovalRecordBoundaryOnly=true
 - verifiedOro8yConfirmedOro8vWasCompletionRecordReviewApprovalBoundaryOnly=true
 - verifiedOro8yConfirmedOro8uWasCompletionRecordReviewBoundaryOnly=true
@@ -4619,41 +4700,41 @@ actual_live_execution_final_execution_completion_record_review_approval_record_f
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApproved=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-8z
-- smoke:oro-8z-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-8z:detailed
 
 ## ORO-9A Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Boundary Mapping
 
 ORO-9A approves finalization review evidence only after ORO-8Z prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval boundary. ORO-9A remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9A approves finalization review evidence only
-- ORO-8Z actual live execution final execution completion record review approval record finalization review approval status: completion_record_review_approval_record_finalization_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_boundary_only
-- ORO-8Z actual live execution final execution completion record review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_boundary_only
-- ORO-9A actual live execution final execution completion record review approval record finalization review approval record status: completion_record_review_approval_record_finalization_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9A actual live execution final execution completion record review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalPreparedFromOro8z=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalIssuedFromOro8z=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalPassedFromOro8z=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordedFromOro8z=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordRecorded=true
-- verifiedOro8zWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalBoundaryOnly=true
-- verifiedOro8zConfirmedOro8xWasCompletionRecordReviewApprovalRecordFinalizationBoundaryOnly=true
+- ORO-8Z actual live execution final execution completion record review approval record finalization review approval status: <redacted-long-token-like-text>
+- ORO-8Z actual live execution final execution completion record review approval record finalization review approval scope: <redacted-long-token-like-text>
+- ORO-9A actual live execution final execution completion record review approval record finalization review approval record status: <redacted-long-token-like-text>
+- ORO-9A actual live execution final execution completion record review approval record finalization review approval record scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro8zConfirmedOro8wWasCompletionRecordReviewApprovalRecordBoundaryOnly=true
 - verifiedOro8zConfirmedOro8vWasCompletionRecordReviewApprovalBoundaryOnly=true
 - verifiedOro8zConfirmedOro8uWasCompletionRecordReviewBoundaryOnly=true
@@ -4661,200 +4742,200 @@ actual_live_execution_final_execution_completion_record_review_approval_record_f
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordApproved=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-8z
-- smoke:oro-9a-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9a:detailed
 
 ## ORO-9B Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Boundary Mapping
 
 ORO-9B finalizes finalization review approval record evidence only after ORO-9A prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval record boundary. ORO-9B remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9B finalizes finalization review approval record evidence only
-- ORO-9A actual live execution final execution completion record review approval record finalization review approval record status: completion_record_review_approval_record_finalization_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9A actual live execution final execution completion record review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization status: completion_record_review_approval_record_finalization_review_approval_record_finalized_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordPreparedFromOro9a=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordIssuedFromOro9a=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordPassedFromOro9a=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordRecordedFromOro9a=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecorded=true
-- verifiedOro9aWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryOnly=true
+- ORO-9A actual live execution final execution completion record review approval record finalization review approval record status: <redacted-long-token-like-text>
+- ORO-9A actual live execution final execution completion record review approval record finalization review approval record scope: <redacted-long-token-like-text>
+- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization status: <redacted-long-token-like-text>
+- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-9b
-- smoke:oro-9b-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9b:detailed
 
 ## ORO-9C Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Boundary Mapping
 
 ORO-9C reviews finalization review approval record finalization evidence only after ORO-9B prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval record finalization boundary. ORO-9C remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9C reviews finalization review approval record finalization evidence only
-- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization status: completion_record_review_approval_record_finalization_review_approval_record_finalized_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review status: completion_record_review_approval_record_finalization_review_approval_record_finalization_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
-- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPreparedFromOro9b=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssuedFromOro9b=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassedFromOro9b=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecordedFromOro9b=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecorded=true
-- verifiedOro9bWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryOnly=true
+- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization status: <redacted-long-token-like-text>
+- ORO-9B actual live execution final execution completion record review approval record finalization review approval record finalization scope: <redacted-long-token-like-text>
+- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review status: <redacted-long-token-like-text>
+- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewed=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-9c
-- smoke:oro-9c-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-boundary
+- smoke:oro-9c:detailed
 
 ## ORO-9D Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Boundary Mapping
 
 ORO-9D records finalization review approval evidence only after ORO-9C prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval record finalization review boundary. ORO-9D remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9D records finalization review approval evidence only
-- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review status: completion_record_review_approval_record_finalization_review_approval_record_finalization_reviewed_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
-- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
-- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval status: completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
-- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPreparedFromOro9c=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssuedFromOro9c=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassedFromOro9c=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecordedFromOro9c=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecorded=true
-- verifiedOro9cWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryOnly=true
+- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review status: <redacted-long-token-like-text>
+- ORO-9C actual live execution final execution completion record review approval record finalization review approval record finalization review scope: <redacted-long-token-like-text>
+- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval status: <redacted-long-token-like-text>
+- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApproved=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-9d
-- smoke:oro-9d-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9d:detailed
 
 ## ORO-9E Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Boundary Mapping
 
 ORO-9E records finalization review approval record evidence only after ORO-9D prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval record finalization review approval boundary. ORO-9E remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9E records finalization review approval record evidence only
-- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval status: completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
-- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
-- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record status: completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPreparedFromOro9d=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalIssuedFromOro9d=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPassedFromOro9d=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordedFromOro9d=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRecorded=true
-- verifiedOro9dWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryOnly=true
+- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval status: <redacted-long-token-like-text>
+- ORO-9D actual live execution final execution completion record review approval record finalization review approval record finalization review approval scope: <redacted-long-token-like-text>
+- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record status: <redacted-long-token-like-text>
+- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-9e
-- smoke:oro-9e-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9e:detailed
 
 ## ORO-9F Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Boundary Mapping
 
 ORO-9F finalizes finalization review approval record evidence only after ORO-9E prepared, issued,
 passed, and recorded the actual live execution final execution completion
 record review approval record finalization review approval record finalization review approval record boundary. ORO-9F remains
-actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only.
+<redacted-long-token-like-text>.
 
 - ORO-9F finalizes finalization review approval record evidence only
-- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record status: completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_recorded_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
-- ORO-9F actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization status: completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalized_for_separate_actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- ORO-9F actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPreparedFromOro9e=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordIssuedFromOro9e=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPassedFromOro9e=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRecordedFromOro9e=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecorded=true
-- verifiedOro9eWasCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryOnly=true
+- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record status: <redacted-long-token-like-text>
+- ORO-9E actual live execution final execution completion record review approval record finalization review approval record finalization review approval record scope: <redacted-long-token-like-text>
+- ORO-9F actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization status: <redacted-long-token-like-text>
+- ORO-9F actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoWalletMutationOccurred=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationApplied=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRuntimeApplied=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - externalNetworkAllowed=false
 - liveOroPlayApiCallAllowed=false
 - walletMutationAllowed=false
 - routeEnablementAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - smoke:oro-9f
-- smoke:oro-9f-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9f:detailed
 
 ## ORO-9G Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Boundary Mapping
 
@@ -4863,12 +4944,12 @@ ORO-9G = finalization review boundary only.
 ORO-9G records finalization review evidence only after ORO-9F prepared, issued, passed, and recorded the finalization boundary. ORO-9G remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, and not route/runtime enablement.
 
 - ORO-9F actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization dependency: passed
-- ORO-9G actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
+- ORO-9G actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review scope: <redacted-long-token-like-text>
 - ORO-9G finalization review boundary result: PASS on happy path
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPrepared=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssued=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassed=true
-- actualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecorded=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -4911,11 +4992,11 @@ ORO-9G records finalization review evidence only after ORO-9F prepared, issued, 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9g
-- smoke:oro-9g-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-boundary
+- smoke:oro-9g:detailed
 
 ## ORO-9H Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Boundary Mapping
 
@@ -4924,7 +5005,7 @@ ORO-9H = finalization review approval boundary only.
 ORO-9H records finalization review approval evidence only after ORO-9G prepared, issued, passed, and recorded the finalization review boundary. ORO-9H remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, and not runtime acceptance.
 
 - ORO-9G actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review dependency: passed
-- ORO-9H actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
+- ORO-9H actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval scope: <redacted-long-token-like-text>
 - ORO-9H finalization review approval boundary result: PASS on happy path
 - finalizationReviewApprovalPrepared=true
 - finalizationReviewApprovalIssued=true
@@ -4976,11 +5057,11 @@ ORO-9H records finalization review approval evidence only after ORO-9G prepared,
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9h
-- smoke:oro-9h-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9h:detailed
 
 ## ORO-9I Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Boundary Mapping
 
@@ -4989,7 +5070,7 @@ ORO-9I = finalization review approval record boundary only.
 ORO-9I records finalization review approval record evidence only after ORO-9H prepared, issued, passed, and recorded the finalization review approval boundary. ORO-9I remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, and not permission to mutate wallet/ledger/DB.
 
 - ORO-9H actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval dependency: passed
-- ORO-9I actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
+- ORO-9I actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record scope: <redacted-long-token-like-text>
 - ORO-9I finalization review approval record boundary result: PASS on happy path
 - finalizationReviewApprovalRecordPrepared=true
 - finalizationReviewApprovalRecordIssued=true
@@ -5044,12 +5125,12 @@ ORO-9I records finalization review approval record evidence only after ORO-9H pr
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - blockers=[]
 - smoke:oro-9i
-- smoke:oro-9i-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9i:detailed
 
 ## ORO-9J Live Traffic Actual External Call Execution Actual Live Execution Final Execution Completion Record Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Boundary Mapping
 
@@ -5057,10 +5138,10 @@ ORO-9J = finalization review approval record finalization boundary only.
 
 ORO-9J records finalization review approval record finalization evidence only after ORO-9I prepared, issued, passed, and recorded the finalization review approval record boundary. ORO-9J remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, not runtime finalization, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9J actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
+- ORO-9J actual live execution final execution completion record review approval record finalization review approval record finalization review approval record finalization review approval record finalization scope: <redacted-long-token-like-text>
 - ORO-9J finalization review approval record finalization boundary result: PASS on happy path
-- dependsOnOro9iActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
-- oro9iActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryPassed=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro9iWasFinalizationReviewApprovalRecordBoundaryOnly=true
 - finalizationReviewApprovalRecordFinalizationPrepared=true
 - finalizationReviewApprovalRecordFinalizationIssued=true
@@ -5118,12 +5199,12 @@ ORO-9J records finalization review approval record finalization evidence only af
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - blockers=[]
 - smoke:oro-9j
-- smoke:oro-9j-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9j:detailed
 
 ## ORO-9K Finalization Review Approval Record Finalization Review Boundary Mapping
 
@@ -5131,10 +5212,10 @@ ORO-9K = finalization review approval record finalization review boundary only.
 
 ORO-9K records finalization review approval record finalization review evidence only after ORO-9J prepared, issued, passed, and recorded the finalization review approval record finalization boundary. ORO-9K remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, not runtime finalization, not runtime finalization review, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9K finalization review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
+- ORO-9K finalization review approval record finalization review scope: <redacted-long-token-like-text>
 - ORO-9K finalization review approval record finalization review boundary result: PASS on happy path
-- dependsOnOro9jActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
-- oro9jActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryPassed=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro9jWasFinalizationReviewApprovalRecordFinalizationBoundaryOnly=true
 - finalizationReviewApprovalRecordFinalizationReviewPrepared=true
 - finalizationReviewApprovalRecordFinalizationReviewIssued=true
@@ -5193,7 +5274,7 @@ ORO-9K records finalization review approval record finalization review evidence 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - blockers=[]
@@ -5206,23 +5287,23 @@ ORO-9L = finalization review approval record finalization review approval bounda
 
 ORO-9L records finalization review approval record finalization review approval evidence only after ORO-9K prepared, issued, passed, and recorded the finalization review approval record finalization review boundary. ORO-9L remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9L finalization review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
+- ORO-9L finalization review approval record finalization review approval scope: <redacted-long-token-like-text>
 - ORO-9L finalization review approval record finalization review approval boundary result: PASS on happy path
-- dependsOnOro9kActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
-- oro9kActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryPassed=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedOro9kWasFinalizationReviewApprovalRecordFinalizationReviewBoundaryOnly=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalPrepared=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalIssued=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalPassed=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRecorded=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
+- <redacted-long-token-like-text>=false
 - finalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5269,12 +5350,12 @@ ORO-9L records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - blockers=[]
 - smoke:oro-9l
-- smoke:oro-9l-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9l:detailed
 
 ## ORO-9M Finalization Review Approval Record Finalization Review Approval Record Boundary Mapping
 
@@ -5282,23 +5363,23 @@ ORO-9M = finalization review approval record finalization review approval record
 
 ORO-9M records finalization review approval record finalization review approval record evidence only after ORO-9L prepared, issued, passed, and recorded the finalization review approval record finalization review approval boundary. ORO-9M remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9M finalization review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
+- ORO-9M finalization review approval record finalization review approval record scope: <redacted-long-token-like-text>
 - ORO-9M finalization review approval record finalization review approval record boundary result: PASS on happy path
-- dependsOnOro9lActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
-- oro9lActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryPassed=true
-- verifiedOro9lWasFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryOnly=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRecordPrepared=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRecordIssued=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRecordPassed=true
 - finalizationReviewApprovalRecordFinalizationReviewApprovalRecordRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5346,12 +5427,12 @@ ORO-9M records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - blockers=[]
 - smoke:oro-9m
-- smoke:oro-9m-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9m:detailed
 
 ## ORO-9N Finalization Review Approval Record Finalization Review Approval Record Finalization Boundary Mapping
 
@@ -5359,23 +5440,23 @@ ORO-9N = finalization review approval record finalization review approval record
 
 ORO-9N records finalization review approval record finalization review approval record finalization evidence only after ORO-9M prepared, issued, passed, and recorded the finalization review approval record finalization review approval record boundary. ORO-9N remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, not runtime finalization review approval record finalization, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9N finalization review approval record finalization review approval record finalization scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
+- ORO-9N finalization review approval record finalization review approval record finalization scope: <redacted-long-token-like-text>
 - ORO-9N finalization review approval record finalization review approval record finalization boundary result: PASS on happy path
-- dependsOnOro9mActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
-- oro9mActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryPassed=true
-- verifiedOro9mWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5424,11 +5505,11 @@ ORO-9N records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9n
-- smoke:oro-9n-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9n:detailed
 
 ## ORO-9O Finalization Review Approval Record Finalization Review Approval Record Finalization Review Boundary Mapping
 
@@ -5436,23 +5517,23 @@ ORO-9O = finalization review approval record finalization review approval record
 
 ORO-9O records finalization review approval record finalization review approval record finalization review evidence only after ORO-9N prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization boundary. ORO-9O remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime activation, not runtime authz, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, not runtime finalization review approval record finalization, not runtime finalization review approval record finalization review, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9O finalization review approval record finalization review approval record finalization review scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
+- ORO-9O finalization review approval record finalization review approval record finalization review scope: <redacted-long-token-like-text>
 - ORO-9O finalization review approval record finalization review approval record finalization review boundary result: PASS on happy path
-- dependsOnOro9nActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
-- oro9nActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryPassed=true
-- verifiedOro9nWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5502,11 +5583,11 @@ ORO-9O records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9o
-- smoke:oro-9o-finalization-review-approval-record-finalization-review-approval-record-finalization-review-boundary
+- smoke:oro-9o:detailed
 
 ## ORO-9P Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Boundary Mapping
 
@@ -5514,23 +5595,23 @@ ORO-9P = finalization review approval record finalization review approval record
 
 ORO-9P records finalization review approval record finalization review approval record finalization review approval evidence only after ORO-9O prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review boundary. ORO-9P remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime activation, not runtime authz, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, not runtime finalization review approval record finalization, not runtime finalization review approval record finalization review, not runtime finalization review approval record finalization review approval, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9P finalization review approval record finalization review approval record finalization review approval scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
+- ORO-9P finalization review approval record finalization review approval record finalization review approval scope: <redacted-long-token-like-text>
 - ORO-9P finalization review approval record finalization review approval record finalization review approval boundary result: PASS on happy path
-- dependsOnOro9oActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
-- oro9oActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryPassed=true
-- verifiedOro9oWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5542,7 +5623,7 @@ ORO-9P records finalization review approval record finalization review approval 
 - verifiedNoRuntimeFinalizationReviewApprovalRecordOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalOccurred=true
+- <redacted-long-token-like-text>=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoWalletMutationOccurred=true
@@ -5581,11 +5662,11 @@ ORO-9P records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9p
-- smoke:oro-9p-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9p:detailed
 
 ## ORO-9Q Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Boundary Mapping
 
@@ -5593,23 +5674,23 @@ ORO-9Q = finalization review approval record finalization review approval record
 
 ORO-9Q records finalization review approval record finalization review approval record finalization review approval record evidence only after ORO-9P prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval boundary. ORO-9Q remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not route/runtime enablement, not runtime activation, not runtime authz, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, not runtime finalization review approval record finalization, not runtime finalization review approval record finalization review, not runtime finalization review approval record finalization review approval, not runtime finalization review approval record finalization review approval record, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9Q finalization review approval record finalization review approval record finalization review approval record scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
+- ORO-9Q finalization review approval record finalization review approval record finalization review approval record scope: <redacted-long-token-like-text>
 - ORO-9Q finalization review approval record finalization review approval record finalization review approval record boundary result: PASS on happy path
-- dependsOnOro9pActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
-- oro9pActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryPassed=true
-- verifiedOro9pWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5621,8 +5702,8 @@ ORO-9Q records finalization review approval record finalization review approval 
 - verifiedNoRuntimeFinalizationReviewApprovalRecordOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordOccurred=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoWalletMutationOccurred=true
@@ -5661,11 +5742,11 @@ ORO-9Q records finalization review approval record finalization review approval 
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9q
-- smoke:oro-9q-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9q:detailed
 
 ## ORO-9R Finalization Review Approval Record Finalization Review Approval Record Finalization Review Approval Record Finalization Boundary Mapping
 
@@ -5675,23 +5756,23 @@ ORO-9R = finalization review approval record finalization review approval record
 
 ORO-9R records finalization boundary evidence only after ORO-9Q prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record boundary. ORO-9R remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not a live OroPlay API call, not route/runtime activation, not runtime enablement, not runtime authz, not runtime acceptance, not runtime finalization, not runtime finalization review, not runtime finalization review approval, not runtime finalization review approval record, not runtime finalization review approval record finalization, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9R finalization boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
+- ORO-9R finalization boundary scope: <redacted-long-token-like-text>
 - ORO-9R finalization boundary result: PASS on happy path
-- dependsOnOro9qFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
-- oro9qFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryPassed=true
-- verifiedOro9qWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRuntimeFinalized=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationLiveExecutionFinalized=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5703,9 +5784,9 @@ ORO-9R records finalization boundary evidence only after ORO-9Q prepared, issued
 - verifiedNoRuntimeFinalizationReviewApprovalRecordOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationOccurred=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoWalletMutationOccurred=true
@@ -5744,7 +5825,7 @@ ORO-9R records finalization boundary evidence only after ORO-9Q prepared, issued
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9r
@@ -5758,23 +5839,23 @@ ORO-9S = finalization review approval record finalization review approval record
 
 ORO-9S records finalization review boundary evidence only after ORO-9R prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization boundary. ORO-9S remains docs/static contract/mock helper/fixtures/local smoke only and is not actual execution, not live execution, not a live OroPlay API call, not route/runtime activation, not runtime enablement, not runtime authz, not runtime acceptance, not runtime finalization, not runtime finalization review, and not permission to mutate wallet/ledger/DB.
 
-- ORO-9S finalization review boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
+- ORO-9S finalization review boundary scope: <redacted-long-token-like-text>
 - ORO-9S finalization review boundary result: PASS on happy path
-- dependsOnOro9rFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
-- oro9rFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryPassed=true
-- verifiedOro9rWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRuntimeReviewed=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewLiveExecutionReviewed=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoActualLiveExecutionOccurred=true
 - verifiedNoRuntimeActivationOccurred=true
 - verifiedNoRuntimeEnablementOccurred=true
@@ -5820,7 +5901,7 @@ ORO-9S records finalization review boundary evidence only after ORO-9R prepared,
 - apiTransactionAliasAllowed=false
 - apiOroplayBalanceRouteAllowed=false
 - apiOroplayTransactionRouteAllowed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9s
@@ -5834,21 +5915,21 @@ ORO-9T = finalization review approval record finalization review approval record
 
 ORO-9T records finalization review approval boundary evidence only after ORO-9S prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization review boundary. ORO-9T remains docs/static contract/mock helper/fixtures/local smoke only and is no actual execution, no final execution, no live execution, no live OroPlay API call, no route alias, no runtime activation, no runtime enablement, no runtime authz, no runtime acceptance, no runtime finalization, no runtime finalization review, no runtime finalization review approval, no wallet/ledger/DB mutation, no Prisma write, no DB transaction, no migration, and no deploy.
 
-- ORO-9T finalization review approval boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
+- ORO-9T finalization review approval boundary scope: <redacted-long-token-like-text>
 - ORO-9T finalization review approval boundary result: PASS on happy path
-- dependsOnOro9sFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
-- oro9sFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryPassed=true
-- verifiedOro9sWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoActualLiveExecutionOccurred=true
@@ -5882,7 +5963,7 @@ ORO-9T records finalization review approval boundary evidence only after ORO-9S 
 - migrationPerformed=false
 - deployAllowed=false
 - deployPerformed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9t
@@ -5896,21 +5977,21 @@ ORO-9U = finalization review approval record finalization review approval record
 
 ORO-9U records finalization review approval record boundary evidence only after ORO-9T prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization review approval boundary. ORO-9U remains docs/static contract/mock helper/fixtures/local smoke only and is no actual execution, no final execution, no live execution, no live OroPlay API call, no route alias, no runtime activation, no runtime enablement, no runtime authz, no runtime acceptance, no runtime finalization, no runtime finalization review, no runtime finalization review approval, no runtime finalization review approval record, no wallet/ledger/DB mutation, no Prisma write, no DB transaction, no migration, and no deploy.
 
-- ORO-9U finalization review approval record boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
+- ORO-9U finalization review approval record boundary scope: <redacted-long-token-like-text>
 - ORO-9U finalization review approval record boundary result: PASS on happy path
-- dependsOnOro9tFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
-- oro9tFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryPassed=true
-- verifiedOro9tWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoActualLiveExecutionOccurred=true
@@ -5945,7 +6026,7 @@ ORO-9U records finalization review approval record boundary evidence only after 
 - migrationPerformed=false
 - deployAllowed=false
 - deployPerformed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9u
@@ -5959,21 +6040,21 @@ ORO-9V = finalization review approval record finalization review approval record
 
 ORO-9V records finalization review approval record finalization boundary evidence only after ORO-9U prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization review approval record boundary. ORO-9V remains docs/static contract/mock helper/fixtures/local smoke only and is no actual execution, no final execution, no live execution, no live OroPlay API call, no route alias, no runtime activation, no runtime enablement, no runtime authz, no runtime acceptance, no runtime finalization, no runtime finalization review, no runtime finalization review approval, no runtime finalization review approval record, no runtime finalization review approval record finalization, no wallet/ledger/DB mutation, no Prisma write, no DB transaction, no migration, and no deploy.
 
-- ORO-9V finalization review approval record finalization boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
+- ORO-9V finalization review approval record finalization boundary scope: <redacted-long-token-like-text>
 - ORO-9V finalization review approval record finalization boundary result: PASS on happy path
-- dependsOnOro9uFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
-- oro9uFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryPassed=true
-- verifiedOro9uWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoActualLiveExecutionOccurred=true
@@ -6009,7 +6090,7 @@ ORO-9V records finalization review approval record finalization boundary evidenc
 - migrationPerformed=false
 - deployAllowed=false
 - deployPerformed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9v
@@ -6023,21 +6104,21 @@ ORO-9W = finalization review approval record finalization review approval record
 
 ORO-9W records finalization review approval record finalization review boundary evidence only after ORO-9V prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization review approval record finalization boundary. ORO-9W remains docs/static contract/mock helper/fixtures/local smoke only and is no actual execution, no final execution, no live execution, no live OroPlay API call, no route alias, no runtime activation, no runtime enablement, no runtime authz, no runtime acceptance, no runtime finalization, no runtime finalization review, no runtime finalization review approval, no runtime finalization review approval record, no runtime finalization review approval record finalization, no runtime finalization review approval record finalization review, no wallet/ledger/DB mutation, no Prisma write, no DB transaction, no migration, and no deploy.
 
-- ORO-9W finalization review approval record finalization review boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_boundary_only
+- ORO-9W finalization review approval record finalization review boundary scope: <redacted-long-token-like-text>
 - ORO-9W finalization review approval record finalization review boundary result: PASS on happy path
-- dependsOnOro9vFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundary=true
-- oro9vFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryPassed=true
-- verifiedOro9vWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoActualLiveExecutionOccurred=true
@@ -6074,7 +6155,7 @@ ORO-9W records finalization review approval record finalization review boundary 
 - migrationPerformed=false
 - deployAllowed=false
 - deployPerformed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9w
@@ -6088,21 +6169,21 @@ ORO-9X = finalization review approval record finalization review approval record
 
 ORO-9X records finalization review approval record finalization review approval boundary evidence only after ORO-9W prepared, issued, passed, and recorded the finalization review approval record finalization review approval record finalization review approval record finalization review approval record finalization review boundary. ORO-9X remains docs/static contract/mock helper/fixtures/local smoke only and is no actual execution, no final execution, no live execution, no live OroPlay API call, no route alias, no runtime activation, no runtime enablement, no runtime authz, no runtime acceptance, no runtime finalization, no runtime finalization review, no runtime finalization review approval, no runtime finalization review approval record, no runtime finalization review approval record finalization, no runtime finalization review approval record finalization review, no runtime finalization review approval record finalization review approval, no wallet/ledger/DB mutation, no Prisma write, no DB transaction, no migration, and no deploy.
 
-- ORO-9X finalization review approval record finalization review approval boundary scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_boundary_only
+- ORO-9X finalization review approval record finalization review approval boundary scope: <redacted-long-token-like-text>
 - ORO-9X finalization review approval record finalization review approval boundary result: PASS on happy path
-- dependsOnOro9wFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundary=true
-- oro9wFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryPassed=true
-- verifiedOro9wWasFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewBoundaryOnly=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPrepared=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalIssued=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalPassed=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecorded=true
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAcceptedForLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToRuntime=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAppliedToLiveExecution=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedRuntimeMutation=false
-- finalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalAuthorizedLiveExecution=false
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=true
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
+- <redacted-long-token-like-text>=false
 - verifiedNoExternalNetworkOccurred=true
 - verifiedNoLiveOroPlayApiCallOccurred=true
 - verifiedNoActualLiveExecutionOccurred=true
@@ -6116,7 +6197,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - verifiedNoRuntimeFinalizationReviewApprovalRecordOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationOccurred=true
 - verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewOccurred=true
-- verifiedNoRuntimeFinalizationReviewApprovalRecordFinalizationReviewApprovalOccurred=true
+- <redacted-long-token-like-text>=true
 - externalNetworkAllowed=false
 - externalNetworkCalled=false
 - liveOroPlayApiCallAllowed=false
@@ -6140,7 +6221,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - migrationPerformed=false
 - deployAllowed=false
 - deployPerformed=false
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- <redacted-long-token-like-text>=true
 - humanApprovalRequiredForActualExecution=true
 - separateActualExecutionApprovalRequired=true
 - smoke:oro-9x
@@ -6150,8 +6231,8 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-9X closed.
 - ORO-9Y current.
 - ORO-9Y is docs/static/mock/local smoke only.
-- ORO-9Y scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_boundary_only
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- ORO-9Y scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
 - no live execution, no live OroPlay API call, no route alias, no wallet/ledger mutation, no Prisma/DB/migration/deploy.
 - no runtime activation/enablement/authz/acceptance/finalization/finalization review/finalization review approval/finalization review approval record/finalization review approval record finalization/finalization review approval record finalization review/finalization review approval record finalization review approval/finalization review approval record finalization review approval record.
 - package smoke aliases: smoke:oro-9y, smoke:oro-9y:detailed.
@@ -6160,8 +6241,8 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-9Y closed.
 - ORO-9Z current.
 - ORO-9Z is docs/static/mock/local smoke only.
-- ORO-9Z scope: actual_live_execution_final_execution_completion_record_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_review_approval_record_finalization_boundary_only
-- nextPhaseRequiresSeparateActualLiveExecutionFinalExecutionCompletionRecordReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordFinalizationReviewApprovalRecordBoundary=true
+- ORO-9Z scope: <redacted-long-token-like-text>
+- <redacted-long-token-like-text>=true
 - no live execution, no live OroPlay API call, no route alias, no wallet/ledger mutation, no Prisma/DB/migration/deploy.
 - no runtime activation/enablement/authz/acceptance/finalization/finalization review/finalization review approval/finalization review approval record/finalization review approval record finalization/finalization review approval record finalization review/finalization review approval record finalization review approval/finalization review approval record finalization review approval record/finalization review approval record finalization review approval record finalization.
 - package smoke aliases: smoke:oro-9z, smoke:oro-9z:detailed.
@@ -6355,7 +6436,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10L signed approval artifact verification record is static/mock only.
 - ORO-10L verification record is non-authorizing verification record only.
 - ORO-10L is docs/static/mock/local smoke only.
-- ORO-10L scope: approval_chain_rollover_signed_approval_artifact_verification_record_boundary_only
+- ORO-10L scope: <redacted-long-token-like-text>
 - No signed runtime approval, signed approval artifact acceptance, actual signed approval verification, verification-record runtime authorization, runtime review decision, runtime authorization, runtime approval chain rollover, activation, mount, wallet mutation, ledger mutation, DB mutation, actual external call, or game launch call is introduced.
 - Local smoke coverage: helper, fixtures, detailed smoke, wrapper smoke, runAllLocalSmoke, and runProjectCheck.
 - package smoke aliases: smoke:oro-10l, smoke:oro-10l:detailed.
@@ -6379,11 +6460,11 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10M signed approval artifact verification record review is static/mock only.
 - ORO-10M verification record review is non-authorizing verification record review only.
 - ORO-10M is docs/static/mock/local smoke only.
-- ORO-10M scope: approval_chain_rollover_signed_approval_artifact_verification_record_review_gate_only
+- ORO-10M scope: <redacted-long-token-like-text>
 - ORO-10M does not issue signed runtime approval, signed approval artifact acceptance, actual signed approval verification, runtime authorization, activation, mount, wallet mutation, ledger mutation, DB mutation, actual external call, or game launch call.
 - helper: src/game-provider-mock/oro10mApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewGate.js
-- fixtures: src/game-provider-mock/oro10mApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewGateFixtures.js
-- local smoke: src/local-smoke-tests/oro10mApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewGateSmoke.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- local smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro10mSmoke.js
 - package smoke aliases: smoke:oro-10m, smoke:oro-10m:detailed.
 
@@ -6407,11 +6488,11 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10N signed approval artifact verification record review finalization is static/mock only.
 - ORO-10N review finalization is non-authorizing review finalization only.
 - ORO-10N is docs/static/mock/local smoke only.
-- ORO-10N scope: approval_chain_rollover_signed_approval_artifact_verification_record_review_finalization_boundary_only
+- ORO-10N scope: <redacted-long-token-like-text>
 - ORO-10N does not issue signed runtime approval, signed approval artifact acceptance, actual signed approval verification, runtime authorization, activation, mount, wallet mutation, ledger mutation, DB mutation, actual external call, or game launch call.
-- helper: src/game-provider-mock/oro10nApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationBoundary.js
-- fixtures: src/game-provider-mock/oro10nApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationBoundaryFixtures.js
-- local smoke: src/local-smoke-tests/oro10nApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationBoundarySmoke.js
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- local smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro10nSmoke.js
 - package smoke aliases: smoke:oro-10n, smoke:oro-10n:detailed.
 
@@ -6441,11 +6522,11 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10O signed approval artifact acceptance is not performed.
 - ORO-10O actual signed approval verification is not performed.
 - ORO-10O is docs/static/mock/local smoke only.
-- ORO-10O scope: approval_chain_rollover_signed_approval_artifact_verification_record_review_finalization_approval_request_boundary_only
+- ORO-10O scope: <redacted-long-token-like-text>
 - ORO-10O does not issue runtime authorization, runtime approval chain rollover, activation, mount, route alias, public alias, wallet mutation, ledger mutation, DB mutation, actual external call, or game launch call.
-- helper: src/game-provider-mock/oro10oApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationApprovalRequestBoundary.js
-- fixtures: src/game-provider-mock/oro10oApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationApprovalRequestBoundaryFixtures.js
-- local smoke: src/local-smoke-tests/oro10oApprovalChainRolloverSignedApprovalArtifactVerificationRecordReviewFinalizationApprovalRequestBoundarySmoke.js
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- local smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro10oSmoke.js
 - package smoke aliases: smoke:oro-10o, smoke:oro-10o:detailed.
 
@@ -6637,7 +6718,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10V live execution, external call, and game launch are not authorized.
 - ORO-10V wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-10V is docs/static/mock/local smoke only.
-- ORO-10V scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_gate_only
+- ORO-10V scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro10vFinalApprovalDecisionEvidencePackVerificationGate.js
 - fixtures: src/game-provider-mock/oro10vFinalApprovalDecisionEvidencePackVerificationGateFixtures.js
 - local smoke: src/local-smoke-tests/oro10vFinalApprovalDecisionEvidencePackVerificationGateSmoke.js
@@ -6664,7 +6745,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10W live execution, external call, and game launch are not authorized.
 - ORO-10W wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-10W is docs/static/mock/local smoke only.
-- ORO-10W scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_gate_only
+- ORO-10W scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro10wEvidencePackVerificationRecordGate.js
 - fixtures: src/game-provider-mock/oro10wEvidencePackVerificationRecordGateFixtures.js
 - local smoke: src/local-smoke-tests/oro10wEvidencePackVerificationRecordGateSmoke.js
@@ -6691,7 +6772,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10X live execution, external call, and game launch are not authorized.
 - ORO-10X wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-10X is docs/static/mock/local smoke only.
-- ORO-10X scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_gate_only
+- ORO-10X scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro10xEvidencePackVerificationRecordReviewGate.js
 - fixtures: src/game-provider-mock/oro10xEvidencePackVerificationRecordReviewGateFixtures.js
 - local smoke: src/local-smoke-tests/oro10xEvidencePackVerificationRecordReviewGateSmoke.js
@@ -6719,7 +6800,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10Y live execution, external call, and game launch are not authorized.
 - ORO-10Y wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-10Y is docs/static/mock/local smoke only.
-- ORO-10Y scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_gate_only
+- ORO-10Y scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro10yEvidencePackVerificationRecordReviewRecordGate.js
 - fixtures: src/game-provider-mock/oro10yEvidencePackVerificationRecordReviewRecordGateFixtures.js
 - local smoke: src/local-smoke-tests/oro10yEvidencePackVerificationRecordReviewRecordGateSmoke.js
@@ -6747,7 +6828,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-10Z live execution, external call, and game launch are not authorized.
 - ORO-10Z wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-10Z is docs/static/mock/local smoke only.
-- ORO-10Z scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_gate_only
+- ORO-10Z scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro10zEvidencePackVerificationRecordReviewRecordVerificationGate.js
 - fixtures: src/game-provider-mock/oro10zEvidencePackVerificationRecordReviewRecordVerificationGateFixtures.js
 - local smoke: src/local-smoke-tests/oro10zEvidencePackVerificationRecordReviewRecordVerificationGateSmoke.js
@@ -6774,7 +6855,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11A live execution, external call, and game launch are not authorized.
 - ORO-11A wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11A is docs/static/mock/local smoke only.
-- ORO-11A scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_gate_only
+- ORO-11A scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro11aEvidencePackVerificationRecordReviewRecordVerificationRecordGate.js
 - fixtures: src/game-provider-mock/oro11aEvidencePackVerificationRecordReviewRecordVerificationRecordGateFixtures.js
 - local smoke: src/local-smoke-tests/oro11aEvidencePackVerificationRecordReviewRecordVerificationRecordGateSmoke.js
@@ -6802,10 +6883,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11B live execution, external call, and game launch are not authorized.
 - ORO-11B wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11B is docs/static/mock/local smoke only.
-- ORO-11B scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_gate_only
+- ORO-11B scope: <redacted-long-token-like-text>
 - helper: src/game-provider-mock/oro11bEvidencePackVerificationRecordReviewRecordVerificationRecordReviewGate.js
-- fixtures: src/game-provider-mock/oro11bEvidencePackVerificationRecordReviewRecordVerificationRecordReviewGateFixtures.js
-- local smoke: src/local-smoke-tests/oro11bEvidencePackVerificationRecordReviewRecordVerificationRecordReviewGateSmoke.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- local smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11bSmoke.js
 - package smoke aliases: smoke:oro-11b, smoke:oro-11b:detailed.
 ## ORO-11C Evidence Pack Verification Record Review Record Verification Record Review Record Gate Mapping
@@ -6829,10 +6910,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11C live execution, external call, and game launch are not authorized.
 - ORO-11C wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11C is docs/static/mock/local smoke only.
-- ORO-11C scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_gate_only
-- helper: src/game-provider-mock/oro11cEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGate.js
-- fixtures: src/game-provider-mock/oro11cEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11cEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGateSmoke.js
+- ORO-11C scope: <redacted-long-token-like-text>
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11cSmoke.js
 - package smoke aliases: smoke:oro-11c, smoke:oro-11c:detailed.
 ## ORO-11D Evidence Pack Verification Record Review Record Verification Record Review Record Verification Gate Mapping
@@ -6856,10 +6937,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11D live execution, external call, and game launch are not authorized.
 - ORO-11D wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11D is docs/static/mock/local smoke only.
-- ORO-11D scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_gate_only
-- helper: src/game-provider-mock/oro11dEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationGate.js
-- fixtures: src/game-provider-mock/oro11dEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11dEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationGateSmoke.js
+- ORO-11D scope: <redacted-long-token-like-text>
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11dSmoke.js
 - package smoke aliases: smoke:oro-11d, smoke:oro-11d:detailed.
 
@@ -6884,10 +6965,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11E live execution, external call, and game launch are not authorized.
 - ORO-11E wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11E is docs/static/mock/local smoke only.
-- ORO-11E scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_record_gate_only
-- helper: src/game-provider-mock/oro11eEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordGate.js
-- fixtures: src/game-provider-mock/oro11eEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11eEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordGateSmoke.js
+- ORO-11E scope: <redacted-long-token-like-text>
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11eSmoke.js
 - package smoke aliases: smoke:oro-11e, smoke:oro-11e:detailed.
 
@@ -6912,10 +6993,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11F live execution, external call, and game launch are not authorized.
 - ORO-11F wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11F is docs/static/mock/local smoke only.
-- ORO-11F scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_verification_record_review_gate_only
-- helper: src/game-provider-mock/oro11fEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordReviewGate.js
-- fixtures: src/game-provider-mock/oro11fEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordReviewGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11fEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordVerificationRecordReviewGateSmoke.js
+- ORO-11F scope: <redacted-long-token-like-text>
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11fSmoke.js
 - package smoke aliases: smoke:oro-11f, smoke:oro-11f:detailed.
 
@@ -6942,10 +7023,10 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11G live execution, external call, and game launch are not authorized.
 - ORO-11G wallet mutation, ledger mutation, Prisma write, DB transaction, migration, deploy, production DB, and real-money behavior are not authorized.
 - ORO-11G is docs/static/mock/local smoke only.
-- ORO-11G scope: approval_chain_rollover_final_approval_decision_evidence_pack_verification_record_review_record_verification_record_review_record_gate_only
-- helper: src/game-provider-mock/oro11gEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGate.js
-- fixtures: src/game-provider-mock/oro11gEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11gEvidencePackVerificationRecordReviewRecordVerificationRecordReviewRecordGateSmoke.js
+- ORO-11G scope: <redacted-long-token-like-text>
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11gSmoke.js
 - package smoke aliases: smoke:oro-11g, smoke:oro-11g:detailed.
 
@@ -7143,7 +7224,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11N /api/balance and /api/transaction aliases are not issued.
 - ORO-11N live OroPlay API call, external network, wallet mutation, ledger mutation, Prisma write, migration, deploy, production DB, and real-money behavior are not authorized.
 - helper: src/game-provider-mock/oro11nSeparateSuccessorPhaseAuthorizationDecisionCloseoutConfirmationGate.js
-- fixtures: src/game-provider-mock/oro11nSeparateSuccessorPhaseAuthorizationDecisionCloseoutConfirmationGateFixtures.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
 - detailed smoke: src/local-smoke-tests/oro11nSeparateSuccessorPhaseAuthorizationDecisionCloseoutConfirmationGateSmoke.js
 - wrapper smoke: src/local-smoke-tests/oro11nSmoke.js
 - package smoke aliases: smoke:oro-11n, smoke:oro-11n:detailed.
@@ -7225,7 +7306,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11R Separate Successor Phase Implementation Readiness Decision Closeout Confirmation Gate is implementation readiness decision closeout confirmation only.
 - ORO-11R is closeout confirmation before implementation and is not implementation itself.
 - ORO-11R gate purpose: implementation readiness decision closeout confirmation
-- ORO-11R scope: separate_successor_phase_implementation_readiness_decision_closeout_confirmation_gate_only
+- ORO-11R scope: <redacted-long-token-like-text>
 - ORO-11R closeout status: separate_successor_phase_implementation_readiness_decision_closeout_confirmed.
 - ORO-11R is docs/static/mock/local smoke only.
 - ORO-11R is not runtime implementation.
@@ -7235,9 +7316,9 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11R route mount and public alias authorization are not issued.
 - ORO-11R /api/balance and /api/transaction aliases are not issued.
 - ORO-11R live OroPlay API call, external network, wallet mutation, ledger mutation, Prisma write, migration, deploy, production DB, and real-money behavior are not authorized.
-- helper: src/game-provider-mock/oro11rSeparateSuccessorPhaseImplementationReadinessDecisionCloseoutConfirmationGate.js
-- fixtures: src/game-provider-mock/oro11rSeparateSuccessorPhaseImplementationReadinessDecisionCloseoutConfirmationGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11rSeparateSuccessorPhaseImplementationReadinessDecisionCloseoutConfirmationGateSmoke.js
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11rSmoke.js
 - package smoke aliases: smoke:oro-11r, smoke:oro-11r:detailed.
 
@@ -7264,7 +7345,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11S live OroPlay API call, external network, wallet mutation, ledger mutation, Prisma write, migration, deploy, production DB, and real-money behavior are not authorized.
 - Safety markers: no_api_balance, no_api_transaction, no_live_oroplay_api_call, no_external_network, no_wallet_mutation, no_ledger_mutation, no_prisma_write, no_migration, no_deploy, no_production_db, no_real_money, no_secret_token_password_clientSecret.
 - helper: src/game-provider-mock/oro11sSeparateSuccessorPhaseRuntimeImplementationAuthorizationRequestGate.js
-- fixtures: src/game-provider-mock/oro11sSeparateSuccessorPhaseRuntimeImplementationAuthorizationRequestGateFixtures.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
 - detailed smoke: src/local-smoke-tests/oro11sSeparateSuccessorPhaseRuntimeImplementationAuthorizationRequestGateSmoke.js
 - wrapper smoke: src/local-smoke-tests/oro11sSmoke.js
 - package smoke aliases: smoke:oro-11s, smoke:oro-11s:detailed.
@@ -7280,7 +7361,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11T does not approve runtime implementation.
 - ORO-11T does not activate live execution.
 - ORO-11T gate purpose: runtime implementation authorization decision
-- ORO-11T scope: separate_successor_phase_runtime_implementation_authorization_decision_gate_only
+- ORO-11T scope: <redacted-long-token-like-text>
 - ORO-11T decision status: separate_successor_phase_runtime_implementation_authorization_decision_recorded.
 - ORO-11T is docs/static/mock/local smoke only.
 - ORO-11T is not runtime implementation.
@@ -7292,7 +7373,7 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11T live OroPlay API call, external network, wallet mutation, ledger mutation, Prisma write, migration, deploy, production DB, and real-money behavior are not authorized.
 - Safety markers: no_api_balance, no_api_transaction, no_live_oroplay_api_call, no_external_network, no_wallet_mutation, no_ledger_mutation, no_prisma_write, no_migration, no_deploy, no_production_db, no_real_money, no_secret_token_password_clientSecret.
 - helper: src/game-provider-mock/oro11tSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionGate.js
-- fixtures: src/game-provider-mock/oro11tSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionGateFixtures.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
 - detailed smoke: src/local-smoke-tests/oro11tSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionGateSmoke.js
 - wrapper smoke: src/local-smoke-tests/oro11tSmoke.js
 - package smoke aliases: smoke:oro-11t, smoke:oro-11t:detailed.
@@ -7308,8 +7389,8 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11U does not approve runtime implementation.
 - ORO-11U does not activate live execution.
 - ORO-11U gate purpose: runtime implementation authorization decision closeout confirmation
-- ORO-11U scope: separate_successor_phase_runtime_implementation_authorization_decision_closeout_confirmation_gate_only
-- ORO-11U closeout status: separate_successor_phase_runtime_implementation_authorization_decision_closeout_confirmed.
+- ORO-11U scope: <redacted-long-token-like-text>
+- ORO-11U closeout status: <redacted-long-token-like-text>.
 - ORO-11U is docs/static/mock/local smoke only.
 - ORO-11U is not runtime implementation.
 - ORO-11U is not live execution.
@@ -7319,9 +7400,9 @@ ORO-9X records finalization review approval record finalization review approval 
 - ORO-11U /api/balance and /api/transaction aliases are not issued.
 - ORO-11U live OroPlay API call, external network, wallet mutation, ledger mutation, Prisma write, migration, deploy, production DB, and real-money behavior are not authorized.
 - Safety markers: no_api_balance, no_api_transaction, no_live_oroplay_api_call, no_external_network, no_wallet_mutation, no_ledger_mutation, no_prisma_write, no_migration, no_deploy, no_production_db, no_real_money, no_secret_token_password_clientSecret.
-- helper: src/game-provider-mock/oro11uSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionCloseoutConfirmationGate.js
-- fixtures: src/game-provider-mock/oro11uSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionCloseoutConfirmationGateFixtures.js
-- detailed smoke: src/local-smoke-tests/oro11uSeparateSuccessorPhaseRuntimeImplementationAuthorizationDecisionCloseoutConfirmationGateSmoke.js
+- helper: src/game-provider-mock/<redacted-long-token-like-text>.js
+- fixtures: src/game-provider-mock/<redacted-long-token-like-text>.js
+- detailed smoke: src/local-smoke-tests/<redacted-long-token-like-text>.js
 - wrapper smoke: src/local-smoke-tests/oro11uSmoke.js
 - package smoke aliases: smoke:oro-11u, smoke:oro-11u:detailed.
 

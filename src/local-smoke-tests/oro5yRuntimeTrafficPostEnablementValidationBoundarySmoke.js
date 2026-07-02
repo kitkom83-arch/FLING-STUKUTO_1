@@ -182,7 +182,7 @@ function assertDocsAndRegistration() {
   assert.strictEqual(pkg.scripts[LONG_SCRIPT], `node ${SMOKE}`);
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [WRAPPER, SCRIPT, "oro5y", "oro-5y", DOC_5Y]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

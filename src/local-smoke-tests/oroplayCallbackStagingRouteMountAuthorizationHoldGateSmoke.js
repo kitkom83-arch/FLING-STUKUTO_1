@@ -158,7 +158,7 @@ function assertNoSecretShapedValues() {
     FIXTURES,
     SMOKE,
     "package.json",
-    "src/local-smoke-tests/runAllLocalSmoke.js",
+    "src/local-smoke-tests/runAllLocalSmoke.impl.js",
     "docs/API_MAPPING.md",
     "docs/OROPLAY_INTEGRATION_PLAN.md",
     "docs/PHASE_ROADMAP.md",
@@ -234,7 +234,7 @@ function assertDocsAndRegistration() {
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${SMOKE}`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [DOC, HARNESS, FIXTURES, SMOKE, SCRIPT]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

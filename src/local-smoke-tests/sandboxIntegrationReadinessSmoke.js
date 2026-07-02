@@ -110,7 +110,7 @@ function assertRegistration() {
     "node src/local-smoke-tests/sandboxIntegrationReadinessSmoke.js",
     "package.json missing sandbox integration readiness smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke sandbox integration readiness registration", runner, [
     "sandboxIntegrationReadinessContract.js",
     "sandboxIntegrationReadinessHarness.js",

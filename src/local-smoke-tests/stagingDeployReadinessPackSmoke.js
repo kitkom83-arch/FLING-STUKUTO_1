@@ -102,7 +102,7 @@ function assertPackageAndRunner() {
     "package.json missing staging deploy readiness pack smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assert(
     runner.includes("npm run smoke:staging-deploy-readiness-pack"),
     "runAllLocalSmoke.js must include staging deploy readiness pack smoke."

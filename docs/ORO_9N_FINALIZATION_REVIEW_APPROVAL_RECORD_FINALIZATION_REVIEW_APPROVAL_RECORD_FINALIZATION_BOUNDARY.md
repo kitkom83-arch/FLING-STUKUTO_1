@@ -223,7 +223,7 @@ ORO-9N does not run migrations and does not deploy.
 ## Local smoke scripts
 
 - smoke:oro-9n
-- smoke:oro-9n-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9n:detailed
 
 ## Next phase requires separate finalization review approval record finalization boundary
 

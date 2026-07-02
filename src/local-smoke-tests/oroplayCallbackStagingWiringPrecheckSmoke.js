@@ -35,7 +35,7 @@ const CERTIFICATION_DOC = "docs/OROPLAY_CALLBACK_RUNTIME_SKELETON_CERTIFICATION.
 const PRECHECK_DOC = "docs/OROPLAY_CALLBACK_STAGING_WIRING_PRECHECK.md";
 const PRECHECK_HELPER = "src/game-provider-mock/oroplayCallbackStagingWiringPrecheck.js";
 const PRECHECK_SMOKE = "src/local-smoke-tests/oroplayCallbackStagingWiringPrecheckSmoke.js";
-const RUNNER = "src/local-smoke-tests/runAllLocalSmoke.js";
+const RUNNER = "src/local-smoke-tests/runAllLocalSmoke.impl.js";
 const PACKAGE_JSON = "package.json";
 const REQUIRED_ENV_NAMES = [
   "OROPLAY_CALLBACK_RUNTIME_MODE",

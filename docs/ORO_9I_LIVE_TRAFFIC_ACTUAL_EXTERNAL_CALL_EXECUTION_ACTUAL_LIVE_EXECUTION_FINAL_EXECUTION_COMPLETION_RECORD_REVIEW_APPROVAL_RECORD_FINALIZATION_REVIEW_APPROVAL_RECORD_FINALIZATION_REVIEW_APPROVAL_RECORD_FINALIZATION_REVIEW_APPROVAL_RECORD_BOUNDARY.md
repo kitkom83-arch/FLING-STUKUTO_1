@@ -128,7 +128,7 @@ ORO-9I does not run migrations and does not deploy.
 - ORO-9I blocks sensitive-shaped output.
 - ORO-9I happy-path blockers = []
 - smoke:oro-9i
-- smoke:oro-9i-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-boundary
+- smoke:oro-9i:detailed
 
 ## Next phase requires separate approval record finalization boundary
 

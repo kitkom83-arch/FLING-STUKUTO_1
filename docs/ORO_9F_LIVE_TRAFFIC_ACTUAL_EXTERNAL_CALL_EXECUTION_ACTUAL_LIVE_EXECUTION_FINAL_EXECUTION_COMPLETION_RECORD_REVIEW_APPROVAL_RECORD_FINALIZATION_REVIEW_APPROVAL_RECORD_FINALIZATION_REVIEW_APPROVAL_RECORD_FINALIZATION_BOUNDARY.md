@@ -183,7 +183,7 @@ ORO-9F keeps all mutation and persistence paths closed:
 - ORO-9F keeps secretsLeaked = false.
 - ORO-9F fails closed on dependency, runtime, network, mutation, route, alias, finalization runtime application, live-execution acceptance, actual execution authorization, and sensitive-output fixtures.
 - smoke:oro-9f
-- smoke:oro-9f-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9f:detailed
 
 ## Next phase requirement
 

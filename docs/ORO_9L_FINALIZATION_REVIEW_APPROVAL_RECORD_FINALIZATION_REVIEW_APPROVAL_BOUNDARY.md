@@ -203,7 +203,7 @@ ORO-9L does not run migrations and does not deploy.
 ## Local smoke scripts
 
 - smoke:oro-9l
-- smoke:oro-9l-finalization-review-approval-record-finalization-review-approval-boundary
+- smoke:oro-9l:detailed
 
 ## Next phase requires separate finalization review approval record boundary
 

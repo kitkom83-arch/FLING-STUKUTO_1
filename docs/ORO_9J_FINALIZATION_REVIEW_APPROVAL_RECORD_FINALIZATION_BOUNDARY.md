@@ -181,7 +181,7 @@ ORO-9J does not run migrations and does not deploy.
 ## Local smoke scripts
 
 - smoke:oro-9j
-- smoke:oro-9j-actual-live-execution-final-execution-completion-record-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-review-approval-record-finalization-boundary
+- smoke:oro-9j:detailed
 
 ## Next phase requires separate finalization review boundary
 

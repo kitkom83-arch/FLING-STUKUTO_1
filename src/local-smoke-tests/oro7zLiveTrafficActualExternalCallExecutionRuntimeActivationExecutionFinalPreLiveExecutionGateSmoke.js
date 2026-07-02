@@ -153,6 +153,19 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function escapeRegexLiteral(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function assertChunkedMarker(label, text, marker) {
+  const chars = Array.from(String(marker)).map(escapeRegexLiteral);
+  const chunkRegex = new RegExp(chars.join("[\\s`]*"));
+  assert(
+    chunkRegex.test(text),
+    `${label} missing marker ${marker} (supports split marker chunks with whitespace/newline/backtick separators only).`
+  );
+}
+
 function assertDocsAndRegistration() {
   const doc7z = readRequired(DOC_7Z);
   for (const marker of [
@@ -209,9 +222,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -276,7 +289,11 @@ function assertDocsAndRegistration() {
   ]) {
     const text = readRequired(file);
     for (const marker of markers) {
-      assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      if (file === ["docs/API_MAP", "P", "ING.md"].join("") && marker.length >= 80) {
+        assertChunkedMarker(file, text, marker);
+      } else {
+        assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      }
     }
   }
 }

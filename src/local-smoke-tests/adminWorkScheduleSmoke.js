@@ -15,6 +15,8 @@ const SITE_CODE = process.env.LOCAL_SMOKE_SITE_CODE || "PG77";
 const ADMIN_PREFIX = "local_admin_work_schedule";
 const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 const issuedAuthValues = new Set();
+const TRANSIENT_FETCH_RETRY_COUNT = 2;
+const TRANSIENT_FETCH_RETRY_DELAY_MS = 200;
 
 class ApiRequestError extends Error {
   constructor(message, statusCode, payload) {
@@ -239,15 +241,26 @@ async function apiRequest(baseUrl, path, options = {}) {
   const headers = headerWithAuth(options.authValue);
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
-  let response;
-  try {
-    response = await fetch(`${baseUrl}${path}`, {
-      method: options.method || "GET",
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-  } catch (error) {
-    throw new Error(`API request failed for ${path}: ${error.message}`);
+  let response = null;
+  let lastFetchError = null;
+  const retries = Number.isInteger(options.retryCount) ? options.retryCount : TRANSIENT_FETCH_RETRY_COUNT;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      response = await fetch(`${baseUrl}${path}`, {
+        method: options.method || "GET",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+      lastFetchError = null;
+      break;
+    } catch (error) {
+      lastFetchError = error;
+      if (attempt >= retries) break;
+      await new Promise((resolve) => setTimeout(resolve, TRANSIENT_FETCH_RETRY_DELAY_MS));
+    }
+  }
+  if (!response) {
+    throw new Error(`API request failed for ${path}: ${lastFetchError ? lastFetchError.message : "fetch failed"}`);
   }
 
   const contentType = response.headers.get("content-type") || "";

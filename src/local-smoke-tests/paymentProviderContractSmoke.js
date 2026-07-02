@@ -184,7 +184,7 @@ function assertPackageAndRunner() {
     "node src/local-smoke-tests/paymentProviderContractSmoke.js",
     "package.json missing payment provider contract smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke payment provider registration", runner, [
     "paymentProviderContractSmoke.js",
     "payment-provider-contract",

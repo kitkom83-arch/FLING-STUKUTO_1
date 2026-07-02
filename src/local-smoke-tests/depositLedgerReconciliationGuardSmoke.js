@@ -107,7 +107,7 @@ function assertRegistration() {
     "node src/local-smoke-tests/depositLedgerReconciliationGuardSmoke.js",
     "package.json missing deposit ledger reconciliation guard smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke deposit ledger reconciliation guard registration", runner, [
     "depositLedgerReconciliationGuard.js",
     "depositLedgerReconciliationGuardHarness.js",

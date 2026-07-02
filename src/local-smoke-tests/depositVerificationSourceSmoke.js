@@ -116,7 +116,7 @@ function assertRegistration() {
     "node src/local-smoke-tests/depositVerificationSourceSmoke.js",
     "package.json missing deposit verification source smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke deposit verification source registration", runner, [
     "depositVerificationSourceContract.js",
     "depositVerificationSourceMockHarness.js",

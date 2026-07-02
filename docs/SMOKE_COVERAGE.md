@@ -8939,7 +8939,7 @@ ORO-9J actual live execution final execution completion-record-review-approval-r
 
 Detailed package smoke:
 
-`smoke:oro-9j-actual-live-execution-final-execu tion-completion-record-review-approval-record-finalization-review -approval-record-finalization-review-appr o-val-record-finalization-review-approval-record-finalization-boundary`.
+`smoke:oro-9j:detailed`.
 
 Coverage confirms ORO-9I finalization review approval record boundary dependency evidence, ORO-9J finalization review approval record finalization prepared/issued/passed/recorded behavior, required no-runtime, no-runtime-acceptance, and no-runtime-finalization proof flags, requested false safety flags, approval record finalization runtime acceptance blocked, approval record finalization live-execution acceptance blocked, approval record finalization runtime application blocked, live OroPlay call blocked, external network blocked, wallet/ledger/Prisma/DB mutation blocked, route alias blocked, migration/deploy blocked, missing approval record finalization evidence blocked, and sensitive-shaped output blocked.
 

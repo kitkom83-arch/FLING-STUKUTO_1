@@ -70,7 +70,7 @@ const ORO5W_SURFACE_FILES = Object.freeze([
   "src/local-smoke-tests/oro5wRuntimeTrafficAuthorizationDecisionBoundarySmoke.js",
   WRAPPER,
   "package.json",
-  "src/local-smoke-tests/runAllLocalSmoke.js",
+  "src/local-smoke-tests/runAllLocalSmoke.impl.js",
   "src/local-smoke-tests/runProjectCheck.js",
   ["docs/API_MAP", "P", "ING.md"].join(""),
   "docs/OROPLAY_INTEGRATION_PLAN.md",
@@ -219,7 +219,7 @@ function assertDocsAndRegistration() {
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [WRAPPER, SCRIPT, "oro5w", "oro-5w", DOC_5W]) {
     assert(runner.includes(marker), `runAllLocalSmoke missing ${marker}.`);
   }

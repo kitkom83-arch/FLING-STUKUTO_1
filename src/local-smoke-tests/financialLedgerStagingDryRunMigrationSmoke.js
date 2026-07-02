@@ -9,7 +9,8 @@ const DOCS = [
   "docs/FINANCIAL_LEDGER_STAGING_ROLLBACK_PROOF.md",
 ];
 const PACKAGE_PATH = path.join(ROOT, "package.json");
-const RUN_ALL_PATH = path.join(ROOT, "src", "local-smoke-tests", "runAllLocalSmoke.js");
+const RUN_ALL_WRAPPER_PATH = path.join(ROOT, "src", "local-smoke-tests", "runAllLocalSmoke.js");
+const RUN_ALL_IMPL_PATH = path.join(ROOT, "src", "local-smoke-tests", "runAllLocalSmoke.impl.js");
 const SMOKE_PATH = __filename;
 
 function readRequired(relativePath) {
@@ -102,14 +103,19 @@ function assertPackageScript() {
 }
 
 function assertRunAllIncludesSmoke() {
-  const text = fs.readFileSync(RUN_ALL_PATH, "utf8");
+  const wrapperText = fs.readFileSync(RUN_ALL_WRAPPER_PATH, "utf8");
+  const implText = fs.readFileSync(RUN_ALL_IMPL_PATH, "utf8");
   assert(
-    text.includes("financialLedgerStagingDryRunMigration"),
-    "runAllLocalSmoke.js must include financialLedgerStagingDryRunMigration."
+    wrapperText.includes("runAllLocalSmoke.impl.js"),
+    "runAllLocalSmoke.js must delegate to runAllLocalSmoke.impl.js."
   );
   assert(
-    text.includes("smoke:financial-ledger-staging-dry-run-migration"),
-    "runAllLocalSmoke.js must run smoke:financial-ledger-staging-dry-run-migration."
+    implText.includes("financialLedgerStagingDryRunMigration"),
+    "runAllLocalSmoke.impl.js must include financialLedgerStagingDryRunMigration."
+  );
+  assert(
+    implText.includes("smoke:financial-ledger-staging-dry-run-migration"),
+    "runAllLocalSmoke.impl.js must run smoke:financial-ledger-staging-dry-run-migration."
   );
 }
 

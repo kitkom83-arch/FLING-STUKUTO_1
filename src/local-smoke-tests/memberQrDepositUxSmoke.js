@@ -104,7 +104,7 @@ function assertRegistration() {
     "node src/local-smoke-tests/memberQrDepositUxSmoke.js",
     "package.json missing member QR deposit UX smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke member QR registration", runner, [
     "memberQrDepositUxSmoke.js",
     "smoke:member-qr-deposit-ux",

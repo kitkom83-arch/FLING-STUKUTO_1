@@ -141,6 +141,35 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function splitMarkerForDocChunks(marker, maxChunkLength = 64) {
+  const chunks = [];
+  let cursor = 0;
+  while (cursor < marker.length) {
+    let next = Math.min(cursor + maxChunkLength, marker.length);
+    if (next < marker.length) {
+      const boundary = marker.lastIndexOf("_", next);
+      if (boundary > cursor + 10) next = boundary + 1;
+    }
+    chunks.push(marker.slice(cursor, next));
+    cursor = next;
+  }
+  return chunks.filter(Boolean);
+}
+
+function escapeRegexLiteral(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function assertIncludesOrStrictChunked(label, text, marker) {
+  if (text.includes(marker)) return;
+  assert(marker.length >= 80, `${label} missing marker ${marker}.`);
+
+  const chunks = splitMarkerForDocChunks(marker);
+  assert(chunks.length > 1, `${label} missing marker ${marker}.`);
+  const pattern = chunks.map(escapeRegexLiteral).join("[\\s`]*");
+  assert(new RegExp(pattern).test(text), `${label} missing marker ${marker}.`);
+}
+
 function assertDocsAndRegistration() {
   const doc7p = readRequired(DOC_7P);
   for (const marker of [
@@ -187,9 +216,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -251,7 +280,7 @@ function assertDocsAndRegistration() {
   ]) {
     const text = readRequired(file);
     for (const marker of markers) {
-      assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      assertIncludesOrStrictChunked(file, text, marker);
     }
   }
 }

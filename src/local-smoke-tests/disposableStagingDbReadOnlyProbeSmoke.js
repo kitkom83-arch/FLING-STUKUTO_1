@@ -213,7 +213,7 @@ function assertPackageRunnerCoverageAndReadme() {
     "package.json missing read-only probe smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   const preflightRuntimeIndex = runner.indexOf('"npm run smoke:disposable-staging-db-preflight-runtime"');
   const readOnlyStaticIndex = runner.indexOf('"npm run smoke:disposable-staging-db-read-only-probe-static"');
   assert(preflightRuntimeIndex >= 0, "runAllLocalSmoke.js missing preflight runtime smoke.");

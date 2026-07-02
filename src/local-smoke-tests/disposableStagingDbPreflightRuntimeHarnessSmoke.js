@@ -193,7 +193,7 @@ function assertPackageRunnerCoverageAndReadme() {
     "package.json missing runtime harness static smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   const preflightIndex = runner.indexOf('"npm run smoke:disposable-staging-db-preflight"');
   const staticIndex = runner.indexOf('"npm run smoke:disposable-staging-db-preflight-runtime-static"');
   const runtimeIndex = runner.indexOf('"npm run smoke:disposable-staging-db-preflight-runtime"');

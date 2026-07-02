@@ -122,7 +122,7 @@ function assertDocsAndRegistration() {
     "package.json missing ORO-2C smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke ORO-2C registration", runner, [
     "oroplayCallbackReadinessContract.js",
     "oroplayCallbackReadinessHarness.js",

@@ -105,7 +105,7 @@ function normalizeLocalScriptNameLiterals(text) {
 }
 
 function assertNoSecretLiteralValues(label, text) {
-  const isRunnerFile = label === "src/local-smoke-tests/runAllLocalSmoke.js";
+  const isRunnerFile = label === "src/local-smoke-tests/runAllLocalSmoke.impl.js";
   const scanned =
     label === "package.json"
       ? packageJsonSecretScanText(text)
@@ -268,7 +268,7 @@ function assertPackageAndRunner() {
     "node src/local-smoke-tests/adminBankAccountReviewReleasePackSmoke.js",
     "package.json missing admin bank account review release pack smoke script."
   );
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   assertIncludes("runAllLocalSmoke", runner, [
     "adminBankAccountReviewReleasePackSmoke.js",
     "admin-bank-account-review-release-pack",

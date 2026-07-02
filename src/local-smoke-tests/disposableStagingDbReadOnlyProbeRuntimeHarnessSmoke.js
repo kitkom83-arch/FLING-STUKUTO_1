@@ -173,7 +173,7 @@ function assertPackageRunnerCoverageAndReadme() {
     "package.json missing read-only probe runtime harness static smoke script."
   );
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   const readOnlySmokeIndex = runner.indexOf('"npm run smoke:disposable-staging-db-read-only-probe-static"');
   const staticIndex = runner.indexOf('"npm run smoke:disposable-staging-db-read-only-probe-runtime-static"');
   const runtimeIndex = runner.indexOf('"npm run smoke:disposable-staging-db-read-only-probe-runtime"');

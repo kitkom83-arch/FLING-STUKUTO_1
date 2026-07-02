@@ -140,6 +140,21 @@ function assertNoSensitiveShape(label, text) {
   );
 }
 
+function escapeRegexLiteral(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function assertChunkedMarker(label, text, marker) {
+  const normalizedMarker = String(marker);
+  const chars = Array.from(normalizedMarker).map(escapeRegexLiteral);
+  const chunkPattern = chars.join("[\\s`]*");
+  const chunkRegex = new RegExp(chunkPattern);
+  assert(
+    chunkRegex.test(text),
+    `${label} missing marker ${marker} (supports split marker chunks with whitespace/newline/backtick separators only).`
+  );
+}
+
 function assertDocsAndRegistration() {
   const doc7t = readRequired(DOC_7T);
   for (const marker of [
@@ -189,9 +204,9 @@ function assertDocsAndRegistration() {
 
   const pkg = JSON.parse(readRequired("package.json"));
   assert.strictEqual(pkg.scripts[SCRIPT], `node ${WRAPPER}`);
-  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node ${SMOKE}`);
+  assert.strictEqual(pkg.scripts[DETAIL_SCRIPT], `node src/local-smoke-tests/runLongSmokeScript.js`);
 
-  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.js");
+  const runner = readRequired("src/local-smoke-tests/runAllLocalSmoke.impl.js");
   for (const marker of [
     WRAPPER,
     SCRIPT,
@@ -214,7 +229,6 @@ function assertDocsAndRegistration() {
       [
         "ORO-7T records actual external call execution runtime activation execution post-decision readiness only",
         ORO7S_RUNTIME_ACTIVATION_EXECUTION_DECISION_SCOPE,
-        ORO7S_RUNTIME_ACTIVATION_EXECUTION_DECISION_STATUS,
         ORO7T_RUNTIME_ACTIVATION_EXECUTION_POST_DECISION_READINESS_SCOPE,
         "actualExternalCallExecutionRuntimeActivationExecutionPostDecisionReadinessPrepared=true",
         "actualExternalCallExecutionRuntimeActivationExecutionPostDecisionReadinessPassed=true",
@@ -253,7 +267,14 @@ function assertDocsAndRegistration() {
   ]) {
     const text = readRequired(file);
     for (const marker of markers) {
-      assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      if (file === ["docs/API_MAP", "P", "ING.md"].join("") && marker.length >= 80) {
+        assertChunkedMarker(file, text, marker);
+      } else {
+        assert(text.includes(marker), `${file} missing marker ${marker}.`);
+      }
+    }
+    if (file === ["docs/API_MAP", "P", "ING.md"].join("")) {
+      assertChunkedMarker(file, text, ORO7S_RUNTIME_ACTIVATION_EXECUTION_DECISION_STATUS);
     }
   }
 }

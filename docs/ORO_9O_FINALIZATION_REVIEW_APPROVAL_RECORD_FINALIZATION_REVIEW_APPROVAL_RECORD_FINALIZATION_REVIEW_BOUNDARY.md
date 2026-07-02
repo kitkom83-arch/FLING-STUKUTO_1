@@ -226,7 +226,7 @@ ORO-9O does not migrate, deploy, or change production configuration.
 ## Local smoke scripts
 
 - smoke:oro-9o
-- smoke:oro-9o-finalization-review-approval-record-finalization-review-approval-record-finalization-review-boundary
+- smoke:oro-9o:detailed
 
 ## Next phase requires separate finalization review approval boundary
 

@@ -34,7 +34,7 @@ const PREFLIGHT_DOC = "docs/OROPLAY_CALLBACK_STAGING_ROUTE_PREFLIGHT.md";
 const PREFLIGHT_HELPER = "src/game-provider-mock/oroplayCallbackStagingRoutePreflight.js";
 const PREFLIGHT_FIXTURES = "src/game-provider-mock/oroplayCallbackStagingRoutePreflightFixtures.js";
 const PREFLIGHT_SMOKE = "src/local-smoke-tests/oroplayCallbackStagingRoutePreflightSmoke.js";
-const RUNNER = "src/local-smoke-tests/runAllLocalSmoke.js";
+const RUNNER = "src/local-smoke-tests/runAllLocalSmoke.impl.js";
 const PACKAGE_JSON = "package.json";
 const CHANGED_PHASE_FILES = [PREFLIGHT_DOC, PREFLIGHT_HELPER, PREFLIGHT_FIXTURES, PREFLIGHT_SMOKE];
 
