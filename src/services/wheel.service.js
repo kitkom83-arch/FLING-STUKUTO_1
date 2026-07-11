@@ -19,6 +19,7 @@ const REWARD_STATUSES = new Set(["active", "inactive"]);
 const MEMBER_REWARD_STATUSES = new Set(["pending", "claimed", "expired", "cancelled"]);
 const ADMIN_MEMBER_REWARD_STATUS_UPDATES = new Set(["claimed", "cancelled"]);
 const FORBIDDEN_SPIN_INPUTS = ["rewardId", "reward_id", "prizeIndex", "prize_index", "probabilityWeight", "probability_weight", "rewardValue", "reward_value"];
+const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const SECRET_VALUE_PATTERNS = [
   /postgres(?:ql)?:\/\/[^\s"']+/i,
   /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/,
@@ -147,6 +148,25 @@ function decimalString(value) {
 
 function decimalNumber(value) {
   return Number(decimalString(value));
+}
+
+function requiredIdempotencyKey(req) {
+  const header = req && req.headers ? req.headers[IDEMPOTENCY_KEY_HEADER] : null;
+  const key = Array.isArray(header) ? "" : String(header || "").trim();
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
+    const error = new Error("A valid Idempotency-Key header is required for each wheel spin");
+    error.statusCode = 400;
+    throw error;
+  }
+  return key;
+}
+
+function spinIdFromIdempotencyKey({ siteId, userId, campaignId, idempotencyKey }) {
+  const digest = crypto
+    .createHash("sha256")
+    .update([siteId, userId, campaignId, idempotencyKey].join("|"))
+    .digest("hex");
+  return `wheel_spin_${digest.slice(0, 32)}`;
 }
 
 function publicReward(reward) {
@@ -556,6 +576,7 @@ async function spin({ siteId, userId, body, req }) {
   }
 
   const campaignId = body && body.campaignId ? String(body.campaignId) : DEFAULT_CAMPAIGN_ID;
+  const idempotencyKey = requiredIdempotencyKey(req);
 
   return prisma.$transaction(async (tx) => {
     const campaign = await activeCampaign(siteId, campaignId, tx);
@@ -569,6 +590,24 @@ async function spin({ siteId, userId, body, req }) {
       const error = new Error("Staging demo member unavailable");
       error.statusCode = 404;
       throw error;
+    }
+    const spinId = spinIdFromIdempotencyKey({ siteId, userId: user.id, campaignId: campaign.id, idempotencyKey });
+    const existingSpin = await tx.wheelSpin.findUnique({ where: { id: spinId }, include: { reward: true } });
+    if (existingSpin) {
+      if (existingSpin.siteId !== siteId || existingSpin.memberId !== user.id || existingSpin.campaignId !== campaign.id) {
+        const error = new Error("Idempotency key conflicts with another wheel spin");
+        error.statusCode = 409;
+        throw error;
+      }
+      return {
+        spinId: existingSpin.id,
+        rewardId: existingSpin.rewardId,
+        prizeIndex: existingSpin.prizeIndex,
+        reward: spinReward(existingSpin.reward),
+        remainingSpinsToday: await remainingSpinsToday(user.id, campaign, tx),
+        balanceAfter: await memberBalance(user.id, siteId, tx),
+        idempotentReplay: true,
+      };
     }
     await assertSpendableBalance(user, campaign, tx);
     await assertSpinLimits(user.id, campaign, tx);
@@ -592,6 +631,7 @@ async function spin({ siteId, userId, body, req }) {
     const snapshot = resultSnapshot(reward);
     const spinRow = await tx.wheelSpin.create({
       data: {
+        id: spinId,
         siteId,
         memberId: user.id,
         campaignId: campaign.id,
@@ -630,6 +670,7 @@ async function spin({ siteId, userId, body, req }) {
       reward: spinReward(reward),
       remainingSpinsToday: await remainingSpinsToday(user.id, campaign, tx),
       balanceAfter: await memberBalance(user.id, siteId, tx),
+      idempotentReplay: false,
     };
   });
 }

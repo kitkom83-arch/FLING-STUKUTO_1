@@ -149,9 +149,17 @@ export async function spinWheel(campaignId = DEFAULT_CAMPAIGN_ID): Promise<SpinR
 
   const response = await apiRequest<ApiSpinResponse>('/member/wheel/spin', {
     method: 'POST',
+    headers: { 'Idempotency-Key': createSpinIdempotencyKey() },
     body: { campaignId }
   });
   return mapApiSpinResult(response);
+}
+
+function createSpinIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `wheel-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 }
 
 export async function getWheelHistory(): Promise<WheelHistoryRecord[]> {

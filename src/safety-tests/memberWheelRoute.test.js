@@ -81,6 +81,8 @@ const campaign = {
 const spins = [];
 const memberRewards = [];
 const memberRewardWalletEntries = [];
+const pointLedgers = [];
+const testRunKey = `member-wheel-route-${Date.now()}-${process.pid}`;
 
 const prismaMock = {
   $transaction: async (callback) => callback(prismaMock),
@@ -120,6 +122,8 @@ const prismaMock = {
     updateMany: async () => ({ count: 1 }),
   },
   wheelSpin: {
+    findUnique: async ({ where }) =>
+      spins.find((row) => row.id === where.id) || null,
     count: async ({ where }) => {
       if (where && where.memberId === member.id && where.createdAt) return spins.length;
       return spins.length;
@@ -166,7 +170,11 @@ const prismaMock = {
     },
   },
   pointLedger: {
-    create: async () => ({ id: "point_ledger_1" }),
+    create: async ({ data }) => {
+      const row = { id: `point_ledger_${pointLedgers.length + 1}`, ...data };
+      pointLedgers.push(row);
+      return row;
+    },
   },
 };
 
@@ -248,6 +256,7 @@ async function main() {
   assertNoSecretLeak("demo member username login", usernameLogin.payload, { allowAuthToken: true });
 
   const authHeaders = { Authorization: `Bearer ${usernameLogin.payload.data.token}` };
+  const idempotencyHeaders = { ...authHeaders, "Idempotency-Key": testRunKey };
   const config = await requestJson("/api/member/wheel/config", { headers: authHeaders });
   assert.strictEqual(config.statusCode, 200, "member wheel config must return 200");
   assert(config.payload.data && config.payload.data.campaignId === campaign.id, "member wheel config must include campaignId");
@@ -267,13 +276,33 @@ async function main() {
   assert.strictEqual(unsafeSpin.statusCode, 400, "member wheel spin must reject client-selected result fields");
   assert.strictEqual(unsafeSpin.payload.success, false, "unsafe member wheel spin must fail safely");
 
+  const beforeMissingKey = {
+    points: member.points,
+    spins: spins.length,
+    rewards: memberRewards.length,
+    rewardWalletEntries: memberRewardWalletEntries.length,
+    ledgers: pointLedgers.length,
+  };
+  const missingIdempotencyKey = await requestJson("/api/member/wheel/spin", {
+    method: "POST",
+    headers: authHeaders,
+    body: { campaignId: campaign.id },
+  });
+  assert.strictEqual(missingIdempotencyKey.statusCode, 400, "member wheel spin without Idempotency-Key must return 400");
+  assert.strictEqual(missingIdempotencyKey.payload.success, false, "missing Idempotency-Key must fail safely");
+  assert.strictEqual(member.points, beforeMissingKey.points, "missing Idempotency-Key must not change points");
+  assert.strictEqual(spins.length, beforeMissingKey.spins, "missing Idempotency-Key must not create a spin");
+  assert.strictEqual(memberRewards.length, beforeMissingKey.rewards, "missing Idempotency-Key must not create a reward");
+  assert.strictEqual(memberRewardWalletEntries.length, beforeMissingKey.rewardWalletEntries, "missing Idempotency-Key must not create a Reward Wallet entry");
+  assert.strictEqual(pointLedgers.length, beforeMissingKey.ledgers, "missing Idempotency-Key must not create a ledger entry");
+
   const originalCostAmount = campaign.costAmount;
   const originalPoints = member.points;
   campaign.costAmount = "999.00";
   member.points = "0.00";
   const insufficientBalance = await requestJson("/api/member/wheel/spin", {
     method: "POST",
-    headers: authHeaders,
+    headers: { ...authHeaders, "Idempotency-Key": `${testRunKey}-insufficient` },
     body: { campaignId: campaign.id },
   });
   assert.strictEqual(insufficientBalance.statusCode, 400, "member wheel insufficient balance must fail safely");
@@ -284,7 +313,7 @@ async function main() {
 
   const spin = await requestJson("/api/member/wheel/spin", {
     method: "POST",
-    headers: authHeaders,
+    headers: idempotencyHeaders,
     body: { campaignId: campaign.id },
   });
   assert.strictEqual(spin.statusCode, 201, "member wheel spin must return 201");
@@ -303,19 +332,31 @@ async function main() {
     "member wheel Reward Wallet entry must include spin metadata"
   );
 
+  const duplicateSpin = await requestJson("/api/member/wheel/spin", {
+    method: "POST",
+    headers: idempotencyHeaders,
+    body: { campaignId: campaign.id },
+  });
+  assert.strictEqual(duplicateSpin.statusCode, 201, "member wheel duplicate spin must return 201 replay");
+  assert.strictEqual(duplicateSpin.payload.data.spinId, spin.payload.data.spinId, "duplicate spin must return the original spinId");
+  assert.strictEqual(duplicateSpin.payload.data.idempotentReplay, true, "duplicate spin must be marked as idempotent replay");
+  assert.strictEqual(spins.length, 1, "duplicate spin must not create a second spin");
+  assert.strictEqual(memberRewards.length, 1, "duplicate spin must not create a second reward");
+  assert.strictEqual(memberRewardWalletEntries.length, 1, "duplicate spin must not create a second Reward Wallet entry");
+
   await requestJson("/api/member/wheel/spin", {
     method: "POST",
-    headers: authHeaders,
+    headers: { ...authHeaders, "Idempotency-Key": `${testRunKey}-daily-2` },
     body: { campaignId: campaign.id },
   });
   await requestJson("/api/member/wheel/spin", {
     method: "POST",
-    headers: authHeaders,
+    headers: { ...authHeaders, "Idempotency-Key": `${testRunKey}-daily-3` },
     body: { campaignId: campaign.id },
   });
   const limitFailure = await requestJson("/api/member/wheel/spin", {
     method: "POST",
-    headers: authHeaders,
+    headers: { ...authHeaders, "Idempotency-Key": `${testRunKey}-daily-limit` },
     body: { campaignId: campaign.id },
   });
   assert.strictEqual(limitFailure.statusCode, 400, "member wheel daily limit must fail safely");

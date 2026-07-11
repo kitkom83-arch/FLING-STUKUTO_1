@@ -10,11 +10,13 @@ const SAFE_PROVIDER_MODES = new Set(["mock", "sandbox"]);
 const SAFE_TARGET_MARKERS = ["local", "test", "testing", "stage", "staging", "sandbox", "qa"];
 const PRODUCTION_MARKERS = ["prod", "production", "live", "primary", "main", "master"];
 const DEFAULT_BASE_URL = "http://localhost:4000/api";
+const GAME_ROUTE = "/member/lucky-wheel/";
 const SITE_CODE = process.env.LOCAL_SMOKE_SITE_CODE || "PG77";
 const ADMIN_USERNAME = process.env.LOCAL_ADMIN_USERNAME || "local_wheel_admin";
 const ADMIN_REASON = "local wheel smoke reason";
 const MEMBER_PASSWORD = process.env.LOCAL_MEMBER_PASSWORD || "local-wheel-member-only";
 const issuedAuthValues = new Set();
+let spinRequestSequence = 0;
 const REWARD_IDS = [
   "wheel_reward_1",
   "wheel_reward_2",
@@ -76,6 +78,10 @@ function configuredBaseUrl() {
   if (process.env.CORE_API_BASE_URL) return ensureApiPath(process.env.CORE_API_BASE_URL);
   if (process.env.PUBLIC_API_BASE_URL) return ensureApiPath(process.env.PUBLIC_API_BASE_URL);
   return DEFAULT_BASE_URL;
+}
+
+function appBaseUrl(apiBaseUrl) {
+  return String(apiBaseUrl || "").replace(/\/api\/?$/, "");
 }
 
 function inspectDatabaseTarget(databaseUrl) {
@@ -165,6 +171,11 @@ function headerWithAuth(token) {
   return headers;
 }
 
+function smokeIdempotencyKey(label) {
+  spinRequestSequence += 1;
+  return `wheel-smoke-${Date.now()}-${spinRequestSequence}-${String(label || "spin").replace(/[^A-Za-z0-9]/g, "").slice(0, 24)}`;
+}
+
 function assertNoUnsafeValues(label, payload, { allowAuthToken = false } = {}) {
   const serialized = JSON.stringify(payload);
   if (serialized.includes("undefined") || serialized.includes("NaN")) throw new Error(`${label} response contains undefined or NaN.`);
@@ -210,6 +221,9 @@ function assertNoUnsafeKeys(label, value, allowAuthToken) {
 
 async function apiRequest(baseUrl, path, options = {}) {
   const headers = headerWithAuth(options.token);
+  if (path === "/member/wheel/spin" && (options.method || "GET") === "POST") {
+    headers["Idempotency-Key"] = options.idempotencyKey || smokeIdempotencyKey(options.label);
+  }
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -241,6 +255,79 @@ async function apiRequest(baseUrl, path, options = {}) {
     throw new ApiRequestError(`API ${path} blocked with ${response.status}: ${message}`, response.status);
   }
   return payload.data;
+}
+
+async function pageRequest(baseUrl, path, label, { expectedType } = {}) {
+  let response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: "GET",
+      headers: {
+        Accept: expectedType || "text/html",
+      },
+    });
+  } catch (error) {
+    throw new Error(`${label} request failed for ${path}: ${error.message}`);
+  }
+  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+  if (!response.ok) {
+    throw new Error(`${label} route ${path} returned ${response.status}.`);
+  }
+  if (expectedType && !contentType.includes(expectedType)) {
+    throw new Error(`${label} route ${path} returned unexpected content type: ${contentType || "unknown"}.`);
+  }
+  const text = await response.text();
+  if (!text.trim()) {
+    throw new Error(`${label} route ${path} returned an empty body.`);
+  }
+  if (/error:\s.+\n\s+at\s+/i.test(text) || /<pre>cannot\s+(get|post)\s+/i.test(text)) {
+    throw new Error(`${label} route ${path} rendered an unsafe server error.`);
+  }
+  if (text.includes("Lucky Wheel build is unavailable.")) {
+    throw new Error(`${label} route ${path} reported a missing Lucky Wheel build.`);
+  }
+  return { contentType, text };
+}
+
+function extractAssetPaths(html, routePrefix) {
+  const matches = Array.from(String(html || "").matchAll(/(?:src|href)="([^"]+)"/g));
+  return matches
+    .map((match) => match[1])
+    .filter((value) => value.startsWith(routePrefix) && /\.(?:js|css)$/i.test(value));
+}
+
+async function assertPlayableRoutes(baseUrl) {
+  const uiBaseUrl = appBaseUrl(baseUrl);
+  const gamePage = await pageRequest(uiBaseUrl, GAME_ROUTE, "Lucky Wheel game page", { expectedType: "text/html" });
+  const assetPaths = extractAssetPaths(gamePage.text, GAME_ROUTE);
+  if (!assetPaths.some((value) => value.endsWith(".js"))) {
+    throw new Error("Lucky Wheel game page is missing the built JavaScript asset.");
+  }
+  if (!assetPaths.some((value) => value.endsWith(".css"))) {
+    throw new Error("Lucky Wheel game page is missing the built CSS asset.");
+  }
+  for (const assetPath of assetPaths) {
+    await pageRequest(uiBaseUrl, assetPath, "Lucky Wheel asset", {
+      expectedType: assetPath.endsWith(".css") ? "text/css" : "javascript",
+    });
+  }
+  console.log("Wheel game route and assets: PASS");
+}
+
+async function startSmokeServer() {
+  const app = require("../app");
+  const server = app.listen(0, "127.0.0.1");
+  const port = await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.once("listening", () => resolve(server.address().port));
+  });
+  return { server, baseUrl: `http://127.0.0.1:${port}/api` };
+}
+
+function closeServer(server) {
+  return new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
 }
 
 function makeRunId() {
@@ -474,6 +561,7 @@ async function loginMember(baseUrl, phone) {
 
 async function main() {
   let prisma = null;
+  let server = null;
   try {
     const safety = assertLocalSafety();
     if (safety.blocked) throw new Error(`Lucky Wheel smoke safety guard: BLOCKED\n- ${safety.reasons.join("\n- ")}`);
@@ -485,7 +573,10 @@ async function main() {
       console.log("no real money payout");
       return;
     }
-    const baseUrl = safety.baseUrl;
+    const started = await startSmokeServer();
+    server = started.server;
+    const baseUrl = started.baseUrl;
+    await assertPlayableRoutes(baseUrl);
     prisma = await ensureFixtures();
     const site = await prisma.site.findUnique({ where: { code: SITE_CODE } });
     const adminToken = await loginAdmin(baseUrl);
@@ -540,16 +631,33 @@ async function main() {
     });
     console.log("Wheel invalid campaign spin guard: PASS");
 
+    const happyIdempotencyKey = smokeIdempotencyKey("happy-spin");
     const spin = await apiRequest(baseUrl, "/member/wheel/spin", {
       method: "POST",
       token: memberToken,
       label: "wheel spin success",
+      idempotencyKey: happyIdempotencyKey,
       body: { campaignId: "wheel_main" },
     });
     if (!spin.spinId || typeof spin.prizeIndex !== "number" || spin.rewardId === "wheel_reward_stock_zero_smoke") {
       throw new Error("Wheel spin did not return backend-selected result.");
     }
     console.log("Wheel spin success: PASS");
+
+    const duplicateSpin = await apiRequest(baseUrl, "/member/wheel/spin", {
+      method: "POST",
+      token: memberToken,
+      label: "wheel duplicate spin",
+      idempotencyKey: happyIdempotencyKey,
+      body: { campaignId: "wheel_main" },
+    });
+    if (duplicateSpin.spinId !== spin.spinId || duplicateSpin.idempotentReplay !== true) {
+      throw new Error("Wheel duplicate request did not return the original spin result.");
+    }
+    if (await prisma.wheelSpin.count({ where: { id: spin.spinId } }) !== 1) {
+      throw new Error("Wheel duplicate request created more than one persisted spin.");
+    }
+    console.log("Wheel idempotency replay: PASS");
 
     const history = await apiRequest(baseUrl, "/member/wheel/history", { token: memberToken, label: "wheel history" });
     if (!history.some((row) => row.spinId === spin.spinId)) throw new Error("Wheel history did not include spin.");
@@ -700,6 +808,7 @@ async function main() {
     process.exitCode = 1;
   } finally {
     if (prisma) await prisma.$disconnect();
+    if (server) await closeServer(server);
   }
 }
 
