@@ -2,8 +2,29 @@ const { z } = require("zod");
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapter");
+const OroplayTestGameProviderAdapter = require("../adapters/game/OroplayTestGameProviderAdapter");
+const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/OroplayProductionReadOnlyCatalogAdapter");
 
 const adapter = new MockGameProviderAdapter();
+
+function usingOroplayTest() {
+  return String(process.env.OROPLAY_ENABLED || "").trim() === "1" && String(process.env.OROPLAY_MODE || "").trim().toLowerCase() === "transfer";
+}
+
+function usingProductionReadOnlyCatalog() {
+  return OroplayProductionReadOnlyCatalogAdapter.isProductionReadOnlyRequested();
+}
+
+function memberGameAdapter() {
+  if (usingProductionReadOnlyCatalog()) return new OroplayProductionReadOnlyCatalogAdapter();
+  return usingOroplayTest() ? new OroplayTestGameProviderAdapter() : adapter;
+}
+
+const publicLaunchSchema = z.object({
+  vendorCode: z.string().min(1),
+  gameCode: z.string().min(1),
+  language: z.enum(["th", "en"]).default("th"),
+});
 
 const launchSchema = z.object({
   provider: z.string().default("PG"),
@@ -36,6 +57,49 @@ async function providers(req, res) {
 async function games(req, res) {
   await requireActiveProvider(req.siteId, req.params.provider);
   return success(res, adapter.listGames(req.params.provider));
+}
+
+function safeCatalogGame(game) {
+  return {
+    vendorCode: game.vendorCode,
+    gameCode: game.code,
+    gameName: game.name,
+    provider: game.provider || game.vendorCode,
+    thumbnail: game.thumbnail || "",
+    category: game.category || "other",
+    isNew: Boolean(game.isNew),
+    underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
+    catalogMode: game.catalogMode || "mock-local-test",
+  };
+}
+
+async function catalog(_req, res) {
+  const games = await memberGameAdapter().listCatalog();
+  return success(res, games.map(safeCatalogGame));
+}
+
+async function launch(req, res) {
+  const data = publicLaunchSchema.parse(req.body);
+  if (usingProductionReadOnlyCatalog()) {
+    const error = new Error("Game launch is disabled in production read-only catalog mode");
+    error.statusCode = 403;
+    throw error;
+  }
+  const gameAdapter = memberGameAdapter();
+  const game = (await gameAdapter.listCatalog()).find((item) => item.vendorCode === data.vendorCode && item.code === data.gameCode);
+  if (!game) {
+    const error = new Error("Game is not available");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (game.underMaintenance || game.launchable === false) {
+    const error = new Error("Game is temporarily under maintenance");
+    error.statusCode = 409;
+    throw error;
+  }
+  if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
+  const launched = await gameAdapter.launchGame(req.user, game.code, data.vendorCode, req.siteId);
+  return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
 }
 
 async function launchMock(req, res) {
@@ -81,8 +145,11 @@ async function requireActiveProvider(siteId, providerCode) {
 module.exports = {
   providers,
   games,
+  catalog,
+  launch,
   launchMock,
   transferInMock,
   transferOutMock,
   betHistoryMock,
+  usingProductionReadOnlyCatalog,
 };

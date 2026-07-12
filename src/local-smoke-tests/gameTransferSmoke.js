@@ -547,6 +547,10 @@ function assertBetHistoryResponse(rows) {
 }
 
 async function runAuthNegative(baseUrl) {
+  await expectUnauthorized(baseUrl, "Unauth game launch guard", "/games/launch", {
+    method: "POST",
+    body: { vendorCode: MOCK_PROVIDER, gameCode: MOCK_GAMES[0].code, language: "th" },
+  });
   await expectUnauthorized(baseUrl, "Unauth transfer-in guard", "/game/transfer-in/mock", {
     method: "POST",
     body: { provider: MOCK_PROVIDER, amount: "1.00" },
@@ -556,6 +560,33 @@ async function runAuthNegative(baseUrl) {
     body: { provider: MOCK_PROVIDER, amount: "1.00" },
   });
   await expectUnauthorized(baseUrl, "Unauth bet-history guard", "/game/bet-history/mock");
+}
+
+async function runMemberGameCatalogSmoke(baseUrl, memberAuth) {
+  const catalog = await apiRequest(baseUrl, "/games/catalog", { label: "public game catalog" });
+  const games = requireArray(catalog.data, "Public game catalog");
+  const selected = games.find((game) => game.vendorCode === MOCK_PROVIDER && game.gameCode === MOCK_GAMES[0].code);
+  if (!selected) throw new Error("Public game catalog did not include the mock game.");
+  console.log("Public game catalog: PASS");
+
+  const launched = await apiRequest(baseUrl, "/games/launch", {
+    method: "POST",
+    authValue: memberAuth,
+    label: "member game launch",
+    body: { vendorCode: selected.vendorCode, gameCode: selected.gameCode, language: "th" },
+  });
+  requireString(launched.data && launched.data.launchUrl, "Mock launch URL");
+  console.log("Member game launch mock: PASS");
+
+  await apiRequest(baseUrl, "/games/launch", {
+    method: "POST", authValue: memberAuth, label: "unknown game launch", expectedStatuses: [404], expectSuccess: false,
+    body: { vendorCode: MOCK_PROVIDER, gameCode: "unknown_game", language: "th" },
+  });
+  await apiRequest(baseUrl, "/games/launch", {
+    method: "POST", authValue: memberAuth, label: "maintenance game launch", expectedStatuses: [409], expectSuccess: false,
+    body: { vendorCode: MOCK_PROVIDER, gameCode: MOCK_GAMES[1].code, language: "th" },
+  });
+  console.log("Unknown and maintenance game guards: PASS");
 }
 
 async function runTransferSmoke(baseUrl, memberAuth) {
@@ -619,6 +650,7 @@ async function runSmoke(baseUrl, fixtures) {
 
   await runAuthNegative(baseUrl);
   const memberAuth = await loginMember(baseUrl, fixtures);
+  await runMemberGameCatalogSmoke(baseUrl, memberAuth);
   await runTransferSmoke(baseUrl, memberAuth);
   await runBetHistorySmoke(baseUrl, memberAuth);
   console.log("Response leak scan: PASS");

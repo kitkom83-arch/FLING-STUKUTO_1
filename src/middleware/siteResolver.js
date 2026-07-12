@@ -7,10 +7,12 @@ function normalizeDomain(value) {
   return String(value).trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 }
 
+const LOCAL_FALLBACK_NODE_ENVS = new Set(["development", "development-local", "test"]);
+
 async function getDevelopmentFallbackSite() {
-  if (env.nodeEnv !== "development") return null;
+  if (!LOCAL_FALLBACK_NODE_ENVS.has(String(env.nodeEnv || "").trim().toLowerCase())) return null;
   return prisma.site.findUnique({
-    where: { code: "PG77" },
+    where: { code: String(process.env.LOCAL_SMOKE_SITE_CODE || "PG77").trim().toUpperCase() },
     include: { setting: true, theme: true },
   });
 }

@@ -36,6 +36,8 @@
     "smoke:promotion-claim": "node src/local-smoke-tests/promotionClaimSmoke.js",
     "smoke:core-api": "node src/local-smoke-tests/coreApiSmoke.js",
     "smoke:game-transfer": "node src/local-smoke-tests/gameTransferSmoke.js",
+    "smoke:oroplay-test-adapter-config": "node src/local-smoke-tests/oroplayTestAdapterConfigSmoke.js",
+    "smoke:oroplay-production-read-only-catalog": "node src/local-smoke-tests/oroplayProductionReadOnlyCatalogSmoke.js",
     "smoke:financial-negative": "node src/local-smoke-tests/financialNegativeSmoke.js",
     "smoke:admin-reports-config": "node src/local-smoke-tests/adminReportsConfigSmoke.js",
     "smoke:bank-module": "node src/local-smoke-tests/bankModuleSmoke.js",

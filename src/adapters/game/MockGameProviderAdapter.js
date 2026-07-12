@@ -23,13 +23,26 @@ const GAMES = {
   JOKER: [{ code: "joker_treasure_mock", name: "Joker Treasure Mock", category: "slot" }],
 };
 
+const THUMBNAIL = "/oroplay-demo/game-art.svg";
+
 class MockGameProviderAdapter extends GameProviderAdapter {
   listProviders() {
     return PROVIDERS;
   }
 
   listGames(providerCode) {
-    return GAMES[providerCode] || [];
+    return (GAMES[providerCode] || []).map((game, index) => ({
+      ...game,
+      vendorCode: providerCode,
+      provider: (PROVIDERS.find((item) => item.code === providerCode) || {}).name || providerCode,
+      thumbnail: THUMBNAIL,
+      isNew: index === 0,
+      underMaintenance: game.code === "fortune_rabbit",
+    }));
+  }
+
+  listCatalog() {
+    return PROVIDERS.flatMap((provider) => this.listGames(provider.code));
   }
 
   createPlayer(user) {
