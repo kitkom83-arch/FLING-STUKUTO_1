@@ -62,8 +62,8 @@ async function games(req, res) {
 function safeCatalogGame(game) {
   return {
     vendorCode: game.vendorCode,
-    gameCode: game.code,
-    gameName: game.name,
+    gameCode: game.gameCode || game.code,
+    gameName: game.gameName || game.name,
     provider: game.provider || game.vendorCode,
     thumbnail: game.thumbnail || "",
     category: game.category || "other",
@@ -86,7 +86,11 @@ async function launch(req, res) {
     throw error;
   }
   const gameAdapter = memberGameAdapter();
-  const game = (await gameAdapter.listCatalog()).find((item) => item.vendorCode === data.vendorCode && item.code === data.gameCode);
+  const game = (await gameAdapter.listCatalog()).find(
+    (item) =>
+      item.vendorCode === data.vendorCode &&
+      (item.gameCode || item.code) === data.gameCode
+  );
   if (!game) {
     const error = new Error("Game is not available");
     error.statusCode = 404;
