@@ -21,6 +21,7 @@ const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
 const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
 const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
+const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 
 function corsOrigin(origin, callback) {
   if (!origin && env.nodeEnv === "development") return callback(null, true);
@@ -30,7 +31,16 @@ function corsOrigin(origin, callback) {
 }
 
 app.disable("x-powered-by");
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        "img-src": ["'self'", "data:", "https:"],
+      },
+    },
+  })
+);
 app.use(
   cors({
     // Dev allows configured localhost/file clients; production must set explicit origins.
@@ -70,6 +80,10 @@ function sendOroplayDemoUi(_req, res) {
   res.sendFile(path.join(moneyDemoUiDir, "oroplay.html"));
 }
 
+function sendMemberGameLobbyUi(_req, res) {
+  res.sendFile(path.join(memberGameLobbyUiDir, "index.html"));
+}
+
 function staticGetHead(route, dir, options) {
   const middleware = express.static(dir, options);
   app.use(route, (req, res, next) => {
@@ -94,6 +108,7 @@ app.get(["/wheel-demo", "/wheel-demo/", "/member/wheel-demo", "/member/wheel-dem
 app.get(["/member-money-demo", "/member-money-demo/"], sendMemberMoneyDemoUi);
 app.get(["/admin-money-demo", "/admin-money-demo/"], sendAdminMoneyDemoUi);
 app.get(["/oroplay-demo", "/oroplay-demo/"], sendOroplayDemoUi);
+app.get(["/member/games", "/member/games/"], sendMemberGameLobbyUi);
 staticGetHead("/admin/work-schedules", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/roles", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/audit-security", adminAuditUiDir, { index: "index.html" });
@@ -104,6 +119,7 @@ staticGetHead("/member/wheel-demo", memberWheelDemoUiDir, { index: "index.html" 
 staticGetHead("/member-money-demo", moneyDemoUiDir, { index: "member.html" });
 staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });
 staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
+staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.
