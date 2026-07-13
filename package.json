@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
+    "postinstall": "npm run prisma:generate",
     "prisma:migrate": "prisma migrate dev --name init",
     "db:migrate:staging": "node src/db-safety-tests/dbSafetyGuard.js && prisma migrate deploy",
     "staging:db:check": "node src/staging-scripts/stagingDbCheck.js",
