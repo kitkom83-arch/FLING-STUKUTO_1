@@ -449,7 +449,8 @@
     "smoke:staging-role-permission-uat": "node src/staging-scripts/stagingRolePermissionUatSmoke.js",
     "oroplay:auth:diagnostic": "node src/staging-scripts/oroplayAuthDiagnostic.js",
     "smoke:all-local": "node src/local-smoke-tests/runAllLocalSmoke.js",
-    "smoke:member-game-lobby": "node src/local-smoke-tests/memberGameLobbySmoke.js"
+    "smoke:member-game-lobby": "node src/local-smoke-tests/memberGameLobbySmoke.js",
+    "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

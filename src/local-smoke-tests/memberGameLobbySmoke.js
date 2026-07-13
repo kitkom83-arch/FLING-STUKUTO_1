@@ -24,7 +24,9 @@ assert(html.includes('href="/member/games/styles.css"'), "absolute lobby stylesh
 assert(html.includes('src="/member/games/app.js"'), "absolute lobby script path is missing");
 assert(client.includes('"/api/games/catalog"'), "catalog request is missing");
 assert(client.includes('"X-Site-Code": siteCode'), "site header is missing");
-assert(!client.includes("/launch"), "lobby must not request game launch");
+assert(!client.includes('"/api/games/launch"'), "lobby must not use the regular launch route");
+assert(client.includes('"/api/games/controlled-launch-check"'), "controlled launch request is missing");
+assert(client.includes('"doomsday-rampg"'), "controlled game lock is missing");
 assert(styles.includes(".game-grid"), "game grid styles are missing");
 
 console.log("MEMBER_GAME_LOBBY_SMOKE_PASS");

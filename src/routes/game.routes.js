@@ -6,6 +6,16 @@ const { asyncHandler } = require("../middleware/errorHandler");
 const router = express.Router();
 
 router.get("/games/catalog", asyncHandler(gameController.catalog));
+router.get(
+  "/games/controlled-launch-check",
+  gameController.controlledLaunchLoopbackOnly,
+  asyncHandler(gameController.controlledLaunchStatus)
+);
+router.post(
+  "/games/controlled-launch-check",
+  gameController.controlledLaunchLoopbackOnly,
+  asyncHandler(gameController.controlledLaunch)
+);
 router.post("/games/launch", auth, asyncHandler(gameController.launch));
 
 router.get("/game/providers", auth, asyncHandler(gameController.providers));

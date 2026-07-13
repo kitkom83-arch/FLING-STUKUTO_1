@@ -208,3 +208,20 @@ select:focus {
   .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .game-body { padding: 11px; }
 }
+
+.controlled-launch {
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 10px;
+  background: #8ab4ff;
+  color: #071224;
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.controlled-launch:hover:not(:disabled) { background: #b7d0ff; }
+.controlled-launch:disabled { cursor: wait; opacity: .65; }

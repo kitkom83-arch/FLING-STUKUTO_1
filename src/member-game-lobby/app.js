@@ -12,6 +12,7 @@
   const siteCode = String(parameters.get("site") || "PG77").trim().toUpperCase();
 
   let allGames = [];
+  let launchCheck = { enabled: false };
 
   siteLabelElement.textContent = "Site: " + siteCode;
 
@@ -78,6 +79,18 @@
       ? "กำลังปรับปรุง"
       : "ดูรายการ בלבד";
 
+    if (
+      launchCheck.enabled &&
+      game.vendorCode === "slot-pgsoft" &&
+      game.gameCode === "doomsday-rampg"
+    ) {
+      const launchButton = document.createElement("button");
+      launchButton.className = "controlled-launch";
+      launchButton.type = "button";
+      launchButton.textContent = "ทดสอบเข้าเกม (0 เครดิต · 1 ครั้ง)";
+      launchButton.addEventListener("click", () => requestControlledLaunch(launchButton));
+      body.append(launchButton);
+    }
     body.append(provider, name, code, unavailable);
     card.append(media, body);
     return card;
@@ -108,6 +121,44 @@
     }
   }
 
+  async function loadControlledLaunchCheck() {
+    try {
+      const response = await fetch("/api/games/controlled-launch-check", {
+        headers: {
+          Accept: "application/json",
+          "X-Site-Code": siteCode,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      launchCheck = response.ok && payload.success && payload.data
+        ? payload.data
+        : { enabled: false };
+    } catch (_error) {
+      launchCheck = { enabled: false };
+    }
+  }
+
+  async function requestControlledLaunch(button) {
+    button.disabled = true;
+    setStatus("กำลังขอเปิด Doomsday Rampage สำหรับการทดสอบครั้งเดียว...", "info");
+    try {
+      const response = await fetch("/api/games/controlled-launch-check", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "X-Site-Code": siteCode,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      const launchUrl = String(payload?.data?.launchUrl || "");
+      if (!response.ok || !payload.success || !launchUrl) {
+        throw new Error("Controlled launch is unavailable.");
+      }
+      window.location.assign(launchUrl);
+    } catch (_error) {
+      setStatus("ไม่สามารถเปิดการทดสอบได้ และระบบปิดการเรียกซ้ำแล้ว", "error");
+    }
+  }
   async function loadCatalog() {
     setStatus("กำลังโหลด catalog...", "info");
 
@@ -133,6 +184,7 @@
           )
         );
 
+      await loadControlledLaunchCheck();
       populateProviders();
       render();
     } catch (_error) {

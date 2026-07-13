@@ -4,6 +4,7 @@ const { success } = require("../utils/response");
 const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapter");
 const OroplayTestGameProviderAdapter = require("../adapters/game/OroplayTestGameProviderAdapter");
 const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/OroplayProductionReadOnlyCatalogAdapter");
+const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 
 const adapter = new MockGameProviderAdapter();
 
@@ -78,6 +79,35 @@ async function catalog(_req, res) {
   return success(res, games.map(safeCatalogGame));
 }
 
+function controlledLaunchLoopbackOnly(req, _res, next) {
+  const addresses = [req.ip, req.socket && req.socket.remoteAddress]
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase());
+  if (addresses.some((value) => value === "127.0.0.1" || value === "::1" || value === "::ffff:127.0.0.1")) {
+    return next();
+  }
+  const error = new Error("Controlled launch check is available only through loopback");
+  error.statusCode = 403;
+  return next(error);
+}
+
+function requireControlledLaunchSite(req) {
+  if (String(req.get("X-Site-Code") || "").trim().toUpperCase() !== "PG77") {
+    const error = new Error("Site not found");
+    error.statusCode = 404;
+    throw error;
+  }
+}
+
+function controlledLaunchStatus(req, res) {
+  requireControlledLaunchSite(req);
+  return success(res, OroplayControlledLaunchCheckAdapter.status());
+}
+
+async function controlledLaunch(req, res) {
+  requireControlledLaunchSite(req);
+  return success(res, await OroplayControlledLaunchCheckAdapter.launchOnce());
+}
 async function launch(req, res) {
   const data = publicLaunchSchema.parse(req.body);
   if (usingProductionReadOnlyCatalog()) {
@@ -150,6 +180,9 @@ module.exports = {
   providers,
   games,
   catalog,
+  controlledLaunchLoopbackOnly,
+  controlledLaunchStatus,
+  controlledLaunch,
   launch,
   launchMock,
   transferInMock,
