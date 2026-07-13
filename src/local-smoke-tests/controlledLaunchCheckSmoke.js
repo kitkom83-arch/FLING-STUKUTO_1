@@ -17,6 +17,7 @@ assert(adapter.includes('"doomsday-rampg"'), "game lock is missing");
 assert(adapter.includes('"POST auth/createtoken"'), "token operation is missing");
 assert(adapter.includes('"POST user/create"'), "user create operation is missing");
 assert(adapter.includes('"POST game/launch-url"'), "launch operation is missing");
+assert(adapter.includes("failed with HTTP"), "HTTP status diagnostic is missing");
 for (const forbidden of ["deposit", "withdraw", "balance", "transfer", "betting"]) {
   assert(!adapter.toLowerCase().includes(forbidden), `forbidden operation found: ${forbidden}`);
 }

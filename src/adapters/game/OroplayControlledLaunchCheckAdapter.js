@@ -72,16 +72,21 @@ function headers(configuration, token) {
 }
 
 async function post(configuration, path, token, body) {
-  const response = await fetch(`${configuration.baseUrl}/${path}`, {
-    method: "POST",
-    headers: headers(configuration, token),
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.success === false) {
-    throw fail("Controlled launch provider request failed", 502);
+  try {
+    const response = await fetch(`${configuration.baseUrl}/${path}`, {
+      method: "POST",
+      headers: headers(configuration, token),
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.success === false) {
+      throw fail(`Controlled launch ${path} failed with HTTP ${response.status}`, 502);
+    }
+    return payload;
+  } catch (error) {
+    if (error && error.statusCode) throw error;
+    throw fail(`Controlled launch ${path} failed before an HTTP response`, 502);
   }
-  return payload;
 }
 
 async function verifySelectedGame() {
