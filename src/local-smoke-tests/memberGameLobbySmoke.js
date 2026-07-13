@@ -20,6 +20,8 @@ assert(
   "HTTPS image CSP rule is missing"
 );
 assert(html.includes('id="games"'), "game grid is missing");
+assert(html.includes('href="/member/games/styles.css"'), "absolute lobby stylesheet path is missing");
+assert(html.includes('src="/member/games/app.js"'), "absolute lobby script path is missing");
 assert(client.includes('"/api/games/catalog"'), "catalog request is missing");
 assert(client.includes('"X-Site-Code": siteCode'), "site header is missing");
 assert(!client.includes("/launch"), "lobby must not request game launch");
