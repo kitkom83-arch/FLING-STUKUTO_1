@@ -12,7 +12,8 @@ test("member and admin complete local mock deposit to wallet flow", async ({ bro
   const member = await memberContext.newPage();
   await member.goto(`${baseUrl}/member-money-demo`);
   await member.getByRole("button", { name: "Create Demo Member" }).click();
-  await expect(member.locator("#deposit-bank-account option")).not.toHaveCount(0, { timeout: 15000 });
+  await expect(member.locator("#member-session-status")).toHaveText("ready", { timeout: 15000 });
+  await expect(member.locator("#deposit-bank-account option")).toHaveCount(2, { timeout: 15000 });
 
   const memberUsername = await member.locator("#member-username").inputValue();
   await member.locator("#deposit-amount").fill("100.00");

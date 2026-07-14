@@ -875,12 +875,14 @@
       }
 
       try {
-        const [wallet, ledger, bankAccounts, deposits, withdrawals, rewardSummary, rewardWallet, rewardHistory, redeemLogs, wheelRewards, promotions] = await Promise.all([
+        const [wallet, ledger, bankAccounts, deposits, withdrawals] = await Promise.all([
           apiRequest("/wallet", { token: state.token }),
           apiRequest("/wallet/ledger?limit=20", { token: state.token }),
           apiRequest("/bank-accounts", { token: state.token }),
           apiRequest("/deposits", { token: state.token }),
           apiRequest("/withdrawals", { token: state.token }),
+        ]);
+        const optionalResults = await Promise.allSettled([
           apiRequest("/member/rewards/summary", { token: state.token }),
           apiRequest("/member/rewards?limit=50", { token: state.token }),
           apiRequest("/member/rewards/history?limit=50", { token: state.token }),
@@ -888,6 +890,14 @@
           apiRequest("/member/wheel/my-rewards?limit=20", { token: state.token }),
           apiRequest("/promotions", { token: state.token }),
         ]);
+        const [rewardSummaryResult, rewardWalletResult, rewardHistoryResult, redeemLogsResult, wheelRewardsResult, promotionsResult] = optionalResults;
+        const optionalValue = (result, fallback) => (result.status === "fulfilled" ? result.value : fallback);
+        const rewardSummary = optionalValue(rewardSummaryResult, null);
+        const rewardWallet = optionalValue(rewardWalletResult, null);
+        const rewardHistory = optionalValue(rewardHistoryResult, null);
+        const redeemLogs = optionalValue(redeemLogsResult, null);
+        const wheelRewards = optionalValue(wheelRewardsResult, []);
+        const promotions = optionalValue(promotionsResult, []);
         state.wallet = wallet || null;
         state.ledger = Array.isArray(ledger) ? ledger : [];
         state.bankAccounts = Array.isArray(bankAccounts) ? bankAccounts : [];
