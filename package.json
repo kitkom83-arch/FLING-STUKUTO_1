@@ -451,7 +451,8 @@
     "smoke:all-local": "node src/local-smoke-tests/runAllLocalSmoke.js",
     "smoke:member-game-lobby": "node src/local-smoke-tests/memberGameLobbySmoke.js",
     "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js",
-    "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js"
+    "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js",
+    "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

@@ -28,7 +28,7 @@ const environment = {
     },
   });
 
-  await assert.rejects(adapter.token(), /temporarily unavailable/);
+  await assert.rejects(adapter.token(), /token request failed with HTTP 429/);
   await assert.rejects(adapter.token(), /retry is delayed for 120 seconds/);
   assert.equal(calls, 1, "429 cooldown must suppress a second token request");
 

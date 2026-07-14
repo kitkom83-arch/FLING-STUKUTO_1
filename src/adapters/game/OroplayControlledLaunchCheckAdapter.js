@@ -1,6 +1,7 @@
 "use strict";
 
 const OroplayProductionReadOnlyCatalogAdapter = require("./OroplayProductionReadOnlyCatalogAdapter");
+const { getSharedOroplayTokenManager } = require("./OroplaySharedTokenManager");
 
 const EXPECTED_SITE_CODE = "PG77";
 const EXPECTED_VENDOR_CODE = "slot-pgsoft";
@@ -134,18 +135,13 @@ class OroplayControlledLaunchCheckAdapter {
 
     launchState = "in-progress";
     try {
-      const game = await verifySelectedGame();
-      const tokenResponse = await post(configuration, "auth/createtoken", null, {
-        clientId: configuration.clientId,
-        clientSecret: configuration.clientSecret,
-      });
-      const token = String(tokenResponse.token || "").trim();
-      if (!token) throw fail("Controlled launch token was not returned", 502);
+
+      const token = await getSharedOroplayTokenManager().token();
 
       await post(configuration, "user/create", token, { userCode: configuration.userCode });
       const launchResponse = await post(configuration, "game/launch-url", token, {
-        vendorCode: game.vendorCode,
-        gameCode: game.gameCode,
+        vendorCode: EXPECTED_VENDOR_CODE,
+        gameCode: EXPECTED_GAME_CODE,
         userCode: configuration.userCode,
         language: "en",
       });
