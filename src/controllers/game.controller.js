@@ -1,4 +1,4 @@
-const { z } = require("z");
+const { z } = require("zod");
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapter");
