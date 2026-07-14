@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const prisma = require("../../config/prisma");
 const { assertPositiveAmount, toDecimal } = require("../../utils/money");
 const { transactionId } = require("../../utils/ids");
@@ -190,6 +191,45 @@ class MockGameProviderAdapter extends GameProviderAdapter {
       });
 
       return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger, gameBalance };
+    });
+  }
+
+  async playRound(user, gameCode, amount, provider = "PG", siteId = null) {
+    const betAmount = assertPositiveAmount(amount);
+    const resolvedSiteId = siteId || user.siteId;
+    return prisma.$transaction(async (tx) => {
+      const debited = await tx.gameBalance.updateMany({
+        where: { siteId: resolvedSiteId, userId: user.id, provider, balance: { gte: betAmount } },
+        data: { balance: { decrement: betAmount } },
+      });
+      if (debited.count !== 1) {
+        const error = new Error("Insufficient game balance");
+        error.statusCode = 400;
+        throw error;
+      }
+      const won = crypto.randomInt(100) < 45;
+      const winAmount = won ? betAmount.mul(2) : toDecimal("0.00");
+      if (winAmount.gt(0)) {
+        await tx.gameBalance.updateMany({
+          where: { siteId: resolvedSiteId, userId: user.id, provider },
+          data: { balance: { increment: winAmount } },
+        });
+      }
+      const round = await tx.gameBetHistoryMock.create({
+        data: {
+          siteId: resolvedSiteId, userId: user.id, provider, gameCode,
+          betAmount, winAmount, profitAmount: winAmount.minus(betAmount),
+          roundId: transactionId("GRD"),
+        },
+      });
+      const balance = await tx.gameBalance.findUnique({
+        where: { siteId_userId_provider: { siteId: resolvedSiteId, userId: user.id, provider } },
+      });
+      return {
+        round,
+        gameBalance: { provider, balance: balance.balance, currency: "THB" },
+        outcome: { result: won ? "win" : "lose", multiplier: won ? "2.00" : "0.00" },
+      };
     });
   }
 

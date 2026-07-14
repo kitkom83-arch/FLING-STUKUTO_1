@@ -24,6 +24,7 @@ router.post("/game/launch/mock", auth, asyncHandler(gameController.launchMock));
 router.get("/game/balance/mock", auth, asyncHandler(gameController.balanceMock));
 router.post("/game/transfer-in/mock", auth, asyncHandler(gameController.transferInMock));
 router.post("/game/transfer-out/mock", auth, asyncHandler(gameController.transferOutMock));
+router.post("/game/play/mock", auth, asyncHandler(gameController.playMockRound));
 router.get("/game/bet-history/mock", auth, asyncHandler(gameController.betHistoryMock));
 
 module.exports = router;

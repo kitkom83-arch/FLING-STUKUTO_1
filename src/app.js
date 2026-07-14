@@ -21,6 +21,7 @@ const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
 const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
 const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
+const mockGameUiDir = path.join(__dirname, "mock-game-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 
 function corsOrigin(origin, callback) {
@@ -119,6 +120,7 @@ staticGetHead("/member/wheel-demo", memberWheelDemoUiDir, { index: "index.html" 
 staticGetHead("/member-money-demo", moneyDemoUiDir, { index: "member.html" });
 staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });
 staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
+staticGetHead("/mock-game", mockGameUiDir, { index: "index.html" });
 staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);

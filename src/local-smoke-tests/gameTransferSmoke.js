@@ -562,6 +562,10 @@ async function runAuthNegative(baseUrl) {
     body: { provider: MOCK_PROVIDER, amount: "1.00" },
   });
   await expectUnauthorized(baseUrl, "Unauth bet-history guard", "/game/bet-history/mock");
+  await expectUnauthorized(baseUrl, "Unauth game-play guard", "/game/play/mock", {
+    method: "POST",
+    body: { provider: MOCK_PROVIDER, game_code: MOCK_GAMES[0].code, bet_amount: "1.00" },
+  });
 }
 
 async function runMemberGameCatalogSmoke(baseUrl, memberAuth) {
@@ -623,18 +627,34 @@ async function runTransferSmoke(baseUrl, memberAuth) {
   assertMoney(transferIn.data.gameBalance.balance, "25.00", "Game balance after transfer-in");
   console.log("Transfer-in mock: PASS");
 
+  const played = await apiRequest(baseUrl, "/game/play/mock", {
+    method: "POST",
+    authValue: memberAuth,
+    label: "game play mock",
+    body: { provider: MOCK_PROVIDER, game_code: MOCK_GAMES[0].code, bet_amount: "5.00" },
+  });
+  if (!played.data || !played.data.round || !played.data.gameBalance || !played.data.outcome) {
+    throw new Error("Game play response format is invalid.");
+  }
+  assertMoney(played.data.round.betAmount, "5.00", "Game play bet amount");
+  assertDecimalString(played.data.round.winAmount, "Game play win amount");
+  const afterRoundBalance = Number(played.data.gameBalance.balance);
+  const expectedAfterRound = 20 + Number(played.data.round.winAmount);
+  if (Math.abs(afterRoundBalance - expectedAfterRound) > 0.0001) {
+    throw new Error("Game play balance did not match bet/win result.");
+  }
+  console.log("Playable mock round: PASS");
+
   const transferOut = await apiRequest(baseUrl, "/game/transfer-out/mock", {
     method: "POST",
     authValue: memberAuth,
     label: "game transfer-out mock",
-    body: {
-      provider: MOCK_PROVIDER,
-      amount: "10.00",
-    },
+    body: { provider: MOCK_PROVIDER, amount: "10.00" },
   });
   assertTransferResponse(transferOut.data, "transfer_out", "10.00", "Transfer-out");
   assertMoney(transferOut.data.wallet.balance, "85.00", "Wallet after transfer-out");
-  assertMoney(transferOut.data.gameBalance.balance, "15.00", "Game balance after transfer-out");
+  const expectedAfterTransferOut = (afterRoundBalance - 10).toFixed(2);
+  assertMoney(transferOut.data.gameBalance.balance, expectedAfterTransferOut, "Game balance after transfer-out");
   console.log("Transfer-out mock: PASS");
 
   await apiRequest(baseUrl, "/game/transfer-out/mock", {
@@ -643,14 +663,11 @@ async function runTransferSmoke(baseUrl, memberAuth) {
     label: "game transfer-out insufficient balance guard",
     expectedStatuses: [400],
     expectSuccess: false,
-    body: {
-      provider: MOCK_PROVIDER,
-      amount: "15.01",
-    },
+    body: { provider: MOCK_PROVIDER, amount: (Number(expectedAfterTransferOut) + 0.01).toFixed(2) },
   });
 
   const gameBalanceFinal = await getGameBalance(baseUrl, memberAuth);
-  assertMoney(gameBalanceFinal.balance, "15.00", "Game balance after rejected transfer-out");
+  assertMoney(gameBalanceFinal.balance, expectedAfterTransferOut, "Game balance after rejected transfer-out");
   const walletFinal = await getWallet(baseUrl, memberAuth);
   assertMoney(walletFinal.balance, "85.00", "Final wallet balance");
   console.log("Insufficient game balance guard: PASS");
