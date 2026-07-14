@@ -1,1 +1,110 @@
-(()=>{const q=new URLSearchParams(location.search),p=q.get("provider")||"PG",g=q.get("game")||"fortune_tiger",e=Object.fromEntries(["balance","amount","msg","round","in","out","play","title"].map(id=>[id,document.getElementById(id)]));e.title.textContent=g.replace(/_/g," ");const token=()=>{try{return JSON.parse(localStorage.getItem("pg77_member_session_v1")||"{}").token||""}catch{return""}};const note=(s,b)=>{e.msg.textContent=s;e.msg.className=b?"msg error":"msg"};const val=()=>{const n=Number(e.amount.value);if(!Number.isFinite(n)||n<=0)throw Error("ระบุจำนวนมากกว่า 0");return n.toFixed(2)};async function api(path,opt={}){const r=await fetch("/api"+path,{method:opt.method||"GET",headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+token()},body:opt.body?JSON.stringify(opt.body):undefined}),d=await r.json().catch(()=>null);if(!r.ok||!d||!d.success)throw Error(d&&d.message||"ทำรายการไม่สำเร็จ");return d.data}function lock(x){["in","out","play"].forEach(k=>e[k].disabled=x)}async function refresh(){if(!token()){lock(true);return note("กรุณาเข้าสู่ระบบจากหน้าเกมก่อน",true)}const d=await api("/game/balance/mock?provider="+encodeURIComponent(p));e.balance.textContent=d.balance+" "+d.currency;lock(false);note("พร้อมเล่นด้วยเครดิตในเกม")}async function transfer(t){lock(true);try{const d=await api("/game/transfer-"+t+"/mock",{method:"POST",body:{provider:p,amount:val()}});e.balance.textContent=d.gameBalance.balance+" THB";note(t==="in"?"นำเครดิตเข้าเกมแล้ว":"นำเครดิตออกเกมแล้ว")}catch(x){note(x.message,true)}finally{lock(false)}}async function play(){lock(true);try{const d=await api("/game/play/mock",{method:"POST",body:{provider:p,game_code:g,bet_amount:val()}});e.balance.textContent=d.gameBalance.balance+" THB";e.round.textContent=d.outcome.result==="win"?"ชนะ "+d.round.winAmount+" เครดิต":"รอบนี้ไม่ชนะ";note("บันทึกรอบเกมใน local DB แล้ว")}catch(x){note(x.message,true)}finally{lock(false)}}e.in.onclick=()=>transfer("in");e.out.onclick=()=>transfer("out");e.play.onclick=play;refresh().catch(x=>note(x.message,true))})();
+(() => {
+  const query = new URLSearchParams(location.search);
+  const provider = query.get("provider") || "PG";
+  const gameCode = query.get("game") || "fortune_tiger";
+  const elements = Object.fromEntries(
+    ["balance", "amount", "msg", "round", "in", "out", "play", "title"].map((id) => [
+      id,
+      document.getElementById(id),
+    ])
+  );
+
+  elements.title.textContent = gameCode.replace(/_/g, " ");
+
+  function token() {
+    const memberToken = localStorage.getItem("pg77_member_token");
+    if (memberToken) return memberToken;
+    try {
+      return JSON.parse(localStorage.getItem("pg77_member_session_v1") || "{}").token || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function note(message, isError) {
+    elements.msg.textContent = message;
+    elements.msg.className = isError ? "msg error" : "msg";
+  }
+
+  function amount() {
+    const value = Number(elements.amount.value);
+    if (!Number.isFinite(value) || value <= 0) throw new Error("ระบุจำนวนมากกว่า 0");
+    return value.toFixed(2);
+  }
+
+  async function api(path, options = {}) {
+    const response = await fetch("/api" + path, {
+      method: options.method || "GET",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token(),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.success) {
+      throw new Error((data && data.message) || "ทำรายการไม่สำเร็จ");
+    }
+    return data.data;
+  }
+
+  function lock(isLocked) {
+    ["in", "out", "play"].forEach((key) => {
+      elements[key].disabled = isLocked;
+    });
+  }
+
+  async function refresh() {
+    if (!token()) {
+      lock(true);
+      note("กรุณาเข้าสู่ระบบจากหน้า Member Portal ก่อน", true);
+      return;
+    }
+    const data = await api("/game/balance/mock?provider=" + encodeURIComponent(provider));
+    elements.balance.textContent = data.balance + " " + data.currency;
+    lock(false);
+    note("พร้อมเล่นด้วยเครดิตในเกม");
+  }
+
+  async function transfer(direction) {
+    lock(true);
+    try {
+      const data = await api("/game/transfer-" + direction + "/mock", {
+        method: "POST",
+        body: { provider, amount: amount() },
+      });
+      elements.balance.textContent = data.gameBalance.balance + " THB";
+      note(direction === "in" ? "นำเครดิตเข้าเกมแล้ว" : "นำเครดิตออกเกมแล้ว");
+    } catch (error) {
+      note(error.message, true);
+    } finally {
+      lock(false);
+    }
+  }
+
+  async function play() {
+    lock(true);
+    try {
+      const data = await api("/game/play/mock", {
+        method: "POST",
+        body: { provider, game_code: gameCode, bet_amount: amount() },
+      });
+      elements.balance.textContent = data.gameBalance.balance + " THB";
+      elements.round.textContent =
+        data.outcome.result === "win"
+          ? "ชนะ " + data.round.winAmount + " เครดิต"
+          : "รอบนี้ไม่ชนะ";
+      note("บันทึกรอบเกมใน local DB แล้ว");
+    } catch (error) {
+      note(error.message, true);
+    } finally {
+      lock(false);
+    }
+  }
+
+  elements.in.onclick = () => transfer("in");
+  elements.out.onclick = () => transfer("out");
+  elements.play.onclick = play;
+  refresh().catch((error) => note(error.message, true));
+})();

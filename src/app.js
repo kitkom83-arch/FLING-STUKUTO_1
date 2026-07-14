@@ -22,6 +22,7 @@ const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
 const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
 const mockGameUiDir = path.join(__dirname, "mock-game-ui");
+const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 
 function corsOrigin(origin, callback) {
@@ -81,6 +82,10 @@ function sendOroplayDemoUi(_req, res) {
   res.sendFile(path.join(moneyDemoUiDir, "oroplay.html"));
 }
 
+function sendMemberPortalUi(_req, res) {
+  res.sendFile(path.join(memberPortalUiDir, "index.html"));
+}
+
 function sendMemberGameLobbyUi(_req, res) {
   res.sendFile(path.join(memberGameLobbyUiDir, "index.html"));
 }
@@ -109,6 +114,7 @@ app.get(["/wheel-demo", "/wheel-demo/", "/member/wheel-demo", "/member/wheel-dem
 app.get(["/member-money-demo", "/member-money-demo/"], sendMemberMoneyDemoUi);
 app.get(["/admin-money-demo", "/admin-money-demo/"], sendAdminMoneyDemoUi);
 app.get(["/oroplay-demo", "/oroplay-demo/"], sendOroplayDemoUi);
+app.get(["/member", "/member/"], sendMemberPortalUi);
 app.get(["/member/games", "/member/games/"], sendMemberGameLobbyUi);
 staticGetHead("/admin/work-schedules", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/roles", adminUiDir, { index: "index.html" });
@@ -122,6 +128,7 @@ staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });
 staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
 staticGetHead("/mock-game", mockGameUiDir, { index: "index.html" });
 staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
+staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.
