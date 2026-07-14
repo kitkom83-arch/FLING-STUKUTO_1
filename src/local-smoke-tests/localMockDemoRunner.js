@@ -7,6 +7,7 @@ const path = require("path");
 
 const rootDir = path.resolve(__dirname, "..", "..");
 const baseUrl = "http://localhost:4000";
+const withDepositFlow = process.argv.includes("--with-deposit-flow");
 
 let activeChild = null;
 let shuttingDown = false;
@@ -110,6 +111,12 @@ async function main() {
 
   const server = await startLocalServer();
   await waitForHealth(server);
+
+  if (withDepositFlow) {
+    await runCommand("prepare P2 local admin fixture", "node", ["src/local-smoke-tests/seedPlaywrightLocalMoneyUi.js"]);
+    await runCommand("run P2 member/admin local mock deposit flow", "npm", ["run", "smoke:ui:deposit"]);
+    console.log("P2 Local Mock deposit-to-wallet: PASS");
+  }
 
   console.log("P1 Local Demo: READY");
   console.log("Member UI: http://localhost:4000/member");
