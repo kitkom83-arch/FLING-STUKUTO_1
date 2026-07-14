@@ -10,9 +10,21 @@ test("member and admin complete local mock deposit to wallet flow", async ({ bro
 
   const memberContext = await browser.newContext();
   const member = await memberContext.newPage();
+  const pageErrors = [];
+  member.on("pageerror", (error) => {
+    pageErrors.push(String(error && error.message || "browser initialization error").replace(/(?:token|password|secret)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]").slice(0, 240));
+  });
   await member.goto(`${baseUrl}/member-money-demo`);
   await member.getByRole("button", { name: "Create Demo Member" }).click();
-  await expect(member.locator("#member-session-status")).toHaveText("ready", { timeout: 15000 });
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline && (await member.locator("#member-session-status").innerText()) !== "ready") {
+    await member.waitForTimeout(250);
+  }
+  const memberSessionStatus = await member.locator("#member-session-status").innerText();
+  if (memberSessionStatus !== "ready") {
+    const memberStatus = await member.locator("#member-status-text").innerText();
+    throw new Error(`P2 member initialization did not become ready: status=${memberSessionStatus}; detail=${memberStatus.slice(0, 240)}; browserErrors=${pageErrors.join(" | ") || "none"}`);
+  }
   await expect(member.locator("#deposit-bank-account option")).toHaveCount(2, { timeout: 15000 });
 
   const memberUsername = await member.locator("#member-username").inputValue();
