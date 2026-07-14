@@ -1,20 +1,37 @@
 const prisma = require("../config/prisma");
 const env = require("../config/env");
 const { fail } = require("../utils/response");
+const { buildLocalDemoSite } = require("../utils/adminLocalAuth");
 
 function normalizeDomain(value) {
   if (!value) return null;
   return String(value).trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 }
 
+function currentNodeEnv() {
+  return String(env.nodeEnv || process.env.NODE_ENV || "").trim().toLowerCase();
+}
+
+function currentAppEnv() {
+  return String(process.env.APP_ENV || "").trim().toLowerCase();
+}
+
 const LOCAL_FALLBACK_NODE_ENVS = new Set(["development", "development-local", "test"]);
 
 async function getDevelopmentFallbackSite() {
-  if (!LOCAL_FALLBACK_NODE_ENVS.has(String(env.nodeEnv || "").trim().toLowerCase())) return null;
+  if (!LOCAL_FALLBACK_NODE_ENVS.has(currentNodeEnv())) return null;
   return prisma.site.findUnique({
     where: { code: String(process.env.LOCAL_SMOKE_SITE_CODE || "PG77").trim().toUpperCase() },
     include: { setting: true, theme: true },
   });
+}
+
+function localDemoSiteFallbackAllowed() {
+  return currentNodeEnv() === "development-local" && currentAppEnv() === "local-test";
+}
+
+function buildLocalDemoFallbackSite(siteCode) {
+  return buildLocalDemoSite(siteCode || "PG77");
 }
 
 async function resolveSiteForRequest(req) {
@@ -22,31 +39,41 @@ async function resolveSiteForRequest(req) {
   const siteDomain = normalizeDomain(req.headers["x-site-domain"]);
   const host = normalizeDomain(req.headers.host);
 
-  let site = null;
-  if (siteCode) {
-    site = await prisma.site.findUnique({
-      where: { code: String(siteCode).trim().toUpperCase() },
-      include: { setting: true, theme: true },
-    });
-  }
+  try {
+    let site = null;
 
-  const domainCandidates = [siteDomain, host, host ? host.split(":")[0] : null].filter(Boolean);
-  for (const domain of domainCandidates) {
-    if (site) break;
-    const domainRow = await prisma.siteDomain.findFirst({
-      where: { domain, status: "active" },
-      include: { site: { include: { setting: true, theme: true } } },
-    });
-    if (domainRow && domainRow.site && domainRow.site.status === "active") {
-      site = domainRow.site;
+    if (siteCode) {
+      site = await prisma.site.findUnique({
+        where: { code: String(siteCode).trim().toUpperCase() },
+        include: { setting: true, theme: true },
+      });
     }
-  }
 
-  if (!site || site.status !== "active") {
-    site = await getDevelopmentFallbackSite();
-  }
+    const domainCandidates = [siteDomain, host, host ? host.split(":")[0] : null].filter(Boolean);
+    for (const domain of domainCandidates) {
+      if (site) break;
+      const domainRow = await prisma.siteDomain.findFirst({
+        where: { domain, status: "active" },
+        include: { site: { include: { setting: true, theme: true } } },
+      });
+      if (domainRow?.site?.status === "active") site = domainRow.site;
+    }
 
-  return site && site.status === "active" ? site : null;
+    if (!site || site.status !== "active") {
+      site = await getDevelopmentFallbackSite();
+    }
+
+    if (site?.status === "active") return site;
+
+    return localDemoSiteFallbackAllowed()
+      ? buildLocalDemoFallbackSite(siteCode)
+      : null;
+  } catch (error) {
+    if (localDemoSiteFallbackAllowed()) {
+      return buildLocalDemoFallbackSite(siteCode);
+    }
+    throw error;
+  }
 }
 
 function attachSiteToRequest(req, site) {

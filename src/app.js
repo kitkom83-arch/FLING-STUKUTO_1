@@ -1,3 +1,4 @@
+const fs = require("fs");
 const express = require("express");
 const path = require("path");
 const cors = require("cors");
@@ -25,6 +26,7 @@ const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
 const mockGameUiDir = path.join(__dirname, "mock-game-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
+const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
 
 function corsOrigin(origin, callback) {
   if (!origin && env.nodeEnv === "development") return callback(null, true);
@@ -79,6 +81,14 @@ function sendMemberMoneyDemoUi(_req, res) {
   res.sendFile(path.join(moneyDemoUiDir, "member.html"));
 }
 
+function sendMemberLuckyWheelUi(_req, res) {
+  const entry = path.join(memberLuckyWheelUiDir, "index.html");
+  if (!fs.existsSync(entry)) {
+    return res.status(503).send("Lucky Wheel build is unavailable. Run npm run build --prefix apps/lucky-wheel-game.");
+  }
+  return res.sendFile(entry);
+}
+
 function sendAdminMoneyDemoUi(_req, res) {
   res.sendFile(path.join(moneyDemoUiDir, "admin.html"));
 }
@@ -118,6 +128,7 @@ app.get(["/admin/audit-security", "/admin/audit-security/"], sendAdminAuditUi);
 app.get(["/admin-wheel", "/admin-wheel/", "/admin/lucky-wheel", "/admin/lucky-wheel/"], sendAdminWheelUi);
 app.get(["/wheel-demo", "/wheel-demo/", "/member/wheel-demo", "/member/wheel-demo/"], sendMemberWheelDemoUi);
 app.get(["/member-money-demo", "/member-money-demo/"], sendMemberMoneyDemoUi);
+app.get(["/member/lucky-wheel", "/member/lucky-wheel/"], sendMemberLuckyWheelUi);
 app.get(["/admin-money-demo", "/admin-money-demo/"], sendAdminMoneyDemoUi);
 app.get(["/oroplay-demo", "/oroplay-demo/"], sendOroplayDemoUi);
 app.get(["/member", "/member/"], sendMemberPortalUi);
@@ -130,6 +141,7 @@ staticGetHead("/admin/lucky-wheel", adminWheelUiDir, { index: "index.html" });
 staticGetHead("/wheel-demo", memberWheelDemoUiDir, { index: "index.html" });
 staticGetHead("/member/wheel-demo", memberWheelDemoUiDir, { index: "index.html" });
 staticGetHead("/member-money-demo", moneyDemoUiDir, { index: "member.html" });
+staticGetHead("/member/lucky-wheel", memberLuckyWheelUiDir, { index: "index.html" });
 staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });
 staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
 staticGetHead("/mock-game", mockGameUiDir, { index: "index.html" });

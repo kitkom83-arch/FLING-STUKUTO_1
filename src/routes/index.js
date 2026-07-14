@@ -9,6 +9,8 @@ const withdrawRoutes = require("./withdraw.routes");
 const promotionRoutes = require("./promotion.routes");
 const gameRoutes = require("./game.routes");
 const wheelRoutes = require("./wheel.routes");
+const codeCenterRoutes = require("./codeCenter.routes");
+const memberRewardRoutes = require("./memberReward.routes");
 const oroplayDemoRoutes = require("./oroplayDemo.routes");
 const adminRoutes = require("./admin.routes");
 const siteResolver = require("../middleware/siteResolver");
@@ -32,6 +34,8 @@ router.use(withdrawRoutes);
 router.use(promotionRoutes);
 router.use(gameRoutes);
 router.use(wheelRoutes);
+router.use(codeCenterRoutes);
+router.use(memberRewardRoutes);
 router.use("/admin", adminRoutes);
 
 module.exports = router;

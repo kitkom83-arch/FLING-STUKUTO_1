@@ -13,13 +13,994 @@
           <p class="eyebrow">PG77 Pilot 1</p>
           <h1>Admin Money Demo</h1>
           <p class="subcopy">
-            Local-only admin finance queue. Manual approve or reject only. No payout, no live rails, no production DB.
+            Backend-connected local-safe admin finance queue. Manual approve or reject only. No payout, no live rails, no production DB.
           </p>
         </div>
         <div class="hero-actions">
           <button id="admin-login" type="button">Admin Login</button>
           <button id="admin-refresh" type="button" class="secondary">Refresh Queues</button>
         </div>
+      </section>
+
+      <section class="panel" data-backoffice-member-money-connect-marker="backend_connected_local_safe">
+        <div class="panel-heading">
+          <div>
+            <h2>Backend-connected Local-safe Surface</h2>
+            <p>Members stay read-only on the main backoffice. Finance queues here use the existing PG77 admin APIs.</p>
+          </div>
+          <span class="mode-pill">backend_connected_local_safe</span>
+        </div>
+        <div class="marker-list">
+          <p>Member list/detail/history: GET /api/admin/members, GET /api/admin/members/:id, GET /api/admin/members/:id/history on /admin/</p>
+          <p>Finance queues: GET /api/admin/bank-accounts/pending, GET /api/admin/deposits?status=pending, GET /api/admin/withdrawals?status=pending, GET /api/admin/reports/wallet-ledger, GET /api/admin/logs</p>
+          <p>Local-safe review only: POST /api/admin/bank-accounts/:id/approve, POST /api/admin/bank-accounts/:id/reject, POST /api/admin/deposits/:id/approve, POST /api/admin/deposits/:id/reject, POST /api/admin/withdrawals/:id/approve, POST /api/admin/withdrawals/:id/reject</p>
+          <p>No live payment provider. No real money movement. No production DB. No deploy. No live payment/bank/SMS/slip OCR.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-backoffice-dashboard-reports-connect-marker="backend_connected_read_only_local_safe">
+        <div class="panel-heading">
+          <div>
+            <h2>Dashboard / Reports Bridge</h2>
+            <p>Backend-connected read-only local-safe summary cards. Main backoffice `/admin/` remains the primary dashboard and reports surface.</p>
+          </div>
+          <span class="mode-pill">read_only_local_safe</span>
+        </div>
+        <div class="marker-list">
+          <p>Summary cards below use GET /api/admin/reports/summary.</p>
+          <p>Main backoffice read-only routes: GET /api/admin/reports/deposits, GET /api/admin/reports/withdrawals, GET /api/admin/reports/wallet-ledger, GET /api/admin/logs, GET /api/admin/members.</p>
+          <p>Optional Lucky Wheel read-only routes already exist on the main backoffice surface: GET /api/admin/wheel/spins, GET /api/admin/wheel/member-rewards.</p>
+          <p>No live payment provider. No real money movement. No production DB. No deploy. No live payment/bank/SMS/slip OCR.</p>
+        </div>
+        <div id="admin-summary-state" class="notice">Load a local-safe admin to read backend-connected dashboard/report summary cards.</div>
+        <section class="status-grid compact-grid" id="admin-summary-cards" aria-label="Admin dashboard report summary cards">
+          <article class="status-card">
+            <span>Members</span>
+            <strong id="admin-summary-member-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Total Deposit</span>
+            <strong id="admin-summary-total-deposit">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Total Withdraw</span>
+            <strong id="admin-summary-total-withdraw">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Total Bonus</span>
+            <strong id="admin-summary-total-bonus">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Profit Mock</span>
+            <strong id="admin-summary-total-profit-mock">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Pending Total</span>
+            <strong id="admin-summary-pending-total">-</strong>
+          </article>
+        </section>
+        <div id="admin-summary-empty" class="empty-state" style="display: none">No dashboard/report summary yet.</div>
+      </section>
+
+      <section class="panel" data-backoffice-code-reward-connect-marker="backend_connected_code_reward_local_safe">
+        <div class="panel-heading">
+          <div>
+            <h2>Code Center / Rewards Visibility</h2>
+            <p>Backend-connected read-only local-safe visibility for code center campaigns and redeem logs. Lucky Wheel claims stay on the existing admin wheel surface.</p>
+          </div>
+          <span class="mode-pill">code_reward_local_safe</span>
+        </div>
+        <div class="marker-list">
+          <p>Read-only code center visibility: GET /api/admin/code-center/campaigns and GET /api/admin/code-center/redeem-logs.</p>
+          <p>Member reward wallet remains local-safe and member-scoped through POST /api/code-center/redeem, GET /api/code-center/redeem-logs, GET /api/member/rewards, GET /api/member/rewards/summary, and GET /api/member/rewards/history.</p>
+          <p>Lucky Wheel reward claim visibility already exists on /admin-wheel via GET /api/admin/wheel/member-rewards. Frontend must not choose reward results itself.</p>
+          <p>No production DB. No deploy. No live provider/payment/bank/SMS/slip OCR. No real money or real credit runtime action.</p>
+        </div>
+        <div id="admin-code-reward-state" class="notice">Load a local-safe admin to read backend-connected code center and reward visibility.</div>
+        <section class="status-grid compact-grid" aria-label="Admin code center reward visibility summary">
+          <article class="status-card">
+            <span>Code Campaigns</span>
+            <strong id="admin-code-campaign-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Redeem Logs</span>
+            <strong id="admin-code-redeem-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Campaigns Active</span>
+            <strong id="admin-code-active-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Wheel Claims Route</span>
+            <strong id="admin-wheel-claim-route-count">1</strong>
+          </article>
+          <article class="status-card">
+            <span>Reward Wallet Routes</span>
+            <strong id="admin-reward-wallet-route-count">3</strong>
+          </article>
+          <article class="status-card">
+            <span>Session Status</span>
+            <strong id="admin-code-session-status">not_ready</strong>
+          </article>
+        </section>
+      </section>
+
+      <section
+        class="panel"
+        data-backoffice-promotion-bonus-connect-marker="backend_connected_promotion_bonus_read_only_local_safe"
+        data-promotion-claim-guard-marker="promotion claim guard local-safe preflight only guarded hold fail-closed"
+        data-promotion-admin-write-readiness-marker="promotion admin write readiness write locked local-safe preflight only no runtime credit action claim guarded hold"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion / Bonus Read-only Bridge</h2>
+            <p>Backend-connected local-safe promotion and bonus visibility without admin promotion CRUD or credit mutation.</p>
+          </div>
+          <span class="mode-pill">promotion_bonus_read_only</span>
+        </div>
+        <div class="marker-list">
+          <p>Member-visible promotion campaign list: GET /api/promotions.</p>
+          <p>Admin promotion config visibility: GET /api/admin/promotions is backend-connected, read-only/local-safe, and guarded by admin permission.</p>
+          <p>Admin promotion config route guard evidence: GET /api/admin/promotions is permission guarded by adminAuth, siteAccess, and settings.promotion.view.</p>
+          <p>Audit boundary marker: admin promotion config remains read-only/local-safe; route guard evidence requires adminAuth, siteAccess, and settings.promotion.view.</p>
+          <p>Promotion claim route exists: POST /api/promotions/:id/claim, but admin UI does not call it because it can create promotion_bonus ledger rows and turnover requirements.</p>
+          <p>Bonus/free-credit relationship visibility: GET /api/admin/reports/summary and GET /api/admin/reports/wallet-ledger.</p>
+          <p>Promotion claim guard: admin sees guarded hold/fail-closed status only; claim must pass a future approved backend guard and cannot be triggered by frontend direct POST.</p>
+          <p>No runtime credit action: admin promotion config cannot create bonus credit, ledger rows, turnover requirements, or claim execution.</p>
+          <p>Code Center / Reward Wallet relationship remains local-safe/read-only through GET /api/admin/code-center/campaigns, GET /api/admin/code-center/redeem-logs, and GET /api/admin/wheel/member-rewards.</p>
+          <p>Admin promotion config is PARTIAL for read-only visibility only; create/update/delete remains out of scope. New project.zip remains a UI/mock reference only.</p>
+          <p>No production DB. No deploy. No live provider/payment/bank/SMS/slip OCR. No real credit/debit runtime action.</p>
+        </div>
+        <div id="admin-promotion-state" class="notice">Load a local-safe admin to read promotion/bonus relationship data.</div>
+        <section class="status-grid compact-grid" aria-label="Admin promotion bonus summary">
+          <article class="status-card">
+            <span>Promotions</span>
+            <strong id="admin-promotion-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Total Bonus</span>
+            <strong id="admin-promotion-total-bonus">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Bonus Ledger Rows</span>
+            <strong id="admin-promotion-ledger-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Admin Config</span>
+            <strong id="admin-promotion-crud-status">partial_read_only</strong>
+          </article>
+          <article class="status-card">
+            <span>Claim Action</span>
+            <strong>guarded_hold</strong>
+          </article>
+        </section>
+      </section>
+
+      <section class="panel" data-promotion-admin-write-readiness-panel="BACKOFFICE-PROMOTION-ADMIN-WRITE-READINESS-27">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Write Readiness</h2>
+            <p>Write locked; local-safe preflight only for future create/update promotion work.</p>
+          </div>
+          <span class="mode-pill">write_locked</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin write readiness: admin promotion write locked; local-safe preflight only; no runtime credit action; claim guarded hold.</p>
+          <p>promotion admin write validator: pure validator boundary, validate-only, write locked, no DB write, no runtime credit action.</p>
+          <p>No create/update/delete button is rendered for admin promotions, and no backend create/update/delete promotion route is called from this UI.</p>
+          <p>Future permission boundary: require settings.promotion.write or settings.promotion.manage in addition to the current settings.promotion.view read guard.</p>
+          <p>Future guard checklist: audit reason required, before/after diff required, status transition guard, bonus/turnover risk acknowledgement, and local-safe dry-run before runtime.</p>
+          <p>Claim route behavior is unchanged: POST /api/promotions/:id/claim stays outside admin UI execution because claim can create promotion_bonus ledger rows and turnoverRequirement records.</p>
+          <p>Backend runtime behavior remains unchanged: no production DB, no deploy, no live provider/payment/bank/SMS/slip OCR, and no real credit/debit runtime action.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin write field risk matrix">
+          <article class="field-card">
+            <h3>title/type/status</h3>
+            <p>Member eligibility, campaign visibility, and status transition guard risk.</p>
+          </article>
+          <article class="field-card">
+            <h3>minDeposit/maxDeposit</h3>
+            <p>Deposit qualification, bonus base calculation, and member eligibility risk.</p>
+          </article>
+          <article class="field-card">
+            <h3>bonusType/bonusValue</h3>
+            <p>Bonus/free-credit amount and promotion_bonus ledger amount risk.</p>
+          </article>
+          <article class="field-card">
+            <h3>turnoverMultiplier</h3>
+            <p>turnoverRequirement amount risk before withdrawal is allowed.</p>
+          </article>
+          <article class="field-card">
+            <h3>maxWithdraw</h3>
+            <p>Withdraw condition and member payout eligibility risk.</p>
+          </article>
+          <article class="field-card">
+            <h3>startAt/endAt</h3>
+            <p>Campaign window, claim eligibility, and status/readiness risk.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-write-dry-run-panel="BACKOFFICE-PROMOTION-ADMIN-WRITE-DRY-RUN-28">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Write Dry-run</h2>
+            <p>Validate-only boundary for future promotion writes; write locked before runtime.</p>
+          </div>
+          <span class="mode-pill">validate_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin write dry-run: validate-only, no DB write, no runtime credit action, no ledger creation, no turnover creation.</p>
+          <p>promotion admin write validator: pure validator, validate-only, write locked, no DB write, no ledger creation, no turnover creation.</p>
+          <p>Dry-run before runtime: admin promotion write locked; no backend POST/PATCH/PUT/DELETE route is called from this UI.</p>
+          <p>Future permission boundary: settings.promotion.write or settings.promotion.manage must be approved before any runtime write route exists.</p>
+          <p>Validation rules: audit reason required, before/after diff required, status transition must be explicit, numeric fields must be non-negative, and startAt &lt;= endAt when both are set.</p>
+          <p>Risk rule: risk acknowledgement required when bonus, turnover, or maxWithdraw changes.</p>
+          <p>Claim execution remains blocked: no claim execution, no ledger creation, and no turnover creation from this dry-run boundary.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin write dry-run payload shape and validation visibility">
+          <article class="field-card">
+            <h3>title/type/status</h3>
+            <p>Payload fields require a before/after diff; status transition must be explicit.</p>
+          </article>
+          <article class="field-card">
+            <h3>minDeposit/maxDeposit</h3>
+            <p>Numeric fields must be non-negative before future write approval.</p>
+          </article>
+          <article class="field-card">
+            <h3>bonusType/bonusValue</h3>
+            <p>Bonus change requires risk acknowledgement and remains validate-only.</p>
+          </article>
+          <article class="field-card">
+            <h3>turnoverMultiplier</h3>
+            <p>Turnover change requires risk acknowledgement; no turnoverRequirement is created.</p>
+          </article>
+          <article class="field-card">
+            <h3>maxWithdraw</h3>
+            <p>Withdraw cap change requires risk acknowledgement; no real credit/debit runtime action.</p>
+          </article>
+          <article class="field-card">
+            <h3>startAt/endAt</h3>
+            <p>Date window validates startAt &lt;= endAt when both are set.</p>
+          </article>
+          <article class="field-card">
+            <h3>auditReason</h3>
+            <p>Audit reason required for every validate-only payload.</p>
+          </article>
+          <article class="field-card">
+            <h3>riskAcknowledgement</h3>
+            <p>Risk acknowledgement required for bonus/turnover/maxWithdraw changes.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-api-contract-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-API-CONTRACT-30">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run API Contract</h2>
+            <p>Contract-only preview for a future dry-run API. Not mounted, validate-only, and still write locked.</p>
+          </div>
+          <span class="mode-pill">contract_only_not_mounted</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run API contract: contract-only, not mounted, validate-only, write locked.</p>
+          <p>Proposed endpoint: POST /api/admin/promotions/:id/dry-run.</p>
+          <p>Permission boundary: current read permission settings.promotion.view; future dry-run permission settings.promotion.write or settings.promotion.manage.</p>
+          <p>Request shape: before, after, auditReason, riskAcknowledgement, and the promotion fields title/type/status, minDeposit/maxDeposit, bonusType/bonusValue, turnoverMultiplier, maxWithdraw, startAt/endAt.</p>
+          <p>Response shape: ok, mode, writeLocked, validator, diff, riskSummary, warnings, errors, and audit.</p>
+          <p>No DB write. No runtime credit action. No ledger creation. No turnover creation. No claim execution.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-api-stub-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-API-STUB-31">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run API Stub</h2>
+            <p>Pure stub preview for the future dry-run API. Contract-only, not mounted, validate-only, and still write locked.</p>
+          </div>
+          <span class="mode-pill">pure_stub</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run API stub: pure stub, contract-only, not mounted, validate-only, no DB write.</p>
+          <p>Pure function input/output uses plain objects only and simulates the future response shape with validator and contract helpers.</p>
+          <p>No runtime credit action. No ledger creation. No turnover creation. No claim execution. Write locked.</p>
+          <p>Future endpoint remains unmounted until a separate approved backend runtime phase exists.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-ui-preview-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-PREVIEW-32">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run UI Preview</h2>
+            <p>UI preview only. No API call, not mounted, validate-only, and write locked.</p>
+          </div>
+          <span class="mode-pill">ui_preview_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run UI preview: ui preview only, no API call, not mounted, validate-only, write locked.</p>
+          <p>Preview samples show diff preview, risk summary, errors and warnings preview, audit preview, and safety flags.</p>
+          <p>No DB write. No runtime credit action. No ledger creation. No turnover creation. No claim execution.</p>
+          <p>The preview helper consumes the pure dry-run API stub locally and never opens a network call.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run UI preview sections">
+          <article class="field-card">
+            <h3>diff preview</h3>
+            <p>Shows before/after promotion field changes for the previewed payload.</p>
+          </article>
+          <article class="field-card">
+            <h3>risk summary</h3>
+            <p>Highlights bonus, turnover, withdraw, eligibility, and status risk signals.</p>
+          </article>
+          <article class="field-card">
+            <h3>errors and warnings</h3>
+            <p>Surfaces validation failures and warning markers from the pure stub response.</p>
+          </article>
+          <article class="field-card">
+            <h3>audit preview</h3>
+            <p>Confirms the previewed audit requirement and actor context without runtime effect.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety flags</h3>
+            <p>Reinforces no API call, no DB write, no ledger creation, and no turnover creation.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-route-readiness-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-ROUTE-READINESS-33">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Route Readiness</h2>
+            <p>Readiness only. Not mounted, no Express mount, no API call, and write locked.</p>
+          </div>
+          <span class="mode-pill">readiness_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run route readiness: readiness only, not mounted, no Express mount, no API call, validate-only, and write locked.</p>
+          <p>Required guards preview: adminAuth, siteAccess, settings.promotion.write or settings.promotion.manage, auditReason required, and riskAcknowledgement required when risky fields change.</p>
+          <p>Status mapping preview: readiness_only_not_mounted, 200 for valid POST, 400 missing id, 403 missing permission, 404 wrong path, 405 wrong method, and 422 validator failure.</p>
+          <p>No DB write. No runtime credit action. No ledger creation. No turnover creation. No claim execution.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run route readiness sections">
+          <article class="field-card">
+            <h3>required guards preview</h3>
+            <p>Shows adminAuth, siteAccess, permission, auditReason, and risk acknowledgement readiness markers.</p>
+          </article>
+          <article class="field-card">
+            <h3>status mapping preview</h3>
+            <p>Maps readiness-only simulation responses to 200, 400, 403, 404, 405, and 422 outcomes.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety flags</h3>
+            <p>Confirms no DB write, no ledger creation, no turnover creation, no claim execution, and no runtime credit action.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-controller-readiness-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-CONTROLLER-READINESS-34">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Controller Readiness</h2>
+            <p>Controller readiness only. Runtime handler not enabled, controller not mounted, no Express mount, and no API call.</p>
+          </div>
+          <span class="mode-pill">controller_readiness_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run controller readiness: controller readiness only, runtime handler not enabled, controller not mounted, no Express mount, no API call, not mounted, validate-only, and write locked.</p>
+          <p>Required guards preview: adminAuth, siteAccess, settings.promotion.write or settings.promotion.manage, auditReason required, and riskAcknowledgement required when risky fields change.</p>
+          <p>Status mapping preview: controller_readiness_only_not_mounted, 200 for valid POST, 400 missing id, 403 missing permission, 404 wrong path, 405 wrong method, and 422 validator failure.</p>
+          <p>JSON response shape preview: controllerAction, status, headers, body, controllerReadiness, and safetyFlags.</p>
+          <p>No DB write. No promotion update. No ledger creation. No turnover creation. No claim execution. No runtime credit action.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run controller readiness sections">
+          <article class="field-card">
+            <h3>required guards preview</h3>
+            <p>Shows adminAuth, siteAccess, permission, auditReason, and risk acknowledgement readiness markers.</p>
+          </article>
+          <article class="field-card">
+            <h3>status mapping preview</h3>
+            <p>Maps controller-ready simulations to 200, 400, 403, 404, 405, and 422 outcomes.</p>
+          </article>
+          <article class="field-card">
+            <h3>JSON response shape preview</h3>
+            <p>Shows the controller-like JSON envelope with headers, body, and controller readiness metadata.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety flags</h3>
+            <p>Confirms no DB write, no promotion update, no ledger creation, no turnover creation, no claim execution, and no runtime credit action.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-service-readiness-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-SERVICE-READINESS-35">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Service Readiness</h2>
+            <p>Service readiness only. Service runtime not enabled, service not mounted, controller not mounted, and no Express mount.</p>
+          </div>
+          <span class="mode-pill">service_readiness_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run service readiness: service readiness only, service runtime not enabled, service not mounted, controller not mounted, no Express mount, no API call, not mounted, validate-only, and write locked.</p>
+          <p>Required guards preview: adminAuth, siteAccess, settings.promotion.write or settings.promotion.manage, auditReason required, and riskAcknowledgement required when risky fields change.</p>
+          <p>Status mapping preview: service_readiness_only_not_mounted, 200 for valid POST, 400 missing id, 403 missing permission, 404 wrong operation or wrong controller action, 405 wrong method, and 422 validator failure.</p>
+          <p>JSON response shape preview: serviceOperation, serviceMode, status, body, serviceReadiness, and safetyFlags.</p>
+          <p>No DB write. No promotion update. No ledger creation. No turnover creation. No claim execution. No runtime credit action.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run service readiness sections">
+          <article class="field-card">
+            <h3>required guards preview</h3>
+            <p>Shows adminAuth, siteAccess, permission, auditReason, and risk acknowledgement readiness markers.</p>
+          </article>
+          <article class="field-card">
+            <h3>status mapping preview</h3>
+            <p>Maps service-ready simulations to 200, 400, 403, 404, 405, and 422 outcomes.</p>
+          </article>
+          <article class="field-card">
+            <h3>JSON response shape preview</h3>
+            <p>Shows the service-like JSON envelope with body and service readiness metadata.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety flags</h3>
+            <p>Confirms no DB write, no promotion update, no ledger creation, no turnover creation, no claim execution, and no runtime credit action.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-audit-ledger-readiness-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-AUDIT-LEDGER-READINESS-36">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Audit Ledger Readiness</h2>
+            <p>Audit ledger readiness only. Audit mode plan only, ledger mode plan only, service not mounted, controller not mounted, and no Express mount.</p>
+          </div>
+          <span class="mode-pill">plan_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run audit ledger readiness: audit ledger readiness only, audit mode plan only, ledger mode plan only, audit runtime not enabled, ledger runtime not enabled, audit row not created, ledger not created, turnover requirement not created, service not mounted, controller not mounted, no Express mount, no API call, not mounted, validate-only, write locked, no DB write, no promotion update, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.</p>
+          <p>Required audit fields preview: planType, serviceOperation, controllerAction, request.method, request.path, request.params.id, request.body.before, request.body.after, request.body.auditReason, request.body.riskAcknowledgement, request.actor.id, and request.actor.permissions.</p>
+          <p>Required ledger fields preview: promotionId, before, after, diffSummary, riskSummary, and safetyFlags.</p>
+          <p>No audit row not created. No ledger not created. No turnover requirement not created. No DB write. No promotion update. No claim execution. No runtime credit action.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run audit ledger readiness sections">
+          <article class="field-card">
+            <h3>audit ledger readiness only</h3>
+            <p>Confirms audit mode plan only and ledger mode plan only without mounting runtime.</p>
+          </article>
+          <article class="field-card">
+            <h3>audit runtime not enabled</h3>
+            <p>Audit runtime stays disabled, with audit row not created and no DB write.</p>
+          </article>
+          <article class="field-card">
+            <h3>ledger runtime not enabled</h3>
+            <p>Ledger runtime stays disabled, with ledger not created and turnover requirement not created.</p>
+          </article>
+          <article class="field-card">
+            <h3>validate-only</h3>
+            <p>Validate-only preview keeps service not mounted, controller not mounted, and no API call.</p>
+          </article>
+          <article class="field-card">
+            <h3>write locked</h3>
+            <p>Write locked preview keeps no promotion update, no claim execution, and no runtime credit action.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-runtime-preflight-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-RUNTIME-PREFLIGHT-37">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Runtime Preflight</h2>
+            <p>Runtime preflight readiness only. Not mounted, read-only/readiness-only, and write locked before any runtime enablement.</p>
+          </div>
+          <span class="mode-pill">runtime_preflight_readiness_only_not_mounted</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run runtime preflight: runtime preflight readiness only, not mounted, read-only/readiness-only, validate-only, and write locked.</p>
+          <p>Runtime blockers remain explicit: no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.</p>
+          <p>Runtime enablement stays disabled: no route mount, no Express mount, no controller runtime, no service runtime, no audit runtime, and no ledger runtime.</p>
+          <p>Readiness wrapper stays anchored to the audit ledger readiness phase and surfaces blocking reasons for any requested runtime checks.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run runtime preflight sections">
+          <article class="field-card">
+            <h3>runtime preflight readiness only</h3>
+            <p>Confirms the runtime preflight wrapper stays not mounted and readiness-only.</p>
+          </article>
+          <article class="field-card">
+            <h3>runtime blockers</h3>
+            <p>Shows no DB write, no provider outbound, and no production deploy for any requested runtime check.</p>
+          </article>
+          <article class="field-card">
+            <h3>disabled runtime</h3>
+            <p>Confirms route, controller, service, audit, and ledger runtime all remain disabled.</p>
+          </article>
+          <article class="field-card">
+            <h3>write locked</h3>
+            <p>Write locked preview keeps no promotion update, no audit row creation, no ledger creation, and no claim execution.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-mount-authorization-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-MOUNT-AUTHORIZATION-38">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Mount Authorization</h2>
+            <p>Mount authorization gate only. Mount not granted, mount denied by default, route not mounted, and runtime not enabled.</p>
+          </div>
+          <span class="mode-pill">mount_authorization_gate_only_not_granted</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run mount authorization: mount authorization gate only, mount not granted, mount denied by default, route not mounted, and runtime not enabled.</p>
+          <p>Mount authorization remains blocked: can mount route false, can enable runtime false, controller runtime not enabled, service runtime not enabled, audit runtime not enabled, and ledger runtime not enabled.</p>
+          <p>Safety boundaries remain explicit: DB write not enabled, provider outbound not enabled, production deploy not enabled, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, and no runtime credit action.</p>
+          <p>The gate stays read-only and unmounted even when runtime checks or operator approval are requested.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run mount authorization sections">
+          <article class="field-card">
+            <h3>mount authorization gate only</h3>
+            <p>Confirms mount not granted and mount denied by default for the phase 38 boundary.</p>
+          </article>
+          <article class="field-card">
+            <h3>route and runtime disabled</h3>
+            <p>Shows route not mounted, runtime not enabled, can mount route false, and can enable runtime false.</p>
+          </article>
+          <article class="field-card">
+            <h3>runtime handlers not enabled</h3>
+            <p>Confirms controller runtime not enabled, service runtime not enabled, audit runtime not enabled, and ledger runtime not enabled.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety lock</h3>
+            <p>Shows DB write not enabled, provider outbound not enabled, production deploy not enabled, no promotion update, no ledger creation, no turnover creation, and no claim execution.</p>
+          </article>
+        </div>
+      </section>
+
+      <section
+        class="panel"
+        data-promotion-admin-dry-run-enablement-runbook-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-ENABLEMENT-RUNBOOK-39"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Enablement Runbook</h2>
+            <p>Enablement runbook readiness only. Runtime not enabled, mount not granted, and mount denied by default.</p>
+          </div>
+          <span class="mode-pill">enablement_runbook_readiness_only_not_enabled</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run enablement runbook: readiness only, runtime not enabled, mount not granted, and mount denied by default.</p>
+          <p>approval checklist required: product owner, technical lead, security, rollback plan, monitoring plan, staging UAT, and production window approval.</p>
+          <p>rollback plan required, monitoring plan required, staging UAT required, production window approval required, can mount route false, and can enable runtime false.</p>
+          <p>Safety lock remains explicit: no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.</p>
+        </div>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run enablement runbook sections">
+          <article class="field-card">
+            <h3>enablement runbook readiness only</h3>
+            <p>The runbook stays readiness only and never mounts runtime.</p>
+          </article>
+          <article class="field-card">
+            <h3>mount not granted by default</h3>
+            <p>Mount not granted, mount denied by default, and route remains unmounted.</p>
+          </article>
+          <article class="field-card">
+            <h3>approval checklist required</h3>
+            <p>Product owner, technical lead, security, rollback, monitoring, staging UAT, and production window approvals are required.</p>
+          </article>
+          <article class="field-card">
+            <h3>write locked</h3>
+            <p>No DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, and no claim execution.</p>
+          </article>
+          <article class="field-card">
+            <h3>runtime not enabled</h3>
+            <p>Can mount route false, can enable runtime false, and no runtime credit action.</p>
+          </article>
+          <article class="field-card">
+            <h3>safety boundary</h3>
+          <p>No provider outbound and no production deploy are allowed in readiness only mode.</p>
+          </article>
+        </div>
+      </section>
+
+      <section
+        class="panel"
+        data-promotion-admin-dry-run-housekeeping-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-HOUSEKEEPING-40"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Housekeeping</h2>
+            <p>Housekeeping only. No runtime behavior change, route not mounted, runtime not enabled, and write locked.</p>
+          </div>
+          <span class="mode-pill">housekeeping_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run housekeeping: housekeeping only, no runtime behavior change, route not mounted, runtime not enabled, and write locked.</p>
+          <p>Safety boundaries remain explicit: no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, and no claim execution.</p>
+          <p>No provider outbound, no production deploy, and no live provider/payment/bank/SMS/slip OCR marker is introduced here.</p>
+        </div>
+      </section>
+
+      <section
+        class="panel"
+        data-promotion-admin-dry-run-final-readiness-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-FINAL-READINESS-41"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Final Readiness</h2>
+            <p>Final readiness record only. Runtime not approved in phase 41; separate runtime implementation phase required.</p>
+          </div>
+          <span class="mode-pill">final_readiness_record_only_runtime_not_enabled</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run final readiness: final readiness record only, ready for separate runtime decision, runtime not approved in phase 41, separate runtime implementation phase required, route not mounted, runtime not enabled.</p>
+          <p>can request runtime implementation false, can mount route false, can enable runtime false, write locked, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.</p>
+          <p>Phase coverage spans 32-40 closed plus the final readiness record-only decision boundary. The next runtime step must be a separate approved runtime implementation phase.</p>
+        </div>
+      </section>
+
+      <section
+        class="panel"
+        data-promotion-admin-dry-run-runtime-decision-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-RUNTIME-DECISION-42"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run Runtime Decision</h2>
+            <p>Runtime decision record only. Runtime decision gate stays closed in phase 42 and runtime is not enabled.</p>
+          </div>
+          <span class="mode-pill">decision_record_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run runtime decision: runtime decision record only, runtime decision gate, hold runtime, request staging-only runtime phase, request separate runtime implementation phase, reject runtime for now, and runtime not enabled in phase 42.</p>
+          <p>separate runtime phase required, route not mounted, runtime not enabled, can enable staging runtime false, can enable production runtime false, can mount route false, can enable runtime false, write locked, and no DB write.</p>
+          <p>No promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy are introduced here.</p>
+        </div>
+      </section>
+      <section class="panel" data-promotion-admin-dry-run-staging-route-mount-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-STAGING-ROUTE-MOUNT-43">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-Run Staging Route Mount</h2>
+            <p>Staging/local-safe dry-run only. Route mounted for dry-run only.</p>
+          </div>
+          <span class="mode-pill">staging_dry_run_only</span>
+        </div>
+        <div class="marker-list">
+          <p>promotion admin dry-run staging route mount: staging/local-safe dry-run only, route mounted for dry-run only, and POST /api/admin/promotions/:id/dry-run.</p>
+          <p>No DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.</p>
+          <p>Write locked, production disabled, routeMounted true, apiCallEnabled true, dryRunOnly true, dbWriteEnabled false, promotionUpdateEnabled false, auditWriteEnabled false, ledgerWriteEnabled false, turnoverCreationEnabled false, claimExecutionEnabled false, providerOutboundEnabled false, and productionDeployEnabled false.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-promotion-admin-dry-run-ui-action-wiring-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-ACTION-WIRING-45">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Admin Dry-run UI Action</h2>
+            <p>Dry-run เท่านั้น ผ่าน POST /api/admin/promotions/:id/dry-run และแสดงผลแบบ fail-closed.</p>
+          </div>
+          <span class="mode-pill">ui_dry_run_only</span>
+        </div>
+        <div class="marker-list">
+          <p>BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-ACTION-WIRING-45 uses the mounted POST /api/admin/promotions/:id/dry-run route from the admin money demo only.</p>
+          <p>Dry-run เท่านั้น. ไม่มีการบันทึกจริง. ไม่แตะ wallet/claim/ledger/provider.</p>
+          <p>Fail-closed on request error: no success copy is shown when the POST dry-run request fails validation, permission, auth, or route guard.</p>
+          <p>No create/update/delete promotion runtime is opened here. No DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no provider outbound, no production live mode, and no production deploy.</p>
+        </div>
+        <div class="form-grid compact" aria-label="Promotion admin dry-run payload form">
+          <label>
+            <span>Promotion ID</span>
+            <input id="admin-promotion-dry-run-promotion-id" type="text" value="" />
+          </label>
+          <label>
+            <span>Title</span>
+            <input id="admin-promotion-dry-run-title" type="text" value="" />
+          </label>
+          <label>
+            <span>Type</span>
+            <input id="admin-promotion-dry-run-type" type="text" value="" />
+          </label>
+          <label>
+            <span>Status</span>
+            <input id="admin-promotion-dry-run-status" type="text" value="" />
+          </label>
+          <label>
+            <span>Min Deposit</span>
+            <input id="admin-promotion-dry-run-min-deposit" type="number" min="0" step="0.01" value="" />
+          </label>
+          <label>
+            <span>Max Deposit</span>
+            <input id="admin-promotion-dry-run-max-deposit" type="number" min="0" step="0.01" value="" />
+          </label>
+          <label>
+            <span>Bonus Type</span>
+            <input id="admin-promotion-dry-run-bonus-type" type="text" value="" />
+          </label>
+          <label>
+            <span>Bonus Value</span>
+            <input id="admin-promotion-dry-run-bonus-value" type="number" min="0" step="0.01" value="" />
+          </label>
+          <label>
+            <span>Turnover Multiplier</span>
+            <input id="admin-promotion-dry-run-turnover-multiplier" type="number" min="0" step="0.01" value="" />
+          </label>
+          <label>
+            <span>Max Withdraw</span>
+            <input id="admin-promotion-dry-run-max-withdraw" type="number" min="0" step="0.01" value="" />
+          </label>
+          <label>
+            <span>Start At</span>
+            <input id="admin-promotion-dry-run-start-at" type="text" value="" />
+          </label>
+          <label>
+            <span>End At</span>
+            <input id="admin-promotion-dry-run-end-at" type="text" value="" />
+          </label>
+          <label>
+            <span>Audit Reason</span>
+            <input id="admin-promotion-dry-run-audit-reason" type="text" value="" placeholder="กรอก audit reason เองก่อน submit" />
+          </label>
+          <label>
+            <span>Acknowledgement</span>
+            <input id="admin-promotion-dry-run-acknowledgement" type="checkbox" />
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="admin-promotion-dry-run-submit" type="button">Dry-run promotion</button>
+        </div>
+        <div id="admin-promotion-dry-run-state" class="notice">เลือก promotion จากรายการเพื่อ prefill form จากนั้นแก้ไขและกด Dry-run promotion เพื่อตรวจแบบ Dry-run เท่านั้น</div>
+        <section
+          class="panel"
+          data-promotion-admin-dry-run-client-preflight-guard-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-CLIENT-PREFLIGHT-GUARD-51"
+          aria-label="Promotion admin dry-run client preflight guard"
+        >
+          <div class="panel-heading">
+            <div>
+              <h3>Client Preflight Guard</h3>
+              <p>ตรวจหน้า form ก่อนยิง API แบบ fail-closed และบอกชัดเจนเมื่อยังไม่ยิง API เพราะตรวจหน้า form ไม่ผ่าน</p>
+            </div>
+            <span class="mode-pill">client_fail_closed</span>
+          </div>
+          <div class="marker-list">
+            <p>BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-CLIENT-PREFLIGHT-GUARD-51: client-side preflight guard checks selected promotion, promotionId, auditReason, numeric fields, min/max order, date order, risky field acknowledgement, and selected snapshot match before POST /api/admin/promotions/:id/dry-run.</p>
+            <p>ยังไม่ยิง API เพราะตรวจหน้า form ไม่ผ่าน</p>
+            <p>No create/update/delete promotion runtime. No claim/payment/wallet/provider call. No DB write.</p>
+          </div>
+          <section class="status-grid compact-grid" aria-label="Promotion admin dry-run client preflight summary">
+            <article class="status-card">
+              <span>Preflight Status</span>
+              <strong id="admin-promotion-dry-run-preflight-status">-</strong>
+            </article>
+            <article class="status-card">
+              <span>API Block</span>
+              <strong id="admin-promotion-dry-run-preflight-api-blocked">-</strong>
+            </article>
+            <article class="status-card">
+              <span>Selected Snapshot Match</span>
+              <strong id="admin-promotion-dry-run-preflight-selected-match">-</strong>
+            </article>
+          </section>
+          <div id="admin-promotion-dry-run-preflight-state" class="notice">Preflight preview will update from the current form before any API call.</div>
+          <div class="readiness-grid" aria-label="Promotion admin dry-run client preflight details">
+            <article class="field-card">
+              <h3>Preflight errors</h3>
+              <p id="admin-promotion-dry-run-preflight-errors">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Risky fields</h3>
+              <p id="admin-promotion-dry-run-preflight-risky-fields">-</p>
+            </article>
+          </div>
+        </section>
+        <section class="status-grid compact-grid" aria-label="Promotion admin dry-run response flags">
+          <article class="status-card">
+            <span>Route Mounted</span>
+            <strong id="admin-promotion-dry-run-route-mounted">-</strong>
+          </article>
+          <article class="status-card">
+            <span>API Call Enabled</span>
+            <strong id="admin-promotion-dry-run-api-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Dry Run Only</span>
+            <strong id="admin-promotion-dry-run-only">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Validate Only</span>
+            <strong id="admin-promotion-dry-run-validate-only">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Write Locked</span>
+            <strong id="admin-promotion-dry-run-write-locked">-</strong>
+          </article>
+          <article class="status-card">
+            <span>DB Write Enabled</span>
+            <strong id="admin-promotion-dry-run-db-write-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Wallet Write Enabled</span>
+            <strong id="admin-promotion-dry-run-wallet-write-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Promotion Update Enabled</span>
+            <strong id="admin-promotion-dry-run-promotion-update-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Audit Write Enabled</span>
+            <strong id="admin-promotion-dry-run-audit-write-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Ledger Write Enabled</span>
+            <strong id="admin-promotion-dry-run-ledger-write-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Turnover Creation Enabled</span>
+            <strong id="admin-promotion-dry-run-turnover-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Claim Execution Enabled</span>
+            <strong id="admin-promotion-dry-run-claim-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Provider Outbound Enabled</span>
+            <strong id="admin-promotion-dry-run-provider-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Production Live Enabled</span>
+            <strong id="admin-promotion-dry-run-production-live-enabled">-</strong>
+          </article>
+          <article class="status-card">
+            <span>Production Deploy Enabled</span>
+            <strong id="admin-promotion-dry-run-production-deploy-enabled">-</strong>
+          </article>
+        </section>
+        <div class="readiness-grid" aria-label="Promotion admin dry-run UI safety summary">
+          <article class="field-card">
+            <h3>Safety message</h3>
+            <p id="admin-promotion-dry-run-safety-message">Dry-run เท่านั้น ไม่มีการบันทึกจริง ไม่แตะ wallet/claim/ledger/provider</p>
+          </article>
+          <article class="field-card">
+            <h3>Selected promotion summary</h3>
+            <p id="admin-promotion-dry-run-selected">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Validator</h3>
+            <p id="admin-promotion-dry-run-validator">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Status</h3>
+            <p id="admin-promotion-dry-run-result-code">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Validation Status</h3>
+            <p id="admin-promotion-dry-run-validation-status">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Validation Errors</h3>
+            <p id="admin-promotion-dry-run-validation-errors">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Before / after diff</h3>
+            <p id="admin-promotion-dry-run-diff-preview">-</p>
+          </article>
+          <article class="field-card">
+            <h3>Risk Warnings</h3>
+            <p id="admin-promotion-dry-run-warning-notes">-</p>
+          </article>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Changed Fields</th>
+                <th>Warnings</th>
+                <th>Errors</th>
+                <th>Risk Summary</th>
+              </tr>
+            </thead>
+            <tbody id="admin-promotion-dry-run-result-rows"></tbody>
+          </table>
+        </div>
+        <section
+          class="panel"
+          data-promotion-admin-dry-run-review-packet-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-REVIEW-PACKET-50"
+          aria-label="Promotion admin dry-run review packet"
+        >
+          <div class="panel-heading">
+            <div>
+              <h2>Review Packet / Change Summary</h2>
+              <p>Local-only dry-run review packet for admin inspection before any future write phase.</p>
+            </div>
+            <span class="mode-pill">local_only_review_packet</span>
+          </div>
+          <div class="marker-list">
+            <p>Review packet is generated only from the selected/original promotion snapshot, current form payload, and dry-run response.</p>
+            <p>Copy/export is local-only JSON text. It does not call another API and does not save, apply, confirm, create, update, or delete promotions.</p>
+            <p>Fail-closed when no promotion is selected, no dry-run has completed, validation fails, or the dry-run API fails.</p>
+            <p>When the form changes after a successful dry-run, the packet becomes stale and copy/export must fail closed until a new dry-run completes.</p>
+            <p>BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-STALE-PACKET-GUARD-52 keeps stale review packets fail-closed until a fresh dry-run succeeds.</p>
+            <p>No DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no wallet mutation, no provider outbound, no production live mode, and no production deploy.</p>
+          </div>
+          <div id="admin-promotion-dry-run-review-packet-state" class="notice">Select a promotion and complete dry-run before a success review packet is available.</div>
+          <div id="admin-promotion-dry-run-review-packet-freshness-state" class="notice">Packet freshness is fail-closed until a dry-run succeeds.</div>
+          <section class="status-grid compact-grid" aria-label="Promotion dry-run review packet summary">
+            <article class="status-card">
+              <span>Packet Status</span>
+              <strong id="admin-promotion-dry-run-review-packet-status">fail-closed</strong>
+            </article>
+            <article class="status-card">
+              <span>Promotion ID</span>
+              <strong id="admin-promotion-dry-run-review-packet-promotion-id">-</strong>
+            </article>
+            <article class="status-card">
+              <span>Generated At</span>
+              <strong id="admin-promotion-dry-run-review-packet-generated-at">-</strong>
+            </article>
+            <article class="status-card">
+              <span>Safety</span>
+              <strong id="admin-promotion-dry-run-review-packet-safety">dry_run_only</strong>
+            </article>
+            <article class="status-card">
+              <span>Freshness</span>
+              <strong id="admin-promotion-dry-run-review-packet-freshness">fail-closed</strong>
+            </article>
+          </section>
+          <div id="admin-promotion-dry-run-review-packet-fingerprint-state" class="notice">Fingerprint status is unavailable until a successful dry-run creates a review packet.</div>
+          <p data-promotion-admin-dry-run-review-packet-fingerprint-marker="BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-REVIEW-PACKET-FINGERPRINT-53">BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-REVIEW-PACKET-FINGERPRINT-53 deterministic fingerprint panel and checksum guard.</p>
+          <section class="readiness-grid" aria-label="Promotion dry-run review packet fingerprints">
+            <article class="field-card">
+              <h3>Fingerprint status</h3>
+              <p id="admin-promotion-dry-run-review-packet-fingerprint-status">unavailable</p>
+            </article>
+            <article class="field-card">
+              <h3>Packet fingerprint</h3>
+              <p id="admin-promotion-dry-run-review-packet-fingerprint">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Payload fingerprint</h3>
+              <p id="admin-promotion-dry-run-review-packet-payload-fingerprint">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Diff fingerprint</h3>
+              <p id="admin-promotion-dry-run-review-packet-diff-fingerprint">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Safety fingerprint</h3>
+              <p id="admin-promotion-dry-run-review-packet-safety-fingerprint">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Fingerprint source version</h3>
+              <p id="admin-promotion-dry-run-review-packet-fingerprint-source-version">promotion-dry-run-review-packet-v1</p>
+            </article>
+          </section>
+          <div class="readiness-grid" aria-label="Promotion dry-run review packet details">
+            <article class="field-card">
+              <h3>Changed fields</h3>
+              <p id="admin-promotion-dry-run-review-packet-changed-fields">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Unchanged fields</h3>
+              <p id="admin-promotion-dry-run-review-packet-unchanged-fields">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Risky changes</h3>
+              <p id="admin-promotion-dry-run-review-packet-risky-fields">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Validation summary</h3>
+              <p id="admin-promotion-dry-run-review-packet-validation-summary">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Warnings</h3>
+              <p id="admin-promotion-dry-run-review-packet-warning-summary">-</p>
+            </article>
+            <article class="field-card">
+              <h3>Safety confirmation</h3>
+              <p id="admin-promotion-dry-run-review-packet-safety-summary">Dry-run only. No write path is available.</p>
+            </article>
+          </div>
+          <div class="button-row">
+            <button id="admin-promotion-dry-run-review-packet-copy" type="button" class="secondary">Copy packet JSON</button>
+          </div>
+          <textarea
+            id="admin-promotion-dry-run-review-packet-export"
+            aria-label="Local-only promotion dry-run review packet JSON"
+            rows="8"
+            readonly
+          ></textarea>
+        </section>
       </section>
 
       <section class="panel">
@@ -73,6 +1054,32 @@
       </section>
 
       <section class="two-up">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Promotions / Bonus Conditions</h2>
+              <p>Admin promotion config read-only/local-safe visibility from GET /api/admin/promotions.</p>
+            </div>
+          </div>
+          <div id="admin-promotion-empty" class="empty-state">No backend promotions available for this site.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Promotion</th>
+                  <th>Status</th>
+                <th>Bonus</th>
+                <th>Turnover</th>
+                <th>Withdraw Condition</th>
+                <th>Claim Guard</th>
+                <th>Dry-run</th>
+              </tr>
+            </thead>
+            <tbody id="admin-promotion-rows"></tbody>
+          </table>
+        </div>
+        </section>
+
         <section class="panel">
           <div class="panel-heading">
             <div>
@@ -171,6 +1178,56 @@
         </section>
       </section>
 
+      <section class="two-up">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Code Center Campaigns</h2>
+              <p>Read-only campaign visibility from GET /api/admin/code-center/campaigns.</p>
+            </div>
+          </div>
+          <div id="admin-code-campaign-empty" class="empty-state">No code center campaigns yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Campaign</th>
+                  <th>Status</th>
+                  <th>Reward</th>
+                  <th>Codes</th>
+                  <th>Redeemed</th>
+                </tr>
+              </thead>
+              <tbody id="admin-code-campaign-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Code Redeem Logs</h2>
+              <p>Read-only redeem visibility from GET /api/admin/code-center/redeem-logs.</p>
+            </div>
+          </div>
+          <div id="admin-code-redeem-empty" class="empty-state">No code redeem logs yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Code</th>
+                  <th>Reward Type</th>
+                  <th>Member</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="admin-code-redeem-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
       <section class="panel">
         <div class="panel-heading">
           <div>
@@ -197,9 +1254,12 @@
 
       <section class="footer-bar">
         <p id="admin-status-text">Preparing admin money demo...</p>
-        <a href="/member-money-demo/">Open Member Money Demo</a>
+        <div class="footer-links">
+          <a href="/admin/">Open Main Backoffice Members</a>
+          <a href="/member-money-demo/">Open Member Money Demo</a>
+        </div>
       </section>
     </main>
-    <script src="/admin-money-demo/app.js"></script>
+    <script src="/admin-money-demo/app.js?v=local-demo-54B"></script>
   </body>
 </html>

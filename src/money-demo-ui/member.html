@@ -26,16 +26,29 @@
         <div class="panel-heading">
           <div>
             <h2>Play Games / เล่นเกม</h2>
-            <p>Open the local OroPlay launcher demo without touching the real member wallet flow.</p>
+            <p>Choose a local-safe launcher. Lucky Wheel reuses the current member session and keeps backend-selected results.</p>
           </div>
-          <span class="mode-pill">local_demo_only</span>
+          <span class="mode-pill">member_game_entry</span>
         </div>
-        <div class="game-entry-copy">
-          <p class="game-entry-note">Local OroPlay demo only</p>
-          <p class="game-entry-note">Test balance/session is separate from real member wallet</p>
-        </div>
-        <div class="button-row">
-          <a class="game-entry-link" href="/oroplay-demo" target="_blank" rel="noreferrer noopener">Open OroPlay Demo</a>
+        <div class="game-entry-grid">
+          <article class="game-entry-tile">
+            <div class="game-entry-copy">
+              <p class="game-entry-note">Lucky Wheel V1</p>
+              <p class="game-entry-note">Uses the current member session and opens the standalone wheel at /member/lucky-wheel/</p>
+            </div>
+            <div class="button-row">
+              <button id="open-member-lucky-wheel" type="button">เล่นกงล้อ</button>
+            </div>
+          </article>
+          <article class="game-entry-tile">
+            <div class="game-entry-copy">
+              <p class="game-entry-note">Local OroPlay demo only</p>
+              <p class="game-entry-note">Test balance and launcher session stay separate from the member wallet</p>
+            </div>
+            <div class="button-row">
+              <a class="game-entry-link secondary-link" href="/oroplay-demo" target="_blank" rel="noreferrer noopener">Open OroPlay Demo</a>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -104,6 +117,254 @@
           <span>Session Status</span>
           <strong id="member-session-status">not_ready</strong>
         </article>
+      </section>
+
+      <section class="panel" data-backoffice-code-reward-connect-marker="backend_connected_reward_wallet_local_safe">
+        <div class="panel-heading">
+          <div>
+            <h2>Code Center / Reward Wallet Bridge</h2>
+            <p>Backend-connected local-safe reward wallet, redeem logs, and Lucky Wheel reward visibility for the current member session.</p>
+          </div>
+          <span class="mode-pill">reward_wallet_local_safe</span>
+        </div>
+        <div class="marker-list">
+          <p>Redeem and coupon flow: POST /api/code-center/redeem, GET /api/code-center/redeem-logs.</p>
+          <p>Reward wallet and history: GET /api/member/rewards, GET /api/member/rewards/summary, GET /api/member/rewards/history.</p>
+          <p>Lucky Wheel rewards remain backend-selected only: GET /api/member/wheel/my-rewards. Frontend must not choose reward results itself.</p>
+          <p>No production DB. No deploy. No live provider/payment/bank/SMS/slip OCR. No real money or real credit runtime action.</p>
+        </div>
+        <div id="member-reward-state" class="notice">Login a member first to read backend-connected reward wallet and redeem data.</div>
+      </section>
+
+      <section class="status-grid compact-grid" aria-label="Member reward wallet summary">
+        <article class="status-card">
+          <span>Coupons</span>
+          <strong id="member-reward-coupon-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Boxes</span>
+          <strong id="member-reward-box-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Diamonds</span>
+          <strong id="member-reward-diamond-balance">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Pending Rewards</span>
+          <strong id="member-reward-pending-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Redeem Logs</span>
+          <strong id="member-redeem-log-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Wheel Rewards</span>
+          <strong id="member-wheel-reward-count">-</strong>
+        </article>
+      </section>
+
+      <section
+        class="panel"
+        data-backoffice-promotion-bonus-connect-marker="backend_connected_promotion_bonus_local_safe"
+        data-promotion-claim-guard-marker="promotion claim guard local-safe preflight only guarded hold fail-closed"
+      >
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion / Bonus Visibility</h2>
+            <p>Backend-connected local-safe promotion list and bonus condition visibility for the current site.</p>
+          </div>
+          <span class="mode-pill">promotion_bonus_read_only</span>
+        </div>
+        <div class="marker-list">
+          <p>Promotion campaign visibility: GET /api/promotions.</p>
+          <p>Claim route exists as POST /api/promotions/:id/claim, but this UI does not call it because it can create promotion_bonus ledger rows and turnover requirements.</p>
+          <p>Claim status and turnover/withdraw condition visibility are read through local-safe wallet ledger, deposits, and reward wallet relationship surfaces.</p>
+          <p>Promotion claim guard: claim action locked, guarded hold, fail-closed, and local-safe preflight only until a separate runtime approval opens the action.</p>
+          <p>Relationship markers: Code Center / Reward Wallet / Ledger stay local-safe/read-only or guarded-safe only.</p>
+          <p>No production DB. No deploy. No live provider/payment/bank/SMS/slip OCR. No real credit/debit runtime action.</p>
+        </div>
+        <div id="member-promotion-state" class="notice">Login a member first to read backend-connected promotion and bonus visibility.</div>
+      </section>
+
+      <section class="panel" data-promotion-claim-preflight-marker="local-safe preflight only guarded hold fail-closed">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Claim Guard</h2>
+            <p>Read-only preflight for the existing claim route. The member UI shows conditions but keeps claim execution locked.</p>
+          </div>
+          <span class="mode-pill">guarded_hold</span>
+        </div>
+        <div class="marker-list">
+          <p>Route marker: GET /api/promotions is connected for campaign and condition visibility.</p>
+          <p>Route marker: POST /api/promotions/:id/claim exists, requires member auth, and remains on guarded hold in this UI.</p>
+          <p>Preflight visibility: min deposit, bonus/free credit amount, turnover multiplier, withdraw condition, status, and ledger relationship are visible before any future claim action.</p>
+          <p>Fail-closed behavior: no claim button posts to the backend; disabled controls are labels for operator review only.</p>
+          <p>Local-safe preflight only: bonus ledger and turnover requirement creation remain visibility only and out of scope for frontend runtime.</p>
+        </div>
+      </section>
+
+      <section class="status-grid compact-grid" aria-label="Member promotion bonus summary">
+        <article class="status-card">
+          <span>Promotions</span>
+          <strong id="member-promotion-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Active Campaigns</span>
+          <strong id="member-promotion-active-count">-</strong>
+        </article>
+        <article class="status-card">
+          <span>Claim Route</span>
+          <strong id="member-promotion-claim-status">read_only_hold</strong>
+        </article>
+        <article class="status-card">
+          <span>Bonus Ledger Rows</span>
+          <strong id="member-promotion-ledger-count">-</strong>
+        </article>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Promotion Campaigns</h2>
+            <p>Current active promotions from GET /api/promotions. Claim action remains out of scope for this local-safe UI.</p>
+          </div>
+        </div>
+        <div id="member-promotion-empty" class="empty-state">No backend promotions available for this site.</div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Promotion</th>
+                <th>Bonus</th>
+                <th>Min Deposit</th>
+                <th>Turnover</th>
+                <th>Withdraw Condition</th>
+                <th>Claim Status</th>
+                <th>Claim Guard</th>
+              </tr>
+            </thead>
+            <tbody id="member-promotion-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Redeem Code / Coupon</h2>
+            <p>Uses the existing backend code center route and writes only local-safe reward wallet entries.</p>
+          </div>
+        </div>
+        <div class="form-grid compact">
+          <label>
+            <span>Redeem Code</span>
+            <input id="member-redeem-code" type="text" autocomplete="off" placeholder="Enter local-safe code" />
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="member-redeem-submit" type="button">Redeem Code</button>
+        </div>
+        <div id="member-reward-empty" class="empty-state">No reward wallet summary yet.</div>
+      </section>
+
+      <section class="two-up">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Reward Wallet</h2>
+              <p>Current available reward wallet entries from GET /api/member/rewards.</p>
+            </div>
+          </div>
+          <div id="member-reward-list-empty" class="empty-state">No reward wallet entries yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Label</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="member-reward-list-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Redeem Logs</h2>
+              <p>Current member redeem history from GET /api/code-center/redeem-logs.</p>
+            </div>
+          </div>
+          <div id="member-redeem-log-empty" class="empty-state">No redeem logs yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Code</th>
+                  <th>Reward Type</th>
+                  <th>Status</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody id="member-redeem-log-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section class="two-up">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Reward History</h2>
+              <p>Latest member reward wallet history from GET /api/member/rewards/history.</p>
+            </div>
+          </div>
+          <div id="member-reward-history-empty" class="empty-state">No reward history yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Type</th>
+                  <th>Label</th>
+                  <th>Status</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="member-reward-history-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Lucky Wheel Rewards</h2>
+              <p>Read-only member wheel rewards from GET /api/member/wheel/my-rewards. Backend remains the reward source-of-truth.</p>
+            </div>
+          </div>
+          <div id="member-wheel-reward-empty" class="empty-state">No Lucky Wheel rewards yet.</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Reward</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Spin</th>
+                </tr>
+              </thead>
+              <tbody id="member-wheel-reward-rows"></tbody>
+            </table>
+          </div>
+        </section>
       </section>
 
       <section class="two-up">

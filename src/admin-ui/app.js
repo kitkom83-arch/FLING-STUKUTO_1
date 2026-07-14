@@ -3,6 +3,46 @@
 
   const API_BASE = "/api";
   const SITE_CODE = "PG77";
+  const PROMOTION_ADMIN_DRY_RUN_FINAL_READINESS_NOTE =
+    "promotion admin dry-run final readiness is final readiness record only, ready for separate runtime decision, runtime not approved in phase 41, separate runtime implementation phase required, route not mounted, runtime not enabled, can request runtime implementation false, can mount route false, can enable runtime false, write locked, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, and no production deploy.";
+  const PROMOTION_ADMIN_DRY_RUN_RUNTIME_DECISION_NOTE =
+    "promotion admin dry-run runtime decision is runtime decision record only, runtime decision gate, hold runtime, request staging-only runtime phase, request separate runtime implementation phase, reject runtime for now, runtime not enabled in phase 42, separate runtime phase required, route not mounted, runtime not enabled, can enable staging runtime false, can enable production runtime false, can mount route false, can enable runtime false, write locked, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, and no production deploy.";
+  const PROMOTION_ADMIN_DRY_RUN_STAGING_ROUTE_MOUNT_NOTE =
+    "promotion admin dry-run staging route mount is staging/local-safe dry-run only, POST /api/admin/promotions/:id/dry-run, route mounted for dry-run only, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, write locked, and production disabled.";
+  const DASHBOARD_REPORTS_CONNECTED_NOTE =
+    "Backend-connected read-only local-safe dashboard/report surface uses GET /api/admin/reports/summary, GET /api/admin/reports/deposits, GET /api/admin/reports/withdrawals, GET /api/admin/reports/wallet-ledger, GET /api/admin/logs, and GET /api/admin/members.";
+  const MEMBER_CODE_REWARD_CONNECTED_NOTE =
+    "Member reward wallet and code center stay backend-connected/local-safe through POST /api/code-center/redeem, GET /api/code-center/redeem-logs, GET /api/member/rewards, GET /api/member/rewards/summary, and GET /api/member/rewards/history. Lucky Wheel rewards remain backend-selected via GET /api/admin/wheel/member-rewards and GET /api/member/wheel/my-rewards.";
+  const PROMOTION_BONUS_CONNECTED_NOTE =
+    "Promotion/bonus visibility stays backend-connected/read-only/local-safe through GET /api/promotions, GET /api/admin/promotions, GET /api/admin/reports/summary, GET /api/admin/reports/wallet-ledger, and existing member history promotion claim/turnover rows; GET /api/admin/promotions is admin promotion config permission guarded route guard evidence for adminAuth, siteAccess, and settings.promotion.view. POST /api/promotions/:id/claim is not surfaced in backoffice because it can create promotion_bonus ledger and turnover requirement rows. Promotion claim guard is local-safe preflight only, guarded hold, and fail-closed until a future approved backend guard opens runtime. Admin promotion config audit boundary keeps no runtime credit action and no create/update/delete promotion actions.";
+  const PROMOTION_ADMIN_WRITE_READINESS_NOTE =
+    "promotion admin write readiness stays write locked and local-safe preflight only; future permission boundary requires settings.promotion.write or settings.promotion.manage, audit reason required, before/after diff required, status transition guard, bonus/turnover risk acknowledgement, no runtime credit action, and claim guarded hold.";
+  const PROMOTION_ADMIN_WRITE_VALIDATOR_NOTE =
+    "promotion admin write validator is pure validator, validate-only, write locked, no DB write, no runtime credit action, no ledger creation, and no turnover creation.";
+  const PROMOTION_ADMIN_DRY_RUN_API_CONTRACT_NOTE =
+    "promotion admin dry-run API contract is contract-only, not mounted, validate-only, write locked, and no DB write.";
+  const PROMOTION_ADMIN_DRY_RUN_API_STUB_NOTE =
+    "promotion admin dry-run API stub is pure stub, contract-only, not mounted, validate-only, no DB write, no runtime credit action, no ledger creation, no turnover creation, and write locked.";
+  const PROMOTION_ADMIN_DRY_RUN_UI_PREVIEW_NOTE =
+    "promotion admin dry-run UI preview is ui preview only, no API call, not mounted, validate-only, write locked, no DB write, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_ROUTE_READINESS_NOTE =
+    "promotion admin dry-run route readiness is readiness only, not mounted, no Express mount, no API call, validate-only, write locked, no DB write, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_CONTROLLER_READINESS_NOTE =
+    "promotion admin dry-run controller readiness is controller readiness only, runtime handler not enabled, controller not mounted, no Express mount, no API call, not mounted, validate-only, write locked, no DB write, no promotion update, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_SERVICE_READINESS_NOTE =
+    "promotion admin dry-run service readiness is service readiness only, service runtime not enabled, service not mounted, controller not mounted, no Express mount, no API call, not mounted, validate-only, write locked, no DB write, no promotion update, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_AUDIT_LEDGER_READINESS_NOTE =
+    "promotion admin dry-run audit ledger readiness is audit ledger readiness only, audit mode plan only, ledger mode plan only, audit runtime not enabled, ledger runtime not enabled, audit row not created, ledger not created, turnover requirement not created, service not mounted, controller not mounted, no Express mount, no API call, not mounted, validate-only, write locked, no DB write, no promotion update, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_RUNTIME_PREFLIGHT_NOTE =
+    "promotion admin dry-run runtime preflight is runtime preflight readiness only, not mounted, read-only/readiness-only, validate-only, write locked, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.";
+  const PROMOTION_ADMIN_DRY_RUN_MOUNT_AUTHORIZATION_NOTE =
+    "promotion admin dry-run mount authorization is mount authorization gate only, mount not granted, mount denied by default, route not mounted, runtime not enabled, can mount route false, can enable runtime false, controller runtime not enabled, service runtime not enabled, audit runtime not enabled, ledger runtime not enabled, DB write not enabled, provider outbound not enabled, production deploy not enabled, no DB write, no promotion update, no runtime credit action, no ledger creation, no turnover creation, and no claim execution.";
+  const PROMOTION_ADMIN_DRY_RUN_ENABLEMENT_RUNBOOK_NOTE =
+    "promotion admin dry-run enablement runbook is readiness only, runtime not enabled, mount not granted, mount denied by default, approval checklist required, rollback plan required, monitoring plan required, staging UAT required, production window approval required, can mount route false, can enable runtime false, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, and no production deploy.";
+  const PROMOTION_ADMIN_DRY_RUN_HOUSEKEEPING_NOTE =
+    "promotion admin dry-run housekeeping is housekeeping only, no runtime behavior change, route not mounted, runtime not enabled, write locked, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, and no live provider/payment/bank/SMS/slip OCR marker.";
+  const PROMOTION_ADMIN_WRITE_DRY_RUN_NOTE =
+    "promotion admin write dry-run is validate-only for future payloads: title/type/status, minDeposit/maxDeposit, bonusType/bonusValue, turnoverMultiplier, maxWithdraw, startAt/endAt, auditReason, and riskAcknowledgement; audit reason required, before/after diff required, risk acknowledgement required when bonus/turnover/maxWithdraw changes, status transition must be explicit, numeric fields must be non-negative, startAt <= endAt when both set, no DB write, no runtime credit action, no ledger creation, no turnover creation, dry-run before runtime, write locked, and future permission boundary.";
   const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
   const SENSITIVE_WORDS = /\b(password|secret|authorization)\b/i;
   const TOKEN_SHAPED_VALUE = /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/;
@@ -928,7 +968,9 @@
   function renderDashboardSummary(summary, message) {
     const safeSummary = summary && typeof summary === "object" ? summary : null;
     state.dashboardSummary = safeSummary;
-    els.dashboardState.textContent = safeDisplay(message || (safeSummary ? "Dashboard summary loaded." : "No dashboard summary loaded."));
+    els.dashboardState.textContent = safeDisplay(
+      message || (safeSummary ? `Dashboard summary loaded. ${DASHBOARD_REPORTS_CONNECTED_NOTE}` : "No dashboard summary loaded.")
+    );
     if (!safeSummary) {
       resetDashboardCards();
       els.dashboardEmpty.classList.add("hidden");
@@ -1894,7 +1936,7 @@
     renderHistoryReferral(safeMember);
     renderHistoryUsage();
     renderHistoryDebt();
-    els.memberHistoryState.textContent = "โหลดประวัติสมาชิกแบบ read-only แล้ว";
+    els.memberHistoryState.textContent = `โหลดประวัติสมาชิกแบบ read-only แล้ว ${MEMBER_CODE_REWARD_CONNECTED_NOTE}`;
   }
 
   async function safeReadOnly(path, fallback) {
@@ -1940,7 +1982,7 @@
         debt: "ไม่พบข้อมูลจาก GET /api/admin/members/:id/history",
       },
     };
-    els.memberHistoryState.textContent = "โหลดประวัติสมาชิกแบบ read-only แล้ว";
+    els.memberHistoryState.textContent = `โหลดประวัติสมาชิกแบบ read-only แล้ว ${MEMBER_CODE_REWARD_CONNECTED_NOTE}`;
     if (renderResult) renderMemberHistory(state.memberDetail);
   }
 
@@ -2270,15 +2312,15 @@
 
   async function loadDashboardSummary() {
     if (!state.token) {
-      renderDashboardSummary(null, "Load an admin credential to read the summary.");
+      renderDashboardSummary(null, `Load an admin credential to read the summary. ${DASHBOARD_REPORTS_CONNECTED_NOTE}`);
       return;
     }
     if (!state.canViewReports) {
       renderDashboardSummary(null, "reports.view permission is required for dashboard summary.");
       return;
     }
-    els.dashboardState.textContent = "Loading dashboard summary...";
-    renderDashboardSummary(await adminFetchReadOnly("/admin/reports/summary"), "Dashboard summary loaded.");
+    els.dashboardState.textContent = `Loading dashboard summary... ${DASHBOARD_REPORTS_CONNECTED_NOTE}`;
+    renderDashboardSummary(await adminFetchReadOnly("/admin/reports/summary"), `Dashboard summary loaded. ${DASHBOARD_REPORTS_CONNECTED_NOTE}`);
   }
 
   async function refreshDashboardSummary() {

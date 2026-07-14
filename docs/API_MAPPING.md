@@ -7377,3 +7377,16 @@ ORO-9X records finalization review approval record finalization review approval 
 - detailed smoke: src/local-smoke-tests/oro11wSeparateSuccessorPhaseRuntimeImplementationReadinessReviewGateSmoke.js
 - wrapper smoke: src/local-smoke-tests/oro11wSmoke.js
 - package smoke aliases: smoke:oro-11w, smoke:oro-11w:detailed.
+
+## Code Center / Member Reward Wallet Core
+
+Status: CODE-CENTER-REWARD-WALLET-PERSISTENCE-2 keeps the existing backend routes/controllers and adds Prisma-backed storage adapters for local-safe persistence. The default smoke path can still use the in-memory adapter, while the persistence smoke injects Prisma stores and writes only to a guarded local/staging/test PostgreSQL target. No Prisma migration, provider call, cash wallet mutation, deploy, or production DB access is introduced; `cash_credit` remains blocked until an explicit ledger guard exists.
+
+| Module | Screen | Action | Method | Endpoint | Request summary | Response summary | Permission | Audit action | Current status | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Code Center | Campaigns | List campaigns | GET | `/api/admin/code-center/campaigns` | filters | sanitized campaign rows and code counts | `code_center.view` | none | local-safe implemented | Adapter-backed; Prisma store maps to `CodeCampaign` and `CodeCenterCode`. |
+| Code Center | Campaigns | Create campaign | POST | `/api/admin/code-center/campaigns` | name, status, reward type/amount, dates | sanitized campaign | `code_center.manage` | future `code_center.campaign.create` | local-safe implemented | Supports `coupon`, `box`, `diamond`, `pending_reward`; rejects `cash_credit` without ledger guard. |
+| Code Center | Codes | Generate codes | POST | `/api/admin/code-center/campaigns/:id/codes` | count, prefix | sanitized code rows | `code_center.manage` | future `code_center.codes.generate` | local-safe implemented | Prisma store persists generated codes and one-time redeem state. |
+| Code Center | Redeem logs | List redeem logs | GET | `/api/admin/code-center/redeem-logs` | filters | sanitized redeem log rows | `code_center.view` | none | local-safe implemented | Prisma store maps to `CodeRedeemLog`; no secret-shaped values returned. |
+| Member Code Center | Redeem | Redeem code | POST | `/api/code-center/redeem` | member JWT, code | reward wallet entry and redeem result | member self | future `code_center.redeem` | local-safe implemented | Duplicate redeem returns safe failure and reward source is `code_center`. |
+| Member Reward Wallet | Rewards | List/summary/history | GET | `/api/member/rewards`, `/api/member/rewards/summary`, `/api/member/rewards/history` | member JWT, filters | member-owned reward wallet views | member self | none | local-safe implemented | Prisma store maps to `MemberRewardWalletEntry` with generic source type/id; non-cash rewards do not mutate cash wallet/ledger. |

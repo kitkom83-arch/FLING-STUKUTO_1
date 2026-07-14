@@ -43,6 +43,29 @@ Do not paste raw command output if it contains secrets. Demo credentials must st
 | `adminMemberHistoryReadOnlySmoke.js` | `npm run smoke:admin-member-history-read-only` | No | No | No | Syntax check plus static/source contract | Admin Member Detail history read-only contract for `GET /api/admin/members/:id/history`, UI history tabs, empty-state markers, existing wallet/wheel permission guards, no member write endpoint, no member JWT endpoint, no live provider call, and no sensitive field selection. |
 | `adminBackofficeReadOnlyIntegrationSmoke.js` | `npm run smoke:admin-backoffice-read-only-integration` | No | No | No | Static contract plus unauth HTTP guard | Phase AK Admin Backoffice Read-only API Integration contract for dashboard/reports, member list/detail, wallet ledger, deposit/withdraw report, bank pending, and mock statement read-only UI/API wiring; no write action, no production DB, no real money, and no live integration. |
 | `adminGuardedBankAccountReviewSmoke.js` | `npm run smoke:admin-guarded-bank-account-review` | No | No | No | Static contract plus unauth HTTP guard | Phase AL Admin Guarded Bank Account Review contract for pending bank approve/reject guarded write foundation, reason/audit/permission guard, duplicate guard, safe errors, no production DB, no real money, and no live integration. |
+| `backofficeMemberMoneyConnectSmoke.js` | `npm run smoke:backoffice-member-money-connect` | No | No | No | Runs static contract | Backoffice member money connect contract for the existing member read-only backoffice surface plus the backend-connected local-safe admin money demo queues, real existing admin route markers, loading/empty/error states, fail-closed route guards, no fake primary source arrays, no production DB, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficeDashboardReportsConnectSmoke.js` | `npm run smoke:backoffice-dashboard-reports-connect` | No | No | No | Runs static contract | Backoffice dashboard reports connect contract for the main backend-connected read-only admin dashboard/report surface plus the admin money demo summary bridge, real existing report/member/audit/wheel route markers, loading/empty/error states, no fake primary source arrays, no production DB, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficeCodeRewardConnectSmoke.js` | `npm run smoke:backoffice-code-reward-connect` | No | No | No | Runs static contract | Backoffice code reward connect contract for backend-connected local-safe code center, coupon, reward wallet, redeem log, and Lucky Wheel reward visibility surfaces across the money demos and existing admin/member backoffice surfaces; verifies real existing route markers, loading/empty/error states, backend-selected wheel reward authority, no fake primary source arrays, no production DB, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficePromotionBonusConnectSmoke.js` | `npm run smoke:backoffice-promotion-bonus-connect` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-BONUS-CONNECT-23 contract for backend-connected promotion/bonus visibility across admin/member money demo surfaces; verifies existing `GET /api/promotions`, guarded `POST /api/promotions/:id/claim` hold copy, bonus/turnover/withdraw condition visibility, Code Center / Reward Wallet / Ledger relationship markers, loading/empty/error states, no fake primary source arrays, no production DB, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionClaimGuardSmoke.js` | `npm run smoke:backoffice-promotion-claim-guard` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-CLAIM-GUARD-24 contract for promotion claim guard / bonus claim safety boundary; verifies promotion claim guard, local-safe preflight only, guarded hold, fail-closed UI markers, `GET /api/promotions` and held `POST /api/promotions/:id/claim` route markers, disabled member claim controls with no direct claim POST click handler, condition visibility for min deposit, bonus/free credit, turnover, withdraw condition, status, ledger relationship, no fake primary source arrays, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminConfigSmoke.js` | `npm run smoke:backoffice-promotion-admin-config` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-CONFIG-25 contract for guarded admin promotion config read-only/local-safe visibility; verifies `GET /api/admin/promotions`, admin auth/site/permission guard, existing `Promotion` model/service select fields, backend-connected UI markers, loading/empty/error states, no fake primary source arrays, no create/update/delete promotion action, no frontend claim POST, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminAuditSmoke.js` | `npm run smoke:backoffice-promotion-admin-audit` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-AUDIT-26 contract for admin promotion config route guard evidence; verifies `GET /api/admin/promotions` remains fail-closed behind `adminAuth`, `siteAccess`, and `settings.promotion.view`, confirms the route is GET/read-only only, confirms admin promotion create/update/delete routes and UI actions are absent, confirms no frontend `POST /api/promotions/:id/claim`, checks admin promotion config audit boundary markers, and keeps write actions remain out-of-scope with no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminWriteReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-write-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-WRITE-READINESS-27 contract for promotion admin write readiness while write locked; verifies local-safe preflight only UI, field risk visibility for title/type/status, minDeposit/maxDeposit, bonusType/bonusValue, turnoverMultiplier, maxWithdraw, and startAt/endAt, future guard markers for permission, audit reason, before/after diff, status transition guard, bonus/turnover risk acknowledgement, no admin promotion write route/action, no frontend claim POST, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminWriteDryRunSmoke.js` | `npm run smoke:backoffice-promotion-admin-write-dry-run` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-WRITE-DRY-RUN-28 contract for promotion admin write dry-run / validate-only boundary; verifies dry-run payload shape for title/type/status, minDeposit/maxDeposit, bonusType/bonusValue, turnoverMultiplier, maxWithdraw, startAt/endAt, auditReason, and riskAcknowledgement; validates markers for audit reason required, before/after diff required, risk acknowledgement required, explicit status transition, non-negative numeric fields, startAt <= endAt, no DB write, no runtime credit action, no ledger creation, no turnover creation, no claim execution, write locked, no admin promotion POST/PATCH/PUT/DELETE route/action, no frontend claim POST, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, no real credit/debit runtime action, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminWriteValidatorSmoke.js` | `npm run smoke:backoffice-promotion-admin-write-validator` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-WRITE-VALIDATOR-29 contract for the pure validator module and pure promotion admin write validator module; verifies the exported `validatePromotionAdminWriteDryRun` function, pure-function boundary with no Prisma/router/controller/service/network imports, validation for before/after objects, audit reason, allowed fields, numeric normalization, minDeposit/maxDeposit ordering, startAt/endAt ordering, risk acknowledgement gating for bonus/turnover/maxWithdraw changes, status change risk, diff/riskSummary output, no DB write, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunApiContractSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-api-contract` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-API-CONTRACT-30 promotion admin dry-run API contract is contract-only and not mounted; verifies the pure static contract helper export shape, proposed `POST /api/admin/promotions/:id/dry-run` method/path/status, permission boundary, request body and response shapes, error codes, safety invariants, no Prisma/router/controller/service/network imports, no DB write, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunApiStubSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-api-stub` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-API-STUB-31 promotion admin dry-run API stub is pure stub, contract-only, and not mounted; verifies the pure stub module export shape, pure validator/contract integration, permission behavior, validate-only dry-run response shape, error code mapping, no Prisma/router/controller/service/network imports, no DB write, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunUiPreviewSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-ui-preview` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-PREVIEW-32 promotion admin dry-run UI preview is ui preview only, no API call, not mounted, validate-only, and write locked; verifies the pure UI preview helper export shape, stub integration, sample response summaries, safety flags, section labels, no Prisma/router/controller/service/network imports, no DB write, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, no live provider/payment/bank/SMS/slip OCR, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunControllerReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-controller-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-CONTROLLER-READINESS-34 promotion admin dry-run controller readiness is controller readiness only, runtime handler not enabled, controller not mounted, no Express mount, no API call, and write locked; verifies the pure controller-readiness helper export shape, controller-like action simulation, response mode fallback to JSON, status mapping for action/method/path/permission/validation outcomes, required guard metadata, no Prisma/router/controller/service/network imports, no DB write, no promotion update, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunRouteReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-route-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-ROUTE-READINESS-33 promotion admin dry-run route readiness is readiness-only and not mounted; verifies the pure route-readiness helper export shape, HTTP-like request simulation, status mapping for POST/GET/path/permission/validation outcomes, required guard metadata, no Express mount, no API call, no Prisma/router/controller/service/network imports, no DB write, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunServiceReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-service-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-SERVICE-READINESS-35 promotion admin dry-run service readiness is service readiness only, service runtime not enabled, service not mounted, controller not mounted, no Express mount, no API call, and write locked; verifies the pure service-readiness helper export shape, service-like operation simulation, validate-only service mode fallback, status mapping for operation/controller action/method/path/permission/validation outcomes, required guard metadata, no Prisma/router/controller/service/network imports, no DB write, no promotion update, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunAuditLedgerReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-audit-ledger-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-AUDIT-LEDGER-READINESS-36 promotion admin dry-run audit ledger readiness is audit ledger readiness only, audit mode plan only, ledger mode plan only, audit runtime not enabled, ledger runtime not enabled, audit row not created, ledger not created, turnover requirement not created, service not mounted, controller not mounted, no Express mount, no API call, and write locked; verifies the pure audit-ledger readiness helper export shape, audit and ledger plan simulation, plan-only mode enforcement, status mapping for plan/service/controller/method/path/permission/validation outcomes, required audit/ledger metadata, no Prisma/router/controller/service/network imports, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunRuntimePreflightSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-runtime-preflight` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-RUNTIME-PREFLIGHT-37 promotion admin dry-run runtime preflight is runtime preflight readiness only, not mounted, read-only/readiness-only, and write locked; verifies the pure runtime-preflight helper export shape, runtime blocking reason simulation, readiness-only mode enforcement, status mapping for preflight type/mode and runtime-check outcomes, required runtime-preflight metadata, no Prisma/router/controller/service/network imports, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunMountAuthorizationSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-mount-authorization` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-MOUNT-AUTHORIZATION-38 promotion admin dry-run mount authorization is mount authorization gate only, mount not granted, and mount denied by default; verifies the pure mount-authorization helper export shape, status mapping for authorization/preflight/plan/service/controller/method/path/permission/validation outcomes, required mount authorization metadata, mount requested blocking reasons, operator approval blocking behavior, runtime blocking reason propagation, no Prisma/router/controller/service/network imports, route not mounted, runtime not enabled, can mount route false, can enable runtime false, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunEnablementRunbookSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-enablement-runbook` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-ENABLEMENT-RUNBOOK-39 enablement runbook readiness only, runtime not enabled, mount not granted by default, and mount denied by default; verifies the pure enablement-runbook helper export shape, readiness-only checklist simulation, approval checklist required, rollback plan required, monitoring plan required, staging UAT required, production window approval required, approval checklist blocking reasons, forced readiness-only runbook mode, mount requested/operator approval blocking behavior, no Prisma/router/controller/service/network imports, no route mount, no runtime enablement, can mount route false, can enable runtime false, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunHousekeepingSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-housekeeping` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-HOUSEKEEPING-40 promotion admin dry-run housekeeping is housekeeping only, no runtime behavior change, route not mounted, runtime not enabled, and write locked; verifies the closeout housekeeping marker, phase 32-40 smoke coverage, housekeeping-only docs wiring, no Prisma/router/controller/service/network imports, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no live provider/payment/bank/SMS/slip OCR marker, and no secret/token/password/session rendering or logging. |
+| `backofficePromotionAdminDryRunFinalReadinessSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-final-readiness` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-FINAL-READINESS-41 promotion admin dry-run final readiness is final readiness record only, ready for separate runtime decision, and runtime not approved in phase 41; verifies the pure final-readiness helper export shape, record-only mode enforcement, phase 32-41 coverage, separate runtime implementation phase required copy, approval checklist and final decision blocking behavior, no Prisma/router/controller/service/network imports, no route mount, no runtime enablement, can request runtime implementation false, can mount route false, can enable runtime false, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no production DB/deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunRuntimeDecisionSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-runtime-decision` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-RUNTIME-DECISION-42 promotion admin dry-run runtime decision is runtime decision record only, runtime decision gate, hold runtime by default, request staging-only runtime phase, request separate runtime implementation phase, reject runtime for now, and runtime not enabled in phase 42; verifies the pure runtime-decision helper export shape, record-only mode enforcement, phase 32-41 final-readiness chaining, decision option behavior, blocking-reason propagation, no Prisma/router/controller/service/network imports, no route mount, no runtime enablement, can enable staging runtime false, can enable production runtime false, can mount route false, can enable runtime false, no DB write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no runtime credit action, no provider outbound, no production deploy, no production DB/deploy, and no secret/token/session rendering or logging. |
 | `adminOperatorHandoffSmoke.js` | `npm run smoke:admin-operator-handoff` | No | No | No | Static contract plus unauth HTTP guard | Phase AM Admin Bank Account Review Audit & Operator Handoff contract for read-only review history, `admin.audit.view` permission/API guard, operator safety copy, response leak scan, duplicate reviewed safe `409`, reason required, audit required, no production DB, no real money, and no live integration. |
 | `adminBankAccountReviewReleasePackSmoke.js` | `npm run smoke:admin-bank-account-review-release-pack` | No | No | No | Static docs/release pack contract | Phase AN Admin Bank Account Review Release Pack / UAT Checklist contract for release pack docs, UAT checklist, operator runbook, Phase AL/AM/AN markers, permission markers, audit action markers, reason required, duplicate safe `409`, no production DB, no real money, no live provider/payment/bank/SMS/Slip OCR, and static safety scan. |
 | `oroplayProductionTransferSmoke.js` | `npm run smoke:oroplay-production-transfer` | No | No | Yes | Controlled production transfer smoke | OroPlay Transfer API production connector smoke for env-driven token, agent balance, vendor list, game list, player create, deposit, 5-6 game launches, user balance, betting history, withdraw all, masked summary, and local secret-shaped value scan. |
@@ -62,7 +85,13 @@ Do not paste raw command output if it contains secrets. Demo credentials must st
 | `adminAuditSecuritySmoke.js` | `npm run smoke:admin-audit-security` | Yes | Yes | Yes | Syntax check only | Static audit/security UI route/assets, UX markers, report endpoints, filters, permission block, empty response shape, masked IP, raw user-agent omission, and leak scan. |
 | `adminWheelUiSmoke.js` | `npm run smoke:admin-wheel-ui` | No | No | No | Syntax check plus static contract | Static Admin Lucky Wheel UI source contract for `/admin-wheel` and `/admin/lucky-wheel/`, exact five Phase Y tabs, permission summary panel, access-denied state, disabled write-action copy, campaign summary, reward modal/table fields, Reward Claims queue fields/actions, detail/status/claim modal selectors, spin empty state, reports/audit fields, endpoint usage, reason validation, 401/403 safe handling, audit reason/metadata.reason wiring, safe number/percent formatting, rendered-copy placeholder checks, static leak-shape checks, masked IP handling, singular and plural wheel permission aliases, no member spin endpoint call, no frontend reward selection, and no force reward/spin controls. |
 | `adminWheelRuntimeSmoke.js` | `npm run smoke:admin-wheel-runtime` | Yes | Yes | Yes | Syntax check only | Phase Y Admin Lucky Wheel runtime E2E: route/assets, unauth `401`, no-permission `403`, admin config campaign/reward reads, campaign/reward writes with unique reason, audit read bounded by `dateFrom`/`dateTo` with `metadata.reason`, member config/spin/history/my-rewards checks, backend-selected spin response, latest admin spin history lookup, finite report summary inputs, claim/cancel reason validation, write audit creation, audit read sanitization, and leak scan. Skips safely when local admin/member env is not configured. |
-| `wheelSmoke.js` | `npm run smoke:wheel` | Yes | Yes | Yes | Syntax check only | Lucky Wheel mock config/spin/history/rewards, missing auth, invalid campaign, backend result selection, admin reason/audit checks, stock-zero exclusion, fail-safe guards, and leak scan. Skips safely when local runtime env is missing; blocks unsafe targets. |
+| `adminWheelCampaignConnectSmoke.js` | `npm run smoke:admin-wheel-campaign-connect` | No | No | No | Runs static contract | admin/member campaign-prize source linkage smoke for Admin Lucky Wheel visibility markers, shared `wheel_main` campaign source, backend prize list visibility, preserved member spin payload `{ campaignId }` only, forbidden frontend-selected reward fields, no frontend mock result, no token rendering/logging, local/mock-safe boundary wording, package script wiring, and coverage docs. It does not use network, does not use DB, and does not call live API. |
+| `adminWheelCampaignEditSmoke.js` | `npm run smoke:admin-wheel-campaign-edit` | No | No | No | Runs static contract | Admin Lucky Wheel campaign edit contract smoke for existing admin-only wheel config/write routes, UI load/save markers for campaign and prize config, local/mock-safe boundary copy, shared backend source-of-truth with member config/spin, preserved member spin payload `{ campaignId }` only, no frontend-selected reward fields, no member spin endpoint use in admin UI, no token rendering/logging, package script wiring, and coverage docs. It does not use network, does not use DB, and does not call live API. |
+| `backofficeDemoApiMappingSmoke.js` | `npm run smoke:backoffice-demo-api-mapping` | No | No | No | Runs static contract | Backoffice demo API mapping contract smoke for `docs/BACKOFFICE_DEMO_API_MAPPING.md`, required mapping table/status labels, Lucky Wheel admin/member route coverage, UI/mock-reference warning for `New project.zip`, no production DB/no live provider/no deploy safety markers, package script wiring, and smoke coverage docs. It does not use network, does not use DB, and does not call live API. |
+| `wheelSmoke.js` | `npm run smoke:wheel` | Yes | Yes | Yes | Syntax check only | Lucky Wheel mock config/spin/history/rewards, Reward Wallet bridge entry, no-reward wallet skip, missing auth, invalid campaign, backend result selection, admin reason/audit checks, stock-zero exclusion, fail-safe guards, and leak scan. Skips safely when local runtime env is missing; blocks unsafe targets. |
+| `memberLuckyWheelEntrySmoke.js` | `npm run smoke:member-wheel-entry` | No | No | No | Runs static contract | Member Lucky Wheel entry integration smoke for `/member-money-demo/`, `/member/lucky-wheel/`, backend static build serving from `apps/lucky-wheel-game/dist`, real member token handoff into `pg77_member_token`, Vite build base, member return link, package scripts, and runbook coverage. It does not use network, does not use DB, and does not call live API. |
+| `memberLuckyWheelSpinE2eSmoke.js` | `npm run smoke:member-wheel-spin-e2e` | No | No | No | Runs static contract | Member Lucky Wheel spin E2E contract smoke for the repo-served member handoff, backend member wheel endpoints, spin payload `{ campaignId }` only, forbidden frontend-selected reward fields, no token logging/rendering, no silent demo fallback for `/member/lucky-wheel/`, backend-selected reward wording, history and my-rewards refresh markers, package script wiring, and runbook/manual-check coverage. It does not use network, does not use DB, and does not call live API. |
+| `wheelFrontendApiConnectSmoke.js` | `npm run smoke:wheel-frontend-api-connect` | No | No | No | Runs static contract | Lucky Wheel standalone frontend API connect runbook smoke for `docs/WHEEL_GAME_V1_FRONTEND_API_CONNECT.md`, local Vite env, PG77 member wheel paths, backend result authority, forbidden frontend result fields, response mapper compatibility notes, reward wallet bridge proof through `smoke:wheel`, and safety boundaries. It does not use network, does not use DB, and does not call live API. |
 | `projectCloseoutSmoke.js` | `npm run smoke:project-closeout` | No | No | No | Runs static contract | Project Closeout Smoke checks final closeout docs, Lucky Wheel final UAT, admin operator handoff, safety boundaries, static secret scan, and unsafe rendered placeholder copy scan. It does not call API, connect DB, require a server, read env secrets, deploy, migrate, or seed. |
 | `stagingPreflight.js` | `npm run staging:preflight` | No local Prisma access | Optional | No | Runs local-test dry run | Staging readiness guard for env boundary, database/API target labels, external modes, health contract, and response leak scan. |
 | `stagingSmoke.js` | `npm run smoke:staging` | No local Prisma access | Yes | No | Syntax check only | Hosted staging health contract, safe external mode labels, admin auth negative leak check, and response leak scan. |
@@ -439,6 +468,86 @@ The Admin Wheel UI smoke is static/source-only. It does not require a database, 
 
 The Admin Wheel runtime smoke uses only local/staging/test PostgreSQL fixtures. It does not call real provider, payment, bank, SMS, or Slip OCR services, does not run real-money UAT, and does not create real payout.
 
+## 17A. smoke:admin-wheel-campaign-connect Coverage
+
+- Reads `src/admin-wheel-ui/app.js`, `src/services/wheel.service.js`, `src/controllers/wheel.controller.js`, and the member Lucky Wheel frontend source.
+- Confirms the Admin Lucky Wheel surface shows backend/admin source markers for the active campaign, prize list, and local/mock-safe mode.
+- Confirms Admin visibility says `Same backend source used by member config and member spin flow.`
+- Confirms backend source wiring keeps `DEFAULT_CAMPAIGN_ID`, `activeCampaign(...)`, member config, member spin, and admin config aligned to the same campaign/reward source.
+- Confirms member spin request payload remains `{ campaignId }` only and does not submit `rewardId`, `prizeIndex`, `rewardValue`, or `probabilityWeight`.
+- Confirms neither admin nor member frontend reintroduces frontend-selected reward logic or member spin-force controls.
+- Confirms frontend files do not log or render token/session markers.
+- Confirms local-safe boundary markers still block production-like app envs and require mock/sandbox/disabled external modes.
+- Confirms package scripts include `smoke:admin-wheel-campaign-connect` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
+## 17B. smoke:admin-wheel-campaign-edit Coverage
+
+- Reads `src/routes/admin.routes.js`, `src/admin-wheel-ui/app.js`, `src/services/wheel.service.js`, `src/controllers/wheel.controller.js`, and the member Lucky Wheel frontend source.
+- Confirms existing admin Lucky Wheel read/write routes remain `GET /api/admin/wheel/config`, `PATCH /api/admin/wheel/campaign`, `POST /api/admin/wheel/rewards`, and `PATCH /api/admin/wheel/rewards/:id`.
+- Confirms admin write routes stay behind existing admin permission guards and fail closed without the required wheel permissions.
+- Confirms Admin Lucky Wheel UI loads config from `GET /api/admin/wheel/config`.
+- Confirms Admin Lucky Wheel UI saves campaign edits through `PATCH /api/admin/wheel/campaign`.
+- Confirms Admin Lucky Wheel UI saves reward edits through `POST /api/admin/wheel/rewards` and `PATCH /api/admin/wheel/rewards/:id`.
+- Confirms Admin Lucky Wheel UI refreshes backend config after save and keeps source visibility markers tied to backend data.
+- Confirms the admin surface still shows `Local/mock-safe config. No real money. No live provider.`
+- Confirms Admin Lucky Wheel UI does not call `/member/wheel/spin` or `/api/member/wheel/spin`.
+- Confirms backend source wiring keeps `DEFAULT_CAMPAIGN_ID`, `activeCampaign(...)`, member config, member spin, and admin config aligned to the same campaign/reward source.
+- Confirms member spin request payload remains `{ campaignId }` only and does not submit `rewardId`, `prizeIndex`, `rewardValue`, `probabilityWeight`, or `walletCreditAmount`.
+- Confirms neither admin nor member frontend reintroduces frontend-selected reward logic.
+- Confirms frontend files do not log or render token/session markers.
+- Confirms package scripts include `smoke:admin-wheel-campaign-edit` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
+## 17C. smoke:backoffice-demo-api-mapping Coverage
+
+- Reads `docs/BACKOFFICE_DEMO_API_MAPPING.md`.
+- Confirms the mapping doc includes a mapping table and the status labels `READY_TO_CONNECT`, `PARTIAL`, `MOCK_ONLY`, `MISSING_BACKEND`, and `OUT_OF_SCOPE_NOW`.
+- Confirms the Lucky Wheel mapping includes admin routes `GET /api/admin/wheel/config`, `PATCH /api/admin/wheel/campaign`, `POST /api/admin/wheel/rewards`, and `PATCH /api/admin/wheel/rewards/:id`.
+- Confirms the Lucky Wheel mapping includes member routes `GET /api/member/wheel/config`, `POST /api/member/wheel/spin`, `GET /api/member/wheel/history`, and `GET /api/member/wheel/my-rewards`.
+- Confirms the doc states frontend must not choose reward results and member spin payload remains `{ campaignId }`.
+- Confirms `New project.zip` is a UI/mock reference only and not a backend source of truth.
+- New project.zip is a UI/mock reference only and not a backend source of truth.
+- Confirms the doc keeps phase safety boundaries for no production DB, no live provider, and no deploy.
+- Confirms package scripts include `smoke:backoffice-demo-api-mapping` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
+## 17D. smoke:backoffice-member-money-connect Coverage
+
+- Reads `src/admin-ui/app.js`, `src/money-demo-ui/admin.html`, `src/money-demo-ui/app.js`, `src/routes/admin.routes.js`, `docs/BACKOFFICE_DEMO_API_MAPPING.md`, `docs/SMOKE_COVERAGE.md`, and `package.json`.
+- Confirms the main backoffice member surface still uses backend-connected read-only routes `GET /api/admin/members`, `GET /api/admin/members/:id`, `GET /api/admin/members/:id/history`, and `GET /api/admin/reports/wallet-ledger`.
+- Confirms the admin money demo uses existing backend-connected local-safe routes `GET /api/admin/bank-accounts/pending`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `GET /api/admin/reports/wallet-ledger`, `GET /api/admin/logs`, plus the existing guarded approve/reject routes for pending bank, deposit, and withdrawal review.
+- Confirms the connected UI surface includes explicit backend-connected local-safe markers plus loading, empty, and error-state copy.
+- Confirms the route source still follows fail-closed `protectedSite` and `can(...)` guards for members, finance queues, reports, logs, and pending-bank review.
+- Confirms the connected finance queue does not claim fake/mock arrays as the primary source of truth and does not render or log token/secret/password/session values.
+- Confirms there is no production DB, no deploy, no live provider/payment/bank/SMS/slip OCR, and no real-money activation wording.
+- Confirms package scripts include `smoke:backoffice-member-money-connect` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
+## 17E. smoke:backoffice-dashboard-reports-connect Coverage
+
+- Reads `src/admin-ui/app.js`, `src/admin-ui/index.html`, `src/money-demo-ui/admin.html`, `src/money-demo-ui/app.js`, `src/routes/admin.routes.js`, `docs/BACKOFFICE_DEMO_API_MAPPING.md`, `docs/SMOKE_COVERAGE.md`, and `package.json`.
+- Confirms the main `/admin/` surface stays backend-connected, read-only, and local-safe for `GET /api/admin/reports/summary`, `GET /api/admin/reports/deposits`, `GET /api/admin/reports/withdrawals`, `GET /api/admin/reports/wallet-ledger`, `GET /api/admin/logs`, and `GET /api/admin/members`.
+- Confirms the admin money demo exposes a backend-connected read-only dashboard/report bridge using `GET /api/admin/reports/summary` while keeping the existing local-safe finance queue reads for pending bank, pending deposit, pending withdrawal, ledger, and audit rows.
+- Confirms dashboard/report surfaces include loading, empty, and error-state markers plus explicit local-safe/read-only boundary copy.
+- Confirms existing optional Lucky Wheel read routes remain discoverable through `GET /api/admin/wheel/spins` and `GET /api/admin/wheel/member-rewards`, without introducing new backend routes.
+- Confirms UI source does not promote fake/mock arrays as the primary source of truth and does not render or log token/secret/password/session values.
+- Confirms there is no production DB, no deploy, no live provider/payment/bank/SMS/slip OCR, and no real-money activation wording.
+- Confirms package scripts include `smoke:backoffice-dashboard-reports-connect` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
+## 17F. smoke:backoffice-code-reward-connect Coverage
+
+- Reads `src/admin-ui/app.js`, `src/admin-wheel-ui/app.js`, `src/money-demo-ui/admin.html`, `src/money-demo-ui/member.html`, `src/money-demo-ui/app.js`, `src/routes/admin.routes.js`, `src/routes/codeCenter.routes.js`, `src/routes/memberReward.routes.js`, `src/routes/wheel.routes.js`, `docs/BACKOFFICE_DEMO_API_MAPPING.md`, `docs/SMOKE_COVERAGE.md`, and `package.json`.
+- Confirms member surfaces are backend-connected/local-safe for `POST /api/code-center/redeem`, `GET /api/code-center/redeem-logs`, `GET /api/member/rewards`, `GET /api/member/rewards/summary`, `GET /api/member/rewards/history`, and `GET /api/member/wheel/my-rewards`.
+- Confirms admin surfaces expose read-only local-safe visibility for `GET /api/admin/code-center/campaigns`, `GET /api/admin/code-center/redeem-logs`, and the existing Lucky Wheel claim visibility route `GET /api/admin/wheel/member-rewards`.
+- Confirms UI source includes loading, empty, and error markers plus explicit local-safe/read-only boundary copy for code, coupon, reward wallet, and wheel reward visibility.
+- Confirms Lucky Wheel reward flow still states that frontend does not choose reward results and backend remains the source of truth.
+- Confirms fail-closed auth/permission route guards remain referenced from the existing route files and that connected surfaces do not promote fake/mock arrays as primary data sources.
+- Confirms there is no production DB, no deploy, no live provider/payment/bank/SMS/slip OCR, no real money movement, and no token/secret/password/session rendering or logging.
+- Confirms package scripts include `smoke:backoffice-code-reward-connect` and smoke coverage documents this check.
+- It does not use network, does not use DB, and does not call live API.
+
 ## 18. smoke:wheel Coverage
 
 - Safety guard blocks unsafe environment, production-like DB/API targets, live provider modes, and missing `LOCAL_ADMIN_PASSWORD`.
@@ -452,6 +561,8 @@ The Admin Wheel runtime smoke uses only local/staging/test PostgreSQL fixtures. 
 - Confirms stock-zero reward fixtures are not selected even with high probability weight.
 - Confirms history includes the created spin.
 - Confirms my-rewards includes a pending reward for non-`no_reward` results.
+- Confirms non-`no_reward` spins create a pending Reward Wallet entry with wheel spin metadata.
+- Confirms `no_reward` spins do not create `member_rewards` or Reward Wallet entries.
 - Confirms daily spin limit is enforced.
 - Confirms insufficient points are blocked.
 - Confirms inactive campaign is blocked and then restored.
@@ -461,6 +572,51 @@ The Admin Wheel runtime smoke uses only local/staging/test PostgreSQL fixtures. 
 - Response leak scan checks DB URL markers, auth values, password/token/secret markers, JWT-like values, credential-shaped PostgreSQL URLs, credential header scheme markers, and raw internal stack traces.
 
 Lucky Wheel smoke uses only local/staging/test PostgreSQL fixtures. It does not call real provider, payment, bank, SMS, or Slip OCR services, does not run real-money UAT, and does not create real payout.
+
+## 18A. smoke:wheel-frontend-api-connect Coverage
+
+`npm run smoke:wheel-frontend-api-connect` is a docs/static contract smoke:
+
+- Reads `docs/WHEEL_GAME_V1_FRONTEND_API_CONNECT.md`.
+
+## 18B. smoke:member-wheel-entry Coverage
+
+`npm run smoke:member-wheel-entry` is a docs/source contract smoke:
+
+- Reads `src/app.js`, `src/money-demo-ui/member.html`, `src/money-demo-ui/styles.css`, and `src/money-demo-ui/app.js`.
+- Confirms `/member/lucky-wheel/` is mounted and backed by `apps/lucky-wheel-game/dist`.
+- Confirms the member entry page exposes the Lucky Wheel CTA and the session handoff uses `pg77_member_token`.
+- Reads `apps/lucky-wheel-game/vite.config.ts` and confirms build assets target `/member/lucky-wheel/`.
+- Reads `docs/WHEEL_GAME_V1_MEMBER_ENTRY_RUNBOOK.md`.
+- Confirms the implementation is documented as `real member token handoff`.
+- Confirms package scripts include `build:member-lucky-wheel` and `smoke:member-wheel-entry`.
+- It does not use network, does not use DB, and does not call live API.
+- Confirms the required local frontend env markers, including `VITE_WHEEL_API_BASE_URL=http://127.0.0.1:4000/api`.
+
+## 18C. smoke:member-wheel-spin-e2e Coverage
+
+`npm run smoke:member-wheel-spin-e2e` is a docs/source contract smoke:
+
+- Reads `docs/WHEEL_GAME_V1_MEMBER_ENTRY_RUNBOOK.md`.
+- Confirms the runbook records the browser manual result and the nine-step manual check for `/member-money-demo/`, `เล่นกงล้อ`, `SPIN`, `My Rewards`, `History`, `Back to Member Demo`, and Console no red error.
+- Confirms the runbook documents safe local server startup, required local env, local PostgreSQL note, and known non-blockers.
+- Reads `apps/lucky-wheel-game/src/game/services/wheelApi.ts`, `apps/lucky-wheel-game/src/phaser/scenes/LuckyWheelScene.ts`, `apps/lucky-wheel-game/src/main.ts`, and `src/money-demo-ui/app.js`.
+- Confirms the repo-served member entry uses `pg77_member_token` handoff and the Lucky Wheel frontend reads only that storage key for member auth.
+- Confirms frontend API markers still reference `GET /api/member/wheel/config`, `POST /api/member/wheel/spin`, `GET /api/member/wheel/history`, and `GET /api/member/wheel/my-rewards`.
+- Confirms spin request payload remains `{ campaignId }` only and frontend-selected reward fields are not submitted.
+- Confirms Lucky Wheel UX state markers cover config loading, auth-missing, backend/network error states, spin-result details, and backend-backed empty/list states for `My Rewards` and `History`.
+- Confirms missing token handling stays fail-closed with `Member session unavailable. Please sign in again.` instead of silent demo fallback for `/member/lucky-wheel/`.
+- Confirms no token logging or token rendering markers are introduced in the checked member-entry and Lucky Wheel frontend files.
+- Confirms package scripts include `smoke:member-wheel-spin-e2e` and smoke coverage documents the new check.
+- It does not use network, does not use DB, and does not call live API.
+- Confirms the PG77 member Lucky Wheel paths for config, spin, history, and my rewards.
+- Confirms the contract says frontend spin sends only `campaignId` and must not submit frontend-selected reward result fields.
+- Confirms response mapper coverage notes include `success/data`, `remainingSpinsToday`, `remainingSpins`, `memberBalance`, `balanceAfter`, `rewards`, `prizeIndex`, `rewardId`, `reward.label/type/amount/displayValue`, history, and my-rewards records.
+- Confirms the runbook points reward-wallet proof to the existing backend `npm run smoke:wheel`.
+- Confirms safety terms for no production DB, no real money, no live API, no live provider/payment/bank/SMS/Slip OCR, no migration/schema change, and no `lucky-wheel-game.zip`/`node_modules`/`dist` committed.
+- Performs a static secret-shaped value scan.
+
+This smoke does not use network, does not use DB, and does not call live API.
 
 ## 19. staging:preflight Coverage
 
@@ -1597,8 +1753,105 @@ Boundary:
 - No live provider/payment/bank/SMS/Slip OCR.
 - No migration.
 - No deploy.
+
+## 50A. Phase AO Backoffice Member Money Connect
+
+Phase AO status: Backoffice member money connect using existing PG77 backend/admin APIs.
+
+Script:
+
+- `src/local-smoke-tests/backofficeMemberMoneyConnectSmoke.js`
+
+Command:
+
+```powershell
+npm run smoke:backoffice-member-money-connect
+```
+
+Coverage:
+
+- Confirms `src/admin-ui/app.js` remains the backend-connected read-only member surface for member list, member detail, member history, and wallet ledger reads.
+- Confirms `src/money-demo-ui/admin.html` and `src/money-demo-ui/app.js` expose a backend-connected local-safe finance queue for pending bank accounts, pending deposits, pending withdrawals, wallet ledger rows, and admin audit/log rows.
+- Confirms the admin money demo points to existing PG77 routes for `GET /api/admin/bank-accounts/pending`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `GET /api/admin/reports/wallet-ledger`, `GET /api/admin/logs`, and the existing approve/reject routes.
+- Confirms explicit local-safe boundary copy, loading/empty/error markers, and the handoff note to `/admin/` for member read-only surfaces.
+- Confirms route source still uses fail-closed auth/permission guards and that the connected money queue does not promote fake arrays, production DB, deploy, or live provider/payment/bank/SMS/slip OCR execution.
+- Runs a static secret-shaped value scan for tokens, passwords, session markers, literal bearer strings, `DATABASE_URL`, and token/session logging.
+
+Boundary:
+
+- Local/staging/mock only.
+- No production DB.
+- No real money.
+- No live provider/payment/bank/SMS/Slip OCR.
+- No migration.
+- No deploy.
 - No credit/debit.
 - No payout.
+
+## 50B. Phase AP Backoffice Dashboard Reports Connect
+
+Phase AP status: Backoffice dashboard/reports connect using existing PG77 backend/admin read-only APIs.
+
+Script:
+
+- `src/local-smoke-tests/backofficeDashboardReportsConnectSmoke.js`
+
+Command:
+
+```powershell
+npm run smoke:backoffice-dashboard-reports-connect
+```
+
+Coverage:
+
+- Confirms `src/admin-ui/app.js` remains the primary backend-connected read-only dashboard/report surface for `GET /api/admin/reports/summary`, `GET /api/admin/reports/deposits`, `GET /api/admin/reports/withdrawals`, `GET /api/admin/reports/wallet-ledger`, `GET /api/admin/logs`, and member read-only visibility.
+- Confirms `src/money-demo-ui/admin.html` and `src/money-demo-ui/app.js` expose a backend-connected dashboard/report summary bridge backed by `GET /api/admin/reports/summary`, while preserving the existing local-safe finance queue reads for pending bank, pending deposit, pending withdrawal, ledger, and audit rows.
+- Confirms the dashboard/report bridge includes explicit backend-connected read-only local-safe copy, loading/empty/error markers, and route markers for report/member/audit surfaces that already exist in PG77.
+- Confirms optional Lucky Wheel summary discovery remains read-only through existing routes `GET /api/admin/wheel/spins` and `GET /api/admin/wheel/member-rewards`.
+- Confirms route source still uses fail-closed auth/permission guards and that the connected dashboard/report surfaces do not promote fake arrays, production DB, deploy, or live provider/payment/bank/SMS/slip OCR execution.
+- Runs a static secret-shaped value scan for tokens, passwords, session markers, literal bearer strings, database credential URLs, and token/session logging.
+
+Boundary:
+
+- Local/staging/mock only.
+- No production DB.
+- No real money.
+- No live provider/payment/bank/SMS/Slip OCR.
+- No migration.
+- No deploy.
+- Read-only/local-safe surface only.
+
+## 50C. Phase AQ Backoffice Code Reward Connect
+
+Phase AQ status: Backoffice Code Center / coupon / reward wallet / Lucky Wheel reward visibility connected to existing PG77 backend routes only.
+
+Script:
+
+- `src/local-smoke-tests/backofficeCodeRewardConnectSmoke.js`
+
+Command:
+
+```powershell
+npm run smoke:backoffice-code-reward-connect
+```
+
+Coverage:
+
+- Confirms `src/money-demo-ui/member.html` and `src/money-demo-ui/app.js` expose a backend-connected local-safe member bridge for redeem code, reward wallet summary/history, redeem logs, and Lucky Wheel my-rewards visibility.
+- Confirms `src/money-demo-ui/admin.html` and `src/money-demo-ui/app.js` expose backend-connected read-only visibility for code center campaigns and redeem logs, while leaving guarded Lucky Wheel claim handling on the existing admin wheel surface.
+- Confirms `src/admin-ui/app.js` keeps the main backoffice member history surface read-only and explicitly references backend-connected member reward/code-center visibility markers.
+- Confirms route source still uses fail-closed auth/permission guards and that connected surfaces do not promote fake arrays, production DB, deploy, or live provider/payment/bank/SMS/slip OCR execution.
+- Runs a static secret-shaped value scan for tokens, passwords, session markers, literal bearer strings, database credential URLs, and token/session logging.
+
+Boundary:
+
+- Local/staging/mock only.
+- No production DB.
+- No deploy.
+- No live provider/payment/bank/SMS/Slip OCR.
+- No real money movement.
+- No real credit/debit runtime action.
+- Lucky Wheel reward selection remains backend-only.
 
 ## 51. Phase AM Admin Bank Account Review Audit & Operator Handoff
 
@@ -9596,3 +9849,47 @@ Coverage confirms ORO-9X is docs/static contract/mock helper/fixtures/local smok
 - Safety markers: no_api_balance, no_api_transaction, no_live_oroplay_api_call, no_external_network, no_wallet_mutation, no_ledger_mutation, no_prisma_write, no_migration, no_deploy, no_production_db, no_real_money, no_secret_token_password_clientSecret.
 - Validate with smoke:oro-11w and smoke:oro-11w:detailed.
 - Next phase requires separate gate.
+
+## CODE-CENTER-REWARD-WALLET-CORE-1
+
+- `npm run smoke:code-center-reward-wallet`
+  - creates local-safe Code Center campaigns and codes
+  - redeems coupon, diamond, box, and pending reward codes once
+  - verifies duplicate redeem fails
+  - verifies non-cash rewards land in Member Reward Wallet without cash wallet mutation
+  - verifies `cash_credit` is blocked until an explicit guarded ledger rule exists
+  - verifies admin permission guard blocks unauthorized access
+  - scans smoke responses for secret-shaped values
+
+## CODE-CENTER-REWARD-WALLET-PERSISTENCE-2
+
+- `npm run smoke:code-center-reward-wallet:persistence`
+  - uses the Prisma-backed Code Center and Member Reward Wallet stores against a guarded local/staging/test PostgreSQL target only
+  - creates local-safe smoke site/member rows, campaigns, generated codes, redeem logs, and reward wallet entries
+  - redeems coupon, diamond, box, and pending reward codes once and verifies duplicate redeem still fails after DB writes
+  - re-instantiates the service stores and verifies reward summary/history plus redeem logs are read back from persisted records
+  - verifies non-cash rewards do not mutate cash wallet behavior and `cash_credit` remains blocked
+  - performs scoped cleanup for the smoke site and does not create a Prisma migration, call providers, deploy, or touch production DB
+
+## CODE-CENTER-REWARD-WALLET-RUNTIME-3
+
+- `npm run smoke:code-center-reward-wallet:runtime`
+  - exercises the Code Center and Member Reward Wallet controllers through the runtime storage selector
+  - requires guarded Prisma mode with a local/staging/test PostgreSQL target only and never prints `DATABASE_URL`
+  - creates a local-safe smoke site/member, campaign, generated code, redeem log, and reward wallet entry through controller handlers
+  - disconnects and reinitializes runtime stores, then verifies summary, history, and member redeem logs read back persisted records
+  - verifies duplicate redeem fails, `cash_credit` remains blocked, and every response keeps `cashWalletMutation: false`
+  - scans controller responses/errors for secret-shaped values and performs scoped cleanup for the smoke site
+| `backofficePromotionAdminDryRunStagingRouteMountSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-staging-route-mount` | No | No | No | Runs static contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-STAGING-ROUTE-MOUNT-43 promotion admin dry-run staging route mount is mounted dry-run only; verifies the mounted POST `/api/admin/promotions/:id/dry-run` route, admin auth/site/permission guard, controller and pure utility wiring, validatePromotionAdminWriteDryRun reuse, routeMounted/apiCallEnabled/dryRunOnly/writeLocked/dbWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionDeployEnabled markers, invalid payload 422 handling, forbidden 403 handling, wrong method/path fail-closed behavior, UI marker text, no Prisma/router/controller/service/network imports in the new adapter, no create/update/delete promotion runtime, no claim runtime, no DB write, no live provider/payment/bank/SMS/slip OCR, no production deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunHttpContractSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-http-contract` | No | No | No | Runs local HTTP contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-HTTP-CONTRACT-44 promotion admin dry-run HTTP contract uses the actual Express app + local HTTP harness to verify POST `/api/admin/promotions/:id/dry-run`, admin auth/site/permission guard, method/path fail-closed behavior, validateOnly/dryRunOnly flags, routeMounted/apiCallEnabled/writeLocked/dbWriteEnabled/walletWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionLiveEnabled/productionDeployEnabled markers, 200 success, 403 forbidden, 422 validation, 401 unauth, and no DB write, no wallet write, no claim runtime, no ledger creation, no audit creation, no turnover creation, no provider outbound, no production live enablement, no production deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunUiActionWiringSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-ui-action-wiring` | No | No | No | Runs UI/source wiring contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-ACTION-WIRING-45 wires the admin money demo UI to call POST `/api/admin/promotions/:id/dry-run` with method POST through the existing admin auth flow only, verifies the UI renders routeMounted/apiCallEnabled/dryRunOnly/validateOnly/writeLocked/dbWriteEnabled/walletWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionLiveEnabled/productionDeployEnabled flags, checks the safety copy `Dry-run เท่านั้น`, `ไม่มีการบันทึกจริง`, and `ไม่แตะ wallet/claim/ledger/provider`, confirms fail-closed error handling, blocks create/update/delete promotion runtime wiring, and scans package/docs/UI sources for secret-shaped auth/header/env literals and PostgreSQL credential URLs. |
+| `backofficePromotionAdminDryRunUiRuntimeE2eSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-ui-runtime-e2e` | No | No | No | Runs local UI runtime/e2e contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-UI-RUNTIME-E2E-46 boots the admin money demo UI in a local DOM harness, confirms the dry-run region and `Dry-run promotion` action render, checks the UI helper calls POST `/api/admin/promotions/:id/dry-run`, validates the route response flags routeMounted/apiCallEnabled/dryRunOnly/validateOnly/writeLocked/dbWriteEnabled/walletWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionLiveEnabled/productionDeployEnabled, exercises both success and fail-closed error rendering, and keeps DB write, wallet write, claim runtime, ledger creation, audit creation, turnover creation, provider outbound, production live enablement, production deploy, and secret/token/session rendering out of scope. |
+| `backofficePromotionAdminDryRunPayloadFormWiringSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-payload-form-wiring` | No | No | No | Runs local UI runtime/e2e contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-PAYLOAD-FORM-WIRING-47 boots the admin money demo UI in a local DOM harness, verifies the payload form fields render and sync into the helper, checks the helper posts to `POST /api/admin/promotions/:id/dry-run` with `title`, `type`, `status`, `minDeposit`, `maxDeposit`, `bonusType`, `bonusValue`, `turnoverMultiplier`, `maxWithdraw`, `startAt`, `endAt`, `auditReason`, and `riskAcknowledgement`, confirms the route helper returns routeMounted/apiCallEnabled/dryRunOnly/validateOnly/writeLocked/dbWriteEnabled/walletWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionLiveEnabled/productionDeployEnabled markers, exercises success and fail-closed validation rendering, and keeps DB write, wallet write, claim runtime, ledger creation, audit creation, turnover creation, provider outbound, production live enablement, production deploy, and secret/token/session rendering out of scope. |
+| `backofficePromotionAdminDryRunHttpContractSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-http-contract` | No | No | No | Runs local HTTP contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-HTTP-CONTRACT-44 promotion admin dry-run HTTP contract uses the actual Express app + local HTTP harness to verify POST `/api/admin/promotions/:id/dry-run`, admin auth/site/permission guard, method/path fail-closed behavior, validateOnly/dryRunOnly flags, routeMounted/apiCallEnabled/writeLocked/dbWriteEnabled/walletWriteEnabled/promotionUpdateEnabled/auditWriteEnabled/ledgerWriteEnabled/turnoverCreationEnabled/claimExecutionEnabled/providerOutboundEnabled/productionLiveEnabled/productionDeployEnabled markers, 200 success, 403 forbidden, 422 validation, 401 unauth, and no DB write, no wallet write, no claim runtime, no ledger creation, no audit creation, no turnover creation, no provider outbound, no production live enablement, no production deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunValidationMatrixSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-validation-matrix` | No | No | No | Runs validation matrix contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-VALIDATION-MATRIX-48 boots the promotion admin dry-run validator and staging route simulation locally, verifies the admin payload form and helper wiring stay present, confirms the valid matrix passes with payload completeness, auditReason, non-negative numeric fields, minDeposit <= maxDeposit, startAt <= endAt, and riskAcknowledgement=true for risky edits, and checks invalid matrix cases for empty auditReason, negative numeric fields, min/max ordering, start/end ordering, and risky edits without acknowledgement while preserving dryRunOnly/validateOnly/writeLocked and all write flags false with no DB write, no wallet write, no promotion update, no audit row creation, no ledger creation, no turnover creation, no claim execution, no provider outbound, no production live enablement, no production deploy, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunPrefillDiffUxSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-prefill-diff-ux` | No | No | No | Runs local UI prefill/diff UX contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-PREFILL-DIFF-UX-49 boots the admin money demo UI in a local DOM harness, verifies selecting a promotion row prefills the dry-run form from the original snapshot, keeps auditReason empty until the admin fills it, resets riskAcknowledgement to false on selection, renders the selected promotion summary and before/after diff preview as the form changes, validates submit still calls POST `/api/admin/promotions/:id/dry-run` with the real form payload, and keeps the flow fail-closed with validation errors, warning notes, safety flags, no DB write, no wallet write, no claim/runtime/provider call, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunReviewPacketSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-review-packet` | No | No | No | Runs local UI review packet contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-REVIEW-PACKET-50 boots the admin money demo UI in a local DOM harness, selects a promotion row, edits risky fields, submits POST `/api/admin/promotions/:id/dry-run`, and verifies the local-only Review Packet / Change Summary includes promotionId, original snapshot, form payload, before/after diff, changed fields, risky fields, auditReason, riskAcknowledgement, validation status/errors, warnings, safety flags, and generatedAt local timestamp. Copy/export stays local-only with no extra network/API call, no create/update/delete promotion runtime, no claim/payment/wallet/provider call, no DB write, and fail-closed states for no selection, no dry-run, and API failure. |
+| `backofficePromotionAdminDryRunReviewPacketFingerprintSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-review-packet-fingerprint` | No | No | No | Runs local UI review packet fingerprint contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-REVIEW-PACKET-FINGERPRINT-53 boots the admin money demo UI in a local DOM harness, confirms the Review Packet section renders the deterministic fingerprint panel and source version markers, verifies the local-only packet exposes packetFingerprint, payloadFingerprint, diffFingerprint, safetyFingerprint, fingerprintSourceVersion, and fingerprint status, proves the checksum is stable when the packet input does not change, changes when the payload changes and a fresh dry-run succeeds, becomes stale/invalid when the form drifts after dry-run, clears back to unavailable when a new promotion is selected or client preflight/no-dry-run blocks a fresh packet, and keeps copy/export local-only with no extra network/API call, no create/update/delete promotion runtime, no claim/payment/wallet/provider call, no DB write, and no secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunClientPreflightGuardSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-client-preflight-guard` | No | No | No | Runs local UI client preflight guard contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-CLIENT-PREFLIGHT-GUARD-51 boots the admin money demo UI in a local DOM harness, verifies the client preflight panel/markers render, checks the client validator blocks POST `/api/admin/promotions/:id/dry-run` when selected promotion is missing, auditReason is blank, numeric fields are negative, minDeposit > maxDeposit, startAt > endAt, risky field changes lack riskAcknowledgement, or promotionId does not match the selected snapshot, confirms fetch count stays 0 for those fail-closed cases, confirms readable preflight errors plus `ยังไม่ยิง API เพราะตรวจหน้า form ไม่ผ่าน`, confirms the review packet stays fail-closed when preflight blocks the API, and still allows a valid dry-run POST with all write flags false and no create/update/delete promotion, claim/payment/wallet/provider, DB write, audit row creation, ledger creation, turnover creation, production live enablement, production deploy, or secret/token/session rendering or logging. |
+| `backofficePromotionAdminDryRunStalePacketGuardSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-stale-packet-guard` | No | No | No | Runs local UI stale review packet contract | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-STALE-PACKET-GUARD-52 boots the admin money demo UI in a local DOM harness, verifies the stale packet freshness marker renders, confirms a valid POST `/api/admin/promotions/:id/dry-run` creates a fresh review packet, shows the packet as stale when the form changes after dry-run, blocks copy/export on the stale packet without extra network/API calls, confirms a new dry-run restores fresh status, checks selecting a new promotion clears the old packet/stale state, and keeps no selection, client preflight fail-closed, no create/update/delete promotion runtime, no claim/payment/wallet/provider call, no DB write, and no secret/token/session rendering or logging out of scope. |
+| `backofficePromotionAdminDryRunBrowserRegressionSmoke.js` | `npm run smoke:backoffice-promotion-admin-dry-run-browser-regression` | No | No | No | Runs local UI browser regression contract; included in `smoke:all-local` | BACKOFFICE-PROMOTION-ADMIN-DRY-RUN-BROWSER-REGRESSION-55 boots the admin money demo browser-regression guard in a local DOM harness, verifies the dry-run section, review packet, fingerprint, prefill, validation, client-preflight, and stale-packet contracts stay wired together, confirms the local-safe dry-run only gate allows `NODE_ENV=development-local` with `APP_ENV=local-test`, rejects production-like local demo tokens, short-circuits local fallback before Prisma lookup in local-safe mode, and keeps production/non-local env fail-closed with no DB write, no create/update/delete promotion runtime, no claim/payment/wallet/provider call, and no secret/token/session rendering or logging. |
