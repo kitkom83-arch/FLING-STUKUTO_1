@@ -7,6 +7,7 @@ const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/Oropla
 const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 
 const adapter = new MockGameProviderAdapter();
+let productionReadOnlyAdapter = null;
 
 function usingOroplayTest() {
   return String(process.env.OROPLAY_ENABLED || "").trim() === "1" && String(process.env.OROPLAY_MODE || "").trim().toLowerCase() === "transfer";
@@ -17,7 +18,7 @@ function usingProductionReadOnlyCatalog() {
 }
 
 function memberGameAdapter() {
-  if (usingProductionReadOnlyCatalog()) return new OroplayProductionReadOnlyCatalogAdapter();
+  if (usingProductionReadOnlyCatalog()) return productionReadOnlyAdapter || (productionReadOnlyAdapter = new OroplayProductionReadOnlyCatalogAdapter());
   return usingOroplayTest() ? new OroplayTestGameProviderAdapter() : adapter;
 }
 
