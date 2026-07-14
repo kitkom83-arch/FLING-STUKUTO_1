@@ -61,10 +61,6 @@ function assertLocalMockEnvironment() {
   }
 }
 
-function commandName(name) {
-  return process.platform === "win32" ? `${name}.cmd` : name;
-}
-
 function runCommand(label, command, args) {
   console.log(`[P0] ${label}`);
   return new Promise((resolve, reject) => {
@@ -72,6 +68,7 @@ function runCommand(label, command, args) {
       cwd: rootDir,
       env: process.env,
       stdio: "inherit",
+      shell: process.platform === "win32",
     });
 
     child.once("error", (error) => reject(error));
@@ -127,11 +124,11 @@ async function main() {
 
   let server;
   try {
-    await runCommand("apply local migrations", commandName("npx"), ["--no-install", "prisma", "migrate", "deploy"]);
-    await runCommand("seed local mock fixtures", commandName("npm"), ["run", "seed"]);
+    await runCommand("apply local migrations", "npx", ["--no-install", "prisma", "migrate", "deploy"]);
+    await runCommand("seed local mock fixtures", "npm", ["run", "seed"]);
     server = await startLocalServer();
     await waitForHealth(server);
-    await runCommand("run member/admin P0 browser flow", commandName("npm"), ["run", "smoke:ui"]);
+    await runCommand("run member/admin P0 browser flow", "npm", ["run", "smoke:ui"]);
     console.log("P0 Local Mock: PASS");
   } finally {
     if (server && !server.killed) {
