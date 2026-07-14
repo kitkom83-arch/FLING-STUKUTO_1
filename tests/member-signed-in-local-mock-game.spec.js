@@ -32,6 +32,7 @@ test('member signed-in local mock game UI smoke', async ({ page }) => {
 
   const historyBefore = await memberApi(page, '/game/bet-history/mock');
   expect(historyBefore.status).toBe(200);
+  expect(historyBefore.payload?.data || []).toEqual([]);
   const historyIdsBefore = new Set((historyBefore.payload?.data || []).map((row) => row.id));
 
   await page.goto(`${baseUrl}/member/games`);
