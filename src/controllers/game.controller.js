@@ -36,6 +36,12 @@ const transferSchema = z.object({
   amount: z.union([z.string(), z.number()]),
 });
 
+const playMockSchema = z.object({
+  provider: z.string().default("PG"),
+  game_code: z.string().min(1),
+  bet_amount: z.union([z.string(), z.number()]),
+});
+
 async function providers(req, res) {
   const baseProviders = Object.fromEntries(adapter.listProviders().map((provider) => [provider.code, provider]));
   const configs = await prisma.siteGameProviderConfig.findMany({
@@ -126,6 +132,23 @@ async function transferOutMock(req, res) {
   return success(res, await adapter.transferOut(req.user, data.amount, data.provider, req.siteId));
 }
 
+async function playMockRound(req, res) {
+  const data = playMockSchema.parse(req.body);
+  await requireActiveProvider(req.siteId, data.provider);
+  const game = adapter.listGames(data.provider).find((item) => item.code === data.game_code);
+  if (!game) {
+    const error = new Error("Game is not available");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (game.underMaintenance) {
+    const error = new Error("Game is temporarily under maintenance");
+    error.statusCode = 409;
+    throw error;
+  }
+  return success(res, await adapter.playRound(req.user, game.code, data.bet_amount, data.provider, req.siteId));
+}
+
 async function betHistoryMock(req, res) {
   return success(
     res,
@@ -157,6 +180,7 @@ module.exports = {
   balanceMock,
   transferInMock,
   transferOutMock,
+  playMockRound,
   betHistoryMock,
   usingProductionReadOnlyCatalog,
 };
