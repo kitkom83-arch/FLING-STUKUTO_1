@@ -453,7 +453,8 @@
     "smoke:member-registration-bank-mapping": "node src/local-smoke-tests/memberRegistrationBankMappingSmoke.js",
     "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js",
     "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js",
-    "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js"
+    "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js",
+    "smoke:ui": "playwright test tests/admin-reports-menu.spec.js tests/member-guest-menu.spec.js --reporter=line --workers=1"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -469,6 +470,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "nodemon": "^3.1.9",
     "prisma": "^6.7.0"
   },

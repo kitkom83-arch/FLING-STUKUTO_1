@@ -6,3 +6,5 @@ dist
 .server.out.log
 .server.*.log
 *.log
+test-results/
+playwright-report/
