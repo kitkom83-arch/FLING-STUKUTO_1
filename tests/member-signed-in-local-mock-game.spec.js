@@ -34,7 +34,12 @@ test('member signed-in local mock game UI smoke', async ({ page }) => {
   expect(historyBefore.status).toBe(200);
   const historyIdsBefore = new Set((historyBefore.payload?.data || []).map((row) => row.id));
 
-  await page.goto(`${baseUrl}/mock-game?provider=PG&game=fortune_tiger`);
+  await page.goto(`${baseUrl}/member/games`);
+  const gameCard = page.locator('.game-card').filter({ hasText: 'Fortune Tiger' });
+  const launchButton = gameCard.getByRole('button', { name: 'เข้าเล่น Local Mock' });
+  await expect(launchButton).toBeEnabled();
+  await launchButton.click();
+  await expect(page).toHaveURL(/\/mock-game\?provider=PG&game=fortune_tiger/);
   await expect(page.locator('#msg')).toHaveText('พร้อมเล่นด้วยเครดิตในเกม');
 
   await page.locator('#amount').fill('0.02');
