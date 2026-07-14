@@ -957,8 +957,8 @@
       clearMemberAuth({ keepRows: true, keepWallet: true });
       setMemberSessionState("restoring");
       els.statusText.textContent = "Creating local demo member...";
-      renderAll();
       try {
+        renderAll();
         const data = await apiRequest("/auth/register", {
           method: "POST",
           body: {
