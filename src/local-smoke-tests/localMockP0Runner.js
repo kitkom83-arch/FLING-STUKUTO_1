@@ -6,7 +6,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 
 const rootDir = path.resolve(__dirname, "..", "..");
-const baseUrl = "http://127.0.0.1:4000";
+const baseUrl = "http://localhost:4000";
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1"]);
 const modeNames = [
   "GAME_PROVIDER_MODE",
@@ -103,10 +103,10 @@ async function waitForHealth(server) {
 }
 
 function startLocalServer() {
-  console.log("[P0] starting local API on 127.0.0.1:4000");
+  console.log("[P0] starting local API on localhost:4000");
   const server = spawn(process.execPath, ["src/server.js"], {
     cwd: rootDir,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "4000" },
+    env: { ...process.env, HOST: "localhost", PORT: "4000" },
     stdio: "inherit",
   });
   return new Promise((resolve, reject) => {
