@@ -320,7 +320,7 @@ async function ensureLocalFixtures() {
   return prisma;
 }
 
-async function runSmoke(apiBaseUrl) {
+async function runSmoke(apiBaseUrl, prisma) {
   const adminLogin = await apiRequest(apiBaseUrl, "/api/admin/auth/login", {
     method: "POST",
     body: {
@@ -333,7 +333,26 @@ async function runSmoke(apiBaseUrl) {
 
   const runId = makeRunId();
   const memberPhone = `09${runId.slice(-8)}`;
+  const invalidMemberPhone = `08${runId.slice(-8)}`;
   const accountNumber = `88${runId.slice(-8)}`;
+
+  await expectApiBlocked("Invalid bank code guard", () =>
+    apiRequest(apiBaseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        phone: invalidMemberPhone,
+        username: `invalid_bank_${runId}`,
+        password: MEMBER_PASSWORD,
+        bank_code: "นาย",
+        bank_account_number: `77${runId.slice(-8)}`,
+        bank_account_name: "Invalid Bank Code Fixture",
+        referral_source: "local-money-flow-smoke",
+        accept_bonus: false,
+        accept_terms: true,
+      },
+    })
+  );
+
   const memberRegister = await apiRequest(apiBaseUrl, "/api/auth/register", {
     method: "POST",
     body: {
@@ -349,14 +368,25 @@ async function runSmoke(apiBaseUrl) {
     },
   });
   const memberToken = requireString(memberRegister.token, "Member token");
+  const memberId = requireString(memberRegister.user && memberRegister.user.id, "Registered member ID");
+  const registeredMember = await prisma.user.findUnique({
+    where: { id: memberId },
+    select: { lastLoginAt: true },
+  });
+  if (!registeredMember || !registeredMember.lastLoginAt) {
+    throw new Error("Registration must record lastLoginAt when it issues a member token.");
+  }
   console.log("Member register: PASS");
+  console.log("Registration last-login timestamp: PASS");
 
   const bankAccounts = await apiRequest(apiBaseUrl, "/api/bank-accounts", {
     token: memberToken,
   });
   const bankAccount = bankAccounts.find((item) => item.accountNumber === accountNumber);
   if (!bankAccount) throw new Error("Registered member bank account was not found.");
+  assertEqual(bankAccount.bankCode, "MOCK", "Bank account code after register");
   assertEqual(bankAccount.status, "pending", "Bank account status after register");
+  console.log("Bank account code mapping: PASS");
   console.log("Bank account pending: PASS");
 
   const approvedBankAccount = await apiRequest(apiBaseUrl, `/api/admin/bank-accounts/${bankAccount.id}/approve`, {
@@ -489,7 +519,7 @@ async function main() {
     await apiRequest(apiBaseUrl, "/health");
     console.log("Health check: PASS");
     prisma = await ensureLocalFixtures();
-    await runSmoke(apiBaseUrl);
+    await runSmoke(apiBaseUrl, prisma);
     console.log("Local money-flow smoke: PASS");
   } catch (error) {
     console.error("Local money-flow smoke: FAIL");
