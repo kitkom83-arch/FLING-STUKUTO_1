@@ -39,7 +39,7 @@ test('member signed-in local mock game UI smoke', async ({ page }) => {
   const launchButton = gameCard.getByRole('button', { name: 'เข้าเล่น Local Mock' });
   await expect(launchButton).toBeEnabled();
   await launchButton.click();
-  await expect(page).toHaveURL(/\/mock-game\?provider=PG&game=fortune_tiger/);
+  await expect(page).toHaveURL(/\/mock-game\/?\?provider=PG&game=fortune_tiger/);
   await expect(page.locator('#msg')).toHaveText('พร้อมเล่นด้วยเครดิตในเกม');
 
   await page.locator('#amount').fill('0.02');
