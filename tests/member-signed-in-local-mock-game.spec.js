@@ -72,6 +72,7 @@ test('member signed-in local mock game UI smoke', async ({ page }) => {
   const historyModal = page.locator('#overlay-root');
   await expect(historyModal.getByRole('heading', { name: 'ประวัติการใช้งาน' })).toBeVisible();
   await expect(historyModal.getByText('ประวัติ Local Mock จากฐานข้อมูล', { exact: true })).toBeVisible();
-  await expect(historyModal.getByText('Fortune Tiger', { exact: true })).toBeVisible();
-  await expect(historyModal.getByText('ค่าย PG', { exact: true })).toBeVisible();
+  const fortuneTigerHistory = historyModal.locator('.table-list .table-row').filter({ hasText: 'Fortune Tiger' }).first();
+  await expect(fortuneTigerHistory).toContainText('Fortune Tiger');
+  await expect(fortuneTigerHistory).toContainText('ค่าย PG');
 });
