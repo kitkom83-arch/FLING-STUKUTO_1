@@ -17,6 +17,7 @@ const { asyncHandler, notFound, errorHandler } = require("./middleware/errorHand
 
 const app = express();
 const adminUiDir = path.join(__dirname, "admin-ui");
+const adminPortalUiDir = path.join(__dirname, "admin-portal-ui");
 const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
 const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
@@ -56,6 +57,10 @@ app.get(["/health", "/api/health"], asyncHandler(healthController.health));
 
 function sendAdminUi(_req, res) {
   res.sendFile(path.join(adminUiDir, "index.html"));
+}
+
+function sendAdminPortalUi(_req, res) {
+  res.sendFile(path.join(adminPortalUiDir, "index.html"));
 }
 
 function sendAdminWheelUi(_req, res) {
@@ -107,7 +112,8 @@ app.use("/admin", (req, res, next) => {
   });
 });
 
-app.get(["/admin", "/admin/", "/admin/roles", "/admin/roles/", "/admin/work-schedules", "/admin/work-schedules/"], sendAdminUi);
+app.get(["/admin", "/admin/"], sendAdminPortalUi);
+app.get(["/admin/roles", "/admin/roles/", "/admin/work-schedules", "/admin/work-schedules/"], sendAdminUi);
 app.get(["/admin/audit-security", "/admin/audit-security/"], sendAdminAuditUi);
 app.get(["/admin-wheel", "/admin-wheel/", "/admin/lucky-wheel", "/admin/lucky-wheel/"], sendAdminWheelUi);
 app.get(["/wheel-demo", "/wheel-demo/", "/member/wheel-demo", "/member/wheel-demo/"], sendMemberWheelDemoUi);
@@ -129,6 +135,7 @@ staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
 staticGetHead("/mock-game", mockGameUiDir, { index: "index.html" });
 staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
+staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.
