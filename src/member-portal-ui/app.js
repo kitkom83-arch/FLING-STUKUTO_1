@@ -395,6 +395,7 @@ const state = {
   loading: {},
   member: isLoggedIn() ? { ...DEMO_MEMBER_PROFILE } : {},
   walletLedger: [],
+  gameHistory: [],
   bankAccounts: [],
   promotionsLoaded: false,
   providersLoaded: false,
@@ -686,6 +687,32 @@ function normalizeWithdraw(item) {
     note: item.note || ""
   };
 }
+function formatGameTitle(value) {
+  return String(value || "local_mock")
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(" ");
+}
+function normalizeGameHistory(item) {
+  return {
+    id: item.id || item.roundId || "",
+    provider: item.provider || "-",
+    gameCode: item.gameCode || item.game_code || "local_mock",
+    betAmount: pickAmount(item.betAmount == null ? item.bet_amount : item.betAmount),
+    winAmount: pickAmount(item.winAmount == null ? item.win_amount : item.winAmount),
+    profitAmount: pickAmount(item.profitAmount == null ? item.profit_amount : item.profitAmount),
+    playedAt: displayDate(item.playedAt || item.played_at || item.createdAt || item.created_at)
+  };
+}
+function gameHistoryRows() {
+  if (state.loading.gameHistory) return '<div class="empty-box">กำลังโหลด...</div>';
+  if (!state.loggedIn) {
+    return mock.history.games.map((item) => `<div class="table-row"><div class="menu-title">${text(item.name)}</div><div class="helper-text">ประเภท ${text(item.type)}</div><div class="helper-text">เวลาเล่นล่าสุด ${text(item.playedAt)}</div></div>`).join("");
+  }
+  if (!state.gameHistory.length) return '<div class="empty-box">ยังไม่มีประวัติการเล่น Local Mock</div>';
+  return state.gameHistory.map((item) => `<div class="table-row"><div><div class="menu-title">${text(formatGameTitle(item.gameCode))}</div><div class="helper-text">ค่าย ${text(item.provider)}</div><div class="helper-text">เดิมพัน ${money(item.betAmount)} · ชนะ ${money(item.winAmount)} · สุทธิ ${money(item.profitAmount)}</div><div class="helper-text">เวลาเล่น ${text(item.playedAt)}</div></div></div>`).join("");
+}
 function normalizeProvider(item) {
   return { id: item.code || item.id || item.name, code: item.code || item.id || item.name, name: item.name || item.code || item.id || "-", category: item.category || "สล็อต" };
 }
@@ -886,6 +913,25 @@ async function loadDeposits(silent = false) {
   if (!silent) render();
   return false;
 }
+async function loadGameHistory(silent = false) {
+  if (!state.loggedIn) return false;
+  state.loading.gameHistory = true;
+  if (!silent) render();
+  try {
+    const data = await apiGet("/game/bet-history/mock");
+    state.gameHistory = asArray(data).map(normalizeGameHistory);
+    state.loading.gameHistory = false;
+    if (!silent) render();
+    return true;
+  } catch (error) {
+    state.apiMessage = apiErrorMessage(error);
+    if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
+    state.gameHistory = [];
+  }
+  state.loading.gameHistory = false;
+  if (!silent) render();
+  return false;
+}
 async function loadWithdrawals(silent = false) {
   if (!state.loggedIn) return false;
   state.loading.withdrawals = true;
@@ -984,9 +1030,9 @@ async function refreshHistory() {
   if (!state.loggedIn || state.loading.historyRefresh) return;
   state.loading.historyRefresh = true;
   render();
-  const [depositsOk, withdrawalsOk] = await Promise.all([loadDeposits(true), loadWithdrawals(true)]);
+  const [depositsOk, withdrawalsOk, gamesOk] = await Promise.all([loadDeposits(true), loadWithdrawals(true), loadGameHistory(true)]);
   state.loading.historyRefresh = false;
-  if (depositsOk && withdrawalsOk) addToast("รีเฟรชประวัติสำเร็จ");
+  if (depositsOk && withdrawalsOk && gamesOk) addToast("รีเฟรชประวัติสำเร็จ");
   else addToast(state.apiMessage || "โหลดประวัติไม่สำเร็จ");
   render();
 }
@@ -1075,6 +1121,7 @@ function logoutMember() {
   state.member = {};
   state.bankAccounts = [];
   state.walletLedger = [];
+  state.gameHistory = [];
   state.depositHistory = [];
   state.withdrawHistory = [];
   state.drawerOpen = false;
@@ -1613,7 +1660,7 @@ function withdrawHistoryRows() {
   const rows = state.loggedIn ? state.withdrawHistory : [...state.withdrawHistory, ...mock.history.withdraws];
   return rows.length ? rows.map((item) => `<div class="table-row"><div><div class="helper-text">${text(item.datetime)}</div><div class="menu-title">${text(item.channel)}</div><div class="helper-text">จำนวนเงิน ${money(item.amount)}</div></div><span class="status-pill ${statusPillClass(item.status)}">${text(item.status)}</span></div>`).join("") : '<div class="empty-box">ไม่พบข้อมูล</div>';
 }
-function historyModalHtml() { const tab = state.modalTabs.history; let content = ""; const refreshButton = `<div class="history-refresh-row"><button class="${state.loading.historyRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-history" ${state.loading.historyRefresh ? "disabled" : ""}>${state.loading.historyRefresh ? "กำลังรีเฟรช..." : "Refresh History"}</button></div>`; if (tab === "games") content = `<div class="modal-block field-stack"><div class="date-filter">ช่วงวันที่ mock: 01/04/2026 - 30/04/2026</div><div class="table-list">${mock.history.games.map((item) => `<div class="table-row"><div class="menu-title">${text(item.name)}</div><div class="helper-text">ประเภท ${text(item.type)}</div><div class="helper-text">เวลาเล่นล่าสุด ${text(item.playedAt)}</div><button class="secondary-btn" data-action="play-game">เล่นอีกรอบ</button></div>`).join("")}</div></div>`; if (tab === "deposits") content = `<div class="modal-block field-stack"><div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.historyDeposit === "bank" ? "active" : ""}" data-action="history-deposit-bank">ฝากเงินธนาคาร</button><button class="auth-toggle ${state.modalTabs.historyDeposit === "peer" ? "active" : ""}" data-action="history-deposit-peer">ฝากเงิน Peer2Pay</button></div><div class="table-list">${depositHistoryRows()}</div></div>`; if (tab === "withdraws") content = `<div class="modal-block field-stack"><div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.historyWithdraw === "bank" ? "active" : ""}" data-action="history-withdraw-bank">ถอนเงินธนาคาร</button><button class="auth-toggle ${state.modalTabs.historyWithdraw === "peer" ? "active" : ""}" data-action="history-withdraw-peer">ถอนเงิน Peer2Pay</button></div><div class="table-list">${withdrawHistoryRows()}</div></div>`; if (tab === "bonus") { const bonusRows = [...state.bonusHistory, ...mock.history.bonus]; content = `<div class="modal-block field-stack"><div class="table-list">${bonusRows.map((item) => `<div class="table-row bonus-row"><div><div class="menu-title">${text(item.title)}</div><div class="helper-text">${text(item.date)}</div></div><div class="bonus-side"><div class="menu-title">${money(item.amount)}</div><span class="status-pill ${item.status === "success" ? "success" : "warning"}">${item.status === "success" ? "สำเร็จ" : "รอตรวจสอบ"}</span></div></div>`).join("")}</div><div class="pagination-mock">หน้า 1 / 1</div></div>`; } return modalShell("ประวัติการใช้งาน", `${historyTabsHtml()}${refreshButton}${content}`); }
+function historyModalHtml() { const tab = state.modalTabs.history; let content = ""; const refreshButton = `<div class="history-refresh-row"><button class="${state.loading.historyRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-history" ${state.loading.historyRefresh ? "disabled" : ""}>${state.loading.historyRefresh ? "กำลังรีเฟรช..." : "Refresh History"}</button></div>`; if (tab === "games") content = `<div class="modal-block field-stack"><div class="date-filter">${state.loggedIn ? "ประวัติ Local Mock จากฐานข้อมูล" : "ช่วงวันที่ mock: 01/04/2026 - 30/04/2026"}</div><div class="table-list">${gameHistoryRows()}</div></div>`; if (tab === "deposits") content = `<div class="modal-block field-stack"><div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.historyDeposit === "bank" ? "active" : ""}" data-action="history-deposit-bank">ฝากเงินธนาคาร</button><button class="auth-toggle ${state.modalTabs.historyDeposit === "peer" ? "active" : ""}" data-action="history-deposit-peer">ฝากเงิน Peer2Pay</button></div><div class="table-list">${depositHistoryRows()}</div></div>`; if (tab === "withdraws") content = `<div class="modal-block field-stack"><div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.historyWithdraw === "bank" ? "active" : ""}" data-action="history-withdraw-bank">ถอนเงินธนาคาร</button><button class="auth-toggle ${state.modalTabs.historyWithdraw === "peer" ? "active" : ""}" data-action="history-withdraw-peer">ถอนเงิน Peer2Pay</button></div><div class="table-list">${withdrawHistoryRows()}</div></div>`; if (tab === "bonus") { const bonusRows = [...state.bonusHistory, ...mock.history.bonus]; content = `<div class="modal-block field-stack"><div class="table-list">${bonusRows.map((item) => `<div class="table-row bonus-row"><div><div class="menu-title">${text(item.title)}</div><div class="helper-text">${text(item.date)}</div></div><div class="bonus-side"><div class="menu-title">${money(item.amount)}</div><span class="status-pill ${item.status === "success" ? "success" : "warning"}">${item.status === "success" ? "สำเร็จ" : "รอตรวจสอบ"}</span></div></div>`).join("")}</div><div class="pagination-mock">หน้า 1 / 1</div></div>`; } return modalShell("ประวัติการใช้งาน", `${historyTabsHtml()}${refreshButton}${content}`); }
 function promotionResultHtml() { const item = state.promotionClaimResult; return item ? resultCardHtml("รับโปรโมชั่นสำเร็จ mock", [["ชื่อโปรโมชั่น", item.title], ["ฝากขั้นต่ำ", item.min], ["โบนัส", item.detail], ["สถานะ", item.status, true]]) : ""; }
 function promotionOptions() { return ["ไม่รับโปรโมชั่น", ...mock.promotions.map((item) => item.title)]; }
 function promotionDropdownHtml() {
@@ -1920,7 +1967,7 @@ function handleDrawerItem(item) {
   state.drawerOpen = false;
   if (item === "ฝาก - ถอน") { openDeposit("drawer"); return; }
   if (item === "ข้อมูลโปรไฟล์") { requireLoginModal("profile", () => loadMemberData(true)); return; }
-  if (item === "ประวัติการใช้งาน") { requireLoginModal("history", () => { loadDeposits(); loadWithdrawals(); }); return; }
+  if (item === "ประวัติการใช้งาน") { requireLoginModal("history", () => { loadDeposits(); loadWithdrawals(); loadGameHistory(); }); return; }
   if (item === "โปรโมชั่น") { requireLoginModal("promotions", () => loadPromotions()); return; }
   if (item === "รับยอดเสีย") { requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }); return; }
   if (item === "สร้างรายได้") { requireLogin(() => { state.revenueView = "main"; setModal("revenue"); }); return; }
@@ -2454,7 +2501,7 @@ function handleAction(action, element) {
     "submit-confirm": submitConfirmDeposit,
     "line-bot-toast": () => addToast("เปิดไลน์บอทแจ้งเตือนแบบ mock"),
     "rules-toast": () => addToast("เปิดกฎกติกาแบบ mock"),
-    "history-games": () => { state.modalTabs.history = "games"; render(); },
+    "history-games": () => { state.modalTabs.history = "games"; render(); loadGameHistory(); },
     "history-deposits": () => { state.modalTabs.history = "deposits"; render(); loadDeposits(); },
     "history-withdraws": () => { state.modalTabs.history = "withdraws"; render(); loadWithdrawals(); },
     "history-bonus": () => { state.modalTabs.history = "bonus"; render(); },
