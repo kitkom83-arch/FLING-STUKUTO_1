@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 const baseUrl = 'http://localhost:4000';
 
-test.use({ storageState: 'playwright/.auth/member.json' });
+test.use({ storageState: 'playwright/.auth/member-local-game.json' });
 
 async function memberApi(page, path) {
   return page.evaluate(async (requestPath) => {
