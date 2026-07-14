@@ -8,6 +8,8 @@
     "start": "node src/server.js",
     "p0:local": "node src/local-smoke-tests/localMockP0Runner.js",
     "demo:local": "node src/local-smoke-tests/localMockDemoRunner.js",
+    "p2:local": "node src/local-smoke-tests/localMockDemoRunner.js --with-deposit-flow",
+    "smoke:ui:deposit": "playwright test tests/member-admin-local-mock-deposit.spec.js --reporter=line --workers=1",
     "build:member-lucky-wheel": "npm run build --prefix apps/lucky-wheel-game",
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev --name init",

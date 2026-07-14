@@ -160,6 +160,14 @@ npm run demo:local
 
 This command runs the existing P0 local safety and browser gate first, then keeps the API and Member/Admin UI available on `localhost:4000` until `Ctrl+C`. It blocks non-loopback databases, production mode, enabled OroPlay runtime, and any provider mode other than `mock`. Keep local demo credentials in `.env`; the runner never prints them.
 
+Run the local-only P2 deposit-to-wallet browser journey:
+
+```bash
+npm run p2:local
+```
+
+`p2:local` runs P0 first, creates only a local mock admin fixture, then verifies Member Money Demo request -> Admin Money Demo approval -> member wallet, deposit status, and ledger. It does not call external providers or execute withdrawal, payout, or real-money flows.
+
 Development:
 
 ```bash
