@@ -9145,11 +9145,11 @@ function requireAdminLogin(){
   }
 
   function raConfirmModal(action){
-    const needsReason=action&&action.mode==='reject';
+    const needsReason=action&&(action.type==='bank'||action.mode==='reject');
     const needsNote=action&&(action.mode==='approve'||action.mode==='mark-paid')&&action.type!=='bank';
     const titleMap={bank:'ยืนยันจัดการบัญชีธนาคาร',deposit:'ยืนยันจัดการฝาก',withdrawal:'ยืนยันจัดการถอน'};
     const loading=Boolean(action&&action.loading);
-    return `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>${raText(titleMap[action.type],'ยืนยัน')}</h3><p>${raText(action.label,'-')}</p></div><button class="close-btn" data-real-modal-close ${loading?'disabled':''}>×</button></div><div class="modal-body core-login-form">${needsReason?'<label>เหตุผล Reject<textarea class="textarea-input" name="reject_reason" data-real-action-reason placeholder="ระบุเหตุผล"></textarea></label>':''}${needsNote?'<label>หมายเหตุ<textarea class="textarea-input" name="note" data-real-action-note placeholder="หมายเหตุ"></textarea></label>':''}${action&&action.error?`<div class="core-api-error">${raText(action.error,'ทำรายการไม่สำเร็จ')}</div>`:''}<div class="bo-warning-note">ระบบจะเรียก local Admin API เท่านั้น และจะโหลดรายการใหม่หลังทำรายการสำเร็จ</div></div><div class="modal-foot"><button class="btn btn-ghost" data-real-modal-close ${loading?'disabled':''}>ยกเลิก</button><button class="btn btn-blue" data-real-confirm-run ${loading?'disabled':''}>${loading?'กำลังทำรายการ...':'ยืนยัน'}</button></div></div>`;
+    return `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>${raText(titleMap[action.type],'ยืนยัน')}</h3><p>${raText(action.label,'-')}</p></div><button class="close-btn" data-real-modal-close ${loading?'disabled':''}>×</button></div><div class="modal-body core-login-form">${needsReason?'<label>เหตุผลการดำเนินการ<textarea class="textarea-input" name="reject_reason" data-real-action-reason placeholder="ระบุเหตุผล"></textarea></label>':''}${needsNote?'<label>หมายเหตุ<textarea class="textarea-input" name="note" data-real-action-note placeholder="หมายเหตุ"></textarea></label>':''}${action&&action.error?`<div class="core-api-error">${raText(action.error,'ทำรายการไม่สำเร็จ')}</div>`:''}<div class="bo-warning-note">ระบบจะเรียก local Admin API เท่านั้น และจะโหลดรายการใหม่หลังทำรายการสำเร็จ</div></div><div class="modal-foot"><button class="btn btn-ghost" data-real-modal-close ${loading?'disabled':''}>ยกเลิก</button><button class="btn btn-blue" data-real-confirm-run ${loading?'disabled':''}>${loading?'กำลังทำรายการ...':'ยืนยัน'}</button></div></div>`;
   }
 
   const previousRealModalLayer=renderModalLayer;
@@ -9378,8 +9378,8 @@ function requireAdminLogin(){
     const noteInput=dom.modalLayer.querySelector('[data-real-action-note]');
     const reason=safeText(reasonInput&&reasonInput.value,'').trim();
     const note=safeText(noteInput&&noteInput.value,'').trim();
-    if(action.mode==='reject'&&!reason){
-      appState.realAdmin.action={...action,loading:false,error:'กรุณาระบุเหตุผลก่อน Reject'};
+    if((action.type==='bank'||action.mode==='reject')&&!reason){
+      appState.realAdmin.action={...action,loading:false,error:'กรุณาระบุเหตุผลก่อนดำเนินการ'};
       renderModalLayer();
       return;
     }
@@ -9388,7 +9388,7 @@ function requireAdminLogin(){
       renderModalLayer();
       return;
     }
-    const body=action.mode==='reject'?{reject_reason:reason}:action.mode==='mark-paid'?{}:{note};
+    const body=action.type==='bank'?{reason}:action.mode==='reject'?{reject_reason:reason}:action.mode==='mark-paid'?{}:{note};
     const pathMap={
       bank:`/admin/bank-accounts/${encodeURIComponent(action.id)}/${action.mode}`,
       deposit:`/admin/deposits/${encodeURIComponent(action.id)}/${action.mode}`,
