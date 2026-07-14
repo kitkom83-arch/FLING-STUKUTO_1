@@ -7,6 +7,7 @@
   const countElement = document.getElementById("count");
   const statusElement = document.getElementById("status");
   const siteLabelElement = document.getElementById("site-label");
+  const catalogModeElement = document.getElementById("catalog-mode");
 
   const parameters = new URLSearchParams(window.location.search);
   const siteCode = String(parameters.get("site") || "PG77").trim().toUpperCase();
@@ -19,6 +20,59 @@
   function setStatus(message, type) {
     statusElement.textContent = message;
     statusElement.dataset.type = type || "info";
+  }
+
+  function memberToken() {
+    return localStorage.getItem("pg77_member_token") || "";
+  }
+
+  function isLocalMockGame(game) {
+    return game.catalogMode === "mock-local-test";
+  }
+
+  function setCatalogMode() {
+    const hasLocalMock = allGames.some(isLocalMockGame);
+    const detail = document.createElement("span");
+    detail.textContent = hasLocalMock
+      ? (memberToken() ? "เลือกเกมเพื่อเข้าเล่น Local Mock" : "เข้าสู่ระบบที่ Member Portal เพื่อเข้าเล่น")
+      : "การเปิดเกมปิดอยู่";
+    catalogModeElement.replaceChildren(
+      document.createTextNode(hasLocalMock ? "Local Mock catalog" : "Read-only catalog"),
+      document.createElement("br"),
+      detail
+    );
+  }
+
+  async function requestLocalMockLaunch(game, button) {
+    const token = memberToken();
+    if (!token || !isLocalMockGame(game)) {
+      setStatus("เข้าสู่ระบบที่ Member Portal ก่อนเปิด Local Mock", "error");
+      return;
+    }
+
+    button.disabled = true;
+    setStatus("กำลังเปิด Local Mock...", "info");
+    try {
+      const response = await fetch("/api/games/launch", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+          "X-Site-Code": siteCode,
+        },
+        body: JSON.stringify({ vendorCode: game.vendorCode, gameCode: game.gameCode, language: "th" }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      const launchUrl = String(payload?.data?.launchUrl || "").trim();
+      if (!response.ok || !payload.success || !launchUrl.startsWith("/mock-game")) {
+        throw new Error("Local Mock launch is unavailable.");
+      }
+      window.location.assign(launchUrl);
+    } catch (_error) {
+      setStatus("ไม่สามารถเปิด Local Mock ได้", "error");
+      button.disabled = false;
+    }
   }
 
   function visibleGames() {
@@ -77,7 +131,19 @@
     unavailable.className = "read-only";
     unavailable.textContent = game.underMaintenance
       ? "กำลังปรับปรุง"
-      : "ดูรายการ בלבד";
+      : isLocalMockGame(game)
+        ? "Local Mock only"
+        : "Catalog read-only";
+
+    if (!game.underMaintenance && isLocalMockGame(game)) {
+      const launchButton = document.createElement("button");
+      launchButton.className = "local-mock-launch";
+      launchButton.type = "button";
+      launchButton.textContent = memberToken() ? "เข้าเล่น Local Mock" : "เข้าสู่ระบบเพื่อเล่น";
+      launchButton.disabled = !memberToken();
+      launchButton.addEventListener("click", () => requestLocalMockLaunch(game, launchButton));
+      body.append(launchButton);
+    }
 
     if (
       launchCheck.enabled &&
@@ -104,7 +170,13 @@
     if (!games.length) {
       setStatus("ไม่พบเกมที่ตรงกับคำค้น", "info");
     } else {
-      setStatus("Catalog อัปเดตแล้ว · การเปิดเกมปิดอยู่", "success");
+      const hasLaunchableMock = games.some((game) => !game.underMaintenance && isLocalMockGame(game));
+      setStatus(
+        hasLaunchableMock
+          ? (memberToken() ? "Catalog อัปเดตแล้ว · เปิด Local Mock ได้" : "Catalog อัปเดตแล้ว · เข้าสู่ระบบเพื่อเปิด Local Mock")
+          : "Catalog อัปเดตแล้ว · การเปิดเกมปิดอยู่",
+        "success"
+      );
     }
   }
 
@@ -185,6 +257,7 @@
         );
 
       await loadControlledLaunchCheck();
+      setCatalogMode();
       populateProviders();
       render();
     } catch (_error) {
