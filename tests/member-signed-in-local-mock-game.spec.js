@@ -63,4 +63,13 @@ test('member signed-in local mock game UI smoke', async ({ page }) => {
   await expect(page.locator('#msg')).toHaveText('นำเครดิตออกเกมแล้ว');
 
   await expect(page.locator('#balance')).toHaveText('0.00 THB');
+
+  await page.goto(`${baseUrl}/member`);
+  await page.getByRole('button', { name: 'profile' }).click();
+  await page.getByText('ประวัติการใช้งาน', { exact: true }).click();
+  const historyModal = page.locator('#overlay-root');
+  await expect(historyModal.getByRole('heading', { name: 'ประวัติการใช้งาน' })).toBeVisible();
+  await expect(historyModal.getByText('ประวัติ Local Mock จากฐานข้อมูล', { exact: true })).toBeVisible();
+  await expect(historyModal.getByText('Fortune Tiger', { exact: true })).toBeVisible();
+  await expect(historyModal.getByText('ค่าย PG', { exact: true })).toBeVisible();
 });
