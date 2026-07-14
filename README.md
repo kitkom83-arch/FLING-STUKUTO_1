@@ -152,6 +152,14 @@ Production migration and seed commands must not be run from a local checkout:
 
 ## Run
 
+Guarded Local Demo (local mock only):
+
+```bash
+npm run demo:local
+```
+
+This command runs the existing P0 local safety and browser gate first, then keeps the API and Member/Admin UI available on `localhost:4000` until `Ctrl+C`. It blocks non-loopback databases, production mode, enabled OroPlay runtime, and any provider mode other than `mock`. Keep local demo credentials in `.env`; the runner never prints them.
+
 Development:
 
 ```bash

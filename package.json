@@ -7,6 +7,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "p0:local": "node src/local-smoke-tests/localMockP0Runner.js",
+    "demo:local": "node src/local-smoke-tests/localMockDemoRunner.js",
     "build:member-lucky-wheel": "npm run build --prefix apps/lucky-wheel-game",
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev --name init",
