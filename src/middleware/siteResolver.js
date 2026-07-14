@@ -43,12 +43,6 @@ async function resolveSiteForRequest(req) {
   const siteDomain = normalizeDomain(req.headers["x-site-domain"]);
   const host = normalizeDomain(req.headers.host);
 
-  // Local demo is explicitly limited to local-safe environments.
-  // It must not depend on database availability.
-  if (localDemoSiteFallbackAllowed()) {
-    return buildLocalDemoFallbackSite(siteCode);
-  }
-
   try {
     let site = null;
 
