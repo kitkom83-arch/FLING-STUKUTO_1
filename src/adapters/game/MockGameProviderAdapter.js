@@ -250,37 +250,6 @@ class MockGameProviderAdapter extends GameProviderAdapter {
 
   async getBetHistory(user, siteId = null, dateRange = {}) {
     const resolvedSiteId = siteId || user.siteId;
-    const existing = await prisma.gameBetHistoryMock.findMany({
-      where: { userId: user.id, siteId: resolvedSiteId },
-      orderBy: { playedAt: "desc" },
-      take: 50,
-    });
-    if (existing.length > 0) return existing;
-
-    const rows = [
-      {
-        userId: user.id,
-        siteId: resolvedSiteId,
-        provider: "PG",
-        gameCode: "fortune_tiger",
-        betAmount: toDecimal("10.00"),
-        winAmount: toDecimal("15.50"),
-        profitAmount: toDecimal("-5.50"),
-        roundId: `ROUND-${Date.now()}-1`,
-      },
-      {
-        userId: user.id,
-        siteId: resolvedSiteId,
-        provider: "EVO",
-        gameCode: "baccarat_mock",
-        betAmount: toDecimal("20.00"),
-        winAmount: toDecimal("0.00"),
-        profitAmount: toDecimal("20.00"),
-        roundId: `ROUND-${Date.now()}-2`,
-      },
-    ];
-
-    await prisma.gameBetHistoryMock.createMany({ data: rows });
     return prisma.gameBetHistoryMock.findMany({
       where: { userId: user.id, siteId: resolvedSiteId },
       orderBy: { playedAt: "desc" },
