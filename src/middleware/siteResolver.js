@@ -9,7 +9,7 @@ function normalizeDomain(value) {
 }
 
 function currentNodeEnv() {
-  return String(env.nodeEnv || process.env.NODE_ENV || "").trim().toLowerCase();
+  return String(process.env.NODE_ENV || env.nodeEnv || "").trim().toLowerCase();
 }
 
 function currentAppEnv() {
@@ -27,7 +27,11 @@ async function getDevelopmentFallbackSite() {
 }
 
 function localDemoSiteFallbackAllowed() {
-  return currentNodeEnv() === "development-local" && currentAppEnv() === "local-test";
+  const nodeEnv = currentNodeEnv();
+  return (
+    (nodeEnv === "development-local" || nodeEnv === "test") &&
+    currentAppEnv() === "local-test"
+  );
 }
 
 function buildLocalDemoFallbackSite(siteCode) {
@@ -38,6 +42,12 @@ async function resolveSiteForRequest(req) {
   const siteCode = req.headers["x-site-code"];
   const siteDomain = normalizeDomain(req.headers["x-site-domain"]);
   const host = normalizeDomain(req.headers.host);
+
+  // Local demo is explicitly limited to local-safe environments.
+  // It must not depend on database availability.
+  if (localDemoSiteFallbackAllowed()) {
+    return buildLocalDemoFallbackSite(siteCode);
+  }
 
   try {
     let site = null;
