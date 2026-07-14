@@ -209,7 +209,8 @@ select:focus {
   .game-body { padding: 11px; }
 }
 
-.controlled-launch {
+.controlled-launch,
+.local-mock-launch {
   width: 100%;
   margin-top: 12px;
   border: 0;
@@ -223,5 +224,7 @@ select:focus {
   cursor: pointer;
 }
 
-.controlled-launch:hover:not(:disabled) { background: #b7d0ff; }
-.controlled-launch:disabled { cursor: wait; opacity: .65; }
+.controlled-launch:hover:not(:disabled),
+.local-mock-launch:hover:not(:disabled) { background: #b7d0ff; }
+.controlled-launch:disabled,
+.local-mock-launch:disabled { cursor: not-allowed; opacity: .65; }
