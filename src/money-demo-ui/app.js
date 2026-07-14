@@ -572,7 +572,7 @@
       setStatus(els.rewardPendingCount, state.rewardSummary ? safeNumber(state.rewardSummary.pendingRewardCount, 0) : "-");
       setStatus(els.redeemLogCount, state.redeemLogs.length);
       setStatus(els.wheelRewardCount, state.wheelRewards.length);
-      setStatus(els.promotionCount, adminPromotionRows().length);
+      setStatus(els.promotionCount, state.promotions.length);
       setStatus(
         els.promotionActiveCount,
         state.promotions.filter(function (item) {

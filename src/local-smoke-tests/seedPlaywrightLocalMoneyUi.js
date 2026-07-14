@@ -4,11 +4,13 @@ require("dotenv").config();
 
 const prisma = require("../config/prisma");
 const { hashPassword } = require("../utils/password");
+const { buildLocalDemoAdmin } = require("../utils/adminLocalAuth");
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1"]);
 const modeNames = ["GAME_PROVIDER_MODE", "PAYMENT_PROVIDER_MODE", "BANK_STATEMENT_MODE", "SMS_PROVIDER_MODE", "SLIP_OCR_MODE"];
 const siteCode = process.env.LOCAL_SMOKE_SITE_CODE || "PG77";
 const adminUsername = "local_money_flow_admin";
+const localDemoAdminId = buildLocalDemoAdmin(adminUsername).id;
 
 function fail(message) {
   throw new Error(`P2 Local Mock blocked: ${message}`);
@@ -45,11 +47,12 @@ async function main() {
   const site = await prisma.site.findUnique({ where: { code: siteCode } });
   if (!site || site.status !== "active") fail("the seeded local site must exist and be active.");
 
-  await prisma.admin.upsert({
+  const fixtureAdmin = await prisma.admin.upsert({
     where: { username: adminUsername },
-    update: { passwordHash: await hashPassword(process.env.LOCAL_ADMIN_PASSWORD), role: "super_admin", status: "active" },
-    create: { username: adminUsername, passwordHash: await hashPassword(process.env.LOCAL_ADMIN_PASSWORD), role: "super_admin", status: "active" },
+    update: { id: localDemoAdminId, passwordHash: await hashPassword(process.env.LOCAL_ADMIN_PASSWORD), role: "super_admin", status: "active" },
+    create: { id: localDemoAdminId, username: adminUsername, passwordHash: await hashPassword(process.env.LOCAL_ADMIN_PASSWORD), role: "super_admin", status: "active" },
   });
+  if (fixtureAdmin.id !== localDemoAdminId) fail("local admin fixture ID must match the guarded local-demo token ID.");
   console.log("P2 local admin fixture: PASS");
 }
 
