@@ -2,6 +2,20 @@
 const storageKey = "demo-home-news-hidden";
 const API_BASE_URL = "/api";
 const AUTH_TOKEN_STORAGE_KEY = "pg77_member_token";
+const REGISTRATION_BANK_CODES = Object.freeze([
+  "KBANK",
+  "SCB",
+  "KTB",
+  "BBL",
+  "BAY",
+  "TTB",
+  "GSB",
+  "BAAC",
+  "UOB",
+  "CIMB",
+  "KK",
+  "LHBANK",
+]);
 const DEMO_LOGIN_STORAGE_KEY = "pg77DemoLoggedIn";
 const LEGACY_AUTH_STORAGE_KEYS = ["pg77_member_user"];
 const DEMO_MEMBER_PROFILE = {
@@ -1412,7 +1426,7 @@ function registerStepThreeHtml() {
     ["ชื่อบัญชี", state.form.registerName || "-"],
     ["โบนัส", state.form.registerBonus || "-"]
   ];
-  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, depositData().banks.map((item) => item.split(" ")[0]), errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
+  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
 function registerWizardHtml() {
   const body = state.registerStep === 1 ? registerStepOneHtml() : state.registerStep === 2 ? registerStepTwoHtml() : registerStepThreeHtml();
