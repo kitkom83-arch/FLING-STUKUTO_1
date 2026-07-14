@@ -2,8 +2,14 @@ const { z } = require("zod");
 const { success } = require("../utils/response");
 const bankAccountService = require("../services/bankAccount.service");
 
+const bankCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z][A-Z0-9_]{1,19}$/, "bank_code must be an uppercase bank code");
+
 const createSchema = z.object({
-  bank_code: z.string().min(1),
+  bank_code: bankCodeSchema,
   bank_account_number: z.string().min(1),
   bank_account_name: z.string().min(1),
 });

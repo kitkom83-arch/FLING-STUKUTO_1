@@ -490,24 +490,35 @@
     "smoke:all-local": "node src/local-smoke-tests/runAllLocalSmoke.js",
     "smoke:code-center-reward-wallet": "node src/local-smoke-tests/codeCenterRewardWalletSmoke.js",
     "smoke:code-center-reward-wallet:persistence": "node src/local-smoke-tests/codeCenterRewardWalletPersistenceSmoke.js",
-    "smoke:code-center-reward-wallet:runtime": "node src/local-smoke-tests/codeCenterRewardWalletRuntimeSmoke.js"
+    "smoke:code-center-reward-wallet:runtime": "node src/local-smoke-tests/codeCenterRewardWalletRuntimeSmoke.js",
+    "prisma:generate": "prisma generate",
+    "postinstall": "npm run prisma:generate",
+    "smoke:oroplay-test-adapter-config": "node src/local-smoke-tests/oroplayTestAdapterConfigSmoke.js",
+    "smoke:oroplay-production-read-only-catalog": "node src/local-smoke-tests/oroplayProductionReadOnlyCatalogSmoke.js",
+    "smoke:member-game-lobby": "node src/local-smoke-tests/memberGameLobbySmoke.js",
+    "smoke:member-registration-bank-mapping": "node src/local-smoke-tests/memberRegistrationBankMappingSmoke.js",
+    "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js",
+    "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js",
+    "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js",
+    "smoke:ui": "node src/local-smoke-tests/seedPlaywrightLocalGameUi.js && playwright test tests/admin-reports-menu.spec.js tests/member-guest-menu.spec.js tests/member-signed-in-readonly.spec.js tests/member-signed-in-local-mock-game.spec.js --reporter=line --workers=1"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
   },
   "dependencies": {
     "@prisma/client": "^6.7.0",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
+    "express": "4.22.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.9",
-    "prisma": "^6.7.0"
+    "prisma": "^6.7.0",
+    "@playwright/test": "^1.61.1"
   },
   "engines": {
     "node": ">=18.18.0"

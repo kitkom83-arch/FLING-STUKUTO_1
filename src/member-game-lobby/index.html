@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PG77 Game Lobby</title>
+  <link rel="stylesheet" href="/member/games/styles.css">
+</head>
+<body>
+  <main class="page-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">PG77</p>
+        <h1>Game Lobby</h1>
+        <p class="subhead">เลือกดูเกมจาก OroPlay catalog</p>
+      </div>
+      <div class="mode-badge" id="catalog-mode">กำลังตรวจสอบ catalog...</div>
+    </header>
+
+    <section class="toolbar" aria-label="ค้นหาเกม">
+      <label class="search-box">
+        <span>ค้นหาเกม</span>
+        <input id="search" type="search" placeholder="ชื่อเกม, รหัสเกม, ผู้ให้บริการ">
+      </label>
+
+      <label class="provider-box">
+        <span>ผู้ให้บริการ</span>
+        <select id="provider">
+          <option value="">ทั้งหมด</option>
+        </select>
+      </label>
+
+      <div class="catalog-meta">
+        <strong id="count">กำลังโหลด...</strong>
+        <span id="site-label"></span>
+      </div>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite">กำลังโหลด catalog...</p>
+    <section id="games" class="game-grid" aria-label="รายการเกม"></section>
+  </main>
+
+  <script src="/member/games/app.js" defer></script>
+</body>
+</html>

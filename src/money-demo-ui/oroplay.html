@@ -1,109 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="th">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OroPlay Local Game Launcher</title>
+    <title>PG77 Game Lobby</title>
     <link rel="stylesheet" href="/oroplay-demo/styles.css" />
   </head>
   <body data-page="oroplay">
     <main class="page-shell">
       <section class="hero-card">
-        <div class="hero-copy">
-          <p class="eyebrow eyebrow-alt">PG77 Pilot 4B</p>
-          <h1>OroPlay Local Game Launcher</h1>
-          <p class="subcopy">
-            Local/demo only. Browse vendors and games, create a temporary test user, deposit a small balance, and launch a real game through the existing OroPlay transfer client.
-          </p>
-        </div>
-        <div class="hero-actions">
-          <button id="refresh-vendors" type="button">Refresh Vendors</button>
-          <button id="create-session" type="button" class="secondary">Create Test User</button>
-        </div>
+        <div class="hero-copy"><p class="eyebrow eyebrow-alt">PG77 MEMBER</p><h1>ศูนย์รวมเกม</h1><p class="subcopy">เลือกเกมที่ชอบได้ทันที เข้าสู่ระบบเมื่อพร้อมเล่น</p></div>
+        <div class="hero-actions"><button id="login-open" type="button" class="secondary">เข้าสู่ระบบ</button><button id="logout" type="button" class="secondary" hidden>ออกจากระบบ</button></div>
       </section>
-
-      <section class="panel">
-        <div class="panel-heading">
-          <div>
-            <h2>Demo Session</h2>
-            <p>Temporary memory-only session for local/internal testing.</p>
-          </div>
-          <span class="mode-pill">local_test_only</span>
-        </div>
+      <section class="panel stack">
+        <div class="panel-heading"><div><h2>เกมทั้งหมด</h2><p id="member-state">ชมรายการเกมได้โดยไม่ต้องเข้าสู่ระบบ</p></div><span id="catalog-mode" class="mode-pill">กำลังตรวจสอบแหล่งข้อมูล</span></div>
         <div class="form-grid compact">
-          <label>
-            <span>Vendor</span>
-            <select id="vendor-select"></select>
-          </label>
-          <label>
-            <span>Deposit Amount</span>
-            <input id="deposit-amount" type="number" min="1" step="0.01" value="20.00" />
-          </label>
+          <label><span>ค้นหาเกม</span><input id="game-search" type="search" placeholder="ชื่อเกม หรือค่ายเกม" /></label>
+          <label><span>หมวดเกม</span><select id="category-filter"><option value="all">ทั้งหมด</option></select></label>
         </div>
-        <div class="button-row">
-          <button id="deposit-session" type="button" class="secondary">Deposit Small Balance</button>
-          <button id="launch-game" type="button">Launch Selected Game</button>
-        </div>
-        <p class="status-note">Launch opens in a new tab by following the backend redirect. The real launch URL is not logged or persisted.</p>
+        <p id="read-only-notice" class="status-note" hidden>แสดงรายการเกม Production แบบอ่านอย่างเดียว ยังไม่เปิดเล่นและไม่มีการทำรายการเงินจริง</p>
+        <div id="game-empty" class="empty-state">กำลังโหลดรายการเกม...</div>
+        <div id="game-grid" class="game-grid" aria-live="polite"></div>
       </section>
-
-      <section class="status-grid" aria-label="OroPlay demo summary">
-        <article class="status-card">
-          <span>Vendor Count</span>
-          <strong id="vendor-count">-</strong>
-        </article>
-        <article class="status-card">
-          <span>Game Count</span>
-          <strong id="game-count">-</strong>
-        </article>
-        <article class="status-card">
-          <span>Session</span>
-          <strong id="session-state">not_ready</strong>
-        </article>
-        <article class="status-card">
-          <span>Selected Game</span>
-          <strong id="selected-game">-</strong>
-        </article>
-        <article class="status-card">
-          <span>Deposit</span>
-          <strong id="session-balance">-</strong>
-        </article>
-        <article class="status-card">
-          <span>Safety</span>
-          <strong>local_demo_only</strong>
-        </article>
+      <section id="player-panel" class="panel stack" hidden>
+        <div class="panel-heading"><div><h2 id="player-title">กำลังเปิดเกม</h2><p>เกมถูกเปิดผ่าน Backend ที่ตรวจสอบสมาชิกแล้ว</p></div><div class="button-row"><button id="open-game-tab" type="button" class="secondary" hidden>เปิดในแท็บใหม่</button><button id="back-lobby" type="button" class="secondary">กลับหน้ารวมเกม</button></div></div>
+        <iframe id="game-player" title="PG77 game player" style="width:100%;min-height:65vh;border:0;border-radius:16px" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
       </section>
-
-      <section class="two-up">
-        <section class="panel stack">
-          <div class="panel-heading">
-            <div>
-              <h2>Vendors</h2>
-              <p>Select a vendor to load its game list.</p>
-            </div>
-          </div>
-          <div id="vendor-empty" class="empty-state">Loading vendors...</div>
-          <div id="vendor-list" class="vendor-list" aria-label="Vendor options"></div>
-        </section>
-
-        <section class="panel stack">
-          <div class="panel-heading">
-            <div>
-              <h2>Games</h2>
-              <p>Choose a launchable game and open it in a new tab.</p>
-            </div>
-          </div>
-          <div id="game-empty" class="empty-state">Loading games...</div>
-          <div id="game-grid" class="game-grid" aria-label="OroPlay games"></div>
-        </section>
-      </section>
-
-      <section class="footer-bar">
-        <p id="status-text">Preparing OroPlay local launcher...</p>
-        <span id="session-summary">No session yet.</span>
-      </section>
+      <section class="footer-bar"><p id="status-text">กำลังโหลดรายการเกม...</p><span id="catalog-count">-</span></section>
     </main>
-    <form id="launch-form" class="launch-form" method="POST" target="_blank"></form>
+    <div id="login-modal" class="login-modal" hidden>
+      <section class="login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-title">
+        <h2 id="login-title">เข้าสู่ระบบสมาชิก</h2><p>เข้าสู่ระบบเพื่อเล่นเกมที่คุณเลือก</p>
+        <label><span>เบอร์โทรหรือชื่อผู้ใช้</span><input id="login-phone" autocomplete="username" /></label>
+        <label><span>รหัสผ่าน</span><input id="login-password" type="password" autocomplete="current-password" /></label>
+        <p id="login-error" class="status-note" role="alert"></p>
+        <div class="button-row"><button id="login-cancel" type="button" class="secondary">ยกเลิก</button><button id="login-submit" type="button">เข้าสู่ระบบ</button></div>
+      </section>
+    </div>
     <script src="/oroplay-demo/oroplay.js"></script>
   </body>
 </html>

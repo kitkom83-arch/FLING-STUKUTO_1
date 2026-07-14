@@ -2,8 +2,31 @@ const { z } = require("zod");
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapter");
+const OroplayTestGameProviderAdapter = require("../adapters/game/OroplayTestGameProviderAdapter");
+const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/OroplayProductionReadOnlyCatalogAdapter");
+const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 
 const adapter = new MockGameProviderAdapter();
+let productionReadOnlyAdapter = null;
+
+function usingOroplayTest() {
+  return String(process.env.OROPLAY_ENABLED || "").trim() === "1" && String(process.env.OROPLAY_MODE || "").trim().toLowerCase() === "transfer";
+}
+
+function usingProductionReadOnlyCatalog() {
+  return OroplayProductionReadOnlyCatalogAdapter.isProductionReadOnlyRequested();
+}
+
+function memberGameAdapter() {
+  if (usingProductionReadOnlyCatalog()) return productionReadOnlyAdapter || (productionReadOnlyAdapter = new OroplayProductionReadOnlyCatalogAdapter());
+  return usingOroplayTest() ? new OroplayTestGameProviderAdapter() : adapter;
+}
+
+const publicLaunchSchema = z.object({
+  vendorCode: z.string().min(1),
+  gameCode: z.string().min(1),
+  language: z.enum(["th", "en"]).default("th"),
+});
 
 const launchSchema = z.object({
   provider: z.string().default("PG"),
@@ -13,6 +36,12 @@ const launchSchema = z.object({
 const transferSchema = z.object({
   provider: z.string().default("PG"),
   amount: z.union([z.string(), z.number()]),
+});
+
+const playMockSchema = z.object({
+  provider: z.string().default("PG"),
+  game_code: z.string().min(1),
+  bet_amount: z.union([z.string(), z.number()]),
 });
 
 async function providers(req, res) {
@@ -38,10 +67,92 @@ async function games(req, res) {
   return success(res, adapter.listGames(req.params.provider));
 }
 
+function safeCatalogGame(game) {
+  return {
+    vendorCode: game.vendorCode,
+    gameCode: game.gameCode || game.code,
+    gameName: game.gameName || game.name,
+    provider: game.provider || game.vendorCode,
+    thumbnail: game.thumbnail || "",
+    category: game.category || "other",
+    isNew: Boolean(game.isNew),
+    underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
+    catalogMode: game.catalogMode || "mock-local-test",
+  };
+}
+
+async function catalog(_req, res) {
+  const games = await memberGameAdapter().listCatalog();
+  return success(res, games.map(safeCatalogGame));
+}
+
+function controlledLaunchLoopbackOnly(req, _res, next) {
+  const addresses = [req.ip, req.socket && req.socket.remoteAddress]
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase());
+  if (addresses.some((value) => value === "127.0.0.1" || value === "::1" || value === "::ffff:127.0.0.1")) {
+    return next();
+  }
+  const error = new Error("Controlled launch check is available only through loopback");
+  error.statusCode = 403;
+  return next(error);
+}
+
+function requireControlledLaunchSite(req) {
+  if (String(req.get("X-Site-Code") || "").trim().toUpperCase() !== "PG77") {
+    const error = new Error("Site not found");
+    error.statusCode = 404;
+    throw error;
+  }
+}
+
+function controlledLaunchStatus(req, res) {
+  requireControlledLaunchSite(req);
+  return success(res, OroplayControlledLaunchCheckAdapter.status());
+}
+
+async function controlledLaunch(req, res) {
+  requireControlledLaunchSite(req);
+  return success(res, await OroplayControlledLaunchCheckAdapter.launchOnce());
+}
+async function launch(req, res) {
+  const data = publicLaunchSchema.parse(req.body);
+  if (usingProductionReadOnlyCatalog()) {
+    const error = new Error("Game launch is disabled in production read-only catalog mode");
+    error.statusCode = 403;
+    throw error;
+  }
+  const gameAdapter = memberGameAdapter();
+  const game = (await gameAdapter.listCatalog()).find(
+    (item) =>
+      item.vendorCode === data.vendorCode &&
+      (item.gameCode || item.code) === data.gameCode
+  );
+  if (!game) {
+    const error = new Error("Game is not available");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (game.underMaintenance || game.launchable === false) {
+    const error = new Error("Game is temporarily under maintenance");
+    error.statusCode = 409;
+    throw error;
+  }
+  if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
+  const launched = await gameAdapter.launchGame(req.user, game.code, data.vendorCode, req.siteId);
+  return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
+}
+
 async function launchMock(req, res) {
   const data = launchSchema.parse(req.body);
   await requireActiveProvider(req.siteId, data.provider);
   return success(res, await adapter.launchGame(req.user, data.game_code, data.provider, req.siteId));
+}
+
+async function balanceMock(req, res) {
+  const provider = String(req.query.provider || "PG").trim() || "PG";
+  await requireActiveProvider(req.siteId, provider);
+  return success(res, await adapter.getBalance(req.user, provider, req.siteId));
 }
 
 async function transferInMock(req, res) {
@@ -54,6 +165,23 @@ async function transferOutMock(req, res) {
   const data = transferSchema.parse(req.body);
   await requireActiveProvider(req.siteId, data.provider);
   return success(res, await adapter.transferOut(req.user, data.amount, data.provider, req.siteId));
+}
+
+async function playMockRound(req, res) {
+  const data = playMockSchema.parse(req.body);
+  await requireActiveProvider(req.siteId, data.provider);
+  const game = adapter.listGames(data.provider).find((item) => item.code === data.game_code);
+  if (!game) {
+    const error = new Error("Game is not available");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (game.underMaintenance) {
+    const error = new Error("Game is temporarily under maintenance");
+    error.statusCode = 409;
+    throw error;
+  }
+  return success(res, await adapter.playRound(req.user, game.code, data.bet_amount, data.provider, req.siteId));
 }
 
 async function betHistoryMock(req, res) {
@@ -81,8 +209,16 @@ async function requireActiveProvider(siteId, providerCode) {
 module.exports = {
   providers,
   games,
+  catalog,
+  controlledLaunchLoopbackOnly,
+  controlledLaunchStatus,
+  controlledLaunch,
+  launch,
   launchMock,
+  balanceMock,
   transferInMock,
   transferOutMock,
+  playMockRound,
   betHistoryMock,
+  usingProductionReadOnlyCatalog,
 };

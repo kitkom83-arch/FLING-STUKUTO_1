@@ -72,6 +72,10 @@ jobs:
           node --check src/local-smoke-tests/adminWheelRuntimeSmoke.js
           node --check src/local-smoke-tests/stagingSmoke.js
           node --check src/local-smoke-tests/runAllLocalSmoke.js
+          node --check src/local-smoke-tests/seedPlaywrightLocalGameUi.js
+          node --check src/adapters/game/MockGameProviderAdapter.js
+          node --check src/member-game-lobby/app.js
+          node --check src/member-portal-ui/app.js
 
       - name: Secret-shaped value scan
         shell: bash

@@ -36,6 +36,7 @@ model Site {
   turnoverRequirements TurnoverRequirement[]
   pointLedgers        PointLedger[]
   gameSessions        GameSession[]
+  gameBalances        GameBalance[]
   gameTransfers       GameTransfer[]
   gameBetHistoryMocks GameBetHistoryMock[]
   adminLogs           AdminLog[]
@@ -185,6 +186,7 @@ model User {
   turnoverRequirements TurnoverRequirement[]
   pointLedgers         PointLedger[]
   gameSessions         GameSession[]
+  gameBalances         GameBalance[]
   gameTransfers        GameTransfer[]
   gameBetHistoryMocks  GameBetHistoryMock[]
   wheelSpins           WheelSpin[]
@@ -501,6 +503,23 @@ model GameSession {
   @@index([siteId])
   @@index([userId])
   @@map("game_sessions")
+}
+
+model GameBalance {
+  id        String   @id @default(cuid())
+  siteId    String
+  userId    String
+  provider  String
+  balance   Decimal  @default(0.00) @db.Decimal(18, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  site      Site     @relation(fields: [siteId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([siteId, userId, provider])
+  @@index([siteId])
+  @@index([userId])
+  @@map("game_balances")
 }
 
 model GameTransfer {

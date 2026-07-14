@@ -1,4 +1,5 @@
 const prisma = require("../config/prisma");
+const env = require("../config/env");
 const { fail } = require("../utils/response");
 const { buildLocalDemoSite } = require("../utils/adminLocalAuth");
 
@@ -8,23 +9,29 @@ function normalizeDomain(value) {
 }
 
 function currentNodeEnv() {
-  return String(process.env.NODE_ENV || "").trim().toLowerCase();
+  return String(process.env.NODE_ENV || env.nodeEnv || "").trim().toLowerCase();
 }
 
 function currentAppEnv() {
   return String(process.env.APP_ENV || "").trim().toLowerCase();
 }
 
+const LOCAL_FALLBACK_NODE_ENVS = new Set(["development", "development-local", "test"]);
+
 async function getDevelopmentFallbackSite() {
-  if (currentNodeEnv() !== "development") return null;
+  if (!LOCAL_FALLBACK_NODE_ENVS.has(currentNodeEnv())) return null;
   return prisma.site.findUnique({
-    where: { code: "PG77" },
+    where: { code: String(process.env.LOCAL_SMOKE_SITE_CODE || "PG77").trim().toUpperCase() },
     include: { setting: true, theme: true },
   });
 }
 
 function localDemoSiteFallbackAllowed() {
-  return currentNodeEnv() === "development-local" && currentAppEnv() === "local-test";
+  const nodeEnv = currentNodeEnv();
+  return (
+    (nodeEnv === "development-local" || nodeEnv === "test") &&
+    currentAppEnv() === "local-test"
+  );
 }
 
 function buildLocalDemoFallbackSite(siteCode) {
@@ -36,12 +43,15 @@ async function resolveSiteForRequest(req) {
   const siteDomain = normalizeDomain(req.headers["x-site-domain"]);
   const host = normalizeDomain(req.headers.host);
 
+  // Local demo is explicitly limited to local-safe environments.
+  // It must not depend on database availability.
   if (localDemoSiteFallbackAllowed()) {
-    return buildLocalDemoFallbackSite(siteCode || "PG77");
+    return buildLocalDemoFallbackSite(siteCode);
   }
 
   try {
     let site = null;
+
     if (siteCode) {
       site = await prisma.site.findUnique({
         where: { code: String(siteCode).trim().toUpperCase() },
@@ -56,20 +66,18 @@ async function resolveSiteForRequest(req) {
         where: { domain, status: "active" },
         include: { site: { include: { setting: true, theme: true } } },
       });
-      if (domainRow && domainRow.site && domainRow.site.status === "active") {
-        site = domainRow.site;
-      }
+      if (domainRow?.site?.status === "active") site = domainRow.site;
     }
 
     if (!site || site.status !== "active") {
       site = await getDevelopmentFallbackSite();
     }
 
-    if (!site || site.status !== "active") {
-      return localDemoSiteFallbackAllowed() ? buildLocalDemoFallbackSite(siteCode) : null;
-    }
+    if (site?.status === "active") return site;
 
-    return site;
+    return localDemoSiteFallbackAllowed()
+      ? buildLocalDemoFallbackSite(siteCode)
+      : null;
   } catch (error) {
     if (localDemoSiteFallbackAllowed()) {
       return buildLocalDemoFallbackSite(siteCode);

@@ -386,6 +386,8 @@ function normalizeGameList(payload, fallbackVendorCode = "") {
       vendorCode: String(firstDefined(row && row.vendorCode, row && row.vendor_code, row && row.providerCode, row && row.provider_code, row && row.vendor, fallbackVendorCode) || "").trim(),
       category: String(firstDefined(row && row.category, row && row.type, row && row.gameType, row && row.game_type) || "").trim(),
       gameType: String(firstDefined(row && row.gameType, row && row.game_type, row && row.type, row && row.category) || "").trim(),
+      thumbnail: String(firstDefined(row && row.thumbnail, row && row.thumbnailUrl, row && row.thumbnail_url, row && row.imageUrl, row && row.image_url, row && row.image, row && row.icon, row && row.iconUrl) || "").trim(),
+      isNew: Boolean(firstDefined(row && row.isNew, row && row.is_new, row && row.new)),
       status: String(firstDefined(row && row.status, row && row.state, row && row.gameStatus, row && row.game_status) || "").trim(),
       launchable:
         firstDefined(row && row.launchable, row && row.isLaunchable, row && row.enabled, row && row.isEnabled, row && row.active, row && row.isActive, row && row.status, row && row.state) === undefined

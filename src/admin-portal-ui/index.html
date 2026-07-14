@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLING STUKUTO.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin/style.css?v=2.2.0-backend" />
+</head>
+<body>
+  <div class="rotate-notice" id="rotate-notice" aria-hidden="true">
+    <div class="rotate-notice-card">
+      <div class="rotate-notice-icon" aria-hidden="true">
+        <span class="phone-frame"></span>
+        <span class="rotate-arrow">↻</span>
+      </div>
+      <h2>กรุณาหมุนหน้าจอ</h2>
+      <p>ระบบหลังบ้านรองรับการใช้งานบนหน้าจอแนวนอนเท่านั้น</p>
+      <p>เพื่อให้ตาราง ฟอร์ม และปุ่มจัดการแสดงผลถูกต้อง</p>
+    </div>
+  </div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="app-main">
+      <header class="topbar" id="topbar"></header>
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+
+  <div class="modal-layer" id="modal-layer"></div>
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="/admin/app.js?v=2.2.0-backend"></script>
+</body>
+</html>
