@@ -1,4 +1,4 @@
-const { z } = require("zod");
+const { z } = require("z");
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapter");
@@ -108,6 +108,12 @@ async function launchMock(req, res) {
   return success(res, await adapter.launchGame(req.user, data.game_code, data.provider, req.siteId));
 }
 
+async function balanceMock(req, res) {
+  const provider = String(req.query.provider || "PG").trim() || "PG";
+  await requireActiveProvider(req.siteId, provider);
+  return success(res, await adapter.getBalance(req.user, provider, req.siteId));
+}
+
 async function transferInMock(req, res) {
   const data = transferSchema.parse(req.body);
   await requireActiveProvider(req.siteId, data.provider);
@@ -148,6 +154,7 @@ module.exports = {
   catalog,
   launch,
   launchMock,
+  balanceMock,
   transferInMock,
   transferOutMock,
   betHistoryMock,

@@ -1,7 +1,7 @@
 const prisma = require("../../config/prisma");
 const { assertPositiveAmount, toDecimal } = require("../../utils/money");
 const { transactionId } = require("../../utils/ids");
-const { createWalletMovement, getWalletSummary } = require("../../services/wallet.service");
+const { createWalletMovement } = require("../../services/wallet.service");
 const GameProviderAdapter = require("./GameProviderAdapter");
 
 const PROVIDERS = [
@@ -53,8 +53,22 @@ class MockGameProviderAdapter extends GameProviderAdapter {
     };
   }
 
-  async getBalance(user) {
-    return getWalletSummary(user.id, user.siteId);
+  async getBalance(user, provider = "PG", siteId = null) {
+    const resolvedSiteId = siteId || user.siteId;
+    const balance = await prisma.gameBalance.findUnique({
+      where: {
+        siteId_userId_provider: {
+          siteId: resolvedSiteId,
+          userId: user.id,
+          provider,
+        },
+      },
+    });
+    return {
+      provider,
+      balance: balance ? balance.balance : toDecimal("0.00"),
+      currency: "THB",
+    };
   }
 
   async transferIn(user, amount, provider = "PG", siteId = null) {
@@ -85,6 +99,23 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         note: `Mock transfer in to ${provider}`,
       });
 
+      const gameBalance = await tx.gameBalance.upsert({
+        where: {
+          siteId_userId_provider: {
+            siteId: resolvedSiteId,
+            userId: user.id,
+            provider,
+          },
+        },
+        update: { balance: { increment: transferAmount } },
+        create: {
+          siteId: resolvedSiteId,
+          userId: user.id,
+          provider,
+          balance: transferAmount,
+        },
+      });
+
       const updatedTransfer = await tx.gameTransfer.update({
         where: { id: transfer.id },
         data: {
@@ -93,7 +124,7 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         },
       });
 
-      return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger };
+      return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger, gameBalance };
     });
   }
 
@@ -110,6 +141,31 @@ class MockGameProviderAdapter extends GameProviderAdapter {
           type: "transfer_out",
           amount: transferAmount,
           status: "pending",
+        },
+      });
+
+      const decrement = await tx.gameBalance.updateMany({
+        where: {
+          siteId: resolvedSiteId,
+          userId: user.id,
+          provider,
+          balance: { gte: transferAmount },
+        },
+        data: { balance: { decrement: transferAmount } },
+      });
+      if (decrement.count !== 1) {
+        const error = new Error("Insufficient game balance");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const gameBalance = await tx.gameBalance.findUnique({
+        where: {
+          siteId_userId_provider: {
+            siteId: resolvedSiteId,
+            userId: user.id,
+            provider,
+          },
         },
       });
 
@@ -133,7 +189,7 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         },
       });
 
-      return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger };
+      return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger, gameBalance };
     });
   }
 
