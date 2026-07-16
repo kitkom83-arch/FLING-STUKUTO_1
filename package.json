@@ -9,7 +9,11 @@
     "p0:local": "node src/local-smoke-tests/localMockP0Runner.js",
     "demo:local": "node src/local-smoke-tests/localMockDemoRunner.js",
     "p2:local": "node src/local-smoke-tests/localMockDemoRunner.js --with-deposit-flow",
+    "p3:local": "node src/local-smoke-tests/localMockP3Runner.js",
+    "p4:local": "node src/local-smoke-tests/localMockP4Runner.js",
     "smoke:ui:deposit": "playwright test tests/member-admin-local-mock-deposit.spec.js --reporter=line --workers=1",
+    "smoke:ui:withdraw": "playwright test tests/member-admin-local-mock-withdrawal.spec.js --reporter=line --workers=1",
+    "smoke:ui:withdraw-safety": "playwright test tests/member-admin-local-mock-withdrawal-safety.spec.js --reporter=line --workers=1",
     "build:member-lucky-wheel": "npm run build --prefix apps/lucky-wheel-game",
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev --name init",
@@ -504,7 +508,7 @@
     "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js",
     "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js",
     "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js",
-    "smoke:ui": "node src/local-smoke-tests/seedPlaywrightLocalGameUi.js && playwright test tests/admin-reports-menu.spec.js tests/member-guest-menu.spec.js tests/member-signed-in-readonly.spec.js tests/member-signed-in-local-mock-game.spec.js --reporter=line --workers=1"
+    "smoke:ui": "node src/local-smoke-tests/seedPlaywrightLocalGameUi.js && node src/local-smoke-tests/ensurePlaywrightMemberAuth.js && playwright test tests/admin-reports-menu.spec.js tests/member-guest-menu.spec.js tests/member-signed-in-readonly.spec.js tests/member-signed-in-local-mock-game.spec.js --reporter=line --workers=1"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
