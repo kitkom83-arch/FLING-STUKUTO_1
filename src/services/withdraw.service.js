@@ -1,40 +1,92 @@
 const prisma = require("../config/prisma");
 const { assertPositiveAmount } = require("../utils/money");
 const { transactionId } = require("../utils/ids");
-const { createWalletMovement, ensureWallet } = require("./wallet.service");
+const { createWalletMovement } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
+const {
+  normalizeIdempotencyKey,
+  normalizeOptionalPersistedText,
+  buildMoneyRequestHash,
+  assertIdempotentReplay,
+  assertTransition,
+} = require("./moneyLedgerInvariant.service");
+
+function normalizeWithdrawalRequest(userId, siteId, data) {
+  const amount = assertPositiveAmount(data.amount);
+  const idempotencyKey = normalizeIdempotencyKey(data.idempotency_key);
+  const note = normalizeOptionalPersistedText(data.note, "note");
+  const requestHash = buildMoneyRequestHash({
+    siteId,
+    userId,
+    amount,
+    bankAccountId: data.user_bank_account_id,
+    note,
+  });
+  return { amount, idempotencyKey, requestHash, note };
+}
 
 async function createWithdrawal(userId, siteId, data) {
-  const amount = assertPositiveAmount(data.amount);
-  const account = await prisma.userBankAccount.findFirst({
-    where: { id: data.user_bank_account_id, userId, siteId, status: "approved" },
-  });
-  if (!account) {
-    const error = new Error("Approved bank account not found");
-    error.statusCode = 404;
-    throw error;
-  }
-
-  const wallet = await ensureWallet(userId, prisma, siteId);
-  if (wallet.balance.lt(amount)) {
-    const error = new Error("Insufficient wallet balance");
-    error.statusCode = 400;
-    throw error;
-  }
-
-  return prisma.withdrawTransaction.create({
-    data: {
-      siteId,
-      transactionId: transactionId("PGW"),
-      userId,
-      userBankAccountId: account.id,
-      amount,
-      note: data.note || null,
-      status: "pending",
-    },
+  const { amount, idempotencyKey, requestHash, note } =
+    normalizeWithdrawalRequest(userId, siteId, data);
+  const existing = await prisma.withdrawTransaction.findFirst({
+    where: { siteId, userId, idempotencyKey },
     include: { userBankAccount: true },
   });
+  if (existing) {
+    assertIdempotentReplay(existing.requestHash, requestHash);
+    return existing;
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const account = await tx.userBankAccount.findFirst({
+        where: { id: data.user_bank_account_id, userId, siteId, status: "approved" },
+      });
+      if (!account) {
+        const error = new Error("Approved bank account not found");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      const withdrawal = await tx.withdrawTransaction.create({
+        data: {
+          siteId,
+          transactionId: transactionId("PGW"),
+          userId,
+          userBankAccountId: account.id,
+          amount,
+          note,
+          idempotencyKey,
+          requestHash,
+          status: "pending",
+        },
+        include: { userBankAccount: true },
+      });
+      await createWalletMovement({
+        tx,
+        userId,
+        siteId,
+        type: "withdraw",
+        amount,
+        referenceType: "withdraw_reservation",
+        referenceId: withdrawal.id,
+        createdByType: "user",
+        createdById: userId,
+        note: `Withdrawal reserved ${withdrawal.transactionId}`,
+      });
+      return withdrawal;
+    });
+  } catch (error) {
+    if (error.code !== "P2002") throw error;
+    const replay = await prisma.withdrawTransaction.findFirst({
+      where: { siteId, userId, idempotencyKey },
+      include: { userBankAccount: true },
+    });
+    if (!replay) throw error;
+    assertIdempotentReplay(replay.requestHash, requestHash);
+    return replay;
+  }
 }
 
 async function listUserWithdrawals(userId, siteId) {
@@ -85,33 +137,26 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       throw error;
     }
     if (before.status !== "pending") {
-      const error = new Error("Withdrawal is not pending");
-      error.statusCode = 400;
-      throw error;
+      if (before.status === "approved") return { withdrawal: before };
+      assertTransition("withdrawal", before.status, "approved");
     }
+    assertTransition("withdrawal", before.status, "approved");
 
-    const movement = await createWalletMovement({
-      tx,
-      userId: before.userId,
-      siteId: before.siteId,
-      type: "withdraw",
-      amount: before.amount,
-      referenceType: "withdraw",
-      referenceId: before.id,
-      createdByType: "admin",
-      createdById: admin.id,
-      note: note || `Withdrawal approved ${before.transactionId}`,
-      transactionPrefix: "WLG",
-    });
-
-    const after = await tx.withdrawTransaction.update({
-      where: { id },
+    const claimed = await tx.withdrawTransaction.updateMany({
+      where: { id, siteId: before.siteId, status: "pending" },
       data: {
         status: "approved",
         approvedById: admin.id,
         approvedAt: new Date(),
       },
     });
+    if (claimed.count !== 1) {
+      const error = new Error("Withdrawal transition was already claimed");
+      error.statusCode = 409;
+      error.code = "MONEY_TRANSITION_CONFLICT";
+      throw error;
+    }
+    const after = await tx.withdrawTransaction.findUnique({ where: { id } });
 
     await logAdminAction({
       tx,
@@ -120,12 +165,12 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       targetType: "withdraw",
       targetId: id,
       before,
-      after: { withdrawal: after, ledger: movement.ledger },
+      after,
       req,
       siteId: before.siteId,
     });
 
-    return { withdrawal: after, wallet: movement.wallet, ledger: movement.ledger };
+    return { withdrawal: after };
   });
 }
 
@@ -146,15 +191,34 @@ async function rejectWithdrawal({ id, rejectReason, admin, req, siteId = null })
       throw error;
     }
     if (before.status !== "pending") {
-      const error = new Error("Only pending withdrawal can be rejected");
-      error.statusCode = 400;
-      throw error;
+      if (before.status === "rejected" && before.rejectReason === rejectReason) return before;
+      assertTransition("withdrawal", before.status, "rejected");
     }
+    assertTransition("withdrawal", before.status, "rejected");
 
-    const after = await tx.withdrawTransaction.update({
-      where: { id },
+    const claimed = await tx.withdrawTransaction.updateMany({
+      where: { id, siteId: before.siteId, status: "pending" },
       data: { status: "rejected", rejectReason },
     });
+    if (claimed.count !== 1) {
+      const error = new Error("Withdrawal transition was already claimed");
+      error.statusCode = 409;
+      error.code = "MONEY_TRANSITION_CONFLICT";
+      throw error;
+    }
+    const movement = await createWalletMovement({
+      tx,
+      userId: before.userId,
+      siteId: before.siteId,
+      type: "withdraw_release",
+      amount: before.amount,
+      referenceType: "withdraw_release",
+      referenceId: before.id,
+      createdByType: "admin",
+      createdById: admin.id,
+      note: `Withdrawal reservation released ${before.transactionId}`,
+    });
+    const after = await tx.withdrawTransaction.findUnique({ where: { id } });
 
     await logAdminAction({
       tx,
@@ -163,7 +227,7 @@ async function rejectWithdrawal({ id, rejectReason, admin, req, siteId = null })
       targetType: "withdraw",
       targetId: id,
       before,
-      after,
+      after: { withdrawal: after, ledger: movement.ledger },
       req,
       siteId: before.siteId,
     });
@@ -183,19 +247,26 @@ async function markWithdrawalPaid({ id, admin, req, siteId = null }) {
       throw error;
     }
     if (before.status !== "approved") {
-      const error = new Error("Withdrawal must be approved before mark-paid");
-      error.statusCode = 400;
-      throw error;
+      if (before.status === "paid") return before;
+      assertTransition("withdrawal", before.status, "paid");
     }
+    assertTransition("withdrawal", before.status, "paid");
 
-    const after = await tx.withdrawTransaction.update({
-      where: { id },
+    const claimed = await tx.withdrawTransaction.updateMany({
+      where: { id, siteId: before.siteId, status: "approved" },
       data: {
         status: "paid",
         paidById: admin.id,
         paidAt: new Date(),
       },
     });
+    if (claimed.count !== 1) {
+      const error = new Error("Withdrawal transition was already claimed");
+      error.statusCode = 409;
+      error.code = "MONEY_TRANSITION_CONFLICT";
+      throw error;
+    }
+    const after = await tx.withdrawTransaction.findUnique({ where: { id } });
 
     await logAdminAction({
       tx,
@@ -214,6 +285,7 @@ async function markWithdrawalPaid({ id, admin, req, siteId = null }) {
 }
 
 module.exports = {
+  normalizeWithdrawalRequest,
   createWithdrawal,
   listUserWithdrawals,
   listWithdrawals,

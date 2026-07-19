@@ -31,6 +31,43 @@ class FinancialSafetyHarness {
     this.adminLogs = [];
     this.processedProviderReferences = new Set();
     this.sequence = 1;
+    this.failNextLedgerAppend = false;
+  }
+
+  injectNextLedgerAppendFailure() {
+    this.failNextLedgerAppend = true;
+  }
+
+  snapshot() {
+    return {
+      wallets: new Map([...this.wallets].map(([key, value]) => [key, { ...value }])),
+      deposits: new Map([...this.deposits].map(([key, value]) => [key, { ...value }])),
+      withdrawals: new Map([...this.withdrawals].map(([key, value]) => [key, { ...value }])),
+      ledger: this.ledger.map((row) => ({ ...row })),
+      adminLogs: this.adminLogs.map((row) => ({ ...row })),
+      processedProviderReferences: new Set(this.processedProviderReferences),
+      sequence: this.sequence,
+    };
+  }
+
+  restore(snapshot) {
+    this.wallets = snapshot.wallets;
+    this.deposits = snapshot.deposits;
+    this.withdrawals = snapshot.withdrawals;
+    this.ledger = snapshot.ledger;
+    this.adminLogs = snapshot.adminLogs;
+    this.processedProviderReferences = snapshot.processedProviderReferences;
+    this.sequence = snapshot.sequence;
+  }
+
+  atomically(operation) {
+    const snapshot = this.snapshot();
+    try {
+      return operation();
+    } catch (error) {
+      this.restore(snapshot);
+      throw error;
+    }
   }
 
   createUser({ id, balance = "0.00" }) {
@@ -45,6 +82,18 @@ class FinancialSafetyHarness {
   }
 
   createWalletMovement({ userId, type, amount, referenceType, referenceId, createdByType, createdById = null }) {
+    return this.atomically(() => this.createWalletMovementUnsafe({
+      userId,
+      type,
+      amount,
+      referenceType,
+      referenceId,
+      createdByType,
+      createdById,
+    }));
+  }
+
+  createWalletMovementUnsafe({ userId, type, amount, referenceType, referenceId, createdByType, createdById = null }) {
     if (!referenceType || !referenceId) {
       throw new Error("Wallet ledger reference_type and reference_id are required");
     }
@@ -64,6 +113,7 @@ class FinancialSafetyHarness {
       id: `ledger_${this.sequence++}`,
       type,
       amount: formatCents(direction === "credit" ? positiveAmount : -positiveAmount),
+      currency: "THB",
       balanceBefore: formatCents(balanceBefore),
       balanceAfter: formatCents(balanceAfter),
       referenceType,
@@ -71,6 +121,10 @@ class FinancialSafetyHarness {
       createdByType,
       createdById,
     };
+    if (this.failNextLedgerAppend) {
+      this.failNextLedgerAppend = false;
+      throw new Error("Injected ledger append failure");
+    }
     this.ledger.push(ledger);
     return { wallet: this.walletSummary(userId), ledger };
   }
@@ -207,16 +261,18 @@ class FinancialSafetyHarness {
     if (this.processedProviderReferences.has(reference)) {
       return { duplicate: true, creditApplied: false, wallet: this.walletSummary(userId) };
     }
-    this.processedProviderReferences.add(reference);
-    const movement = this.createWalletMovement({
-      userId,
-      type: "provider_callback",
-      amount,
-      referenceType: "provider_callback",
-      referenceId: reference,
-      createdByType: "provider",
+    return this.atomically(() => {
+      this.processedProviderReferences.add(reference);
+      const movement = this.createWalletMovement({
+        userId,
+        type: "provider_callback",
+        amount,
+        referenceType: "provider_callback",
+        referenceId: reference,
+        createdByType: "provider",
+      });
+      return { duplicate: false, creditApplied: true, ...movement };
     });
-    return { duplicate: false, creditApplied: true, ...movement };
   }
 }
 

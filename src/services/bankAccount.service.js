@@ -53,14 +53,15 @@ function reviewAuditSnapshot(row) {
 }
 
 async function listUserBankAccounts(userId, siteId) {
-  return prisma.userBankAccount.findMany({
+  const accounts = await prisma.userBankAccount.findMany({
     where: { userId, siteId },
     orderBy: { createdAt: "desc" },
   });
+  return accounts.map(publicUserBankAccount);
 }
 
 async function createUserBankAccount(userId, siteId, data) {
-  return prisma.userBankAccount.create({
+  const account = await prisma.userBankAccount.create({
     data: {
       siteId,
       userId,
@@ -70,6 +71,7 @@ async function createUserBankAccount(userId, siteId, data) {
       status: "pending",
     },
   });
+  return publicUserBankAccount(account);
 }
 
 async function listPendingBankAccounts(siteId = null) {

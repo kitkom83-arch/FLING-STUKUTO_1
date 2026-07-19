@@ -220,6 +220,12 @@
     }
   }
 
+  const moneySubmissionIdempotency = window.LogicalSubmissionIdempotency.createManager({
+    storage: window.localStorage,
+    scope: `money-demo:${page}`,
+    randomUUID: () => window.crypto.randomUUID(),
+  });
+
   function writeRawStorage(key, value) {
     try {
       if (!key) return;
@@ -253,6 +259,7 @@
     if (config.token) {
       headers.Authorization = `${["Be", "arer"].join("")} ${config.token}`;
     }
+    Object.assign(headers, config.headers || {});
 
     return fetch(`${API_BASE}${path}`, {
       method: config.method || "GET",
@@ -1092,20 +1099,29 @@
 
       setBusy(true);
       els.statusText.textContent = "Creating manual deposit request...";
+      const payload = {
+        amount: String(els.depositAmount.value || "").trim(),
+        channel: String(els.depositChannel.value || "").trim() || "manual_bank_mock",
+        bank_account_id: bankAccountId,
+        note: String(els.depositNote.value || "").trim(),
+      };
+      const submission = moneySubmissionIdempotency.acquire("deposit", payload);
       try {
         await apiRequest("/deposits", {
           method: "POST",
           token: state.token,
-          body: {
-            amount: String(els.depositAmount.value || "").trim(),
-            channel: String(els.depositChannel.value || "").trim() || "manual_bank_mock",
-            bank_account_id: bankAccountId,
-            note: String(els.depositNote.value || "").trim(),
-          },
+          headers: { "Idempotency-Key": submission.key },
+          body: payload,
         });
-        await refreshMemberData({ skipBusy: true, silent: true });
+        moneySubmissionIdempotency.accepted("deposit", submission.fingerprint);
         els.statusText.textContent = "Manual deposit request created.";
+        try {
+          await refreshMemberData({ skipBusy: true, silent: true });
+        } catch (_error) {
+          els.statusText.textContent = "Deposit request accepted; refreshing member data failed.";
+        }
       } catch (error) {
+        moneySubmissionIdempotency.failed("deposit", submission.fingerprint, error);
         els.statusText.textContent = safeText(error.message, "Deposit request failed.");
       } finally {
         setBusy(false);
@@ -1126,19 +1142,28 @@
 
       setBusy(true);
       els.statusText.textContent = "Creating manual withdrawal request...";
+      const payload = {
+        user_bank_account_id: bankAccountId,
+        amount: String(els.withdrawAmount.value || "").trim(),
+        note: String(els.withdrawNote.value || "").trim(),
+      };
+      const submission = moneySubmissionIdempotency.acquire("withdrawal", payload);
       try {
         await apiRequest("/withdrawals", {
           method: "POST",
           token: state.token,
-          body: {
-            user_bank_account_id: bankAccountId,
-            amount: String(els.withdrawAmount.value || "").trim(),
-            note: String(els.withdrawNote.value || "").trim(),
-          },
+          headers: { "Idempotency-Key": submission.key },
+          body: payload,
         });
-        await refreshMemberData({ skipBusy: true, silent: true });
+        moneySubmissionIdempotency.accepted("withdrawal", submission.fingerprint);
         els.statusText.textContent = "Manual withdrawal request created.";
+        try {
+          await refreshMemberData({ skipBusy: true, silent: true });
+        } catch (_error) {
+          els.statusText.textContent = "Withdrawal request accepted; refreshing member data failed.";
+        }
       } catch (error) {
+        moneySubmissionIdempotency.failed("withdrawal", submission.fingerprint, error);
         els.statusText.textContent = safeText(error.message, "Withdrawal request failed.");
       } finally {
         setBusy(false);

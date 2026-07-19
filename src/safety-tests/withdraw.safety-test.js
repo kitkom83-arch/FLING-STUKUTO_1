@@ -12,6 +12,7 @@ async function run() {
   assert.strictEqual(approved.wallet.balance, "120.00");
   assert.strictEqual(approved.ledger.balanceBefore, "200.00");
   assert.strictEqual(approved.ledger.balanceAfter, "120.00");
+  assert.strictEqual(approved.ledger.currency, "THB");
 
   assert.throws(() => harness.approveWithdrawal({ id: "withdraw_approved", admin }), /Withdrawal is not pending/);
   assert.throws(
@@ -28,6 +29,18 @@ async function run() {
   const rejected = harness.rejectWithdrawal({ id: "withdraw_rejected", admin, rejectReason: "manual reject" });
   assert.strictEqual(rejected.status, "rejected");
   assert.throws(() => harness.approveWithdrawal({ id: "withdraw_rejected", admin }), /Withdrawal is not pending/);
+
+  harness.createWithdrawal({ id: "withdraw_rollback", userId: "user_withdraw", amount: "20.00" });
+  const walletBeforeFailure = harness.walletSummary("user_withdraw");
+  const ledgerCountBeforeFailure = harness.ledger.length;
+  harness.injectNextLedgerAppendFailure();
+  assert.throws(
+    () => harness.approveWithdrawal({ id: "withdraw_rollback", admin }),
+    /Injected ledger append failure/
+  );
+  assert.deepStrictEqual(harness.walletSummary("user_withdraw"), walletBeforeFailure);
+  assert.strictEqual(harness.ledger.length, ledgerCountBeforeFailure);
+  assert.strictEqual(harness.withdrawals.get("withdraw_rollback").status, "pending");
 
   console.log("withdraw safety harness: PASS");
 }

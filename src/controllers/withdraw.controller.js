@@ -14,7 +14,14 @@ const rejectSchema = z.object({
 
 async function create(req, res) {
   const data = createSchema.parse(req.body);
-  return success(res, await withdrawService.createWithdrawal(req.user.id, req.siteId, data), 201);
+  return success(
+    res,
+    await withdrawService.createWithdrawal(req.user.id, req.siteId, {
+      ...data,
+      idempotency_key: req.get("Idempotency-Key"),
+    }),
+    201
+  );
 }
 
 async function listMine(req, res) {

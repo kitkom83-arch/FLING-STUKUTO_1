@@ -4,9 +4,77 @@ const { transactionId } = require("../utils/ids");
 const { createWalletMovement } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
+const {
+  normalizeIdempotencyKey,
+  normalizeOptionalPersistedText,
+  buildMoneyRequestHash,
+  assertIdempotentReplay,
+  assertTransition,
+} = require("./moneyLedgerInvariant.service");
+
+function normalizeDepositRequest(userId, siteId, data) {
+  const amount = assertPositiveAmount(data.amount);
+  const idempotencyKey = normalizeIdempotencyKey(data.idempotency_key);
+  const snakeSlipFileUrl = normalizeOptionalPersistedText(
+    data.slip_file_url,
+    "slip_file_url"
+  );
+  const camelSlipFileUrl = normalizeOptionalPersistedText(
+    data.slipFileUrl,
+    "slipFileUrl"
+  );
+  if (
+    snakeSlipFileUrl !== null &&
+    camelSlipFileUrl !== null &&
+    snakeSlipFileUrl !== camelSlipFileUrl
+  ) {
+    const error = new Error("Conflicting slip file URL fields");
+    error.code = "MONEY_REQUEST_FIELD_CONFLICT";
+    error.statusCode = 400;
+    throw error;
+  }
+  const slipFileUrl = snakeSlipFileUrl ?? camelSlipFileUrl;
+  const note = normalizeOptionalPersistedText(data.note, "note");
+  const bankAccountId = data.bank_account_id || null;
+  const promotionId = data.promotion_id || null;
+  const requestHash = buildMoneyRequestHash({
+    siteId,
+    userId,
+    amount,
+    channel: data.channel,
+    bankAccountId,
+    promotionId,
+    slipFileUrl,
+    note,
+  });
+  return {
+    amount,
+    idempotencyKey,
+    requestHash,
+    bankAccountId,
+    promotionId,
+    slipFileUrl,
+    note,
+  };
+}
 
 async function createDeposit(userId, siteId, data) {
-  const amount = assertPositiveAmount(data.amount);
+  const {
+    amount,
+    idempotencyKey,
+    requestHash,
+    bankAccountId,
+    promotionId,
+    slipFileUrl,
+    note,
+  } = normalizeDepositRequest(userId, siteId, data);
+  const existing = await prisma.depositTransaction.findFirst({
+    where: { siteId, userId, idempotencyKey },
+  });
+  if (existing) {
+    assertIdempotentReplay(existing.requestHash, requestHash);
+    return existing;
+  }
   if (data.bank_account_id) {
     const account = await prisma.userBankAccount.findFirst({
       where: { id: data.bank_account_id, userId, siteId },
@@ -29,20 +97,32 @@ async function createDeposit(userId, siteId, data) {
     }
   }
 
-  return prisma.depositTransaction.create({
-    data: {
-      siteId,
-      transactionId: transactionId("PGD"),
-      userId,
-      amount,
-      channel: data.channel,
-      bankAccountId: data.bank_account_id || null,
-      promotionId: data.promotion_id || null,
-      slipFileUrl: data.slip_file_url || null,
-      note: data.note || null,
-      status: "pending",
-    },
-  });
+  try {
+    return await prisma.depositTransaction.create({
+      data: {
+        siteId,
+        transactionId: transactionId("PGD"),
+        userId,
+        amount,
+        channel: data.channel,
+        bankAccountId,
+        promotionId,
+        slipFileUrl,
+        note,
+        idempotencyKey,
+        requestHash,
+        status: "pending",
+      },
+    });
+  } catch (error) {
+    if (error.code !== "P2002") throw error;
+    const replay = await prisma.depositTransaction.findFirst({
+      where: { siteId, userId, idempotencyKey },
+    });
+    if (!replay) throw error;
+    assertIdempotentReplay(replay.requestHash, requestHash);
+    return replay;
+  }
 }
 
 async function listUserDeposits(userId, siteId) {
@@ -89,8 +169,23 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       throw error;
     }
     if (before.status !== "pending") {
-      const error = new Error("Deposit is not pending");
-      error.statusCode = 400;
+      if (before.status === "approved") return { deposit: before };
+      assertTransition("deposit", before.status, "approved");
+    }
+    assertTransition("deposit", before.status, "approved");
+
+    const claimed = await tx.depositTransaction.updateMany({
+      where: { id, siteId: before.siteId, status: "pending" },
+      data: {
+        status: "approved",
+        approvedById: admin.id,
+        approvedAt: new Date(),
+      },
+    });
+    if (claimed.count !== 1) {
+      const error = new Error("Deposit transition was already claimed");
+      error.statusCode = 409;
+      error.code = "MONEY_TRANSITION_CONFLICT";
       throw error;
     }
 
@@ -108,14 +203,7 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       transactionPrefix: "WLG",
     });
 
-    const after = await tx.depositTransaction.update({
-      where: { id },
-      data: {
-        status: "approved",
-        approvedById: admin.id,
-        approvedAt: new Date(),
-      },
-    });
+    const after = await tx.depositTransaction.findUnique({ where: { id } });
 
     await logAdminAction({
       tx,
@@ -150,15 +238,22 @@ async function rejectDeposit({ id, rejectReason, admin, req, siteId = null }) {
       throw error;
     }
     if (before.status !== "pending") {
-      const error = new Error("Deposit is not pending");
-      error.statusCode = 400;
-      throw error;
+      if (before.status === "rejected" && before.rejectReason === rejectReason) return before;
+      assertTransition("deposit", before.status, "rejected");
     }
+    assertTransition("deposit", before.status, "rejected");
 
-    const after = await tx.depositTransaction.update({
-      where: { id },
+    const claimed = await tx.depositTransaction.updateMany({
+      where: { id, siteId: before.siteId, status: "pending" },
       data: { status: "rejected", rejectReason },
     });
+    if (claimed.count !== 1) {
+      const error = new Error("Deposit transition was already claimed");
+      error.statusCode = 409;
+      error.code = "MONEY_TRANSITION_CONFLICT";
+      throw error;
+    }
+    const after = await tx.depositTransaction.findUnique({ where: { id } });
 
     await logAdminAction({
       tx,
@@ -177,6 +272,7 @@ async function rejectDeposit({ id, rejectReason, admin, req, siteId = null }) {
 }
 
 module.exports = {
+  normalizeDepositRequest,
   createDeposit,
   listUserDeposits,
   listDeposits,

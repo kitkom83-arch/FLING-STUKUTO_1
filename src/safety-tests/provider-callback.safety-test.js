@@ -24,6 +24,28 @@ async function run() {
   assert.strictEqual(duplicate.wallet.balance, "100.00", "duplicate callback must not add balance twice");
   assert.strictEqual(harness.ledger.filter((row) => row.referenceId === "PAY-CALLBACK-0001").length, 1);
 
+  harness.injectNextLedgerAppendFailure();
+  assert.throws(
+    () =>
+      harness.applyProviderCallback({
+        userId: "user_callback",
+        reference: "PAY-CALLBACK-0002",
+        amount: "50.00",
+      }),
+    /Injected ledger append failure/,
+  );
+  assert.strictEqual(harness.walletSummary("user_callback").balance, "100.00");
+  assert.strictEqual(harness.processedProviderReferences.has("PAY-CALLBACK-0002"), false);
+  assert.strictEqual(harness.ledger.filter((row) => row.referenceId === "PAY-CALLBACK-0002").length, 0);
+
+  const retryAfterRollback = harness.applyProviderCallback({
+    userId: "user_callback",
+    reference: "PAY-CALLBACK-0002",
+    amount: "50.00",
+  });
+  assert.strictEqual(retryAfterRollback.creditApplied, true);
+  assert.strictEqual(retryAfterRollback.wallet.balance, "150.00");
+
   console.log("provider callback safety harness: PASS");
 }
 
