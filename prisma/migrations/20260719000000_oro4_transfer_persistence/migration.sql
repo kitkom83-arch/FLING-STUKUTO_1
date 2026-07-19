@@ -63,6 +63,7 @@ CREATE UNIQUE INDEX "oroplay_transfer_orders_intentKey_key" ON "oroplay_transfer
 CREATE UNIQUE INDEX "oroplay_transfer_orders_provider_orderNo_key" ON "oroplay_transfer_orders"("provider", "orderNo");
 CREATE UNIQUE INDEX "oroplay_transfer_orders_approvalUseId_key" ON "oroplay_transfer_orders"("approvalUseId");
 CREATE UNIQUE INDEX "oroplay_transfer_orders_siteId_userId_id_key" ON "oroplay_transfer_orders"("siteId", "userId", "id");
+CREATE UNIQUE INDEX "oroplay_transfer_orders_approval_binding_key" ON "oroplay_transfer_orders"("siteId", "userId", "id", "approvalUseId", "approvalDigest");
 CREATE UNIQUE INDEX "oroplay_transfer_orders_id_version_key" ON "oroplay_transfer_orders"("id", "version");
 CREATE INDEX "oroplay_transfer_orders_siteId_userId_state_idx" ON "oroplay_transfer_orders"("siteId", "userId", "state");
 CREATE INDEX "oroplay_transfer_orders_state_createdAt_id_idx" ON "oroplay_transfer_orders"("state", "createdAt", "id");
@@ -82,6 +83,8 @@ CREATE TABLE "oroplay_approval_envelope_uses" (
 
 CREATE UNIQUE INDEX "oroplay_approval_envelope_uses_envelopeId_key" ON "oroplay_approval_envelope_uses"("envelopeId");
 CREATE UNIQUE INDEX "oroplay_approval_envelope_uses_orderId_key" ON "oroplay_approval_envelope_uses"("orderId");
+CREATE UNIQUE INDEX "oroplay_approval_envelope_uses_siteId_userId_envelopeId_envelopeDigest_key" ON "oroplay_approval_envelope_uses"("siteId", "userId", "envelopeId", "envelopeDigest");
+CREATE UNIQUE INDEX "oroplay_approval_envelope_uses_siteId_userId_orderId_key" ON "oroplay_approval_envelope_uses"("siteId", "userId", "orderId");
 CREATE UNIQUE INDEX "oroplay_approval_envelope_uses_binding_key" ON "oroplay_approval_envelope_uses"("siteId", "userId", "orderId", "id", "envelopeDigest");
 
 CREATE TABLE "oroplay_approval_envelope_revocations" (
@@ -96,6 +99,7 @@ CREATE TABLE "oroplay_approval_envelope_revocations" (
 );
 
 CREATE UNIQUE INDEX "oroplay_approval_envelope_revocations_envelopeId_key" ON "oroplay_approval_envelope_revocations"("envelopeId");
+CREATE UNIQUE INDEX "oroplay_approval_envelope_revocations_siteId_userId_envelopeId_key" ON "oroplay_approval_envelope_revocations"("siteId", "userId", "envelopeId");
 
 CREATE TABLE "oroplay_transfer_attempts" (
   "id" TEXT NOT NULL,
@@ -287,6 +291,8 @@ CREATE TABLE "oroplay_reconciliation_cases" (
 
 CREATE UNIQUE INDEX "oroplay_reconciliation_cases_evidenceId_key" ON "oroplay_reconciliation_cases"("evidenceId");
 CREATE UNIQUE INDEX "oroplay_reconciliation_cases_resolutionDecisionId_key" ON "oroplay_reconciliation_cases"("resolutionDecisionId");
+CREATE UNIQUE INDEX "oroplay_reconciliation_cases_evidence_binding_key" ON "oroplay_reconciliation_cases"("siteId", "userId", "orderId", "evidenceId");
+CREATE UNIQUE INDEX "oroplay_reconciliation_cases_resolution_binding_key" ON "oroplay_reconciliation_cases"("id", "resolutionDecisionId");
 CREATE UNIQUE INDEX "oroplay_reconciliation_cases_id_version_key" ON "oroplay_reconciliation_cases"("id", "version");
 CREATE UNIQUE INDEX "oroplay_reconciliation_cases_siteId_userId_orderId_id_key" ON "oroplay_reconciliation_cases"("siteId", "userId", "orderId", "id");
 CREATE INDEX "oroplay_reconciliation_cases_orderId_state_idx" ON "oroplay_reconciliation_cases"("orderId", "state");
