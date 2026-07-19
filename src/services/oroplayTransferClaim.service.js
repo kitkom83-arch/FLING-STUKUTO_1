@@ -14,6 +14,7 @@ const {
   OROPLAY_CLAIM_CANDIDATE_SCAN_LIMIT,
   OROPLAY_EXPIRED_PRE_DISPATCH_ATTEMPT_POLICY,
 } = require("../game-provider-oroplay/oroplayTransferPersistence.constants");
+const { buildAttemptProviderOrderNo } = require("../game-provider-oroplay/oroplayTransferIdentity");
 
 function createOroplayTransferClaimService(prisma, clock = () => new Date(), options = {}) {
   if (!prisma) throw new Error("prisma is required.");
@@ -76,12 +77,14 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
         });
         const attemptNo = (lastAttempt ? lastAttempt.attemptNo : 0) + 1;
         if (attemptNo > order.maxPreDispatchAttempts) continue;
+        const providerOrderNo = buildAttemptProviderOrderNo(order, attemptNo);
         const attempt = await tx.oroplayTransferAttempt.create({
           data: {
             siteId: order.siteId,
             userId: order.userId,
             orderId: order.id,
             attemptNo,
+            providerOrderNo,
             state: "claimed",
             claimToken: tokenFactory(),
             claimedBy: workerId,
@@ -157,11 +160,14 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
     });
   }
 
-  async function markDispatchStartedUnknown({ orderId, attemptId, claimToken, actor }) {
+  async function markDispatchStarted({ orderId, attemptId, claimToken, actor, authorize }) {
+    if (typeof authorize !== "function") {
+      throw new Error("transaction-bound transfer authorization is required at dispatch.");
+    }
     return prisma.$transaction(async (tx) => {
       const candidate = await tx.oroplayTransferOrder.findUnique({ where: { id: orderId } });
       if (!candidate) throw new Error("transfer order not found.");
-      await lockTransferControls(tx, sql, candidate.siteId, candidate.operation);
+      await authorize({ tx, siteId: candidate.siteId, operation: candidate.operation });
       const guard = await lockUserGuard(tx, sql, candidate.siteId, candidate.userId);
       if (guard.active && guard.orderId !== orderId) throw new Error("user has a different unresolved transfer.");
       let order = await lockOrder(tx, sql, orderId);
@@ -170,6 +176,7 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
           attempt.claimToken !== claimToken || attempt.leaseExpiresAt <= clock()) {
         throw new Error("claim is absent, stale, or not at the dispatch boundary.");
       }
+      if (!attempt.providerOrderNo) throw new Error("claimed transfer attempt lacks its canonical provider identity.");
 
       const at = clock();
       attempt = await tx.oroplayTransferAttempt.update({
@@ -184,31 +191,19 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
         reasonCode: "dispatch_boundary_started",
         actor,
       });
-      await tx.oroplayTransferAttempt.update({
-        where: { id: attempt.id },
-        data: { state: "unknown_outcome", unknownOutcomeAt: at },
-      });
-      order = await appendOrderTransition(tx, {
-        order,
-        attemptId,
-        attemptSequence: attempt.attemptNo,
-        toState: "unknown_outcome",
-        reasonCode: "dispatch_outcome_not_observed",
-        actor,
-      });
       await appendExecutionEvidence(tx, {
         order,
         attemptId: attempt.id,
         kind: "dispatch_boundary",
-        statusCode: "unknown_outcome",
-        sourceCode: "gate1_transport_disabled",
-        summary: "Dispatch boundary persisted without provider transport",
+        statusCode: "dispatch_started",
+        sourceCode: "governed_dispatch",
+        summary: "Governed dispatch boundary persisted before transport",
       });
       await tx.oroplayUserTransferGuard.update({
         where: { siteId_userId: { siteId: order.siteId, userId: order.userId } },
         data: {
           active: true,
-          reasonCode: "unknown_outcome",
+          reasonCode: "dispatch_started",
           orderId,
           transitionSeq: Number(guard.transitionSeq) + 1,
           activatedAt: at,
@@ -218,12 +213,97 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
         },
       });
       return Object.freeze({
+        order: Object.freeze({ ...order }),
+        attempt: Object.freeze({ ...attempt }),
+        dispatchAuthorized: true,
+      });
+    });
+  }
+
+  async function markUnknownOutcome({
+    orderId,
+    attemptId,
+    claimToken,
+    actor,
+    classification,
+    sourceCode,
+    errorClass = null,
+    httpStatus = null,
+  }) {
+    return prisma.$transaction(async (tx) => {
+      const candidate = await tx.oroplayTransferOrder.findUnique({ where: { id: orderId } });
+      if (!candidate) throw new Error("transfer order not found.");
+      await lockTransferControls(tx, sql, candidate.siteId, candidate.operation);
+      const guard = await lockUserGuard(tx, sql, candidate.siteId, candidate.userId);
+      let order = await lockOrder(tx, sql, orderId);
+      const attempt = await lockAttempt(tx, sql, orderId, attemptId);
+      if (order.state !== "dispatch_started" || attempt.state !== "dispatch_started" ||
+          attempt.claimToken !== claimToken || !attempt.providerOrderNo) {
+        throw new Error("only the persisted dispatch attempt can enter unknown_outcome.");
+      }
+      if (!guard.active || guard.orderId !== orderId) {
+        throw new Error("the unresolved same-user guard is missing.");
+      }
+
+      const at = clock();
+      await tx.oroplayTransferAttempt.update({
+        where: { id: attempt.id },
+        data: { state: "unknown_outcome", unknownOutcomeAt: at },
+      });
+      order = await appendOrderTransition(tx, {
+        order,
+        attemptId,
+        attemptSequence: attempt.attemptNo,
+        toState: "unknown_outcome",
+        reasonCode: "dispatch_outcome_not_authoritative",
+        actor,
+      });
+      await appendExecutionEvidence(tx, {
+        order,
+        attemptId,
+        kind: errorClass ? "provider_error" : "provider_response",
+        statusCode: "unknown_outcome",
+        classification,
+        sourceCode,
+        errorClass,
+        httpStatus,
+        summary: "Provider result requires authoritative reconciliation",
+      });
+      await tx.oroplayUserTransferGuard.update({
+        where: { siteId_userId: { siteId: order.siteId, userId: order.userId } },
+        data: {
+          active: true,
+          reasonCode: "unknown_outcome",
+          orderId,
+          transitionSeq: Number(guard.transitionSeq) + 1,
+        },
+      });
+      return Object.freeze({
         orderId,
         attemptId,
+        providerOrderNo: attempt.providerOrderNo,
         orderState: order.state,
-        dispatchAuthorized: false,
-        providerTransportEnabled: false,
+        classification,
+        reconciliationRequired: true,
       });
+    });
+  }
+
+  async function markDispatchStartedUnknown({ orderId, attemptId, claimToken, actor }) {
+    await markDispatchStarted({
+      orderId,
+      attemptId,
+      claimToken,
+      actor,
+      authorize: ({ tx, siteId, operation }) => lockTransferControls(tx, sql, siteId, operation),
+    });
+    return markUnknownOutcome({
+      orderId,
+      attemptId,
+      claimToken,
+      actor,
+      classification: "unknown_outcome",
+      sourceCode: "compatibility_no_transport",
     });
   }
 
@@ -236,6 +316,8 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
     claimNextTransferOrder,
     claimNext: claimNextTransferOrder,
     renewPreDispatchLease,
+    markDispatchStarted,
+    markUnknownOutcome,
     markDispatchStartedUnknown,
     enterUnknownOutcomeBeforeDispatch: markDispatchStartedUnknown,
     recordConclusiveAttemptOutcome,

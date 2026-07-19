@@ -17,9 +17,9 @@ const {
 
 const AMBIGUOUS = new Set(["provider_only", "local_only", "amount_mismatch", "currency_mismatch", "duplicate_provider_order", "unknown_outcome"]);
 
-function deriveClassification(order, history) {
+function deriveClassification(order, providerOrderNo, history) {
   if (history.status === "unavailable") return "authoritative_history_unavailable";
-  const records = history.records.filter((record) => record.providerOrderNo === order.orderNo);
+  const records = history.records.filter((record) => record.providerOrderNo === providerOrderNo);
   if (records.length > 1) return "duplicate_provider_order";
   if (records.length === 0) return "unknown_outcome";
   const record = records[0];
@@ -53,6 +53,16 @@ function createOroplayReconciliationService(prisma, authoritativeHistory, clock 
       if (!guard.active || guard.orderId !== orderId || order.state !== "unknown_outcome") {
         throw new Error("reconciliation requires the active guarded unknown order.");
       }
+      const attemptCandidate = await tx.oroplayTransferAttempt.findFirst({
+        where: { orderId, state: "unknown_outcome" },
+        orderBy: { attemptNo: "desc" },
+        select: { id: true },
+      });
+      if (!attemptCandidate) throw new Error("active unknown transfer attempt is missing.");
+      const attempt = await lockAttempt(tx, sql, orderId, attemptCandidate.id);
+      if (attempt.state !== "unknown_outcome" || !attempt.providerOrderNo) {
+        throw new Error("active transfer attempt lacks its canonical provider identity.");
+      }
       const existingCandidate = await tx.oroplayReconciliationCase.findFirst({
         where: { orderId, state: "open" },
         select: { id: true },
@@ -83,7 +93,7 @@ function createOroplayReconciliationService(prisma, authoritativeHistory, clock 
       }
       const history = validateAuthoritativeHistoryResult(await authoritativeHistory.fetch(Object.freeze({
         provider: order.provider,
-        providerOrderNo: order.orderNo,
+        providerOrderNo: attempt.providerOrderNo,
       })));
       const evidence = await tx.oroplayAuthoritativeHistoryEvidence.create({
         data: {
@@ -103,7 +113,7 @@ function createOroplayReconciliationService(prisma, authoritativeHistory, clock 
           },
         },
       });
-      const classification = deriveClassification(order, history);
+      const classification = deriveClassification(order, attempt.providerOrderNo, history);
       if (existingOpenCase) {
         const sequence = existingOpenCase.transitionSeq + 1;
         const record = await tx.oroplayReconciliationCase.update({

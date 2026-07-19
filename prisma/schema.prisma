@@ -953,7 +953,8 @@ model OroplayTransferAttempt {
   userId              String
   orderId             String
   attemptNo           Int
-  state               String
+  providerOrderNo    String?   @unique(map: "oroplay_attempt_provider_order_no_key") @db.VarChar(69)
+  state              String
   claimToken          String   @unique
   claimedBy           String
   leaseExpiresAt      DateTime

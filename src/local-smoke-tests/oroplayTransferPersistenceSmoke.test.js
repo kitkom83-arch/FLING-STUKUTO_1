@@ -385,6 +385,8 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
       const state = {
         order: {
           id: "order-1", siteId: "site-1", userId: "user-1", operation: "withdraw",
+          businessReference: "withdrawal-1", amount: "100.00", currency: "THB",
+          approvalDigest: "a".repeat(64),
           state: "approved", version: 1, transitionSeq: 1, maxPreDispatchAttempts: 2,
         },
         guard: { active: false, transitionSeq: 0 },
@@ -498,6 +500,7 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
         },
         attempt: {
           id: "attempt-1", orderId: "order-1", attemptNo: 1, state: "claimed",
+          providerOrderNo: `oro4_${"b".repeat(64)}`,
           claimToken: "claim-1", leaseExpiresAt: new Date("2026-07-19T10:01:00Z"),
           dispatchStartedAt: null, unknownOutcomeAt: null,
         },
@@ -573,23 +576,24 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
       const successful = structuredClone(initial);
       const result = await run(successful);
       assert.equal(result.orderState, "unknown_outcome");
-      assert.equal(result.dispatchAuthorized, false);
       assert.equal(successful.attempt.state, "unknown_outcome");
       assert.equal(successful.guard.active, true);
       assert.deepEqual(
         successful.transitions.map((item) => item.toState),
         ["dispatch_started", "unknown_outcome"]
       );
-      assert.deepEqual(
-        successful.evidence.map((item) => [item.sequence, item.kind, item.statusCode]),
-        [[1, "dispatch_boundary", "unknown_outcome"]]
-      );
+      assert.deepEqual(successful.evidence.map((item) => [item.sequence, item.kind, item.statusCode]), [
+        [1, "dispatch_boundary", "dispatch_started"],
+        [2, "provider_response", "unknown_outcome"],
+      ]);
 
-      for (const failAt of ["evidence", "guard"]) {
-        const persistent = structuredClone(initial);
-        await assert.rejects(run(persistent, failAt), new RegExp(`${failAt} .*failed`));
-        assert.deepEqual(persistent, initial);
-      }
+      const evidenceFailure = structuredClone(initial);
+      await assert.rejects(run(evidenceFailure, "evidence"), /evidence append failed/);
+      assert.deepEqual(evidenceFailure, initial);
+
+      const guardFailure = structuredClone(initial);
+      await assert.rejects(run(guardFailure, "guard"), /guard update failed/);
+      assert.deepEqual(guardFailure, initial);
     });
 
     await suite.test("enforces the complete declared transition matrix before writes", async () => {
@@ -639,7 +643,10 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
         status: "unavailable",
         reasonCode: "authoritative_history_unavailable",
       });
-      assert.equal(deriveClassification(order, unavailable), "authoritative_history_unavailable");
+      assert.equal(
+        deriveClassification(order, "oro4_order", unavailable),
+        "authoritative_history_unavailable"
+      );
       const duplicate = validateAuthoritativeHistoryResult({
         status: "available",
         records: [
@@ -647,7 +654,7 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
           { providerOrderNo: "oro4_order", outcome: "succeeded", amount: "100", currency: "THB", evidenceHash: "b".repeat(64) },
         ],
       });
-      assert.equal(deriveClassification(order, duplicate), "duplicate_provider_order");
+      assert.equal(deriveClassification(order, "oro4_order", duplicate), "duplicate_provider_order");
       assert.throws(
         () => deriveConclusiveOutcome("duplicate_provider_order"),
         /evidence is not conclusive/
@@ -673,6 +680,7 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
         },
         attempt: {
           id: "attempt-1", orderId: "order-1", attemptNo: 1, state: "unknown_outcome",
+          providerOrderNo: `oro4_${"d".repeat(64)}`,
         },
         case: {
           id: "case-1", orderId: "order-1", evidenceId: "evidence-1",
@@ -773,7 +781,7 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
           fetch: async () => ({
             status: "available",
             records: [{
-              providerOrderNo: "oro4_order",
+              providerOrderNo: `oro4_${"d".repeat(64)}`,
               outcome: "succeeded",
               amount: "100.00",
               currency: "THB",

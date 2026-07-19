@@ -144,6 +144,14 @@ function buildProviderOrderNo(input) {
   return `${OROPLAY_PROVIDER_ORDER_NO_PREFIX}${buildTransferIntentKey(input)}`;
 }
 
+function buildAttemptProviderOrderNo(input, attemptNo) {
+  if (!Number.isSafeInteger(attemptNo) || attemptNo < 1 || attemptNo > 100) {
+    throw new Error("attemptNo must be an integer from 1 through 100.");
+  }
+  const attemptKey = sha256(`${canonicalizeTransferIntent(input).canonical}|attempt:${attemptNo}`);
+  return `${OROPLAY_PROVIDER_ORDER_NO_PREFIX}${attemptKey}`;
+}
+
 module.exports = {
   CanonicalDecimal,
   MAX_TRANSFER_AMOUNT,
@@ -154,4 +162,5 @@ module.exports = {
   canonicalizeTransferIntent,
   buildTransferIntentKey,
   buildProviderOrderNo,
+  buildAttemptProviderOrderNo,
 };

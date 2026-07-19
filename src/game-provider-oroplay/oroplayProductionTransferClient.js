@@ -1,629 +1,448 @@
 "use strict";
 
-const DEFAULT_TIMEOUT_MS = 20000;
-const DEFAULT_AGENT_CODE = process.env.OROPLAY_AGENT_CODE || "MAHA289";
-const DEFAULT_CURRENCY = process.env.OROPLAY_CURRENCY || "THB";
-const DEFAULT_ENDPOINTS = Object.freeze({
-  token: ["auth/createtoken", "auth/token", "token", "oauth/token"],
-  agentBalance: ["agent/balance", "balance", "agent/account/balance"],
-  vendorList: ["vendors/list", "vendor/list", "vendors", "provider/vendors"],
-  gameList: ["games/list"],
-  createPlayer: ["user/create", "player/create", "player", "user"],
-  depositToPlayer: ["user/deposit", "player/deposit", "deposit/player", "player/credit", "deposit"],
-  launchGame: ["game/launch-url", "game/launch", "launch", "player/launch"],
-  userBalance: ["user/balance", "player/balance", "balance/player", "balance"],
-  bettingHistory: ["betting/history/by-date-v2", "betting/history/by-date", "betting/history", "history/betting", "player/history"],
-  withdrawAll: ["user/withdraw", "player/withdraw-all", "withdraw/all", "withdraw-all"],
+const { normalizeTransferAmount } = require("./oroplayTransferIdentity");
+const { OROPLAY_PROVIDER_ORDER_NO_PATTERN } = require("./oroplayTransferPersistence.constants");
+
+const ENDPOINTS = Object.freeze({
+  createToken: "auth/createtoken",
+  createUser: "user/create",
+  userBalance: "user/balance",
+  deposit: "user/deposit",
+  withdraw: "user/withdraw",
+  withdrawAll: "user/withdraw-all",
+  balanceHistory: "user/balance-history",
+  launchGame: "game/launch-url",
 });
 
+const MUTATION_OPERATIONS = new Set(["createUser", "deposit", "withdraw", "withdrawAll", "launchGame"]);
+const SAFE_READ_RETRIES = Object.freeze({ userBalance: 1 });
+const MAX_RESPONSE_BYTES = 256 * 1024;
+const DEFAULT_TIMEOUT_MS = 10 * 1000;
+const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
 class OroplayTransferError extends Error {
-  constructor(message, details = {}) {
+  constructor(message, options = {}) {
     super(message);
     this.name = "OroplayTransferError";
-    this.details = details;
+    this.operation = options.operation || null;
+    this.classification = options.classification || "terminal";
+    this.httpStatus = options.httpStatus || null;
+    this.code = options.code || "oroplay_transfer_error";
   }
 }
 
-function trimSlash(value) {
-  return String(value || "").trim().replace(/\/+$/, "");
-}
-
-function joinPath(baseUrl, path) {
-  const safeBase = trimSlash(baseUrl);
-  const safePath = String(path || "").trim().replace(/^\/+/, "");
-  return `${safeBase}/${safePath}`;
-}
-
-function maskTail(value, keep = 4) {
-  const text = String(value || "");
-  if (!text) return "";
-  if (text.length <= keep) return "***";
-  return `${"*".repeat(Math.max(text.length - keep, 3))}${text.slice(-keep)}`;
-}
-
-function maskSecret(value) {
-  const text = String(value || "");
-  if (!text) return "";
-  if (text.length <= 6) return "***";
-  return `${text.slice(0, 2)}***${text.slice(-2)}`;
-}
-
-function maskToken(value) {
-  return maskTail(value, 6);
-}
-
-function maskDiagnosticText(value) {
-  const text = String(value || "").trim();
-  if (!text) return "";
-  const redacted = text
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
-    .replace(/client[_-]?secret\s*[:=]\s*["']?[^"'&\s]+["']?/gi, "clientSecret=[REDACTED]")
-    .replace(/token\s*[:=]\s*["']?[^"'&\s]+["']?/gi, "token=[REDACTED]");
-  if (redacted.length <= 120) return redacted;
-  return `${redacted.slice(0, 80)}...${redacted.slice(-20)}`;
-}
-
-function stableStringify(value) {
-  if (value === null || value === undefined) return "";
-  if (typeof value !== "object") return String(value);
-  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
-  return Object.keys(value)
-    .sort()
-    .map((key) => `${key}:${stableStringify(value[key])}`)
-    .join("|");
-}
-
-function hashLike(value) {
-  const text = stableStringify(value);
-  let hash = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+function requireText(name, value) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new OroplayTransferError(`${name} is required.`, { code: "invalid_request" });
   }
-  return hash.toString(16).padStart(8, "0");
+  return value.trim();
 }
 
-function redactValue(value) {
-  if (value === null || value === undefined) return value;
-  if (typeof value === "string") {
-    if (value.length >= 80) return `[REDACTED:${hashLike(value)}]`;
-    return value;
+function requireIdentifier(name, value) {
+  const normalized = requireText(name, value);
+  if (!SAFE_IDENTIFIER.test(normalized)) {
+    throw new OroplayTransferError(`${name} is invalid.`, { code: "invalid_request" });
   }
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  if (Array.isArray(value)) return value.map(redactValue);
-  if (typeof value === "object") {
-    const output = {};
-    for (const [key, child] of Object.entries(value)) {
-      const lower = key.toLowerCase();
-      if (
-        lower.includes("secret") ||
-        lower.includes("token") ||
-        lower.includes("password") ||
-        lower.includes("authorization") ||
-        lower.includes("bearer")
-      ) {
-        output[key] = maskSecret(child);
-      } else {
-        output[key] = redactValue(child);
-      }
-    }
-    return output;
-  }
-  return value;
+  return normalized;
 }
 
-function summarizeResponsePayload(payload) {
-  if (!payload || typeof payload !== "object") return redactValue(payload);
-  const keys = [
-    "success",
-    "status",
-    "code",
-    "message",
-    "error",
-    "errorCode",
-    "balance",
-    "currency",
-    "agentCode",
-    "userName",
-    "username",
-    "playerId",
-    "playerCode",
-    "gameCode",
-    "vendorCode",
-    "launchUrl",
-    "url",
-    "sessionId",
-    "transactionId",
-    "historyCount",
-  ];
-  const summary = {};
-  for (const key of keys) {
-    if (payload[key] !== undefined) summary[key] = redactValue(payload[key]);
-  }
-  if (Object.keys(summary).length > 0) return summary;
-  return redactValue(payload);
+function userCode(value) {
+  if (typeof value === "string") return requireIdentifier("userCode", value);
+  return requireIdentifier("userCode", value && (value.userCode || value.username));
 }
 
-function normalizeListPayload(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (!payload || typeof payload !== "object") return [];
-  for (const key of ["message", "data", "items", "list", "rows", "games", "vendors", "history", "histories"]) {
-    const value = payload[key];
-    if (Array.isArray(value)) return value;
-    if (value && typeof value === "object") {
-      const nested = normalizeListPayload(value);
-      if (nested.length > 0) return nested;
-    }
+function requireProviderOrderNo(value) {
+  const normalized = requireIdentifier("providerOrderNo", value);
+  if (!OROPLAY_PROVIDER_ORDER_NO_PATTERN.test(normalized)) {
+    throw new OroplayTransferError("providerOrderNo is invalid.", { code: "invalid_request" });
   }
-  return [];
+  return normalized;
 }
 
-function firstDefined(...values) {
-  for (const value of values) {
-    if (value !== undefined && value !== null && value !== "") return value;
-  }
-  return undefined;
-}
-
-function parseJsonMaybe(text) {
-  const raw = String(text || "").trim();
-  if (!raw) return null;
+function normalizeBaseUrl(value) {
+  const raw = requireText("OroPlay base URL", value).replace(/\/+$/, "");
+  let parsed;
   try {
-    return JSON.parse(raw);
-  } catch (_error) {
-    return { rawText: raw };
+    parsed = new URL(raw);
+  } catch {
+    throw new OroplayTransferError("OroPlay base URL is invalid.", { code: "invalid_configuration" });
   }
-}
-
-function normalizeBaseUrl(baseUrl) {
-  const text = trimSlash(baseUrl);
-  if (!text) throw new OroplayTransferError("OROPLAY_BASE_URL is required.");
-  return text;
-}
-
-function normalizeEndpointList(value, fallback) {
-  if (Array.isArray(value) && value.length > 0) return value.map((item) => String(item || "").replace(/^\/+/, "")).filter(Boolean);
-  if (typeof value === "string" && value.trim()) return [String(value).trim().replace(/^\/+/, "")];
-  return fallback;
-}
-
-function isEnabledFlag(value) {
-  if (value === true) return true;
-  if (value === false || value === null || value === undefined) return false;
-  const normalized = String(value).trim().toLowerCase();
-  if (!normalized) return false;
-  return ["1", "true", "yes", "y", "enabled", "active", "open", "on"].includes(normalized);
-}
-
-function isLaunchableStatus(value) {
-  if (value === true) return true;
-  if (value === false || value === null || value === undefined) return false;
-  const normalized = String(value).trim().toLowerCase();
-  if (!normalized) return false;
-  return !["0", "false", "no", "n", "disabled", "inactive", "closed", "off", "suspended", "blocked"].includes(normalized);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new OroplayTransferError("OroPlay base URL must be a credential-free HTTPS origin.", {
+      code: "invalid_configuration",
+    });
+  }
+  return raw;
 }
 
 function buildConfig(overrides = {}) {
-  const baseUrl = normalizeBaseUrl(overrides.baseUrl || process.env.OROPLAY_BASE_URL);
-  const clientId = String(overrides.clientId || process.env.OROPLAY_CLIENT_ID || "").trim();
-  const clientSecret = String(overrides.clientSecret || process.env.OROPLAY_CLIENT_SECRET || "").trim();
-  if (!clientId) throw new OroplayTransferError("OROPLAY_CLIENT_ID is required.");
-  if (!clientSecret) throw new OroplayTransferError("OROPLAY_CLIENT_SECRET is required.");
-  return {
-    baseUrl,
-    clientId,
-    clientSecret,
-    agentCode: String(overrides.agentCode || process.env.OROPLAY_AGENT_CODE || DEFAULT_AGENT_CODE).trim() || DEFAULT_AGENT_CODE,
-    currency: String(overrides.currency || process.env.OROPLAY_CURRENCY || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY,
-    timeoutMs: Number(overrides.timeoutMs || process.env.OROPLAY_TIMEOUT_MS || DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
-    endpoints: {
-      token: normalizeEndpointList(overrides.endpoints && overrides.endpoints.token, DEFAULT_ENDPOINTS.token),
-      agentBalance: normalizeEndpointList(overrides.endpoints && overrides.endpoints.agentBalance, DEFAULT_ENDPOINTS.agentBalance),
-      vendorList: normalizeEndpointList(overrides.endpoints && overrides.endpoints.vendorList, DEFAULT_ENDPOINTS.vendorList),
-      gameList: normalizeEndpointList(overrides.endpoints && overrides.endpoints.gameList, DEFAULT_ENDPOINTS.gameList),
-      createPlayer: normalizeEndpointList(overrides.endpoints && overrides.endpoints.createPlayer, DEFAULT_ENDPOINTS.createPlayer),
-      depositToPlayer: normalizeEndpointList(overrides.endpoints && overrides.endpoints.depositToPlayer, DEFAULT_ENDPOINTS.depositToPlayer),
-      launchGame: normalizeEndpointList(overrides.endpoints && overrides.endpoints.launchGame, DEFAULT_ENDPOINTS.launchGame),
-      userBalance: normalizeEndpointList(overrides.endpoints && overrides.endpoints.userBalance, DEFAULT_ENDPOINTS.userBalance),
-      bettingHistory: normalizeEndpointList(overrides.endpoints && overrides.endpoints.bettingHistory, DEFAULT_ENDPOINTS.bettingHistory),
-      withdrawAll: normalizeEndpointList(overrides.endpoints && overrides.endpoints.withdrawAll, DEFAULT_ENDPOINTS.withdrawAll),
-    },
-  };
+  const timeoutMs = Number(overrides.timeoutMs || process.env.OROPLAY_TIMEOUT_MS || DEFAULT_TIMEOUT_MS);
+  const maxResponseBytes = Number(overrides.maxResponseBytes || MAX_RESPONSE_BYTES);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
+    throw new OroplayTransferError("OroPlay timeout is invalid.", { code: "invalid_configuration" });
+  }
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > MAX_RESPONSE_BYTES) {
+    throw new OroplayTransferError("OroPlay response-size limit is invalid.", { code: "invalid_configuration" });
+  }
+  return Object.freeze({
+    baseUrl: normalizeBaseUrl(overrides.baseUrl || process.env.OROPLAY_BASE_URL),
+    clientId: requireText("OroPlay client ID", overrides.clientId || process.env.OROPLAY_CLIENT_ID),
+    clientSecret: requireText("OroPlay client secret", overrides.clientSecret || process.env.OROPLAY_CLIENT_SECRET),
+    timeoutMs,
+    maxResponseBytes,
+  });
 }
 
-function buildHeaders(token, clientId, clientSecret) {
+function buildHeaders(config, token) {
   const headers = {
     Accept: "application/json",
     "Content-Type": "application/json",
-    "X-Client-Id": clientId,
-    "X-Client-Secret": clientSecret,
+    "X-Client-Id": config.clientId,
+    "X-Client-Secret": config.clientSecret,
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
-function buildTokenBody(config) {
-  return {
-    clientId: config.clientId,
-    clientSecret: config.clientSecret,
-  };
-}
+async function readBoundedText(response, maxBytes) {
+  const declaredLength = Number(response.headers && response.headers.get && response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new OroplayTransferError("OroPlay response exceeded the configured size limit.", {
+      code: "response_too_large",
+    });
+  }
 
-function buildPlayerBody(config, player) {
-  return {
-    userCode: player.username,
-  };
-}
-
-function buildDepositBody(config, player, amount, token) {
-  return {
-    userCode: player.username,
-    balance: Number(amount),
-    orderNo: `dep-${player.username}`,
-  };
-}
-
-function buildLaunchBody(config, player, game, token) {
-  return {
-    vendorCode: game.vendorCode,
-    gameCode: game.code,
-    userCode: player.username,
-    language: "en",
-  };
-}
-
-function buildWithdrawAllBody(config, player, token, balance) {
-  return {
-    userCode: player.username,
-    balance: Number(balance),
-    orderNo: `wd-${player.username}`,
-  };
-}
-
-async function fetchJson(url, options, timeoutMs) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
+  if (!response.body || typeof response.body.getReader !== "function") {
     const text = await response.text();
-    const payload = parseJsonMaybe(text);
-    return { response, payload, text };
-  } finally {
-    clearTimeout(timeout);
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new OroplayTransferError("OroPlay response exceeded the configured size limit.", {
+        code: "response_too_large",
+      });
+    }
+    return text;
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new OroplayTransferError("OroPlay response exceeded the configured size limit.", {
+        code: "response_too_large",
+      });
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
+function parseResponse(text, operation) {
+  if (!text) {
+    throw new OroplayTransferError("OroPlay returned an empty response.", {
+      operation,
+      code: "invalid_response",
+    });
+  }
+  try {
+    const payload = JSON.parse(text);
+    if (!payload || Object.getPrototypeOf(payload) !== Object.prototype) throw new Error("not an object");
+    return payload;
+  } catch {
+    throw new OroplayTransferError("OroPlay returned invalid JSON.", {
+      operation,
+      code: "invalid_response",
+    });
   }
 }
 
-async function requestCandidate(config, candidatePath, options) {
-  const url = joinPath(config.baseUrl, candidatePath);
-  return fetchJson(
-    url,
-    {
-      method: options.method || "GET",
-      headers: buildHeaders(options.token, config.clientId, config.clientSecret),
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    },
-    config.timeoutMs
-  ).then((responseEnvelope) => ({ url, ...responseEnvelope }));
+function responseValue(payload, key) {
+  if (Object.prototype.hasOwnProperty.call(payload, key)) return payload[key];
+  if (payload.data && Object.getPrototypeOf(payload.data) === Object.prototype &&
+      Object.prototype.hasOwnProperty.call(payload.data, key)) {
+    return payload.data[key];
+  }
+  return undefined;
 }
 
-function buildAttemptDetails(endpoint, result, error) {
-  if (error) {
-    return {
-      endpoint,
-      url: result && result.url ? result.url : null,
-      status: null,
-      success: false,
-      errorCode: null,
-      message: maskDiagnosticText(error && error.message ? error.message : "Request failed."),
-    };
+function assertProviderDidNotReject(operation, payload) {
+  const errorCode = responseValue(payload, "errorCode");
+  if (
+    responseValue(payload, "success") === false ||
+    (errorCode !== undefined && errorCode !== null && errorCode !== 0 && errorCode !== "0")
+  ) {
+    throw new OroplayTransferError("OroPlay rejected the request.", {
+      operation,
+      code: "provider_rejected",
+    });
   }
-
-  const summary = summarizeResponsePayload(result.payload);
-  return {
-    endpoint,
-    url: result.url,
-    status: result.response ? result.response.status : null,
-    success: Boolean(result.response && result.response.ok),
-    errorCode: firstDefined(summary && summary.errorCode, summary && summary.code) || null,
-    message: maskDiagnosticText(firstDefined(summary && summary.message, summary && summary.error, result.text) || ""),
-  };
 }
 
-async function requestWithFallback(config, endpointName, options = {}) {
-  const candidates = config.endpoints[endpointName] || [];
-  if (candidates.length === 0) {
-    throw new OroplayTransferError(`No candidate endpoints configured for ${endpointName}.`);
+function exactProviderDecimal(value, operation) {
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw new OroplayTransferError("OroPlay response balance is invalid.", {
+      operation,
+      code: "invalid_response",
+    });
   }
+  const text = String(value);
+  if (!/^-?(0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(text)) {
+    throw new OroplayTransferError("OroPlay response balance is invalid.", {
+      operation,
+      code: "invalid_response",
+    });
+  }
+  const [whole, fraction = ""] = text.split(".");
+  return `${whole}.${fraction.padEnd(2, "0")}`;
+}
 
-  const attempts = [];
-  for (const candidate of candidates) {
-    let result;
+function validateResponse(operation, payload) {
+  assertProviderDidNotReject(operation, payload);
+  if (operation === "createToken") {
+    return Object.freeze({ token: requireText("OroPlay response token", responseValue(payload, "token")) });
+  }
+  if (operation === "createUser") {
+    const acknowledged = responseValue(payload, "success");
+    if (acknowledged !== true) {
+      throw new OroplayTransferError("OroPlay user creation response is not authoritative.", {
+        operation,
+        code: "invalid_response",
+      });
+    }
+    return Object.freeze({ acknowledged: true });
+  }
+  if (operation === "userBalance" || operation === "deposit") {
+    return Object.freeze({ balance: exactProviderDecimal(responseValue(payload, "balance"), operation) });
+  }
+  if (operation === "withdraw" || operation === "withdrawAll") {
+    const success = responseValue(payload, "success");
+    if (success !== true) {
+      throw new OroplayTransferError("OroPlay transfer response is not authoritative.", {
+        operation,
+        code: "invalid_response",
+      });
+    }
+    return Object.freeze({ acknowledged: true });
+  }
+  if (operation === "balanceHistory") {
+    const history = responseValue(payload, "history");
+    if (!Array.isArray(history)) {
+      throw new OroplayTransferError("OroPlay response is missing balance history.", {
+        operation,
+        code: "invalid_response",
+      });
+    }
+    return Object.freeze({ history });
+  }
+  if (operation === "launchGame") {
+    const launchUrl = requireText("OroPlay launch URL", responseValue(payload, "launchUrl"));
+    let parsed;
     try {
-      result = await requestCandidate(config, candidate, options);
-    } catch (error) {
-      attempts.push(buildAttemptDetails(candidate, null, error));
-      continue;
+      parsed = new URL(launchUrl);
+    } catch {
+      throw new OroplayTransferError("OroPlay launch URL is invalid.", { operation, code: "invalid_response" });
     }
+    if (parsed.protocol !== "https:") {
+      throw new OroplayTransferError("OroPlay launch URL is invalid.", { operation, code: "invalid_response" });
+    }
+    return Object.freeze({ launchUrl });
+  }
+  throw new OroplayTransferError("Unsupported OroPlay operation.", { operation, code: "invalid_request" });
+}
 
-    const attempt = buildAttemptDetails(candidate, result, null);
-    attempts.push(attempt);
-    if (result.response && result.response.ok) {
-      return { ...result, endpoint: candidate, attempts };
+async function defaultTransport(url, options) {
+  return fetch(url, options);
+}
+
+class OroplayProductionTransferClient {
+  constructor(options = {}) {
+    this.config = buildConfig(options);
+    this.transport = options.transport || defaultTransport;
+    if (typeof this.transport !== "function") {
+      throw new OroplayTransferError("OroPlay transport must be a function.", { code: "invalid_configuration" });
     }
   }
 
-  throw new OroplayTransferError(`No candidate endpoint succeeded for ${endpointName}.`, {
-    endpointName,
-    attempts,
-  });
-}
+  async request(operation, { token, query, body } = {}) {
+    const endpoint = ENDPOINTS[operation];
+    if (!endpoint) throw new OroplayTransferError("Unsupported OroPlay operation.", { operation });
+    const url = new URL(`${this.config.baseUrl}/${endpoint}`);
+    for (const [key, value] of Object.entries(query || {})) url.searchParams.set(key, String(value));
+    const mutation = MUTATION_OPERATIONS.has(operation);
+    const maxRetries = SAFE_READ_RETRIES[operation] || 0;
 
-function resolveToken(payload) {
-  if (!payload || typeof payload !== "object") return null;
-  return (
-    String(
-      firstDefined(
-        payload.access_token,
-        payload.accessToken,
-        payload.token,
-        payload.authToken,
-        payload.data && payload.data.access_token,
-        payload.data && payload.data.accessToken,
-        payload.data && payload.data.token,
-        payload.result && payload.result.token,
-        payload.result && payload.result.access_token
-      ) || ""
-    ).trim() || null
-  );
-}
-
-function normalizeGameList(payload, fallbackVendorCode = "") {
-  const rows = normalizeListPayload(payload);
-  return rows
-    .map((row) => ({
-      raw: row,
-      code: String(firstDefined(row && row.gameCode, row && row.game_code, row && row.code, row && row.id, row && row.gameId) || "").trim(),
-      name: String(firstDefined(row && row.gameName, row && row.game_name, row && row.name, row && row.title) || "").trim(),
-      vendorCode: String(firstDefined(row && row.vendorCode, row && row.vendor_code, row && row.providerCode, row && row.provider_code, row && row.vendor, fallbackVendorCode) || "").trim(),
-      category: String(firstDefined(row && row.category, row && row.type, row && row.gameType, row && row.game_type) || "").trim(),
-      gameType: String(firstDefined(row && row.gameType, row && row.game_type, row && row.type, row && row.category) || "").trim(),
-      thumbnail: String(firstDefined(row && row.thumbnail, row && row.thumbnailUrl, row && row.thumbnail_url, row && row.imageUrl, row && row.image_url, row && row.image, row && row.icon, row && row.iconUrl) || "").trim(),
-      isNew: Boolean(firstDefined(row && row.isNew, row && row.is_new, row && row.new)),
-      status: String(firstDefined(row && row.status, row && row.state, row && row.gameStatus, row && row.game_status) || "").trim(),
-      launchable:
-        firstDefined(row && row.launchable, row && row.isLaunchable, row && row.enabled, row && row.isEnabled, row && row.active, row && row.isActive, row && row.status, row && row.state) === undefined
-          ? undefined
-          : isLaunchableStatus(firstDefined(row && row.launchable, row && row.isLaunchable, row && row.enabled, row && row.isEnabled, row && row.active, row && row.isActive, row && row.status, row && row.state)),
-    }))
-    .filter((row) => row.code);
-}
-
-function normalizeVendorList(payload) {
-  const rows = normalizeListPayload(payload);
-  return rows
-    .map((row) => ({
-      raw: row,
-      code: String(firstDefined(row && row.vendorCode, row && row.vendor_code, row && row.code, row && row.id, row && row.providerCode) || "").trim(),
-      name: String(firstDefined(row && row.vendorName, row && row.vendor_name, row && row.name, row && row.title) || "").trim(),
-      status: String(firstDefined(row && row.status, row && row.state, row && row.vendorStatus, row && row.vendor_status) || "").trim(),
-      enabled:
-        firstDefined(row && row.enabled, row && row.isEnabled, row && row.active, row && row.isActive, row && row.status, row && row.state) === undefined
-          ? undefined
-          : isEnabledFlag(firstDefined(row && row.enabled, row && row.isEnabled, row && row.active, row && row.isActive, row && row.status, row && row.state)),
-    }))
-    .filter((row) => row.code);
-}
-
-function normalizeBalance(payload) {
-  if (payload === null || payload === undefined) return null;
-
-  if (typeof payload === "number") {
-    return Number.isFinite(payload) ? payload : null;
-  }
-
-  if (typeof payload === "string") {
-    const numeric = Number(payload);
-    return Number.isFinite(numeric) ? numeric : null;
-  }
-
-  if (typeof payload !== "object") return null;
-
-  const value = firstDefined(
-    payload.balance,
-    payload.availableBalance,
-    payload.currentBalance,
-    payload.walletBalance,
-    payload.credit,
-    payload.amount,
-    payload.message
-  );
-
-  if (value === null || value === undefined) return null;
-
-  if (typeof value === "object") {
-    return normalizeBalance(value);
-  }
-
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function normalizeHistory(payload) {
-  const rows = normalizeListPayload(payload);
-  return rows.map((row) => ({
-    raw: row,
-    transactionId: String(firstDefined(row && row.transactionId, row && row.transaction_id, row && row.id, row && row.refId, row && row.referenceId) || "").trim(),
-    gameCode: String(firstDefined(row && row.gameCode, row && row.game_code, row && row.code) || "").trim(),
-    amount: Number(firstDefined(row && row.amount, row && row.betAmount, row && row.winAmount, row && row.transactionAmount, row && row.value) || 0),
-    createdAt: String(firstDefined(row && row.createdAt, row && row.created_at, row && row.time, row && row.timestamp) || "").trim(),
-    status: String(firstDefined(row && row.status, row && row.result) || "").trim(),
-  }));
-}
-
-function createOroplayTransferClient(overrides = {}) {
-  const config = buildConfig(overrides);
-  return {
-    config: Object.freeze({ ...config, clientSecret: maskSecret(config.clientSecret), clientId: maskSecret(config.clientId) }),
-    rawConfig: config,
-    maskToken,
-    maskSecret,
-    summarizeResponsePayload,
-    async createToken() {
-      const result = await requestWithFallback(config, "token", {
-        method: "POST",
-        body: buildTokenBody(config),
-      });
-      const token = resolveToken(result.payload);
-      if (!token) {
-        throw new OroplayTransferError("OroPlay token response did not include a usable token.", {
-          endpoint: result.endpoint,
-          response: summarizeResponsePayload(result.payload),
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
+      try {
+        const response = await this.transport(url.toString(), {
+          method: body === undefined ? "GET" : "POST",
+          headers: buildHeaders(this.config, token),
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
         });
+        if (!response || typeof response.ok !== "boolean" || !Number.isSafeInteger(response.status)) {
+          throw new TypeError("invalid transport response");
+        }
+        if (!response.ok) {
+          throw new OroplayTransferError("OroPlay rejected the request.", {
+            operation,
+            classification: "terminal",
+            httpStatus: response.status,
+            code: "provider_http_error",
+          });
+        }
+        const text = await readBoundedText(response, this.config.maxResponseBytes);
+        return Object.freeze({
+          operation,
+          endpoint,
+          httpStatus: response.status,
+          ...validateResponse(operation, parseResponse(text, operation)),
+        });
+      } catch (error) {
+        if (error instanceof OroplayTransferError) {
+          if (!mutation || error.classification === "unknown_outcome" ||
+              error.code === "provider_rejected") {
+            throw error;
+          }
+          throw new OroplayTransferError("OroPlay mutation response was not authoritative.", {
+            operation,
+            classification: "unknown_outcome",
+            httpStatus: error.httpStatus,
+            code: error.code,
+          });
+        }
+        const timedOut = controller.signal.aborted || (error && error.name === "AbortError");
+        if (!mutation && attempt < maxRetries) continue;
+        throw new OroplayTransferError(
+          timedOut ? "OroPlay request timed out." : "OroPlay transport failed.",
+          {
+            operation,
+            classification: mutation ? "unknown_outcome" : "retryable_read_only",
+            code: timedOut ? "timeout" : "transport_error",
+          }
+        );
+      } finally {
+        clearTimeout(timeout);
       }
-      return {
-        endpoint: result.endpoint,
-        token,
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async getAgentBalance(token) {
-      const result = await requestWithFallback(config, "agentBalance", {
-        method: "GET",
-        token,
-      });
-      return {
-        endpoint: result.endpoint,
-        balance: normalizeBalance(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async getVendorList(token) {
-      const result = await requestWithFallback(config, "vendorList", {
-        method: "GET",
-        token,
-      });
-      return {
-        endpoint: result.endpoint,
-        vendors: normalizeVendorList(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async getGameList(token, vendorCode) {
-      const normalizedVendorCode = String(vendorCode || "").trim();
-      if (!normalizedVendorCode) {
-        throw new OroplayTransferError("vendorCode is required for OroPlay games/list.");
-      }
-      const result = await requestWithFallback(config, "gameList", {
-        method: "POST",
-        token,
-        body: {
-          vendorCode: normalizedVendorCode,
-          language: "en",
-        },
-      });
-      return {
-        endpoint: result.endpoint,
-        vendorCode: normalizedVendorCode,
-        games: normalizeGameList(result.payload, normalizedVendorCode),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async createPlayer(token, player) {
-      const result = await requestWithFallback(config, "createPlayer", {
-        method: "POST",
-        token,
-        body: buildPlayerBody(config, player),
-      });
-      return {
-        endpoint: result.endpoint,
-        payload: summarizeResponsePayload(result.payload),
-        playerId: String(firstDefined(result.payload && result.payload.playerId, result.payload && result.payload.playerCode, result.payload && result.payload.userName, result.payload && result.payload.username, player.username) || player.username),
-        username: player.username,
-      };
-    },
-    async depositToPlayer(token, player, amount) {
-      const result = await requestWithFallback(config, "depositToPlayer", {
-        method: "POST",
-        token,
-        body: buildDepositBody(config, player, amount, token),
-      });
-      return {
-        endpoint: result.endpoint,
-        balance: normalizeBalance(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async launchGame(token, player, game) {
-      const result = await requestWithFallback(config, "launchGame", {
-        method: "POST",
-        token,
-        body: buildLaunchBody(config, player, game, token),
-      });
-      return {
-        endpoint: result.endpoint,
-        launchUrl: String(firstDefined(
-          result.payload && result.payload.launchUrl,
-          result.payload && result.payload.launch_url,
-          result.payload && result.payload.url,
-          result.payload && result.payload.link,
-          typeof (result.payload && result.payload.message) === "string" ? result.payload.message : null
-        ) || "").trim(),
-        sessionId: String(firstDefined(result.payload && result.payload.sessionId, result.payload && result.payload.session_id, result.payload && result.payload.transactionId) || "").trim(),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async getUserBalance(token, player) {
-      const result = await requestWithFallback(config, "userBalance", {
-        method: "POST",
-        token,
-        body: {
-          userCode: player.username,
-        },
-      });
-      return {
-        endpoint: result.endpoint,
-        balance: normalizeBalance(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async getBettingHistory(token, player) {
-      const result = await requestWithFallback(config, "bettingHistory", {
-        method: "POST",
-        token,
-        body: {
-          startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, ""),
-          limit: 10,
-        },
-      });
-      return {
-        endpoint: result.endpoint,
-        history: normalizeHistory(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-    async withdrawAll(token, player, balance) {
-      const result = await requestWithFallback(config, "withdrawAll", {
-        method: "POST",
-        token,
-        body: buildWithdrawAllBody(config, player, token, balance),
-      });
-      return {
-        endpoint: result.endpoint,
-        balance: normalizeBalance(result.payload),
-        payload: summarizeResponsePayload(result.payload),
-      };
-    },
-  };
+    }
+    throw new OroplayTransferError("OroPlay request failed.", { operation });
+  }
+
+  createToken() {
+    return this.request("createToken", {
+      body: { clientId: this.config.clientId, clientSecret: this.config.clientSecret },
+    });
+  }
+
+  createUser(token, user) {
+    return this.request("createUser", {
+      token: requireText("token", token),
+      body: { userCode: userCode(user) },
+    });
+  }
+
+  createPlayer(token, player) {
+    return this.createUser(token, player);
+  }
+
+  getUserBalance(token, user) {
+    return this.request("userBalance", {
+      token: requireText("token", token),
+      query: { userCode: userCode(user) },
+    });
+  }
+
+  deposit(token, user, amount, providerOrderNo) {
+    return this.request("deposit", {
+      token: requireText("token", token),
+      body: {
+        userCode: userCode(user),
+        amount: normalizeTransferAmount(amount).toFixed(2),
+        orderNo: requireProviderOrderNo(providerOrderNo),
+      },
+    });
+  }
+
+  depositToPlayer(token, player, amount, providerOrderNo) {
+    return this.deposit(token, player, amount, providerOrderNo);
+  }
+
+  withdraw(token, user, amount, providerOrderNo) {
+    return this.request("withdraw", {
+      token: requireText("token", token),
+      body: {
+        userCode: userCode(user),
+        amount: normalizeTransferAmount(amount).toFixed(2),
+        orderNo: requireProviderOrderNo(providerOrderNo),
+      },
+    });
+  }
+
+  withdrawAll(token, user, providerOrderNo) {
+    return this.request("withdrawAll", {
+      token: requireText("token", token),
+      body: { userCode: userCode(user), orderNo: requireProviderOrderNo(providerOrderNo) },
+    });
+  }
+
+  getBalanceHistory(token, user) {
+    return this.request("balanceHistory", {
+      token: requireText("token", token),
+      query: { userCode: userCode(user) },
+    });
+  }
+
+  launchGame(token, user, game) {
+    return this.request("launchGame", {
+      token: requireText("token", token),
+      body: {
+        userCode: userCode(user),
+        vendorCode: requireIdentifier("vendorCode", game && game.vendorCode),
+        gameCode: requireIdentifier("gameCode", game && (game.gameCode || game.code)),
+        language: requireIdentifier("language", (game && game.language) || "en"),
+      },
+    });
+  }
+
+  getAgentBalance() {
+    throw new OroplayTransferError("Agent balance is outside the approved transfer-client contract.");
+  }
+
+  getVendorList() {
+    throw new OroplayTransferError("Vendor catalog is outside the approved transfer-client contract.");
+  }
+
+  getGameList() {
+    throw new OroplayTransferError("Game catalog is outside the approved transfer-client contract.");
+  }
+
+  getBettingHistory() {
+    throw new OroplayTransferError("Betting history is outside the approved transfer-client contract.");
+  }
+}
+
+function createOroplayTransferClient(options) {
+  return new OroplayProductionTransferClient(options);
+}
+
+function maskSecret() {
+  return "[redacted]";
+}
+
+function maskToken() {
+  return "[redacted]";
 }
 
 module.exports = {
+  ENDPOINTS,
+  MAX_RESPONSE_BYTES,
+  OroplayProductionTransferClient,
   OroplayTransferError,
   createOroplayTransferClient,
   maskSecret,
   maskToken,
-  maskDiagnosticText,
-  normalizeBalance,
-  normalizeGameList,
-  normalizeHistory,
-  normalizeVendorList,
-  summarizeResponsePayload,
 };
