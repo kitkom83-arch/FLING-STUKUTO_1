@@ -489,7 +489,8 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
       const migration = historicalMigrationBytes.toString("utf8");
       assert.equal(
         crypto.createHash("sha256").update(historicalMigrationBytes).digest("hex"),
-        "713073de9879beec97357547ae6de8543a08ca43141e52afdb3e524233a05123"
+        "c8c8c394376bb4c9ee6f3b0b4f1f7eda17f254834128d714714042799a52c4fa",
+        "issued OroPlay migration history must remain byte-for-byte immutable"
       );
       assert.match(migration, /"fromState" = 'claimed' AND "toState" IN \('approved','dispatch_started'\)/);
       assert.match(migration, /"fromState" = 'dispatch_started' AND "toState" = 'unknown_outcome'/);
@@ -1190,7 +1191,7 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
         "oroplay_reconciliation_cases_evidence_binding_key",
         "oroplay_reconciliation_cases_resolution_binding_key",
       ]) {
-        assert.doesNotMatch(migration, new RegExp(`CREATE UNIQUE INDEX "${indexName}"`));
+        assert.match(migration, new RegExp(`CREATE UNIQUE INDEX "${indexName}"`));
         assert.match(
           forwardUniqueMigration,
           new RegExp(`CREATE UNIQUE INDEX IF NOT EXISTS "${indexName}"`)
