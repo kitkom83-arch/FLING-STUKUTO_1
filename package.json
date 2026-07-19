@@ -509,6 +509,10 @@
     "smoke:oroplay-controlled-launch-check": "node src/local-smoke-tests/controlledLaunchCheckSmoke.js",
     "smoke:oroplay-rate-limit-cooldown": "node src/local-smoke-tests/oroplayRateLimitCooldownSmoke.js",
     "smoke:oroplay-shared-token-launch-only": "node src/local-smoke-tests/oroplaySharedTokenLaunchOnlySmoke.js",
+    "smoke:oroplay-transfer-persistence:contract": "node src/local-smoke-tests/oroplayTransferPersistenceContractSmoke.js",
+    "smoke:oroplay-transfer-persistence:service": "node src/local-smoke-tests/oroplayTransferPersistenceServiceSmoke.js",
+    "test:db:safety:oro4:plan": "node src/db-safety-tests/oroplayTransferPersistencePlan.js",
+    "test:db:safety:oro4:rehearsal": "node src/db-safety-tests/oroplayTransferPersistenceDbSuite.js",
     "smoke:ui": "node src/local-smoke-tests/seedPlaywrightLocalGameUi.js && node src/local-smoke-tests/ensurePlaywrightMemberAuth.js && playwright test tests/admin-reports-menu.spec.js tests/member-guest-menu.spec.js tests/member-signed-in-readonly.spec.js tests/member-signed-in-local-mock-game.spec.js --reporter=line --workers=1"
   },
   "prisma": {

@@ -40,6 +40,8 @@ const RELATED_FILES = [
   "src/game-provider-mock/oroplaySeamlessContract.js",
   "src/game-provider-mock/oroplaySeamlessMockHarness.js",
   "src/local-smoke-tests/oroplaySeamlessContractSmoke.js",
+  "src/local-smoke-tests/oroplayTransferPersistenceContractSmoke.js",
+  "src/local-smoke-tests/oroplayTransferPersistenceServiceSmoke.js",
   "src/game-provider-mock/oroplayCallbackBoundary.js",
   "src/local-smoke-tests/oroplayCallbackBoundarySmoke.js",
   "src/game-provider-mock/oroplayCallbackStubContract.js",
@@ -2087,6 +2089,7 @@ const summary = [
   { key: "codeCenterRewardWalletRuntime", label: "code-center-reward-wallet-runtime", status: "PENDING" },
   { key: "paymentProviderContract", label: "payment-provider-contract", status: "PENDING" },
   { key: "oroplaySeamlessContract", label: "oroplay-seamless-contract", status: "PENDING" },
+  { key: "oroplayTransferPersistence", label: "oroplay-transfer-persistence", status: "PENDING" },
   { key: "oroplayCallbackBoundary", label: "oroplay-callback-boundary", status: "PENDING" },
   { key: "oroplayCallbackStub", label: "oroplay-callback-stub", status: "PENDING" },
   { key: "oroplayCallbackReadiness", label: "oroplay-callback-readiness", status: "PENDING" },
@@ -2617,6 +2620,18 @@ const steps = [
     name: "node --check oroplaySeamlessContractSmoke",
     command: nodeCommand,
     args: ["--check", "src/local-smoke-tests/oroplaySeamlessContractSmoke.js"],
+    summaryKey: "syntax",
+  },
+  {
+    name: "node --check oroplayTransferPersistenceContractSmoke",
+    command: nodeCommand,
+    args: ["--check", "src/local-smoke-tests/oroplayTransferPersistenceContractSmoke.js"],
+    summaryKey: "syntax",
+  },
+  {
+    name: "node --check oroplayTransferPersistenceServiceSmoke",
+    command: nodeCommand,
+    args: ["--check", "src/local-smoke-tests/oroplayTransferPersistenceServiceSmoke.js"],
     summaryKey: "syntax",
   },
   {
@@ -4955,6 +4970,12 @@ const steps = [
     command: npmCommand,
     args: npmArgs(["run", "smoke:oroplay-seamless-contract"]),
     summaryKey: "oroplaySeamlessContract",
+  },
+  {
+    name: "npm run smoke:oroplay-transfer-persistence:service",
+    command: npmCommand,
+    args: npmArgs(["run", "smoke:oroplay-transfer-persistence:service"]),
+    summaryKey: "oroplayTransferPersistence",
   },
   {
     name: "npm run smoke:oroplay-callback-boundary",

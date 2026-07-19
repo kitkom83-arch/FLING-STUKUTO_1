@@ -56,6 +56,10 @@ model Site {
   codeCenterCodes     CodeCenterCode[]
   codeRedeemLogs      CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
+  oroplayApprovalEnvelopes OroplayApprovalEnvelope[]
+  oroplayTransferOrders OroplayTransferOrder[]
+  oroplayUserTransferGuards OroplayUserTransferGuard[]
+  oroplayKillSwitches OroplayKillSwitch[]
 
   @@map("sites")
 }
@@ -206,7 +210,11 @@ model User {
   memberRewards        MemberReward[]
   codeRedeemLogs       CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
+  oroplayApprovalEnvelopes OroplayApprovalEnvelope[]
+  oroplayTransferOrders OroplayTransferOrder[]
+  oroplayUserTransferGuard OroplayUserTransferGuard?
 
+  @@unique([siteId, id])
   @@unique([siteId, phone])
   @@unique([siteId, username])
   @@index([siteId])
@@ -842,4 +850,334 @@ model MemberRewardWalletEntry {
   @@index([status])
   @@index([sourceType, sourceId])
   @@map("member_reward_wallet_entries")
+}
+
+model OroplayApprovalEnvelope {
+  id                String   @id @default(cuid())
+  siteId            String
+  userId            String
+  operation         String
+  businessReference String
+  amount            Decimal  @db.Decimal(18, 2)
+  currency          String
+  maxPreDispatchAttempts Int
+  digest            String   @unique
+  approvedBy        String
+  issuedAt          DateTime
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  site              Site     @relation(fields: [siteId], references: [id])
+  user              User     @relation(fields: [siteId, userId], references: [siteId, id])
+  use               OroplayApprovalEnvelopeUse?
+  revocation        OroplayApprovalEnvelopeRevocation?
+  orders            OroplayTransferOrder[]
+
+  @@unique([siteId, userId, id])
+  @@unique([siteId, userId, id, digest])
+  @@unique([siteId, userId, digest])
+  @@index([siteId, userId])
+  @@map("oroplay_approval_envelopes")
+}
+
+model OroplayApprovalEnvelopeUse {
+  id         String   @id @default(cuid())
+  siteId     String
+  userId     String
+  envelopeId String   @unique
+  envelopeDigest String
+  orderId    String   @unique
+  usedAt     DateTime @default(now())
+  envelope   OroplayApprovalEnvelope @relation(fields: [siteId, userId, envelopeId, envelopeDigest], references: [siteId, userId, id, digest])
+  order      OroplayTransferOrder @relation("ConsumedApprovalUse", fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  boundOrder OroplayTransferOrder? @relation("BoundApprovalUse")
+
+  @@unique([siteId, userId, orderId, id, envelopeDigest])
+  @@map("oroplay_approval_envelope_uses")
+}
+
+model OroplayApprovalEnvelopeRevocation {
+  id         String   @id @default(cuid())
+  siteId     String
+  userId     String
+  envelopeId String   @unique
+  revokedBy  String
+  reasonCode String
+  revokedAt  DateTime @default(now())
+  envelope   OroplayApprovalEnvelope @relation(fields: [siteId, userId, envelopeId], references: [siteId, userId, id])
+
+  @@map("oroplay_approval_envelope_revocations")
+}
+
+model OroplayTransferOrder {
+  id                String   @id @default(cuid())
+  siteId            String
+  userId            String
+  intentKey         String   @unique
+  provider          String
+  orderNo           String
+  operation         String
+  businessReference String
+  amount            Decimal  @db.Decimal(18, 2)
+  currency          String
+  approvalDigest    String
+  approvalUseId     String   @unique
+  maxPreDispatchAttempts Int
+  state             String
+  transitionSeq     Int      @default(0)
+  version           Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  site              Site     @relation(fields: [siteId], references: [id])
+  user              User     @relation(fields: [siteId, userId], references: [siteId, id])
+  approval          OroplayApprovalEnvelope @relation(fields: [siteId, userId, approvalDigest], references: [siteId, userId, digest])
+  approvalUse       OroplayApprovalEnvelopeUse @relation("BoundApprovalUse", fields: [siteId, userId, id, approvalUseId, approvalDigest], references: [siteId, userId, orderId, id, envelopeDigest])
+  consumedUse       OroplayApprovalEnvelopeUse? @relation("ConsumedApprovalUse")
+  attempts          OroplayTransferAttempt[]
+  transitions       OroplayTransferStateTransition[]
+  evidence          OroplayExecutionEvidence[]
+  reconciliationCases OroplayReconciliationCase[]
+  authoritativeHistoryEvidence OroplayAuthoritativeHistoryEvidence[]
+  guards            OroplayUserTransferGuard[]
+
+  @@unique([siteId, userId, id])
+  @@unique([id, version])
+  @@unique([provider, orderNo])
+  @@index([siteId, userId, state])
+  @@index([state, createdAt, id])
+  @@map("oroplay_transfer_orders")
+}
+
+model OroplayTransferAttempt {
+  id                  String   @id @default(cuid())
+  siteId              String
+  userId              String
+  orderId             String
+  attemptNo           Int
+  state               String
+  claimToken          String   @unique
+  claimedBy           String
+  leaseExpiresAt      DateTime
+  dispatchStartedAt   DateTime?
+  unknownOutcomeAt    DateTime?
+  concludedAt         DateTime?
+  releasedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  order               OroplayTransferOrder @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  transitions         OroplayTransferStateTransition[]
+  evidence            OroplayExecutionEvidence[]
+
+  @@unique([siteId, userId, orderId, id])
+  @@unique([orderId, attemptNo])
+  @@index([orderId, state])
+  @@map("oroplay_transfer_attempts")
+}
+
+model OroplayTransferStateTransition {
+  id          String   @id @default(cuid())
+  siteId      String
+  userId      String
+  orderId     String
+  attemptId   String?
+  attemptSequence Int?
+  sequence    Int
+  fromState   String?
+  toState     String
+  reasonCode  String
+  actor       String
+  createdAt   DateTime @default(now())
+  order       OroplayTransferOrder @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  attempt     OroplayTransferAttempt? @relation(fields: [siteId, userId, orderId, attemptId], references: [siteId, userId, orderId, id])
+
+  @@unique([orderId, sequence])
+  @@index([attemptId])
+  @@map("oroplay_transfer_state_transitions")
+}
+
+model OroplayExecutionEvidence {
+  id             String   @id @default(cuid())
+  siteId         String
+  userId         String
+  orderId        String
+  attemptId      String?
+  sequence       Int
+  kind           String
+  statusCode     String?
+  httpStatus     Int?
+  providerReference String?
+  requestHash    String?
+  responseHash   String?
+  errorClass     String?
+  summary        String?
+  classification String?
+  sourceCode     String?
+  correlationHash String?
+  duplicateCount Int?
+  createdAt      DateTime @default(now())
+  order          OroplayTransferOrder @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  attempt        OroplayTransferAttempt? @relation(fields: [siteId, userId, orderId, attemptId], references: [siteId, userId, orderId, id])
+
+  @@unique([orderId, sequence])
+  @@index([attemptId])
+  @@map("oroplay_execution_evidence")
+}
+
+model OroplayReconciliationCase {
+  id              String   @id @default(cuid())
+  siteId          String
+  userId          String
+  orderId         String
+  evidenceId      String   @unique
+  classification  String
+  state           String
+  transitionSeq   Int      @default(0)
+  version         Int      @default(0)
+  retryAllowed    Boolean  @default(false)
+  compensationAllowed Boolean @default(false)
+  resolutionDecisionId String? @unique
+  openedAt        DateTime @default(now())
+  resolvedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  order           OroplayTransferOrder @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  evidence        OroplayAuthoritativeHistoryEvidence @relation(fields: [siteId, userId, orderId, evidenceId], references: [siteId, userId, orderId, id])
+  transitions     OroplayReconciliationTransition[]
+  decisions       OroplayReconciliationResolutionDecision[] @relation("CaseDecisions")
+  resolutionDecision OroplayReconciliationResolutionDecision? @relation("SelectedResolutionDecision", fields: [id, resolutionDecisionId], references: [caseId, id])
+
+  @@unique([id, version])
+  @@unique([siteId, userId, orderId, id])
+  @@index([orderId, state])
+  @@map("oroplay_reconciliation_cases")
+}
+
+model OroplayReconciliationTransition {
+  id             String   @id @default(cuid())
+  siteId         String
+  userId         String
+  orderId        String
+  caseId         String
+  sequence       Int
+  fromState      String?
+  toState        String
+  classification String
+  reasonCode     String
+  actor          String
+  createdAt      DateTime @default(now())
+  case           OroplayReconciliationCase @relation(fields: [siteId, userId, orderId, caseId], references: [siteId, userId, orderId, id])
+
+  @@unique([caseId, sequence])
+  @@map("oroplay_reconciliation_transitions")
+}
+
+model OroplayAuthoritativeHistoryEvidence {
+  id         String   @id @default(cuid())
+  siteId     String
+  userId     String
+  orderId    String
+  status     String
+  reasonCode String?
+  createdAt  DateTime @default(now())
+  order      OroplayTransferOrder @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+  records    OroplayAuthoritativeHistoryRecord[]
+  case       OroplayReconciliationCase?
+
+  @@unique([siteId, userId, orderId, id])
+  @@index([orderId, createdAt])
+  @@map("oroplay_authoritative_history_evidence")
+}
+
+model OroplayAuthoritativeHistoryRecord {
+  id               String   @id @default(cuid())
+  siteId           String
+  userId           String
+  orderId          String
+  evidenceId       String
+  sequence         Int
+  providerOrderNo  String
+  outcome          String
+  amount           Decimal  @db.Decimal(18, 2)
+  currency         String
+  evidenceHash     String
+  evidence         OroplayAuthoritativeHistoryEvidence @relation(fields: [siteId, userId, orderId, evidenceId], references: [siteId, userId, orderId, id])
+
+  @@unique([evidenceId, sequence])
+  @@map("oroplay_authoritative_history_records")
+}
+
+model OroplayReconciliationResolutionDecision {
+  id          String   @id @default(cuid())
+  siteId      String
+  userId      String
+  orderId     String
+  caseId      String
+  outcome     String
+  approvedBy  String
+  reasonCode  String
+  approvedAt  DateTime
+  createdAt   DateTime @default(now())
+  case        OroplayReconciliationCase @relation("CaseDecisions", fields: [siteId, userId, orderId, caseId], references: [siteId, userId, orderId, id])
+  selectedByCase OroplayReconciliationCase? @relation("SelectedResolutionDecision")
+
+  @@unique([caseId, id])
+  @@index([caseId])
+  @@map("oroplay_reconciliation_resolution_decisions")
+}
+
+model OroplayUserTransferGuard {
+  id            String   @id @default(cuid())
+  siteId        String
+  userId        String
+  active        Boolean  @default(false)
+  reasonCode    String?
+  orderId       String?
+  transitionSeq Int      @default(0)
+  activatedAt   DateTime?
+  clearedAt     DateTime?
+  clearedBy     String?
+  clearReason   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  site          Site     @relation(fields: [siteId], references: [id])
+  user          User     @relation(fields: [siteId, userId], references: [siteId, id])
+  order         OroplayTransferOrder? @relation(fields: [siteId, userId, orderId], references: [siteId, userId, id])
+
+  @@unique([siteId, userId])
+  @@index([siteId, userId, active])
+  @@map("oroplay_user_transfer_guards")
+}
+
+model OroplayKillSwitch {
+  id            String   @id @default(cuid())
+  siteId        String?
+  scope         String
+  scopeKey      String   @unique
+  operation     String?
+  state         String
+  transitionSeq Int      @default(0)
+  reasonCode    String
+  changedBy     String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  site          Site?    @relation(fields: [siteId], references: [id])
+  transitions   OroplayKillSwitchTransition[]
+
+  @@index([siteId, operation])
+  @@unique([id, transitionSeq])
+  @@map("oroplay_kill_switches")
+}
+
+model OroplayKillSwitchTransition {
+  id           String   @id @default(cuid())
+  killSwitchId String
+  sequence     Int
+  fromState    String?
+  toState      String
+  reasonCode   String
+  actor        String
+  createdAt    DateTime @default(now())
+  killSwitch   OroplayKillSwitch @relation(fields: [killSwitchId], references: [id])
+
+  @@unique([killSwitchId, sequence])
+  @@map("oroplay_kill_switch_transitions")
 }
