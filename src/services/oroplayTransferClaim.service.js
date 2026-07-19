@@ -289,6 +289,83 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
     });
   }
 
+  async function recoverStaleDispatchStarted({ orderId, actor }) {
+    if (!orderId) throw new Error("orderId is required.");
+    if (!actor) throw new Error("actor is required.");
+    return prisma.$transaction(async (tx) => {
+      const candidate = await tx.oroplayTransferOrder.findUnique({ where: { id: orderId } });
+      if (!candidate) throw new Error("transfer order not found.");
+      const attemptCandidate = await tx.oroplayTransferAttempt.findFirst({
+        where: { orderId },
+        orderBy: { attemptNo: "desc" },
+        select: { id: true },
+      });
+      if (!attemptCandidate) throw new Error("transfer order has no durable attempt.");
+
+      const guard = await lockUserGuard(tx, sql, candidate.siteId, candidate.userId);
+      let order = await lockOrder(tx, sql, orderId);
+      const attempt = await lockAttempt(tx, sql, orderId, attemptCandidate.id);
+      if (!guard.active || guard.orderId !== orderId) {
+        throw new Error("the unresolved same-user guard is missing.");
+      }
+      if (!attempt.providerOrderNo) {
+        throw new Error("persisted dispatch attempt lacks its canonical provider identity.");
+      }
+      if (order.state === "unknown_outcome" && attempt.state === "unknown_outcome") {
+        return Object.freeze({
+          orderId,
+          attemptId: attempt.id,
+          providerOrderNo: attempt.providerOrderNo,
+          recovered: false,
+          reconciliationRequired: true,
+        });
+      }
+      if (order.state !== "dispatch_started" || attempt.state !== "dispatch_started" ||
+          !attempt.dispatchStartedAt || !attempt.leaseExpiresAt || attempt.leaseExpiresAt > clock()) {
+        throw new Error("only an expired persisted dispatch can be recovered.");
+      }
+
+      const at = clock();
+      await tx.oroplayTransferAttempt.update({
+        where: { id: attempt.id },
+        data: { state: "unknown_outcome", unknownOutcomeAt: at },
+      });
+      order = await appendOrderTransition(tx, {
+        order,
+        attemptId: attempt.id,
+        attemptSequence: attempt.attemptNo,
+        toState: "unknown_outcome",
+        reasonCode: "stale_dispatch_requires_inquiry",
+        actor,
+      });
+      await appendExecutionEvidence(tx, {
+        order,
+        attemptId: attempt.id,
+        kind: "provider_response",
+        statusCode: "unknown_outcome",
+        classification: "unknown_outcome",
+        sourceCode: "stale_dispatch_recovery",
+        summary: "Expired persisted dispatch requires authoritative reconciliation",
+      });
+      await tx.oroplayUserTransferGuard.update({
+        where: { siteId_userId: { siteId: order.siteId, userId: order.userId } },
+        data: {
+          active: true,
+          reasonCode: "unknown_outcome",
+          orderId,
+          transitionSeq: Number(guard.transitionSeq) + 1,
+        },
+      });
+      return Object.freeze({
+        orderId,
+        attemptId: attempt.id,
+        providerOrderNo: attempt.providerOrderNo,
+        recovered: true,
+        reconciliationRequired: true,
+      });
+    });
+  }
+
   async function markDispatchStartedUnknown({ orderId, attemptId, claimToken, actor }) {
     await markDispatchStarted({
       orderId,
@@ -318,6 +395,7 @@ function createOroplayTransferClaimService(prisma, clock = () => new Date(), opt
     renewPreDispatchLease,
     markDispatchStarted,
     markUnknownOutcome,
+    recoverStaleDispatchStarted,
     markDispatchStartedUnknown,
     enterUnknownOutcomeBeforeDispatch: markDispatchStartedUnknown,
     recordConclusiveAttemptOutcome,

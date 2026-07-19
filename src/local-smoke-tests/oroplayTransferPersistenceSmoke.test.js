@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const Module = require("node:module");
 const path = require("node:path");
@@ -482,9 +483,13 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
     });
 
     await suite.test("requires claimed -> dispatch_started -> unknown_outcome", () => {
-      const migration = fs.readFileSync(
-        path.join(__dirname, "../../prisma/migrations/20260719000000_oro4_transfer_persistence/migration.sql"),
-        "utf8"
+      const historicalMigrationBytes = fs.readFileSync(
+        path.join(__dirname, "../../prisma/migrations/20260719000000_oro4_transfer_persistence/migration.sql")
+      );
+      const migration = historicalMigrationBytes.toString("utf8");
+      assert.equal(
+        crypto.createHash("sha256").update(historicalMigrationBytes).digest("hex"),
+        "713073de9879beec97357547ae6de8543a08ca43141e52afdb3e524233a05123"
       );
       assert.match(migration, /"fromState" = 'claimed' AND "toState" IN \('approved','dispatch_started'\)/);
       assert.match(migration, /"fromState" = 'dispatch_started' AND "toState" = 'unknown_outcome'/);
@@ -594,6 +599,147 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
       const guardFailure = structuredClone(initial);
       await assert.rejects(run(guardFailure, "guard"), /guard update failed/);
       assert.deepEqual(guardFailure, initial);
+    });
+
+    await suite.test("recovers an expired dispatch exactly once and keeps its guard active", async () => {
+      const providerOrderNo = `oro4_${"a".repeat(64)}`;
+      const initial = {
+        guard: {
+          siteId: "site-1",
+          userId: "user-1",
+          orderId: "order-1",
+          active: true,
+          reasonCode: "dispatch_started",
+          transitionSeq: 1,
+        },
+        order: {
+          id: "order-1",
+          siteId: "site-1",
+          userId: "user-1",
+          state: "dispatch_started",
+          version: 3,
+          transitionSeq: 3,
+        },
+        attempt: {
+          id: "attempt-1",
+          orderId: "order-1",
+          attemptNo: 1,
+          state: "dispatch_started",
+          providerOrderNo,
+          dispatchStartedAt: new Date("2026-07-19T09:59:00.000Z"),
+          leaseExpiresAt: new Date("2026-07-19T10:00:00.000Z"),
+        },
+        transitions: [],
+        evidence: [],
+      };
+      const persistent = structuredClone(initial);
+      let transactionQueue = Promise.resolve();
+      const prisma = {
+        oroplayTransferOrder: {
+          findUnique: async () => persistent.order,
+        },
+        oroplayTransferAttempt: {
+          findFirst: async () => ({ id: persistent.attempt.id }),
+        },
+        $transaction: async (callback) => {
+          const previous = transactionQueue;
+          let release;
+          transactionQueue = new Promise((resolve) => {
+            release = resolve;
+          });
+          await previous;
+          const tx = {
+            $queryRaw: async (query) => {
+              if (query.text.includes("oroplay_user_transfer_guards")) return [persistent.guard];
+              if (query.text.includes("oroplay_transfer_orders")) return [persistent.order];
+              if (query.text.includes("oroplay_transfer_attempts")) return [persistent.attempt];
+              return [];
+            },
+            oroplayTransferOrder: {
+              findUnique: async () => persistent.order,
+              update: async ({ data }) => {
+                persistent.order = {
+                  ...persistent.order,
+                  state: data.state,
+                  transitionSeq: data.transitionSeq,
+                  version: persistent.order.version + 1,
+                };
+                return persistent.order;
+              },
+            },
+            oroplayTransferAttempt: {
+              findFirst: async () => ({ id: persistent.attempt.id }),
+              update: async ({ data }) => {
+                persistent.attempt = { ...persistent.attempt, ...data };
+                return persistent.attempt;
+              },
+            },
+            oroplayTransferStateTransition: {
+              create: async ({ data }) => (persistent.transitions.push(data), data),
+            },
+            oroplayExecutionEvidence: {
+              findFirst: async () => (
+                persistent.evidence.length
+                  ? { sequence: persistent.evidence.at(-1).sequence }
+                  : null
+              ),
+              create: async ({ data }) => (persistent.evidence.push(data), data),
+            },
+            oroplayUserTransferGuard: {
+              upsert: async () => persistent.guard,
+              update: async ({ data }) => {
+                persistent.guard = { ...persistent.guard, ...data };
+                return persistent.guard;
+              },
+            },
+          };
+          try {
+            return await callback(tx);
+          } finally {
+            release();
+          }
+        },
+      };
+
+      const beforeExpiry = createOroplayTransferClaimService(
+        prisma,
+        () => new Date("2026-07-19T09:59:59.999Z"),
+        { sql }
+      );
+      await assert.rejects(
+        beforeExpiry.recoverStaleDispatchStarted({ orderId: "order-1", actor: "reconciler-1" }),
+        /only an expired persisted dispatch can be recovered/
+      );
+      assert.deepEqual(persistent, initial);
+
+      const afterExpiry = createOroplayTransferClaimService(
+        prisma,
+        () => new Date("2026-07-19T10:00:00.001Z"),
+        { sql }
+      );
+      const recovered = await Promise.all([
+        afterExpiry.recoverStaleDispatchStarted({ orderId: "order-1", actor: "reconciler-1" }),
+        afterExpiry.recoverStaleDispatchStarted({ orderId: "order-1", actor: "reconciler-2" }),
+      ]);
+      assert.equal(recovered.filter((result) => result.recovered).length, 1);
+      assert.equal(persistent.order.state, "unknown_outcome");
+      assert.equal(persistent.attempt.state, "unknown_outcome");
+      assert.equal(persistent.transitions.length, 1);
+      assert.equal(persistent.evidence.length, 1);
+      assert.ok(recovered.every((result) => result.providerOrderNo === providerOrderNo));
+      assert.equal(persistent.attempt.providerOrderNo, providerOrderNo);
+      assert.equal(persistent.guard.active, true);
+      assert.equal(persistent.guard.orderId, "order-1");
+      assert.equal(persistent.guard.reasonCode, "unknown_outcome");
+      assert.equal(
+        (await afterExpiry.recoverStaleDispatchStarted({
+          orderId: "order-1",
+          actor: "reconciler-3",
+        })).recovered,
+        false
+      );
+      assert.equal(persistent.transitions.length, 1);
+      assert.equal(persistent.evidence.length, 1);
     });
 
     await suite.test("enforces the complete declared transition matrix before writes", async () => {
@@ -775,25 +921,35 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
           return result;
         },
       };
+      const reconciliationEvents = [];
       const service = createOroplayReconciliationService(
         prisma,
         {
-          fetch: async () => ({
-            status: "available",
-            records: [{
-              providerOrderNo: `oro4_${"d".repeat(64)}`,
-              outcome: "succeeded",
-              amount: "100.00",
-              currency: "THB",
-              evidenceHash: "c".repeat(64),
-            }],
-          }),
+          fetch: async () => {
+            reconciliationEvents.push("authoritative_inquiry");
+            return {
+              status: "available",
+              records: [{
+                providerOrderNo: `oro4_${"d".repeat(64)}`,
+                outcome: "succeeded",
+                amount: "100.00",
+                currency: "THB",
+                evidenceHash: "c".repeat(64),
+              }],
+            };
+          },
         },
         () => new Date("2026-07-19T10:00:00.000Z"),
-        { sql }
+        {
+          sql,
+          recoverStaleDispatchStarted: async () => {
+            reconciliationEvents.push("stale_recovery");
+          },
+        }
       );
 
       await service.reconcile("order-1", "reconciler-1");
+      assert.deepEqual(reconciliationEvents, ["stale_recovery", "authoritative_inquiry"]);
       assert.equal(persistent.case.classification, "matched_success");
       assert.equal(persistent.case.state, "open");
       assert.equal(persistent.case.transitionSeq, 2);
@@ -1019,6 +1175,52 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
         migration,
         /WHERE "state" IN \('claimed','dispatch_started','unknown_outcome'\)/
       );
+      const forwardUniqueMigration = fs.readFileSync(
+        path.join(
+          __dirname,
+          "../../prisma/migrations/20260721000000_oroplay_forward_unique_bindings/migration.sql"
+        ),
+        "utf8"
+      );
+      for (const indexName of [
+        "oroplay_transfer_orders_approval_binding_key",
+        "oroplay_approval_envelope_uses_siteId_userId_envelopeId_envelopeDigest_key",
+        "oroplay_approval_envelope_uses_siteId_userId_orderId_key",
+        "oroplay_approval_envelope_revocations_siteId_userId_envelopeId_key",
+        "oroplay_reconciliation_cases_evidence_binding_key",
+        "oroplay_reconciliation_cases_resolution_binding_key",
+      ]) {
+        assert.doesNotMatch(migration, new RegExp(`CREATE UNIQUE INDEX "${indexName}"`));
+        assert.match(
+          forwardUniqueMigration,
+          new RegExp(`CREATE UNIQUE INDEX IF NOT EXISTS "${indexName}"`)
+        );
+      }
+      const providerIdentityMigration = fs.readFileSync(
+        path.join(
+          __dirname,
+          "../../prisma/migrations/20260721010000_oroplay_attempt_provider_order_no_enforcement/migration.sql"
+        ),
+        "utf8"
+      );
+      for (const marker of [
+        "'FM9999999999999990.00'",
+        "cannot derive canonical OroPlay attempt identity from invalid legacy data",
+        "canonical OroPlay attempt identity collision detected",
+        "legacy OroPlay attempt identity differs from its canonical value",
+        'AND a."providerOrderNo" IS NULL',
+        'CREATE UNIQUE INDEX IF NOT EXISTS "oroplay_attempt_provider_order_no_key"',
+        'ALTER COLUMN "providerOrderNo" SET NOT NULL',
+      ]) {
+        assert(
+          providerIdentityMigration.includes(marker),
+          `missing provider identity migration marker ${marker}`
+        );
+      }
+      assert.match(
+        providerIdentityMigration,
+        /'oro4-v1'[\s\S]*?o\."amount"[\s\S]*?'\|attempt:' \|\| a\."attemptNo"::text/
+      );
       const persistenceSource = fs.readFileSync(
         path.join(__dirname, "../services/oroplayPersistenceTransaction.js"),
         "utf8"
@@ -1101,6 +1303,56 @@ test("ORO-4 Gate 1 persistence is deterministic and offline", async (suite) => {
           );
         }
       }
+    });
+
+    await suite.test("rehearses post-dispatch crash recovery without redispatch", async () => {
+      const calls = [];
+      let claimCalls = 0;
+      const executor = {
+        async reset() {
+          calls.push("reset");
+        },
+        async execute(operation) {
+          calls.push(operation);
+          if (operation === "claim_next") {
+            claimCalls += 1;
+            return claimCalls === 1 ? { attemptId: "attempt-1" } : null;
+          }
+          return undefined;
+        },
+        async snapshot() {
+          calls.push("snapshot");
+          return {
+            orderState: "unknown_outcome",
+            states: ["approved", "claimed", "dispatch_started", "unknown_outcome"],
+            activeGuards: 1,
+            activeClaims: 1,
+            providerTransportCalls: 1,
+          };
+        },
+        async disconnect() {
+          calls.push("disconnect");
+        },
+        async reconnect() {
+          calls.push("reconnect");
+        },
+      };
+
+      await CASE_RUNNERS["post-dispatch-crash"](executor, "post-dispatch-crash");
+
+      assert.deepEqual(calls, [
+        "reset",
+        "seed_approved_order",
+        "claim_next",
+        "mark_dispatch_started",
+        "disconnect",
+        "reconnect",
+        "advance_clock_past_lease",
+        "recover_stale_dispatch_started",
+        "claim_next",
+        "snapshot",
+      ]);
+      assert.equal(claimCalls, 2);
     });
 
     await suite.test("prepares every guarded Gate-2 rehearsal without acquiring an executor", () => {

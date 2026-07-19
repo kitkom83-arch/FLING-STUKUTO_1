@@ -43,8 +43,12 @@ function createOroplayReconciliationService(prisma, authoritativeHistory, clock 
     throw new Error("prisma and an authoritative history port are required.");
   }
   const sql = resolveSqlTag(options.sql);
+  const recoverStaleDispatchStarted = options.recoverStaleDispatchStarted;
 
   async function reconcile(orderId, actor) {
+    if (typeof recoverStaleDispatchStarted === "function") {
+      await recoverStaleDispatchStarted({ orderId, actor });
+    }
     return prisma.$transaction(async (tx) => {
       const orderCandidate = await tx.oroplayTransferOrder.findUnique({ where: { id: orderId } });
       if (!orderCandidate) throw new Error("transfer order not found.");

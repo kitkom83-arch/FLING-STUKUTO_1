@@ -177,9 +177,10 @@ async function postDispatchCrash(executor, caseId) {
   await executor.execute("seed_approved_order", { caseId, fixture: FIXTURE });
   await executor.execute("claim_next", { caseId, workerId: FIXTURE.workerA });
   await executor.execute("mark_dispatch_started", { caseId });
-  await executor.execute("record_unknown_outcome", { caseId });
   await executor.disconnect();
   await executor.reconnect();
+  await executor.execute("advance_clock_past_lease", { caseId });
+  await executor.execute("recover_stale_dispatch_started", { caseId });
   exact(
     await executor.execute("claim_next", { caseId, workerId: FIXTURE.workerB }),
     null,
@@ -190,6 +191,7 @@ async function postDispatchCrash(executor, caseId) {
     states: ["approved", "claimed", "dispatch_started", "unknown_outcome"],
     activeGuards: 1,
     activeClaims: 1,
+    providerTransportCalls: 1,
   });
 }
 

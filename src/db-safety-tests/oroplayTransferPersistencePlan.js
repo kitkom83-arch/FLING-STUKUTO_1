@@ -39,7 +39,7 @@ const ORO4_TRANSFER_PERSISTENCE_CASES = Object.freeze([
   }),
   Object.freeze({
     id: "post-dispatch-crash",
-    assertion: "A crash after dispatch_started persists unknown_outcome and cannot create another claim.",
+    assertion: "A crash after provider mutation leaves dispatch_started durable; expiry recovery persists unknown_outcome and cannot create another claim or provider mutation.",
   }),
   Object.freeze({
     id: "unknown-outcome-user-block",

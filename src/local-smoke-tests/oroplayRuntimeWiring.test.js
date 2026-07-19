@@ -260,6 +260,77 @@ test("dispatches only after governance and persists durable uncertainty", async 
   assert.equal(result.reconciliationRequired, true);
 });
 
+test("never mutates a second time after a crash following provider acknowledgement", async () => {
+  const order = {
+    id: "order-crash",
+    siteId: "site-1",
+    userId: "user-1",
+    operation: "deposit",
+    amount: "10.00",
+  };
+  const attempt = {
+    id: "attempt-crash",
+    orderId: order.id,
+    claimToken: "claim-crash",
+    providerOrderNo: PROVIDER_ORDER_NO,
+  };
+  let durableState = "claimed";
+  let providerMutationCalls = 0;
+
+  function createRestartedDispatch() {
+    return createOroplayGovernedTransferDispatch({
+      authorizeRuntime() {},
+      claimService: {
+        async markDispatchStarted() {
+          if (durableState !== "claimed") {
+            throw new Error("only a claimed attempt may cross the dispatch boundary.");
+          }
+          durableState = "dispatch_started";
+          return { order, attempt };
+        },
+        async markUnknownOutcome() {
+          throw new Error("simulated process termination before uncertainty persistence");
+        },
+      },
+      killSwitchService: { async assertTransferAllowed() {} },
+      client: {
+        async deposit() {
+          providerMutationCalls += 1;
+          return { httpStatus: 200 };
+        },
+        async withdraw() {
+          throw new Error("not used");
+        },
+      },
+    });
+  }
+
+  await assert.rejects(
+    createRestartedDispatch().dispatch({
+      order,
+      attempt,
+      claimToken: attempt.claimToken,
+      actor: "worker-1",
+      token: "offline-auth",
+    }),
+    /simulated process termination/
+  );
+  assert.equal(durableState, "dispatch_started");
+  assert.equal(providerMutationCalls, 1);
+
+  await assert.rejects(
+    createRestartedDispatch().dispatch({
+      order,
+      attempt,
+      claimToken: attempt.claimToken,
+      actor: "worker-2",
+      token: "offline-auth",
+    }),
+    /only a claimed attempt/
+  );
+  assert.equal(providerMutationCalls, 1);
+});
+
 test("persists ambiguous provider failure before returning", async () => {
   const events = [];
   const order = {

@@ -35,7 +35,10 @@ function createOroplayProductionComposition({
     prisma,
     authoritativeHistory,
     clock,
-    options
+    {
+      ...options,
+      recoverStaleDispatchStarted: transferClaimService.recoverStaleDispatchStarted,
+    }
   );
   const dispatch = createOroplayGovernedTransferDispatch({
     claimService: transferClaimService,
