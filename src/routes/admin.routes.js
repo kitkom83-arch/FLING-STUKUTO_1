@@ -5,6 +5,7 @@ const { requirePermission } = require("../middleware/adminPermission");
 const adminController = require("../controllers/admin.controller");
 const adminAuditController = require("../controllers/adminAudit.controller");
 const adminPermissionController = require("../controllers/adminPermission.controller");
+const adminGovernanceController = require("../controllers/adminGovernance.controller");
 const adminSiteController = require("../controllers/adminSite.controller");
 const bankAccountController = require("../controllers/bankAccount.controller");
 const bankMockController = require("../controllers/bankMock.controller");
@@ -16,11 +17,15 @@ const codeCenterController = require("../controllers/codeCenter.controller");
 const { adminHasPermission } = require("../services/adminPermission.service");
 const { asyncHandler } = require("../middleware/errorHandler");
 const { fail } = require("../utils/response");
+const { requireCertifiedAdminSlice } = require("../middleware/adminSliceCertification");
 
 const router = express.Router();
 const protectedSite = [adminAuth, siteAccess];
 const can = (permission) => requirePermission(permission);
 const canForSite = (permission) => requirePermission(permission, { siteIdParam: "id" });
+const financialGate = requireCertifiedAdminSlice("financial");
+const rewardsGate = requireCertifiedAdminSlice("rewards");
+const providersGate = requireCertifiedAdminSlice("providers");
 const canAny = (permissions) => async (req, res, next) => {
   try {
     for (const permission of permissions) {
@@ -141,6 +146,22 @@ router.delete(
   canAny(["admin.schedule.override", "admin.manage"]),
   asyncHandler(adminPermissionController.deleteWorkScheduleOverride)
 );
+router.get("/governance/requests", protectedSite, asyncHandler(adminGovernanceController.listRequests));
+router.get(
+  "/governance/requests/:requestId",
+  protectedSite,
+  asyncHandler(adminGovernanceController.getRequest)
+);
+router.post(
+  "/governance/requests/:requestId/approve",
+  protectedSite,
+  asyncHandler(adminGovernanceController.approveRequest)
+);
+router.post(
+  "/governance/requests/:requestId/reject",
+  protectedSite,
+  asyncHandler(adminGovernanceController.rejectRequest)
+);
 router.get("/logs", protectedSite, can("reports.view"), asyncHandler(adminController.logs));
 router.get("/audit-logs", protectedSite, canAuditLogs, asyncHandler(adminAuditController.auditLogs));
 router.get("/audit-logs/summary", protectedSite, canAuditLogs, asyncHandler(adminAuditController.auditLogsSummary));
@@ -153,15 +174,16 @@ router.get(
 );
 
 router.get("/wheel/config", protectedSite, canAny(["wheel.view", "wheel.campaign.view"]), asyncHandler(wheelController.adminConfig));
-router.patch("/wheel/campaign", protectedSite, can("wheel.campaign.update"), asyncHandler(wheelController.updateCampaign));
-router.post("/wheel/rewards", protectedSite, canAny(["wheel.reward.create", "wheel.rewards.create"]), asyncHandler(wheelController.createReward));
-router.patch("/wheel/rewards/:id", protectedSite, canWheelRewardUpdate, asyncHandler(wheelController.updateReward));
+router.patch("/wheel/campaign", protectedSite, can("wheel.campaign.update"), rewardsGate, asyncHandler(wheelController.updateCampaign));
+router.post("/wheel/rewards", protectedSite, canAny(["wheel.reward.create", "wheel.rewards.create"]), rewardsGate, asyncHandler(wheelController.createReward));
+router.patch("/wheel/rewards/:id", protectedSite, canWheelRewardUpdate, rewardsGate, asyncHandler(wheelController.updateReward));
 router.get("/wheel/spins", protectedSite, canAny(["wheel.spin.view", "wheel.spins.view"]), asyncHandler(wheelController.adminSpins));
 router.get("/wheel/member-rewards", protectedSite, can("wheel.claims.view"), asyncHandler(wheelController.adminMemberRewards));
 router.patch(
   "/wheel/member-rewards/:id/status",
   protectedSite,
   can("wheel.claims.status.update"),
+  rewardsGate,
   asyncHandler(wheelController.updateMemberRewardStatus)
 );
 
@@ -171,52 +193,52 @@ router.get("/sites/:id", adminAuth, canForSite("settings.website.view"), asyncHa
 router.post("/sites/:id/settings", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateSettings));
 router.post("/sites/:id/theme", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateTheme));
 router.get("/sites/:id/bank-accounts", adminAuth, canForSite("bank.view"), asyncHandler(adminSiteController.listBankAccounts));
-router.post("/sites/:id/bank-accounts", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.createBankAccount));
-router.put("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.updateBankAccount));
-router.delete("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.disableBankAccount));
+router.post("/sites/:id/bank-accounts", adminAuth, canForSite("bank.update"), financialGate, asyncHandler(adminSiteController.createBankAccount));
+router.put("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), financialGate, asyncHandler(adminSiteController.updateBankAccount));
+router.delete("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), financialGate, asyncHandler(adminSiteController.disableBankAccount));
 router.get("/sites/:id/game-providers", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.listGameProviders));
-router.post("/sites/:id/game-providers", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.createGameProvider));
-router.put("/sites/:id/game-providers/:configId", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateGameProvider));
+router.post("/sites/:id/game-providers", adminAuth, canForSite("settings.website.update"), providersGate, asyncHandler(adminSiteController.createGameProvider));
+router.put("/sites/:id/game-providers/:configId", adminAuth, canForSite("settings.website.update"), providersGate, asyncHandler(adminSiteController.updateGameProvider));
 router.get("/sites/:id/payment-configs", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.listPaymentConfigs));
-router.post("/sites/:id/payment-configs", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.createPaymentConfig));
-router.put("/sites/:id/payment-configs/:configId", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updatePaymentConfig));
+router.post("/sites/:id/payment-configs", adminAuth, canForSite("settings.website.update"), providersGate, asyncHandler(adminSiteController.createPaymentConfig));
+router.put("/sites/:id/payment-configs/:configId", adminAuth, canForSite("settings.website.update"), providersGate, asyncHandler(adminSiteController.updatePaymentConfig));
 
 router.get("/members", protectedSite, can("members.view"), asyncHandler(adminController.listMembers));
 router.get("/members/:id/history", protectedSite, can("members.view"), asyncHandler(adminController.getMemberHistory));
 router.get("/members/:id", protectedSite, can("members.view"), asyncHandler(adminController.getMember));
 router.post("/members/:id/block", protectedSite, can("members.update"), asyncHandler(adminController.blockMember));
 router.post("/members/:id/unblock", protectedSite, can("members.update"), asyncHandler(adminController.unblockMember));
-router.post("/members/:id/credit/add", protectedSite, can("members.update"), asyncHandler(adminController.addCredit));
-router.post("/members/:id/credit/remove", protectedSite, can("members.update"), asyncHandler(adminController.removeCredit));
-router.post("/members/:id/points/add", protectedSite, can("members.update"), asyncHandler(adminController.addPoints));
-router.post("/members/:id/points/remove", protectedSite, can("members.update"), asyncHandler(adminController.removePoints));
+router.post("/members/:id/credit/add", protectedSite, can("members.update"), financialGate, asyncHandler(adminController.addCredit));
+router.post("/members/:id/credit/remove", protectedSite, can("members.update"), financialGate, asyncHandler(adminController.removeCredit));
+router.post("/members/:id/points/add", protectedSite, can("members.update"), financialGate, asyncHandler(adminController.addPoints));
+router.post("/members/:id/points/remove", protectedSite, can("members.update"), financialGate, asyncHandler(adminController.removePoints));
 
 router.get("/bank-accounts/pending", protectedSite, can("members.bank.view"), asyncHandler(bankAccountController.pending));
-router.post("/bank-accounts/:id/approve", protectedSite, can("members.bank.approve"), asyncHandler(bankAccountController.approve));
-router.post("/bank-accounts/:id/reject", protectedSite, can("members.bank.approve"), asyncHandler(bankAccountController.reject));
+router.post("/bank-accounts/:id/approve", protectedSite, can("members.bank.approve"), financialGate, asyncHandler(bankAccountController.approve));
+router.post("/bank-accounts/:id/reject", protectedSite, can("members.bank.approve"), financialGate, asyncHandler(bankAccountController.reject));
 router.get("/bank/mock/statements/deposits", protectedSite, can("bank.view"), asyncHandler(bankMockController.listDepositStatements));
 router.get("/bank/mock/statements/withdrawals", protectedSite, can("bank.view"), asyncHandler(bankMockController.listWithdrawStatements));
-router.post("/slip-ocr/mock/verify", protectedSite, can("bank.view"), asyncHandler(bankMockController.verifySlip));
+router.post("/slip-ocr/mock/verify", protectedSite, can("bank.view"), financialGate, asyncHandler(bankMockController.verifySlip));
 
 router.get("/deposits", protectedSite, can("deposits.view"), asyncHandler(depositController.listAdmin));
-router.post("/deposits/:id/approve", protectedSite, can("deposits.approve"), asyncHandler(depositController.approve));
-router.post("/deposits/:id/reject", protectedSite, can("deposits.approve"), asyncHandler(depositController.reject));
+router.post("/deposits/:id/approve", protectedSite, can("deposits.approve"), financialGate, asyncHandler(depositController.approve));
+router.post("/deposits/:id/reject", protectedSite, can("deposits.approve"), financialGate, asyncHandler(depositController.reject));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
-router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.approve));
-router.post("/withdrawals/:id/reject", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.reject));
-router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.markPaid));
+router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), financialGate, asyncHandler(withdrawController.approve));
+router.post("/withdrawals/:id/reject", protectedSite, can("withdrawals.approve"), financialGate, asyncHandler(withdrawController.reject));
+router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), financialGate, asyncHandler(withdrawController.markPaid));
 
 router.get("/reports/summary", protectedSite, can("reports.view"), asyncHandler(adminController.reportSummary));
 router.get("/reports/deposits", protectedSite, can("reports.view"), asyncHandler(adminController.reportDeposits));
 router.get("/reports/withdrawals", protectedSite, can("reports.view"), asyncHandler(adminController.reportWithdrawals));
 router.get("/reports/wallet-ledger", protectedSite, can("reports.view"), asyncHandler(adminController.reportWalletLedger));
 router.get("/promotions", protectedSite, can("settings.promotion.view"), asyncHandler(adminController.listPromotionConfigs));
-router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminDryRunController.promotionAdminDryRun));
+router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), rewardsGate, asyncHandler(promotionAdminDryRunController.promotionAdminDryRun));
 
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
-router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));
-router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminGenerateCodes));
+router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), rewardsGate, asyncHandler(codeCenterController.adminCreateCampaign));
+router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), rewardsGate, asyncHandler(codeCenterController.adminGenerateCodes));
 router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminRedeemLogs));
 
 module.exports = router;

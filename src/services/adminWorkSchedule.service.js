@@ -152,8 +152,8 @@ function summarizeSchedule(schedule) {
   };
 }
 
-async function findTargetAdmin(targetAdminId) {
-  const admin = await prisma.admin.findUnique({
+async function findTargetAdmin(targetAdminId, tx = prisma) {
+  const admin = await tx.admin.findUnique({
     where: { id: targetAdminId },
     select: { id: true, username: true, role: true, status: true, createdAt: true, updatedAt: true },
   });
@@ -168,11 +168,11 @@ async function getScheduleAccess(adminId, siteId, tx = prisma) {
   });
 }
 
-async function getAdminWorkSchedule(adminId, siteId = null) {
-  const admin = await findTargetAdmin(adminId);
+async function getAdminWorkSchedule(adminId, siteId = null, tx = prisma) {
+  const admin = await findTargetAdmin(adminId, tx);
   const access = siteId
-    ? await getScheduleAccess(adminId, siteId)
-    : await prisma.adminSiteAccess.findFirst({ where: { adminId }, orderBy: { createdAt: "asc" } });
+    ? await getScheduleAccess(adminId, siteId, tx)
+    : await tx.adminSiteAccess.findFirst({ where: { adminId }, orderBy: { createdAt: "asc" } });
   const stored =
     access &&
     access.permissions &&
@@ -401,11 +401,10 @@ async function updateAdminWorkSchedule(actorAdmin, targetAdminId, payload, optio
   if (!siteId) throw error("siteId is required", 500);
   const { reason: rawReason, ...schedulePayload } = payload || {};
   const reason = normalizeReason(rawReason);
-  const targetAdmin = await findTargetAdmin(targetAdminId);
-  const before = await getAdminWorkSchedule(targetAdminId, siteId);
-  const nextSchedule = normalizeSchedule({ ...before.schedule, ...schedulePayload });
-
-  await prisma.$transaction(async (tx) => {
+  const mutate = async (tx) => {
+    const targetAdmin = await findTargetAdmin(targetAdminId, tx);
+    const before = await getAdminWorkSchedule(targetAdminId, siteId, tx);
+    const nextSchedule = normalizeSchedule({ ...before.schedule, ...schedulePayload });
     await writeSchedule({
       actorAdmin,
       targetAdmin,
@@ -445,13 +444,13 @@ async function updateAdminWorkSchedule(actorAdmin, targetAdminId, payload, optio
         siteId,
       });
     }
-  });
-
-  return {
-    admin: targetAdmin,
-    siteId,
-    schedule: nextSchedule,
+    return {
+      admin: targetAdmin,
+      siteId,
+      schedule: nextSchedule,
+    };
   };
+  return options.tx ? mutate(options.tx) : prisma.$transaction(mutate);
 }
 
 async function enableEmergencyOverride(actorAdmin, targetAdminId, expiresAt, reason, options = {}) {
@@ -462,18 +461,17 @@ async function enableEmergencyOverride(actorAdmin, targetAdminId, expiresAt, rea
   if (expires.getTime() <= Date.now()) throw error("expiresAt must be in the future", 400);
   const auditReason = normalizeReason(reason);
 
-  const targetAdmin = await findTargetAdmin(targetAdminId);
-  const before = await getAdminWorkSchedule(targetAdminId, siteId);
-  const nextSchedule = normalizeSchedule({
-    ...before.schedule,
-    emergencyOverride: {
-      enabled: true,
-      expiresAt: expires.toISOString(),
-      reason: auditReason,
-    },
-  });
-
-  await prisma.$transaction(async (tx) => {
+  const mutate = async (tx) => {
+    const targetAdmin = await findTargetAdmin(targetAdminId, tx);
+    const before = await getAdminWorkSchedule(targetAdminId, siteId, tx);
+    const nextSchedule = normalizeSchedule({
+      ...before.schedule,
+      emergencyOverride: {
+        enabled: true,
+        expiresAt: expires.toISOString(),
+        reason: auditReason,
+      },
+    });
     await writeSchedule({
       actorAdmin,
       targetAdmin,
@@ -486,31 +484,30 @@ async function enableEmergencyOverride(actorAdmin, targetAdminId, expiresAt, rea
       req: options.req,
       tx,
     });
-  });
-
-  return {
-    admin: targetAdmin,
-    siteId,
-    schedule: nextSchedule,
+    return {
+      admin: targetAdmin,
+      siteId,
+      schedule: nextSchedule,
+    };
   };
+  return options.tx ? mutate(options.tx) : prisma.$transaction(mutate);
 }
 
 async function disableEmergencyOverride(actorAdmin, targetAdminId, reason = null, options = {}) {
   const siteId = options.siteId;
   if (!siteId) throw error("siteId is required", 500);
   const auditReason = normalizeReason(reason);
-  const targetAdmin = await findTargetAdmin(targetAdminId);
-  const before = await getAdminWorkSchedule(targetAdminId, siteId);
-  const nextSchedule = normalizeSchedule({
-    ...before.schedule,
-    emergencyOverride: {
-      enabled: false,
-      expiresAt: null,
-      reason: auditReason,
-    },
-  });
-
-  await prisma.$transaction(async (tx) => {
+  const mutate = async (tx) => {
+    const targetAdmin = await findTargetAdmin(targetAdminId, tx);
+    const before = await getAdminWorkSchedule(targetAdminId, siteId, tx);
+    const nextSchedule = normalizeSchedule({
+      ...before.schedule,
+      emergencyOverride: {
+        enabled: false,
+        expiresAt: null,
+        reason: auditReason,
+      },
+    });
     await writeSchedule({
       actorAdmin,
       targetAdmin,
@@ -523,13 +520,13 @@ async function disableEmergencyOverride(actorAdmin, targetAdminId, reason = null
       req: options.req,
       tx,
     });
-  });
-
-  return {
-    admin: targetAdmin,
-    siteId,
-    schedule: nextSchedule,
+    return {
+      admin: targetAdmin,
+      siteId,
+      schedule: nextSchedule,
+    };
   };
+  return options.tx ? mutate(options.tx) : prisma.$transaction(mutate);
 }
 
 function formatLocalParts(now, timezone) {

@@ -279,7 +279,23 @@ async function resolveAdminPermissions(admin, siteId) {
     };
   }
 
-  const access = await getSiteAccess(admin.id, siteId);
+  const access = await getSiteAccess(admin && admin.id, siteId);
+  if (!access) {
+    return {
+      role: "viewer",
+      permissions: [],
+      owner: false,
+      source: "no_site_access",
+      admin: admin
+        ? {
+            id: admin.id,
+            username: admin.username,
+            role: admin.role,
+            status: admin.status,
+          }
+        : null,
+    };
+  }
   const overridePermissions = normalizePermissionList(access && access.permissions);
   const resolvedRole = effectiveRole(admin, access);
 
@@ -427,10 +443,10 @@ async function listRoles({ siteId = null, siteCode = null } = {}) {
   }));
 }
 
-async function getRole({ role, siteId = null, siteCode = null }) {
+async function getRole({ role, siteId = null, siteCode = null, tx = prisma }) {
   assertKnownRole(role);
   const rows = siteId
-    ? await prisma.adminSiteAccess.findMany({
+    ? await tx.adminSiteAccess.findMany({
         where: { siteId, role },
         select: { role: true, permissions: true, updatedAt: true },
       })
@@ -438,7 +454,16 @@ async function getRole({ role, siteId = null, siteCode = null }) {
   return { ...formatRoleSummary(role, rows), siteCode };
 }
 
-async function updateRolePermissions({ role, permissions, reason, actor = null, req = null, siteId, siteCode = null }) {
+async function updateRolePermissions({
+  role,
+  permissions,
+  reason,
+  actor = null,
+  req = null,
+  siteId,
+  siteCode = null,
+  tx = null,
+}) {
   assertKnownRole(role);
   const normalizedPermissions = normalizePermissionList(permissions);
   if (!Array.isArray(permissions) || !normalizedPermissions || normalizedPermissions.length !== permissions.length) {
@@ -451,8 +476,8 @@ async function updateRolePermissions({ role, permissions, reason, actor = null, 
   assertAssignableRolePermissions(role, normalizedPermissions);
   const auditReason = normalizeReason(reason);
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const rows = await tx.adminSiteAccess.findMany({
+  const mutate = async (transaction) => {
+    const rows = await transaction.adminSiteAccess.findMany({
       where: { siteId, role },
       include: {
         admin: { select: { id: true, username: true, role: true, status: true } },
@@ -472,7 +497,7 @@ async function updateRolePermissions({ role, permissions, reason, actor = null, 
     }));
 
     for (const row of rows) {
-      await tx.adminSiteAccess.update({
+      await transaction.adminSiteAccess.update({
         where: { adminId_siteId: { adminId: row.adminId, siteId } },
         data: { permissions: preserveAccessMetadata(normalizedPermissions, row.permissions) },
       });
@@ -480,7 +505,7 @@ async function updateRolePermissions({ role, permissions, reason, actor = null, 
 
     if (actor && siteId) {
       await logAdminAction({
-        tx,
+        tx: transaction,
         admin: actor,
         action: "admin.role.permissions.update",
         targetType: "role",
@@ -511,23 +536,40 @@ async function updateRolePermissions({ role, permissions, reason, actor = null, 
     }
 
     return rows.length;
-  });
+  };
+  const updated = tx ? await mutate(tx) : await prisma.$transaction(mutate);
 
   return {
-    ...(await getRole({ role, siteId, siteCode })),
+    ...(await getRole({ role, siteId, siteCode, tx: tx || prisma })),
     permissions: normalizedPermissions,
     source: "site_override",
     updatedAdminCount: updated,
   };
 }
 
-async function assignRole({ adminId, siteId, siteCode = null, role, permissions = null, reason, actor = null, req = null }) {
+async function assignRole({
+  adminId,
+  siteId,
+  siteCode = null,
+  role,
+  permissions = null,
+  reason,
+  actor = null,
+  req = null,
+  tx = null,
+}) {
   assertKnownRole(role);
+  if (!siteId) {
+    const error = new Error("Site-scoped role assignment requires a site");
+    error.statusCode = 400;
+    throw error;
+  }
   const auditReason = normalizeReason(reason);
   const normalizedPermissions = permissions === null ? null : normalizePermissionList(permissions);
   if (permissions !== null) assertKnownPermissions(permissions);
 
-  const admin = await prisma.admin.findUnique({ where: { id: adminId } });
+  const client = tx || prisma;
+  const admin = await client.admin.findUnique({ where: { id: adminId } });
   if (!admin) {
     const error = new Error("Admin not found");
     error.statusCode = 404;
@@ -544,9 +586,9 @@ async function assignRole({ adminId, siteId, siteCode = null, role, permissions 
     throw error;
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const mutate = async (transaction) => {
     const beforeAccess = siteId
-      ? await tx.adminSiteAccess.findUnique({
+      ? await transaction.adminSiteAccess.findUnique({
           where: { adminId_siteId: { adminId, siteId } },
         })
       : null;
@@ -557,24 +599,16 @@ async function assignRole({ adminId, siteId, siteCode = null, role, permissions 
       throw error;
     }
 
-    const nextAdmin = await tx.admin.update({
-      where: { id: adminId },
-      data: { role },
-      select: { id: true, username: true, role: true, status: true },
+    const nextAccessPermissions = preserveAccessMetadata(normalizedPermissions, beforeAccess && beforeAccess.permissions);
+    const nextAccess = await transaction.adminSiteAccess.upsert({
+      where: { adminId_siteId: { adminId, siteId } },
+      update: { role, permissions: nextAccessPermissions },
+      create: { adminId, siteId, role, permissions: normalizedPermissions },
     });
-
-    if (siteId) {
-      const nextAccessPermissions = preserveAccessMetadata(normalizedPermissions, beforeAccess && beforeAccess.permissions);
-      await tx.adminSiteAccess.upsert({
-        where: { adminId_siteId: { adminId, siteId } },
-        update: { role, permissions: nextAccessPermissions },
-        create: { adminId, siteId, role, permissions: normalizedPermissions },
-      });
-    }
 
     if (actor && siteId) {
       await logAdminAction({
-        tx,
+        tx: transaction,
         admin: actor,
         action: "admin.role.update",
         targetType: "admin",
@@ -600,7 +634,7 @@ async function assignRole({ adminId, siteId, siteCode = null, role, permissions 
         after: {
           adminId,
           username: admin.username,
-          role,
+          role: admin.role,
           siteAccessRole: role,
           permissions: normalizedPermissions || ROLE_PERMISSIONS[role],
         },
@@ -609,8 +643,15 @@ async function assignRole({ adminId, siteId, siteCode = null, role, permissions 
       });
     }
 
-    return nextAdmin;
-  });
+    return {
+      id: admin.id,
+      username: admin.username,
+      role: admin.role,
+      status: admin.status,
+      siteAccessRole: nextAccess.role,
+    };
+  };
+  const updated = tx ? await mutate(tx) : await prisma.$transaction(mutate);
 
   return {
     admin: updated,

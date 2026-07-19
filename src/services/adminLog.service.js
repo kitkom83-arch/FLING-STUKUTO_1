@@ -22,6 +22,12 @@ const SCHEDULE_ACTIONS = new Set([
   "admin.session.force_logout_schedule_end",
 ]);
 const LOGIN_ACTIONS = new Set(["admin.login.success", "admin.login.blocked_outside_schedule", "admin.login.failed"]);
+const GOVERNANCE_ACTIONS = new Set([
+  "admin.governance.pending",
+  "admin.governance.completed",
+  "admin.governance.approved",
+  "admin.governance.rejected",
+]);
 const EMERGENCY_OVERRIDE_ACTIONS = new Set([
   "admin.schedule.override_enable",
   "admin.schedule.override_disable",
@@ -31,6 +37,7 @@ const SECURITY_ACTIONS = new Set([
   ...PERMISSION_ACTIONS,
   ...SCHEDULE_ACTIONS,
   ...LOGIN_ACTIONS,
+  ...GOVERNANCE_ACTIONS,
 ]);
 
 const MODULE_ACTIONS = {
@@ -38,6 +45,7 @@ const MODULE_ACTIONS = {
   permission: PERMISSION_ACTIONS,
   schedule: SCHEDULE_ACTIONS,
   login: LOGIN_ACTIONS,
+  governance: GOVERNANCE_ACTIONS,
   security: SECURITY_ACTIONS,
 };
 
@@ -98,6 +106,7 @@ function inferSeverity(action) {
   if (action === "admin.login.blocked_outside_schedule") return "high";
   if (String(action || "").includes(".failed") || String(action || "").includes(".blocked")) return "high";
   if (ROLE_ACTIONS.has(action) || PERMISSION_ACTIONS.has(action) || SCHEDULE_ACTIONS.has(action)) return "medium";
+  if (GOVERNANCE_ACTIONS.has(action)) return "medium";
   return "low";
 }
 
@@ -106,6 +115,7 @@ function inferModule(action) {
   if (SCHEDULE_ACTIONS.has(action)) return "schedule";
   if (ROLE_ACTIONS.has(action)) return "role";
   if (PERMISSION_ACTIONS.has(action)) return "permission";
+  if (GOVERNANCE_ACTIONS.has(action)) return "governance";
   if (SECURITY_ACTIONS.has(action)) return "security";
   return "admin";
 }

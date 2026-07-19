@@ -3,6 +3,7 @@ const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const { adminCanAccessSite } = require("../middleware/siteAccess");
 const { logAdminAction } = require("../services/adminLog.service");
+const { executeGovernedWrite } = require("../services/adminGovernance.service");
 
 const settingSchema = z.object({
   lineUrl: z.string().optional().nullable(),
@@ -146,47 +147,37 @@ async function currentConfig(req, res) {
 }
 
 async function updateSettings(req, res) {
-  const site = await requireSite(req, req.params.id);
-  const data = settingSchema.parse(req.body);
-  const before = await prisma.siteSetting.findUnique({ where: { siteId: site.id } });
-  const after = await prisma.siteSetting.upsert({
-    where: { siteId: site.id },
-    update: data,
-    create: { siteId: site.id, ...data },
+  await requireSite(req, req.params.id);
+  const governed = await executeGovernedWrite({
+    req: governanceRequest(req, req.params.id),
+    operation: "admin.site.settings.update",
+    targetId: req.params.id,
   });
-  await logAdminAction({
-    admin: req.admin,
-    action: "site.settings.update",
-    targetType: "site_setting",
-    targetId: after.id,
-    before,
-    after,
-    req,
-    siteId: site.id,
-  });
-  return success(res, after);
+  return success(res, governed);
 }
 
 async function updateTheme(req, res) {
-  const site = await requireSite(req, req.params.id);
-  const data = themeSchema.parse(req.body);
-  const before = await prisma.siteTheme.findUnique({ where: { siteId: site.id } });
-  const after = await prisma.siteTheme.upsert({
-    where: { siteId: site.id },
-    update: data,
-    create: { siteId: site.id, ...data },
+  await requireSite(req, req.params.id);
+  const governed = await executeGovernedWrite({
+    req: governanceRequest(req, req.params.id),
+    operation: "admin.site.theme.update",
+    targetId: req.params.id,
   });
-  await logAdminAction({
+  return success(res, governed);
+}
+
+function governanceRequest(req, siteId) {
+  return {
+    headers: req.headers,
+    body: req.body,
     admin: req.admin,
-    action: "site.theme.update",
-    targetType: "site_theme",
-    targetId: after.id,
-    before,
-    after,
-    req,
-    siteId: site.id,
-  });
-  return success(res, after);
+    adminToken: req.adminToken,
+    correlationId: req.correlationId,
+    siteId,
+    siteCode: req.siteCode,
+    ip: req.ip,
+    get: typeof req.get === "function" ? req.get.bind(req) : undefined,
+  };
 }
 
 async function listBankAccounts(req, res) {

@@ -4,20 +4,16 @@ const {
   PERMISSIONS,
   resolveAdminPermissions,
   getAdminPermissions,
-  assignRole,
   permissionCatalog,
   listRoles: listRoleCatalog,
   getRole,
-  updateRolePermissions,
 } = require("../services/adminPermission.service");
 const {
   listAdminWorkSchedules,
   getAdminWorkSchedule,
   listAdminWorkScheduleAuditLogs,
-  updateAdminWorkSchedule,
-  enableEmergencyOverride,
-  disableEmergencyOverride,
 } = require("../services/adminWorkSchedule.service");
+const { executeGovernedWrite } = require("../services/adminGovernance.service");
 
 const reasonSchema = z.string().trim().min(1).max(500);
 
@@ -92,33 +88,24 @@ async function getAdmin(req, res) {
 
 async function assignAdminRole(req, res) {
   const data = assignRoleSchema.parse(req.body);
-  const result = await assignRole({
-    adminId: req.params.id,
-    siteId: req.siteId,
-    siteCode: req.siteCode,
-    role: data.role,
-    permissions: data.permissions === undefined ? null : data.permissions,
-    reason: data.reason,
-    actor: req.admin,
+  const governed = await executeGovernedWrite({
     req,
+    operation: "admin.role.assign",
+    targetId: req.params.id,
+    requireApproval: true,
   });
-  return success(res, result);
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 async function patchRolePermissions(req, res) {
   const data = updateRolePermissionsSchema.parse(req.body);
-  return success(
-    res,
-    await updateRolePermissions({
-      role: req.params.role,
-      permissions: data.permissions,
-      reason: data.reason,
-      actor: req.admin,
-      req,
-      siteId: req.siteId,
-      siteCode: req.siteCode,
-    })
-  );
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.role.permissions.update",
+    targetId: req.params.role,
+    requireApproval: true,
+  });
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 function targetAdminId(req) {
@@ -135,35 +122,34 @@ async function getWorkSchedule(req, res) {
 
 async function patchWorkSchedule(req, res) {
   const data = workScheduleSchema.parse(req.body);
-  return success(
-    res,
-    await updateAdminWorkSchedule(req.admin, targetAdminId(req), data, {
-      siteId: req.siteId,
-      req,
-    })
-  );
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.schedule.update",
+    targetId: targetAdminId(req),
+  });
+  return success(res, governed);
 }
 
 async function postWorkScheduleOverride(req, res) {
   const data = overrideSchema.parse(req.body);
-  return success(
-    res,
-    await enableEmergencyOverride(req.admin, targetAdminId(req), data.expiresAt, data.reason, {
-      siteId: req.siteId,
-      req,
-    })
-  );
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.schedule.override.enable",
+    targetId: targetAdminId(req),
+    requireApproval: true,
+  });
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 async function deleteWorkScheduleOverride(req, res) {
   const data = disableOverrideSchema.parse(req.body || {});
-  return success(
-    res,
-    await disableEmergencyOverride(req.admin, targetAdminId(req), data.reason, {
-      siteId: req.siteId,
-      req,
-    })
-  );
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.schedule.override.disable",
+    targetId: targetAdminId(req),
+    requireApproval: true,
+  });
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 async function listWorkScheduleAuditLogs(req, res) {

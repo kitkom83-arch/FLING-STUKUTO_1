@@ -1,82 +1,113 @@
 const assert = require("assert");
-const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const jwt = require("jsonwebtoken");
 
-const controllerPath = require.resolve("../controllers/admin.controller");
-const appPath = require.resolve("../app");
-const envPath = require.resolve("../config/env");
-const adminAuthPath = require.resolve("../middleware/adminAuth");
-const siteResolverPath = require.resolve("../middleware/siteResolver");
+process.env.NODE_ENV = "test";
+process.env.APP_ENV = "test";
+process.env.MEMBER_JWT_SECRET = "member-test-secret-that-is-long-enough-123";
+process.env.ADMIN_JWT_SECRET = "admin-test-secret-that-is-distinct-456";
+process.env.AUTH_MAX_FAILED_ATTEMPTS = "3";
+process.env.AUTH_LOCKOUT_MINUTES = "15";
+
 const prismaPath = require.resolve("../config/prisma");
 const passwordPath = require.resolve("../utils/password");
+const adminLogPath = require.resolve("../services/adminLog.service");
+const schedulePath = require.resolve("../services/adminWorkSchedule.service");
+const controllerPath = require.resolve("../controllers/admin.controller");
+const middlewarePath = require.resolve("../middleware/adminAuth");
 
-let siteFindUniqueCalls = 0;
+const baseAdmin = {
+  id: "admin_1",
+  username: "admin",
+  role: "owner",
+  status: "active",
+  passwordHash: "stored-hash",
+  mfaCodeHash: "stored-mfa-hash",
+  mfaChallengeVersion: 7,
+  sessionVersion: 4,
+  failedLoginAttempts: 0,
+  lockedUntil: null,
+  lastFailedLoginAt: null,
+  lastLoginAt: null,
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+};
+
+let admin = { ...baseAdmin };
+let verifyResult = false;
+
+function applyAdminUpdate(data) {
+  for (const [key, value] of Object.entries(data)) {
+    if (value && typeof value === "object" && Object.prototype.hasOwnProperty.call(value, "increment")) {
+      admin[key] = (admin[key] || 0) + value.increment;
+    } else {
+      admin[key] = value;
+    }
+  }
+  return { ...admin };
+}
 
 const prismaMock = {
   admin: {
-    findUnique: async () => null,
-    update: async ({ data }) => ({
-      id: "admin_1",
-      username: "admin",
-      role: "super_admin",
-      status: "active",
-      lastLoginAt: data.lastLoginAt,
-      createdAt: new Date("2026-01-01T00:00:00.000Z"),
-    }),
-  },
-  adminLog: {
-    create: async () => ({ id: "log_1" }),
-  },
-  site: {
-    findUnique: async () => {
-      siteFindUniqueCalls += 1;
-      return {
-        id: "test_site",
-        code: "PG77",
-        status: "active",
-        setting: null,
-        theme: null,
-      };
+    findUnique: async ({ where }) => (where.id === admin.id || where.username === admin.username ? { ...admin } : null),
+    update: async ({ data }) => applyAdminUpdate(data),
+    updateMany: async ({ where, data }) => {
+      const lockAllowsLogin = !where.OR || !admin.lockedUntil || admin.lockedUntil <= where.OR[1].lockedUntil.lte;
+      const sessionMatches = where.sessionVersion === undefined || admin.sessionVersion === where.sessionVersion;
+      const challengeMatches =
+        where.mfaChallengeVersion === undefined || admin.mfaChallengeVersion === where.mfaChallengeVersion;
+      if (
+        where.id !== admin.id ||
+        admin.status !== where.status ||
+        !lockAllowsLogin ||
+        !sessionMatches ||
+        !challengeMatches
+      ) return { count: 0 };
+      applyAdminUpdate(data);
+      return { count: 1 };
     },
   },
-  siteDomain: {
-    findFirst: async () => null,
-  },
+  $transaction: async (callback) => callback({ admin: prismaMock.admin }),
 };
 
-const passwordMock = {
-  impl: async () => false,
-  hashPassword: async () => "unused",
-  verifyPassword: (...args) => passwordMock.impl(...args),
-};
-
-const savedEnv = {
-  NODE_ENV: process.env.NODE_ENV,
-  APP_ENV: process.env.APP_ENV,
-  LOCAL_ADMIN_PASSWORD: process.env.LOCAL_ADMIN_PASSWORD,
-};
-
-require.cache[prismaPath] = {
-  id: prismaPath,
-  filename: prismaPath,
-  loaded: true,
-  exports: prismaMock,
-};
+require.cache[prismaPath] = { id: prismaPath, filename: prismaPath, loaded: true, exports: prismaMock };
 require.cache[passwordPath] = {
   id: passwordPath,
   filename: passwordPath,
   loaded: true,
-  exports: passwordMock,
+  exports: {
+    hashPassword: async () => "unused",
+    verifyPassword: async () => verifyResult,
+  },
+};
+require.cache[adminLogPath] = {
+  id: adminLogPath,
+  filename: adminLogPath,
+  loaded: true,
+  exports: { logAdminAction: async () => ({}), listAdminLogs: async () => [] },
+};
+require.cache[schedulePath] = {
+  id: schedulePath,
+  filename: schedulePath,
+  loaded: true,
+  exports: {
+    auditLoginBlockedOutsideSchedule: async () => {},
+    checkAdminLoginSchedule: async () => ({ allowed: true, reason: "owner_bypass" }),
+  },
 };
 delete require.cache[controllerPath];
+delete require.cache[middlewarePath];
 
-const adminController = require("../controllers/admin.controller");
+const controller = require("../controllers/admin.controller");
+const adminAuth = require("../middleware/adminAuth");
+const env = require("../config/env");
 
-function createResponse() {
+function response() {
   return {
-    statusCode: null,
+    statusCode: 200,
     payload: null,
-    status(statusCode) {
-      this.statusCode = statusCode;
+    status(code) {
+      this.statusCode = code;
       return this;
     },
     json(payload) {
@@ -86,377 +117,227 @@ function createResponse() {
   };
 }
 
-function createRequest(body, extra = {}) {
+function request(body = {}) {
   return {
     body,
-    siteId: "test_site",
-    headers: {
-      "user-agent": "admin-login-failclosed-test",
-      ...(extra.headers || {}),
-    },
-    ...extra,
+    siteId: "site_1",
+    headers: { "user-agent": "admin-auth-safety" },
   };
 }
 
-async function withEnv(overrides, fn) {
-  const keys = ["NODE_ENV", "APP_ENV", "LOCAL_ADMIN_PASSWORD", "JWT_SECRET"];
-  const saved = {};
-  for (const key of keys) {
-    saved[key] = process.env[key];
-  }
-  try {
-    for (const [key, value] of Object.entries(overrides || {})) {
-      if (value === undefined || value === null) {
-        delete process.env[key];
-      } else {
-        process.env[key] = String(value);
-      }
-    }
-    return await fn();
-  } finally {
-    for (const key of keys) {
-      if (saved[key] === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = saved[key];
-      }
-    }
-  }
+function assertGenericFailure(res, label) {
+  assert.strictEqual(res.statusCode, 400, `${label} status`);
+  assert.deepStrictEqual(res.payload.errors, {}, `${label} error envelope`);
+  assert.strictEqual(res.payload.success, false, `${label} success flag`);
+  assert.strictEqual(res.payload.message, "Invalid admin credentials", `${label} generic message`);
+  assert(!JSON.stringify(res.payload).includes("passwordHash"), `${label} must not expose credential state`);
 }
 
-function clearRouteModuleCache() {
-  delete require.cache[appPath];
-  delete require.cache[envPath];
-  delete require.cache[controllerPath];
-  delete require.cache[adminAuthPath];
-  delete require.cache[siteResolverPath];
+async function login(body) {
+  const res = response();
+  await controller.login(request(body), res);
+  return res;
 }
 
-function assertSafeFailure(label, res) {
-  assert.notStrictEqual(res.statusCode, 500, `${label} must not return 500`);
-  assert.strictEqual(res.statusCode, 400, `${label} must return 400`);
-  assert.strictEqual(res.payload.success, false, `${label} must fail`);
-  assert.strictEqual(res.payload.message, "Invalid admin credentials", `${label} must use generic message`);
-  const serialized = JSON.stringify(res.payload).toLowerCase();
-  assert(!serialized.includes("token"), `${label} must not expose token markers`);
-  assert(!serialized.includes("session"), `${label} must not expose session markers`);
-  assert(!serialized.includes("cookie"), `${label} must not expose cookie markers`);
-  assert(!serialized.includes("database"), `${label} must not expose database markers`);
-}
-
-async function runCase(label, body, setup) {
-  const logs = [];
-  const originalError = console.error;
-  prismaMock.admin.findUnique = async () => null;
-  prismaMock.site.findUnique = async () => {
-    siteFindUniqueCalls += 1;
-    return {
-      id: "test_site",
-      code: "PG77",
-      status: "active",
-      setting: null,
-      theme: null,
-    };
-  };
-  siteFindUniqueCalls = 0;
-  passwordMock.impl = async () => false;
-  if (setup) setup();
-  console.error = (...args) => logs.push(args);
-  try {
-    const res = createResponse();
-    await adminController.login(createRequest(body), res);
-    assertSafeFailure(label, res);
-  } finally {
-    console.error = originalError;
-  }
-
-  const serializedLogs = JSON.stringify(logs).toLowerCase();
-  assert(!serializedLogs.includes("admin-test-password"), `${label} log must not include submitted password`);
-  assert(!serializedLogs.includes("bearer"), `${label} log must not include auth scheme`);
-  assert(!serializedLogs.includes("database_url"), `${label} log must not include database URL key`);
-}
-
-async function runLocalDemoLoginCase(label, body, setup) {
-  return withEnv({
-    NODE_ENV: "development-local",
-    APP_ENV: "local-test",
-    LOCAL_ADMIN_PASSWORD: "local-test-password",
-    JWT_SECRET: "admin-login-failclosed-test-secret",
-  }, async () => {
-    const logs = [];
-    const originalError = console.error;
-    prismaMock.admin.findUnique = async () => null;
-    prismaMock.site.findUnique = async () => {
-      siteFindUniqueCalls += 1;
-      return {
-        id: "test_site",
-        code: "PG77",
-        status: "active",
-        setting: null,
-        theme: null,
-      };
-    };
-    siteFindUniqueCalls = 0;
-    passwordMock.impl = async () => false;
-    if (setup) setup();
-    console.error = (...args) => logs.push(args);
-    try {
-      const res = createResponse();
-      await adminController.login(createRequest(body), res);
-      assert.strictEqual(res.statusCode, 200, `${label} must return 200`);
-      assert(res.payload.data && typeof res.payload.data.token === "string", `${label} must return token`);
-      assert.strictEqual(siteFindUniqueCalls, 0, `${label} must not re-resolve site context when already attached`);
-    } finally {
-      console.error = originalError;
-    }
-
-    const serializedLogs = JSON.stringify(logs).toLowerCase();
-    assert(!serializedLogs.includes("admin-test-password"), `${label} log must not include submitted password`);
-    assert(!serializedLogs.includes("bearer"), `${label} log must not include auth scheme`);
-    assert(!serializedLogs.includes("database_url"), `${label} log must not include database URL key`);
+async function authenticate(token) {
+  const req = { headers: { authorization: `Bearer ${token}` } };
+  const res = response();
+  let nextCalled = false;
+  await adminAuth(req, res, () => {
+    nextCalled = true;
   });
+  return { req, res, nextCalled };
 }
 
-async function postJson(app, path, body, headers = {}) {
-  return requestJson(app, "POST", path, body, headers);
+async function verifyMfa(challengeToken, code = "123456") {
+  const res = response();
+  await controller.verifyMfa(request({ challengeToken, code }), res);
+  return res;
 }
 
-async function requestJson(app, method, path, body, headers = {}) {
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
+async function captureError(callback) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-      method,
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const payload = await response.json();
-    return { statusCode: response.status, payload };
-  } finally {
-    await new Promise((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-    });
+    await callback();
+  } catch (error) {
+    return error;
   }
+  assert.fail("Expected request to fail");
 }
 
 async function main() {
-  await runCase("missing body", undefined);
-  await runCase("wrong body", "not-an-object");
-  await runCase("missing username", { password: "admin-test-password" });
-  await runCase("missing username/email", { password: "admin-test-password" });
-  await runCase("missing password", { username: "admin" });
-  await runCase("user not found", { username: "missing_admin", password: "admin-test-password" });
-  await runCase("invalid credentials", { username: "admin", password: "admin-test-password" }, () => {
-    prismaMock.admin.findUnique = async () => ({
-      id: "admin_1",
-      username: "admin",
-      status: "active",
-      passwordHash: "hash-present",
-    });
-  });
-  await runCase("prisma lookup throws", { username: "admin", password: "admin-test-password" }, () => {
-    prismaMock.admin.findUnique = async () => {
-      const error = new Error("mock lookup failed");
-      error.code = "P1001";
-      throw error;
-    };
-  });
-  await runCase("password hash missing", { username: "admin", password: "admin-test-password" }, () => {
-    prismaMock.admin.findUnique = async () => ({ id: "admin_1", username: "admin", status: "active" });
-  });
-  await runCase("password compare throws", { username: "admin", password: "admin-test-password" }, () => {
-    prismaMock.admin.findUnique = async () => ({
-      id: "admin_1",
-      username: "admin",
-      status: "active",
-      passwordHash: "invalid-hash",
-    });
-    passwordMock.impl = async () => {
-      throw new Error("mock compare failed");
-    };
-  });
+  admin = { ...baseAdmin };
+  verifyResult = false;
 
-  await runCase("email login alias invalid credentials", { email: "admin@example.test", password: "admin-test-password" });
+  assertGenericFailure(await login({ password: "secret" }), "missing username");
+  assertGenericFailure(await login({ username: "missing", password: "secret" }), "unknown admin");
+  assertGenericFailure(await login({ username: "admin", password: "wrong" }), "wrong password");
+  assert.strictEqual(admin.failedLoginAttempts, 1, "failed login must persist its attempt");
 
-  await withEnv({
-    NODE_ENV: "production",
-    APP_ENV: "production",
-    LOCAL_ADMIN_PASSWORD: "",
-    JWT_SECRET: "admin-login-failclosed-test-secret",
-  }, async () => {
-    clearRouteModuleCache();
-    const app = require("../app");
-    prismaMock.admin.findUnique = async () => null;
-    prismaMock.site.findUnique = async () => {
-      siteFindUniqueCalls += 1;
-      throw Object.assign(new Error("mock site lookup failed"), { code: "P1001" });
-    };
-    siteFindUniqueCalls = 0;
-    const routeRes = await postJson(app, "/api/admin/auth/login", {
-      username: "missing_admin",
-      password: "admin-test-password",
-    }, {
-      "X-Site-Code": "PG77",
-    });
-    assertSafeFailure("route unknown admin before site lookup", routeRes);
-    assert.strictEqual(siteFindUniqueCalls, 0, "unknown admin route must not query site before failing closed");
+  await login({ username: "admin", password: "wrong" });
+  await login({ username: "admin", password: "wrong" });
+  assert.strictEqual(admin.failedLoginAttempts, 3, "lockout threshold must be persisted transactionally");
+  assert(admin.lockedUntil instanceof Date && admin.lockedUntil > new Date(), "threshold must set a future lock");
 
-    prismaMock.admin.findUnique = async () => ({
-      id: "admin_1",
-      username: "admin",
-      status: "active",
-      role: "super_admin",
-      passwordHash: "hash-present",
-      createdAt: new Date("2026-01-01T00:00:00.000Z"),
-    });
-    prismaMock.site.findUnique = async () => {
-      siteFindUniqueCalls += 1;
-      return {
-        id: "test_site",
-        code: "PG77",
-        status: "active",
-        setting: null,
-        theme: null,
-      };
-    };
-    passwordMock.impl = async () => true;
-    siteFindUniqueCalls = 0;
-    const successRes = await postJson(app, "/api/admin/auth/login", {
-      username: "admin",
-      password: "admin-test-password",
-    }, {
-      "X-Site-Code": "PG77",
-    });
-    assert.strictEqual(successRes.statusCode, 200, "valid admin login must still return 200");
-    assert(successRes.payload.data && typeof successRes.payload.data.token === "string", "valid admin login must return token");
-    assert.strictEqual(siteFindUniqueCalls, 1, "valid admin login must resolve site context");
+  verifyResult = true;
+  assertGenericFailure(await login({ username: "admin", password: "correct" }), "locked admin");
+
+  admin = { ...baseAdmin, failedLoginAttempts: 2, lastFailedLoginAt: new Date(), lockedUntil: null };
+  const success = await login({ username: "admin", password: "correct" });
+  assert.strictEqual(success.statusCode, 200, "persistent admin login must succeed");
+  assert.strictEqual(success.payload.success, true, "login success envelope");
+  assert.strictEqual(success.payload.data.localDemo, false, "demo authentication must stay disabled");
+  assert.strictEqual(success.payload.data.mfaRequired, true, "password login must require MFA");
+  assert.strictEqual(success.payload.data.mfaConfigured, true, "configured MFA must be reported");
+  assert(success.payload.data.mfaChallengeToken, "password login must issue a signed MFA challenge");
+  assert.strictEqual(admin.failedLoginAttempts, 0, "successful login must reset failed attempts");
+  assert.strictEqual(admin.lockedUntil, null, "successful login must clear lockout");
+
+  const token = success.payload.data.token;
+  const claims = jwt.verify(token, env.adminJwt.secret, {
+    algorithms: [env.adminJwt.algorithm],
+    issuer: env.adminJwt.issuer,
+    audience: env.adminJwt.audience,
   });
+  assert.strictEqual(claims.type, "admin", "token must use the admin token type");
+  assert.strictEqual(claims.sub, admin.id, "token subject must be the persistent admin");
+  assert.strictEqual(claims.sv, admin.sessionVersion, "token must carry the revocation version");
+  assert.deepStrictEqual(claims.amr, ["pwd"], "password token must not claim MFA");
 
-  await withEnv({
-    NODE_ENV: "development-local",
-    APP_ENV: "local-test",
-    LOCAL_ADMIN_PASSWORD: "local-test-password",
-    JWT_SECRET: "admin-login-failclosed-test-secret",
-  }, async () => {
-    clearRouteModuleCache();
-    const app = require("../app");
-    let localDemoLookupCalls = 0;
-    prismaMock.admin.findUnique = async () => {
-      localDemoLookupCalls += 1;
-      return null;
-    };
-    prismaMock.site.findUnique = async () => {
-      siteFindUniqueCalls += 1;
-      throw Object.assign(new Error("mock site lookup failed"), { code: "P1001" });
-    };
-    siteFindUniqueCalls = 0;
-    passwordMock.impl = async () => false;
-    const localDemoRouteLogin = await postJson(app, "/api/admin/auth/login", {
-      username: "local_money_flow_admin",
-      password: "local-demo-admin-code-not-real",
-    }, {
-      "X-Site-Code": "PG77",
-    });
-    assert.strictEqual(localDemoRouteLogin.statusCode, 200, "local demo route login must return 200");
-    assert(localDemoRouteLogin.payload.data && typeof localDemoRouteLogin.payload.data.token === "string", "local demo route login must return token");
-    assert.strictEqual(localDemoRouteLogin.payload.data.localDemo, true, "local demo route login must mark localDemo true");
-    assert.strictEqual(localDemoLookupCalls, 0, "local demo route login must not query the admin table");
-    assert.strictEqual(siteFindUniqueCalls, 0, "local demo route login must short-circuit site resolution in local-safe mode");
+  verifyResult = false;
+  const invalidCode = await captureError(() => verifyMfa(success.payload.data.mfaChallengeToken, "000000"));
+  assert.strictEqual(invalidCode.statusCode, 401, "invalid MFA code must fail closed");
+  assert.strictEqual(admin.mfaChallengeVersion, 7, "invalid MFA code must not consume the challenge");
 
-    const localDemoDryRun = await postJson(
-      app,
-      "/api/admin/promotions/local-smoke-promo-49/dry-run",
-      {
-        before: {
-          title: "Summer Bonus",
-          type: "bonus-plus",
-          status: "active",
-          minDeposit: 100,
-          maxDeposit: 5000,
-          bonusType: "cash",
-          bonusValue: 250,
-          turnoverMultiplier: 4,
-          maxWithdraw: 1000,
-          startAt: "2026-08-01T00:00",
-          endAt: "2026-08-31T23:59",
-        },
-        after: {
-          title: "Summer Bonus Prefill UX",
-          type: "bonus-plus",
-          status: "active",
-          minDeposit: 100,
-          maxDeposit: 5000,
-          bonusType: "cash",
-          bonusValue: 300,
-          turnoverMultiplier: 4,
-          maxWithdraw: 1200,
-          startAt: "2026-08-01T00:00",
-          endAt: "2026-08-31T23:59",
-        },
-        auditReason: "local demo browser verify",
-        riskAcknowledgement: true,
-      },
-      {
-        "X-Site-Code": "PG77",
-        Authorization: `Bearer ${localDemoRouteLogin.payload.data.token}`,
-      }
-    );
-    assert.strictEqual(localDemoDryRun.statusCode, 200, "local demo dry-run route must return 200");
-    assert.strictEqual(localDemoDryRun.payload.success, true, "local demo dry-run route must succeed");
-    assert.strictEqual(localDemoDryRun.payload.validator, "validatePromotionAdminWriteDryRun");
-    assert.strictEqual(localDemoDryRun.payload.promotionId, "local-smoke-promo-49");
-    assert(Array.isArray(localDemoDryRun.payload.diff), "local demo dry-run must return diff array");
+  verifyResult = true;
+  const verified = await verifyMfa(success.payload.data.mfaChallengeToken);
+  assert.strictEqual(verified.payload.data.mfaVerified, true, "valid MFA must return a verified token");
+  assert.strictEqual(admin.mfaChallengeVersion, 8, "successful MFA must consume the challenge");
+  const verifiedClaims = jwt.verify(verified.payload.data.token, env.adminJwt.secret, {
+    algorithms: [env.adminJwt.algorithm],
+    issuer: env.adminJwt.issuer,
+    audience: env.adminJwt.audience,
   });
+  assert.deepStrictEqual(verifiedClaims.amr, ["pwd", "mfa"], "verified token must carry trusted MFA evidence");
+  assert(Number.isInteger(verifiedClaims.mfaAt), "verified token must carry trusted MFA time");
+  assert.strictEqual(verifiedClaims.auth_time, verifiedClaims.mfaAt, "trusted MFA times must agree");
 
-  await runLocalDemoLoginCase("local demo login literal password", {
-    username: "local_money_flow_admin",
-    password: "local-demo-admin-code-not-real",
-  });
+  const replay = await captureError(() => verifyMfa(success.payload.data.mfaChallengeToken));
+  assert.strictEqual(replay.statusCode, 401, "consumed challenge replay must fail closed");
 
-  await runCase("local demo wrong password still rejected", {
-    username: "local_money_flow_admin",
-    password: "wrong-password",
-  }, () => {
-    process.env.NODE_ENV = "development-local";
-    process.env.APP_ENV = "local-test";
-    process.env.LOCAL_ADMIN_PASSWORD = "local-test-password";
-    prismaMock.admin.findUnique = async () => ({
-      id: "admin_local_1",
-      username: "local_money_flow_admin",
-      status: "active",
-      passwordHash: "hash-present",
-    });
-  });
+  const staleChallenge = jwt.sign(
+    {
+      sub: admin.id,
+      type: "admin_mfa_challenge",
+      siteId: "site_1",
+      sv: admin.sessionVersion,
+      cv: admin.mfaChallengeVersion - 1,
+      amr: ["pwd"],
+    },
+    env.adminJwt.secret,
+    {
+      expiresIn: "5m",
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
+  );
+  const stale = await captureError(() => verifyMfa(staleChallenge));
+  assert.strictEqual(stale.statusCode, 401, "stale challenge version must fail closed");
 
-  await runCase("local demo login blocked outside local env", {
-    username: "local_money_flow_admin",
-    password: "local-demo-admin-code-not-real",
-  }, () => {
-    process.env.NODE_ENV = "production";
-    process.env.APP_ENV = "production";
-    delete process.env.LOCAL_ADMIN_PASSWORD;
-    prismaMock.admin.findUnique = async () => ({
-      id: "admin_local_1",
-      username: "local_money_flow_admin",
-      status: "active",
-      passwordHash: "hash-present",
-    });
-  });
+  const expiredChallenge = jwt.sign(
+    {
+      sub: admin.id,
+      type: "admin_mfa_challenge",
+      siteId: "site_1",
+      sv: admin.sessionVersion,
+      cv: admin.mfaChallengeVersion,
+    },
+    env.adminJwt.secret,
+    {
+      expiresIn: -1,
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
+  );
+  const expired = await captureError(() => verifyMfa(expiredChallenge));
+  assert.strictEqual(expired.statusCode, 401, "expired challenge must fail closed");
 
-  process.env.NODE_ENV = savedEnv.NODE_ENV;
-  process.env.APP_ENV = savedEnv.APP_ENV;
-  process.env.LOCAL_ADMIN_PASSWORD = savedEnv.LOCAL_ADMIN_PASSWORD;
+  admin.mfaChallengeVersion = 9;
+  const concurrentChallenge = jwt.sign(
+    {
+      sub: admin.id,
+      type: "admin_mfa_challenge",
+      siteId: "site_1",
+      sv: admin.sessionVersion,
+      cv: admin.mfaChallengeVersion,
+      amr: ["pwd"],
+    },
+    env.adminJwt.secret,
+    {
+      expiresIn: "5m",
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
+  );
+  const concurrent = await Promise.allSettled([
+    verifyMfa(concurrentChallenge),
+    verifyMfa(concurrentChallenge),
+  ]);
+  assert.strictEqual(
+    concurrent.filter((result) => result.status === "fulfilled").length,
+    1,
+    "concurrent challenge consumption must have one winner"
+  );
+  assert.strictEqual(
+    concurrent.filter((result) => result.status === "rejected").length,
+    1,
+    "concurrent challenge consumption must reject the loser"
+  );
+
+  const accepted = await authenticate(token);
+  assert.strictEqual(accepted.nextCalled, true, "current persistent token must authenticate");
+  assert.strictEqual(accepted.req.admin.id, admin.id, "middleware must attach the persistent admin");
+
+  const logoutRes = response();
+  await controller.logout({ admin: { ...admin } }, logoutRes);
+  assert.strictEqual(logoutRes.payload.data.revoked, true, "logout must report revocation");
+  assert.strictEqual(admin.sessionVersion, baseAdmin.sessionVersion + 1, "logout must increment session version");
+
+  const revoked = await authenticate(token);
+  assert.strictEqual(revoked.nextCalled, false, "revoked token must not authenticate");
+  assert.strictEqual(revoked.res.statusCode, 401, "revoked token must fail closed");
+
+  const wrongType = jwt.sign(
+    { sub: admin.id, type: "member", sv: admin.sessionVersion },
+    env.adminJwt.secret,
+    {
+      expiresIn: env.adminJwt.expiresIn,
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
+  );
+  const rejectedType = await authenticate(wrongType);
+  assert.strictEqual(rejectedType.nextCalled, false, "non-admin claims must fail closed");
+
+  const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  for (const route of [
+    '"/admin/auth/login"',
+    '"/admin/auth/mfa/verify"',
+    '"/api/admin/auth/login"',
+    '"/api/admin/auth/mfa/verify"',
+  ]) {
+    assert(appSource.includes(route), `${route} must retain the shared authentication rate limit`);
+  }
+  assert(appSource.includes("authRateLimit"), "Admin authentication routes must retain authentication rate limiting");
 
   console.log("Admin login fail-closed test: PASS");
 }
 
 main().catch((error) => {
   console.error("Admin login fail-closed test: FAIL");
-  console.error(error.message);
+  console.error(error.stack || error.message);
   process.exitCode = 1;
 });

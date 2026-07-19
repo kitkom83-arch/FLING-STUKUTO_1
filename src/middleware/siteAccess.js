@@ -1,14 +1,18 @@
 const prisma = require("../config/prisma");
 const { fail } = require("../utils/response");
 
-async function adminCanAccessSite(admin, siteId) {
-  if (!admin || !siteId) return false;
-  if (admin.role === "super_admin" || admin.role === "owner") return true;
-  const access = await prisma.adminSiteAccess.findUnique({
-    where: { adminId_siteId: { adminId: admin.id, siteId } },
-  });
-  return Boolean(access);
+function createAdminCanAccessSite(client = prisma) {
+  return async function canAccessSite(admin, siteId) {
+    if (!admin || !siteId) return false;
+    if (admin.role === "super_admin" || admin.role === "owner") return true;
+    const access = await client.adminSiteAccess.findUnique({
+      where: { adminId_siteId: { adminId: admin.id, siteId } },
+    });
+    return Boolean(access);
+  };
 }
+
+const adminCanAccessSite = createAdminCanAccessSite();
 
 async function siteAccess(req, res, next) {
   try {
@@ -33,6 +37,7 @@ function requireTargetSiteAccess(paramName = "id") {
 
 module.exports = {
   adminCanAccessSite,
+  createAdminCanAccessSite,
   siteAccess,
   requireTargetSiteAccess,
 };

@@ -4,16 +4,8 @@ const prisma = require("../config/prisma");
 const env = require("../config/env");
 const { success, fail } = require("../utils/response");
 const { verifyPassword } = require("../utils/password");
-const {
-  LOCAL_DEMO_ADMIN_USERNAME,
-  LOCAL_DEMO_ADMIN_PASSWORD,
-  localAdminLoginAllowed,
-  localAdminDemoPasswordMatches,
-  localAdminDemoUsernameMatches,
-  buildLocalDemoAdmin,
-  buildLocalDemoSite,
-} = require("../utils/adminLocalAuth");
 const memberService = require("../services/member.service");
+const { executeGovernedWrite } = require("../services/adminGovernance.service");
 const walletService = require("../services/wallet.service");
 const pointService = require("../services/point.service");
 const reportService = require("../services/report.service");
@@ -30,7 +22,13 @@ const loginSchema = z.object({
   email: z.string().trim().min(1).optional(),
   password: z.string().min(1),
 }).refine((value) => value.username || value.email);
+const verifyMfaSchema = z.object({
+  challengeToken: z.string().trim().min(1).max(4096),
+  code: z.string().trim().min(6).max(128),
+});
 const INVALID_ADMIN_LOGIN_MESSAGE = "Invalid admin credentials";
+const INVALID_ADMIN_MFA_MESSAGE = "Invalid or expired MFA challenge";
+const ADMIN_MFA_CHALLENGE_TTL = "5m";
 
 const amountSchema = z.object({
   amount: z.union([z.string(), z.number()]),
@@ -55,22 +53,76 @@ function publicAdmin(admin) {
   };
 }
 
-function signAdminToken(admin, options = {}) {
-  const payloadType = options.localDemo ? "admin-local" : "admin";
+function signAdminToken(admin, trustedClaims = {}) {
   return jwt.sign(
     {
       sub: admin.id,
-      type: payloadType,
+      type: "admin",
       role: admin.role,
       username: admin.username,
-      local: !!options.localDemo,
+      sv: admin.sessionVersion,
       status: admin.status,
       createdAt: admin.createdAt ? new Date(admin.createdAt).toISOString() : null,
       lastLoginAt: admin.lastLoginAt ? new Date(admin.lastLoginAt).toISOString() : null,
+      ...trustedClaims,
     },
-    env.jwtSecret,
-    { expiresIn: env.jwtExpiresIn }
+    env.adminJwt.secret,
+    {
+      expiresIn: env.adminJwt.expiresIn,
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
   );
+}
+
+function signAdminMfaChallenge(admin, siteId) {
+  return jwt.sign(
+    {
+      sub: admin.id,
+      type: "admin_mfa_challenge",
+      siteId,
+      sv: admin.sessionVersion,
+      cv: admin.mfaChallengeVersion,
+      amr: ["pwd"],
+    },
+    env.adminJwt.secret,
+    {
+      expiresIn: ADMIN_MFA_CHALLENGE_TTL,
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+      algorithm: env.adminJwt.algorithm,
+    }
+  );
+}
+
+function invalidAdminMfaError() {
+  const error = new Error(INVALID_ADMIN_MFA_MESSAGE);
+  error.statusCode = 401;
+  return error;
+}
+
+function verifyAdminMfaChallenge(token) {
+  try {
+    const claims = jwt.verify(token, env.adminJwt.secret, {
+      algorithms: [env.adminJwt.algorithm],
+      issuer: env.adminJwt.issuer,
+      audience: env.adminJwt.audience,
+    });
+    if (
+      !claims ||
+      claims.type !== "admin_mfa_challenge" ||
+      !claims.sub ||
+      !claims.siteId ||
+      !Number.isInteger(Number(claims.sv)) ||
+      !Number.isInteger(Number(claims.cv))
+    ) {
+      throw invalidAdminMfaError();
+    }
+    return claims;
+  } catch (_error) {
+    throw invalidAdminMfaError();
+  }
 }
 
 function safeAdminLoginError(error) {
@@ -108,42 +160,45 @@ async function ensureAdminLoginSite(req) {
   }
 }
 
-function attachLocalDemoLoginSite(req) {
-  const requestedSiteCode = String(req.headers["x-site-code"] || req.headers["x-site-domain"] || req.siteCode || "PG77").trim() || "PG77";
-  attachSiteToRequest(req, buildLocalDemoSite(requestedSiteCode));
+async function recordFailedAdminLogin(admin, now) {
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.admin.update({
+      where: { id: admin.id },
+      data: {
+        failedLoginAttempts: { increment: 1 },
+        lastFailedLoginAt: now,
+      },
+    });
+    if (updated.failedLoginAttempts >= env.auth.maxFailedAttempts) {
+      await tx.admin.update({
+        where: { id: admin.id },
+        data: {
+          lockedUntil: new Date(now.getTime() + env.auth.lockoutMinutes * 60_000),
+        },
+      });
+    }
+  });
 }
 
 async function login(req, res) {
   const data = parseAdminLoginBody(req.body);
   if (!data) return invalidAdminLogin(res);
 
-  const localAdminDemoLogin = localAdminLoginAllowed() &&
-    localAdminDemoUsernameMatches(data.username) &&
-    localAdminDemoPasswordMatches(data.password);
-
   let admin = null;
   try {
-    if (localAdminDemoLogin) {
-      admin = buildLocalDemoAdmin(data.username);
-    } else {
-      const candidateUsernames = [data.username];
-      if (data.username === LOCAL_DEMO_ADMIN_USERNAME) {
-        candidateUsernames.push("admin");
-      }
-      for (const candidateUsername of candidateUsernames) {
-        admin = await prisma.admin.findUnique({ where: { username: candidateUsername } });
-        if (admin) break;
-      }
-    }
+    admin = await prisma.admin.findUnique({ where: { username: data.username } });
   } catch (error) {
     console.error({ event: "admin.login.credential_lookup_failed", error: safeAdminLoginError(error) });
     return invalidAdminLogin(res);
   }
 
+  const now = new Date();
+  if (!admin || admin.status !== "active" || (admin.lockedUntil && admin.lockedUntil > now)) {
+    return invalidAdminLogin(res);
+  }
+
   let passwordMatches = false;
-  if (localAdminDemoLogin) {
-    passwordMatches = true;
-  } else if (admin && typeof admin.passwordHash === "string" && admin.passwordHash) {
+  if (typeof admin.passwordHash === "string" && admin.passwordHash) {
     try {
       passwordMatches = await verifyPassword(data.password, admin.passwordHash);
     } catch (_error) {
@@ -155,34 +210,21 @@ async function login(req, res) {
     }
   }
 
-  if (!admin || !passwordMatches) {
+  if (!passwordMatches) {
+    try {
+      await recordFailedAdminLogin(admin, now);
+    } catch (error) {
+      console.error({ event: "admin.login.lockout_update_failed", error: safeAdminLoginError(error) });
+    }
     return invalidAdminLogin(res);
   }
-  if (admin.status !== "active") {
-    const error = new Error("Admin is not active");
-    error.statusCode = 403;
-    throw error;
-  }
-  if (localAdminDemoLogin) {
-    attachLocalDemoLoginSite(req);
-  } else if (!(await ensureAdminLoginSite(req))) {
+  if (!(await ensureAdminLoginSite(req))) {
     return invalidAdminLogin(res);
   }
   if (!req.siteId) {
     return invalidAdminLogin(res);
   }
 
-  if (localAdminDemoLogin) {
-    const now = new Date();
-    const updated = { ...admin, lastLoginAt: now };
-    return success(res, {
-      token: signAdminToken(updated, { localDemo: true }),
-      admin: publicAdmin(updated),
-      localDemo: true,
-    });
-  }
-
-  const now = new Date();
   const scheduleCheck = await checkAdminLoginSchedule(admin, now, { siteId: req.siteId });
   if (!scheduleCheck.allowed) {
     await auditLoginBlockedOutsideSchedule({
@@ -197,12 +239,27 @@ async function login(req, res) {
     throw error;
   }
 
-  const updated = localAdminDemoLogin
-    ? { ...admin, lastLoginAt: now }
-    : await prisma.admin.update({
-        where: { id: admin.id },
-        data: { lastLoginAt: new Date() },
-      });
+  const loginUpdate = await prisma.admin.updateMany({
+    where: {
+      id: admin.id,
+      status: "active",
+      OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+    },
+    data: {
+      lastLoginAt: now,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastFailedLoginAt: null,
+    },
+  });
+  if (loginUpdate.count !== 1) return invalidAdminLogin(res);
+  const updated = {
+    ...admin,
+    lastLoginAt: now,
+    failedLoginAttempts: 0,
+    lockedUntil: null,
+    lastFailedLoginAt: null,
+  };
 
   await logAdminAction({
     admin: updated,
@@ -222,14 +279,100 @@ async function login(req, res) {
   });
 
   return success(res, {
-    token: signAdminToken(updated, { localDemo: localAdminDemoLogin }),
+    token: signAdminToken(updated, { amr: ["pwd"] }),
+    mfaRequired: true,
+    mfaConfigured: Boolean(updated.mfaCodeHash),
+    mfaChallengeToken: updated.mfaCodeHash
+      ? signAdminMfaChallenge(updated, req.siteId)
+      : null,
     admin: publicAdmin(updated),
+    localDemo: false,
+  });
+}
+
+async function verifyMfa(req, res) {
+  const data = verifyMfaSchema.parse(req.body);
+  const claims = verifyAdminMfaChallenge(data.challengeToken);
+  if (!(await ensureAdminLoginSite(req)) || !req.siteId || claims.siteId !== req.siteId) {
+    throw invalidAdminMfaError();
+  }
+
+  const admin = await prisma.admin.findUnique({ where: { id: claims.sub } });
+  if (
+    !admin ||
+    admin.status !== "active" ||
+    !admin.mfaCodeHash ||
+    Number(admin.sessionVersion) !== Number(claims.sv) ||
+    Number(admin.mfaChallengeVersion) !== Number(claims.cv)
+  ) {
+    throw invalidAdminMfaError();
+  }
+
+  let codeMatches = false;
+  try {
+    codeMatches = await verifyPassword(data.code, admin.mfaCodeHash);
+  } catch (_error) {
+    codeMatches = false;
+  }
+  if (!codeMatches) {
+    const error = new Error("Invalid MFA code");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const consumed = await prisma.admin.updateMany({
+    where: {
+      id: admin.id,
+      status: "active",
+      sessionVersion: Number(claims.sv),
+      mfaChallengeVersion: Number(claims.cv),
+    },
+    data: { mfaChallengeVersion: { increment: 1 } },
+  });
+  if (!consumed || consumed.count !== 1) {
+    throw invalidAdminMfaError();
+  }
+
+  const authTime = Math.floor(Date.now() / 1000);
+  const token = signAdminToken(admin, {
+    amr: ["pwd", "mfa"],
+    auth_time: authTime,
+    mfaAt: authTime,
+  });
+  await logAdminAction({
+    admin,
+    action: "admin.auth.mfa.verify",
+    targetType: "admin",
+    targetId: admin.id,
+    before: null,
+    after: {
+      adminId: admin.id,
+      role: admin.role,
+      result: "success",
+      authenticationMethods: ["pwd", "mfa"],
+    },
+    req,
+    siteId: req.siteId,
+  });
+
+  return success(res, {
+    token,
+    mfaVerified: true,
+    admin: publicAdmin(admin),
     localDemo: false,
   });
 }
 
 async function me(req, res) {
   return success(res, publicAdmin(req.admin));
+}
+
+async function logout(req, res) {
+  await prisma.admin.update({
+    where: { id: req.admin.id },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  return success(res, { revoked: true });
 }
 
 async function listMembers(req, res) {
@@ -245,11 +388,21 @@ async function getMemberHistory(req, res) {
 }
 
 async function blockMember(req, res) {
-  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: true, admin: req.admin, req, siteId: req.siteId }));
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.member.block",
+    targetId: req.params.id,
+  });
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 async function unblockMember(req, res) {
-  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: false, admin: req.admin, req, siteId: req.siteId }));
+  const governed = await executeGovernedWrite({
+    req,
+    operation: "admin.member.unblock",
+    targetId: req.params.id,
+  });
+  return success(res, governed, governed.status === "pending_approval" ? 202 : 200);
 }
 
 async function addCredit(req, res) {
@@ -388,6 +541,8 @@ async function logs(req, res) {
 
 module.exports = {
   login,
+  verifyMfa,
+  logout,
   me,
   listMembers,
   getMember,
