@@ -29,6 +29,7 @@ const member = {
   username: "staging_demo_member",
   status: "active",
   passwordHash: "mock-member-password-hash",
+  sessionVersion: 0,
   points: "360.00",
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -98,6 +99,13 @@ const prismaMock = {
     update: async ({ data }) => {
       Object.assign(member, data);
       return member;
+    },
+    updateMany: async ({ where, data }) => {
+      if (where && where.id && where.id !== member.id) return { count: 0 };
+      if (where && where.siteId && where.siteId !== site.id) return { count: 0 };
+      if (where && where.status && where.status !== member.status) return { count: 0 };
+      Object.assign(member, data);
+      return { count: 1 };
     },
   },
   site: {

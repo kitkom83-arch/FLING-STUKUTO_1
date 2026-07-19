@@ -16,17 +16,12 @@ const REGISTRATION_BANK_CODES = Object.freeze([
   "KK",
   "LHBANK",
 ]);
-const DEMO_LOGIN_STORAGE_KEY = "pg77DemoLoggedIn";
 const LEGACY_AUTH_STORAGE_KEYS = ["pg77_member_user"];
-const DEMO_MEMBER_PROFILE = {
-  username: "ima00180",
-  phone: "0800000000",
-  email: "demo@pg77.local",
-  ranking: "นางเงือกสาว",
-  rank: "นางเงือกสาว",
-  points: 47,
-  balance: 11.09
-};
+const moneySubmissionIdempotency = globalThis.LogicalSubmissionIdempotency.createManager({
+  storage: globalThis.localStorage,
+  scope: "member-portal",
+  randomUUID: () => globalThis.crypto.randomUUID(),
+});
 function stripSensitiveData(value) {
   if (Array.isArray(value)) return value.map(stripSensitiveData);
   if (!value || typeof value !== "object") return value;
@@ -44,10 +39,13 @@ function getAuthHeaders() {
 
 async function apiRequest(method, path, body, options = {}) {
   const normalizedPath = `/${String(path || "").replace(/^\/+/, "").replace(/^api\/?/, "")}`;
+  const authContext = options.auth === false
+    ? null
+    : (options.authContext || captureAuthenticatedRequestContext());
   const headers = {
     Accept: "application/json",
     ...(body == null ? {} : { "Content-Type": "application/json" }),
-    ...(options.auth === false ? {} : getAuthHeaders()),
+    ...(authContext && authContext.token ? { Authorization: `Bearer ${authContext.token}` } : {}),
     ...(options.headers || {})
   };
   let response;
@@ -68,16 +66,18 @@ async function apiRequest(method, path, body, options = {}) {
     const error = new Error((payload && payload.message) || `API error ${response.status}`);
     error.status = response.status;
     error.errors = payload && payload.errors;
-    if (options.auth !== false && isAuthExpiredError(error)) {
-      handleAuthExpired();
+    if (authContext && isAuthExpiredError(error)) {
+      handleAuthExpired(authContext);
     }
     throw error;
   }
   return payload && Object.prototype.hasOwnProperty.call(payload, "data") ? stripSensitiveData(payload.data) : stripSensitiveData(payload);
 }
 
-function apiGet(path) { return apiRequest("GET", path); }
-function apiPost(path, body) { return apiRequest("POST", path, body); }
+function apiGet(path, authContext) { return apiRequest("GET", path, null, { authContext }); }
+function apiPost(path, body, authContext, options = {}) {
+  return apiRequest("POST", path, body, { ...options, authContext });
+}
 
 function clearLegacyAuth() {
   LEGACY_AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
@@ -85,22 +85,13 @@ function clearLegacyAuth() {
 
 function saveAuth(token = "") {
   clearLegacyAuth();
-  if (token) {
-    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
-    localStorage.removeItem(DEMO_LOGIN_STORAGE_KEY);
-  } else {
-    localStorage.setItem(DEMO_LOGIN_STORAGE_KEY, "true");
-  }
+  if (!token) throw new Error("Authentication token is required");
+  localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
 }
 
 function clearAuth() {
-  localStorage.removeItem(DEMO_LOGIN_STORAGE_KEY);
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   clearLegacyAuth();
-}
-
-function isLoggedIn() {
-  return Boolean(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) || localStorage.getItem(DEMO_LOGIN_STORAGE_KEY) === "true";
 }
 
 const mock = {
@@ -389,11 +380,13 @@ const mock = {
 };
 
 const state = {
-  loggedIn: isLoggedIn(),
+  loggedIn: false,
+  authBootstrapPending: false,
+  authBootstrapComplete: false,
   apiStatus: "checking",
   apiMessage: "กำลังตรวจ Backend...",
   loading: {},
-  member: isLoggedIn() ? { ...DEMO_MEMBER_PROFILE } : {},
+  member: {},
   walletLedger: [],
   gameHistory: [],
   bankAccounts: [],
@@ -442,9 +435,6 @@ const state = {
   shopReceipt: null,
   modalTabs: { auth: "login", deposit: "deposit", depositView: "main", history: "games", historyDeposit: "bank", historyWithdraw: "bank", rebate: "lossback", revenueMetric: "overview", freebies: "credits", shop: "rewards", provider: "ทั้งหมด" },
   registerStep: 1,
-  registerMethod: "",
-  registerLineConnected: false,
-  registerTelegramConnected: false,
   selectedProviderId: "",
   activeBoxId: "box-2",
   selectedBoxReward: "",
@@ -456,7 +446,7 @@ const state = {
   wheelResult: null,
   form: {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
-    registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
+    registerPhone: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
     depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipUploaded: false, confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
     revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
@@ -522,18 +512,129 @@ function isAuthExpiredError(error) {
   const message = String(error && error.message || "").toLowerCase();
   return error && (error.status === 401 || error.status === 403 || message.includes("authentication required") || message.includes("unauthorized"));
 }
-function handleAuthExpired() {
-  clearAuth();
+let authenticationGeneration = 0;
+const authSubmissionOwners = { login: 0, register: 0 };
+function isAuthenticationGenerationCurrent(attempt) {
+  return Boolean(attempt && attempt.generation === authenticationGeneration);
+}
+function isAuthenticationAttemptCurrent(attempt) {
+  return Boolean(
+    isAuthenticationGenerationCurrent(attempt)
+    && attempt.token
+    && localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) === attempt.token
+  );
+}
+function beginAuthenticationAttempt(token = "", { clearStoredAuth = true } = {}) {
+  resetAuthenticatedMemberState({ clearStoredAuth });
+  const attempt = { generation: ++authenticationGeneration, token };
+  state.authBootstrapPending = Boolean(token);
+  return attempt;
+}
+function activateAuthenticationToken(attempt, token) {
+  if (!isAuthenticationGenerationCurrent(attempt) || !token) return false;
+  saveAuth(token);
+  attempt.token = token;
+  state.authBootstrapPending = true;
+  return isAuthenticationAttemptCurrent(attempt);
+}
+function captureAuthenticationAttempt() {
+  return {
+    generation: authenticationGeneration,
+    token: localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || ""
+  };
+}
+function captureAuthenticatedRequestContext() {
+  const context = captureAuthenticationAttempt();
+  if (!state.loggedIn || !state.authBootstrapComplete || !isAuthenticationAttemptCurrent(context)) {
+    throw new Error("Authentication required");
+  }
+  return context;
+}
+function isAuthenticatedRequestCurrent(context) {
+  return Boolean(
+    state.loggedIn
+    && state.authBootstrapComplete
+    && isAuthenticationAttemptCurrent(context)
+  );
+}
+function beginAuthenticatedRequest(loadingKey = "") {
+  const context = captureAuthenticatedRequestContext();
+  if (loadingKey) {
+    if (state.loading[loadingKey]) return null;
+    state.loading[loadingKey] = true;
+  }
+  return context;
+}
+function finishAuthenticatedRequest(context, loadingKey = "") {
+  if (!isAuthenticatedRequestCurrent(context)) return false;
+  if (loadingKey) state.loading[loadingKey] = false;
+  return true;
+}
+function apiGetForAuthenticationAttempt(path, attempt) {
+  if (!attempt || !attempt.token) throw new Error("Authentication required");
+  return apiRequest("GET", path, null, {
+    auth: false,
+    headers: { Authorization: `Bearer ${attempt.token}` }
+  });
+}
+function failAuthenticationAttempt(attempt, error) {
+  const isCurrent = attempt && attempt.token
+    ? isAuthenticationAttemptCurrent(attempt)
+    : isAuthenticationGenerationCurrent(attempt);
+  if (!isCurrent) return false;
+  const failedGeneration = attempt.generation;
+  resetAuthenticatedMemberState();
+  if (error && typeof error === "object") error.authenticationAttemptGeneration = failedGeneration;
+  return true;
+}
+function resetAuthenticatedMemberState({ clearStoredAuth = true } = {}) {
+  authenticationGeneration += 1;
+  if (clearStoredAuth) clearAuth();
+  authSubmissionOwners.login = 0;
+  authSubmissionOwners.register = 0;
+  state.loading = {};
   state.loggedIn = false;
+  state.authBootstrapPending = false;
+  state.authBootstrapComplete = false;
   state.member = {};
   state.bankAccounts = [];
   state.walletLedger = [];
+  state.gameHistory = [];
   state.depositHistory = [];
   state.withdrawHistory = [];
+  state.selectedWithdrawAccount = "";
+  state.form.withdrawAccount = "";
+  state.form.withdrawAmount = "";
+  state.form.withdrawNote = "";
   state.drawerOpen = false;
   state.activeModal = "";
+  mock.user.username = "สมาชิก";
+  mock.user.phone = "";
+  mock.user.ranking = "-";
+  mock.user.level = "-";
+  mock.user.balance = 0;
+  mock.user.creditDisplay = 0;
+  mock.user.diamonds = 0;
+  mock.user.commission = 0;
+  mock.user.turnoverCurrent = 0;
+  mock.user.turnoverTarget = 0;
+  mock.user.promotion = "";
+  mock.walletQuickMenu.balance = 0;
+  mock.walletQuickMenu.turnoverCurrent = 0;
+  mock.depositWithdrawData.balance = 0;
+  mock.depositWithdrawData.withdrawAccounts = [];
+  mock.profileAccounts = [];
+  mock.shop.pointBalance = 0;
+  mock.randomBoxes.pointBalance = 0;
+  mock.wheel.balance = 0;
+  state.shopPointBalance = 0;
+}
+function handleAuthExpired(authContext) {
+  if (!isAuthenticatedRequestCurrent(authContext)) return false;
+  resetAuthenticatedMemberState();
   addToast("กรุณาเข้าสู่ระบบใหม่");
   render();
+  return true;
 }
 function extractAuthToken(data = {}) {
   return data.token || data.accessToken || data.access_token || data.jwt || data.authToken || (data.auth && (data.auth.token || data.auth.accessToken)) || "";
@@ -591,8 +692,8 @@ function syncMemberToMock(data = {}) {
   const points = data.points || data.point || {};
   if (user && typeof user === "object") {
     state.member = { ...state.member, ...user };
-    mock.user.username = user.username || user.phone || mock.user.username || "สมาชิก";
-    mock.user.phone = user.phone || mock.user.phone || "";
+    mock.user.username = user.username || mock.user.username || "สมาชิก";
+    mock.user.phone = user.phoneMasked || "";
     mock.user.ranking = user.rank || user.ranking || mock.user.ranking || "-";
     mock.user.level = user.rank || user.level || mock.user.level || "-";
   }
@@ -614,8 +715,8 @@ function normalizeBankAccount(item) {
     id: item.id || item.user_bank_account_id || item.userBankAccountId || "",
     bank: item.bankCode || item.bank_code || item.bank || "-",
     owner: item.accountName || item.bank_account_name || item.owner || "-",
-    number: item.accountNumber || item.bank_account_number || item.number || "-",
-    masked: item.accountNumber || item.bank_account_number || item.masked || "-",
+    number: item.accountNumberMasked || item.masked || "-",
+    masked: item.accountNumberMasked || item.masked || "-",
     status: item.status || "-",
     rawStatus: item.status || "",
     badge: item.status === "approved" ? "พร้อมใช้" : normalizeStatus(item.status)
@@ -748,68 +849,18 @@ function loginErrors() {
   return !state.form.loginPhone.trim() || !state.form.loginPassword.trim() ? { api: "กรุณากรอกข้อมูล" } : {};
 }
 
-function applyDemoMemberState() {
-  state.member = { ...DEMO_MEMBER_PROFILE };
-  mock.user.username = DEMO_MEMBER_PROFILE.username;
-  mock.user.ranking = DEMO_MEMBER_PROFILE.ranking;
-  mock.user.level = DEMO_MEMBER_PROFILE.ranking;
-  mock.user.balance = DEMO_MEMBER_PROFILE.balance;
-  mock.user.creditDisplay = DEMO_MEMBER_PROFILE.balance;
-  mock.user.turnoverCurrent = DEMO_MEMBER_PROFILE.balance;
-  mock.user.diamonds = DEMO_MEMBER_PROFILE.points;
-  mock.walletQuickMenu.balance = DEMO_MEMBER_PROFILE.balance;
-  mock.walletQuickMenu.diamond = DEMO_MEMBER_PROFILE.points;
-  mock.walletQuickMenu.turnoverCurrent = DEMO_MEMBER_PROFILE.balance;
-  mock.depositWithdrawData.balance = DEMO_MEMBER_PROFILE.balance;
-  mock.shop.pointBalance = DEMO_MEMBER_PROFILE.points;
-  mock.randomBoxes.pointBalance = DEMO_MEMBER_PROFILE.points;
-  mock.wheel.balance = DEMO_MEMBER_PROFILE.points;
-  state.shopPointBalance = DEMO_MEMBER_PROFILE.points;
-  state.depositHistory = [...mock.history.deposits];
-  state.withdrawHistory = [...mock.history.withdraws];
-  state.bonusHistory = [...mock.history.bonus];
-}
-
-function completeDemoLogin(message = "เข้าสู่ระบบสำเร็จ") {
-  saveAuth();
-  state.loggedIn = true;
-  applyDemoMemberState();
-  state.drawerOpen = false;
-  state.activeModal = "";
-  state.errors.login = {};
-  state.form.loginPassword = "";
-  addToast(message);
-  render();
-}
-function registerMethodLabel(method = state.registerMethod) {
-  return ({ phone: "เบอร์โทรศัพท์", line: "LINE", telegram: "Telegram", email: "Email" })[method] || "ยังไม่ได้เลือก";
-}
 function registerIdentityValue() {
-  if (state.registerMethod === "phone") return state.form.registerPhone.trim();
-  if (state.registerMethod === "email") return state.form.registerEmail.trim();
-  if (state.registerMethod === "line") return state.registerLineConnected ? "LINE mock connected" : "";
-  if (state.registerMethod === "telegram") return state.registerTelegramConnected ? "Telegram mock connected" : "";
-  return "";
+  return state.form.registerPhone.trim();
 }
 function registerStepErrors(step = state.registerStep) {
   const errors = {};
   if (step === 1) {
-    if (!state.registerMethod) errors.method = "กรุณาเลือกวิธีสมัคร";
-  }
-  if (step === 2) {
-    if (state.registerMethod === "phone" && !state.form.registerPhone.trim()) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
-    if (state.registerMethod === "email") {
-      const email = state.form.registerEmail.trim();
-      if (!email) errors.email = "กรุณากรอก Email";
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "รูปแบบ Email ไม่ถูกต้อง";
-    }
-    if (state.registerMethod === "line" && !state.registerLineConnected) errors.line = "กรุณาเชื่อมต่อ LINE mock";
-    if (state.registerMethod === "telegram" && !state.registerTelegramConnected) errors.telegram = "กรุณาเชื่อมต่อ Telegram mock";
+    if (!state.form.registerPhone.trim()) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
     if (!state.form.registerPassword.trim()) errors.password = "กรุณากรอกรหัสผ่าน";
     if (!state.form.registerConfirmPassword.trim()) errors.confirmPassword = "กรุณายืนยันรหัสผ่าน";
     else if (state.form.registerPassword !== state.form.registerConfirmPassword) errors.confirmPassword = "รหัสผ่านไม่ตรงกัน";
   }
-  if (step === 3) {
+  if (step === 2) {
     if (!state.form.registerBank.trim()) errors.bank = "กรุณาเลือกธนาคาร";
     if (!state.form.registerAccount.trim()) errors.account = "กรุณากรอกเลขบัญชีธนาคาร";
     if (!state.form.registerName.trim()) errors.name = "กรุณากรอกชื่อ - นามสกุล";
@@ -818,13 +869,13 @@ function registerStepErrors(step = state.registerStep) {
   }
   return errors;
 }
-function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
-function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
+function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2) }; }
+function resetRegisterWizard() { state.registerStep = 1; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
 function closeModal() { state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
-function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
+function requireLogin(action) { if (state.loggedIn && state.authBootstrapComplete) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
 function requireLoginModal(name, beforeOpen) {
   requireLogin(() => {
     if (beforeOpen) beforeOpen();
@@ -850,7 +901,7 @@ async function loadPromotions(silent = false) {
   state.loading.promotions = true;
   if (!silent) render();
   try {
-    const data = await apiGet("/promotions");
+    const data = await apiRequest("GET", "/promotions", null, { auth: false });
     syncPromotions(data);
   } catch (error) {
     state.apiMessage = apiErrorMessage(error);
@@ -862,160 +913,230 @@ async function loadPromotions(silent = false) {
 }
 async function loadProviders() {
   if (!state.loggedIn || state.loading.providers) return;
-  if (!getAuthHeaders().Authorization) {
-    window.location.assign("/member/games");
-    return;
-  }
-  state.loading.providers = true;
+  const authContext = beginAuthenticatedRequest("providers");
+  if (!authContext) return;
   render();
   try {
-    const data = await apiGet("/game/providers");
+    const data = await apiGet("/game/providers", authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     syncProviders(data);
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.apiMessage = apiErrorMessage(error);
     syncProviders([]);
     if (!isAuthExpiredError(error)) addToast(state.apiMessage);
   }
-  state.loading.providers = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "providers")) render();
 }
 async function loadProviderGames(providerCode) {
   if (!state.loggedIn || !providerCode || state.loading.providerGames) return;
-  state.loading.providerGames = true;
+  const authContext = beginAuthenticatedRequest("providerGames");
+  if (!authContext) return;
   render();
   try {
-    const data = await apiGet(`/game/providers/${encodeURIComponent(providerCode)}/games`);
+    const data = await apiGet(`/game/providers/${encodeURIComponent(providerCode)}/games`, authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     syncProviderGames(providerCode, data);
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.apiMessage = apiErrorMessage(error);
     syncProviderGames(providerCode, []);
     if (!isAuthExpiredError(error)) addToast(state.apiMessage);
   }
-  state.loading.providerGames = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "providerGames")) render();
 }
 async function loadDeposits(silent = false) {
   if (!state.loggedIn) return false;
-  state.loading.deposits = true;
+  const authContext = beginAuthenticatedRequest("deposits");
+  if (!authContext) return false;
   if (!silent) render();
   try {
-    const data = await apiGet("/deposits");
+    const data = await apiGet("/deposits", authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.depositHistory = asArray(data).map(normalizeDeposit);
-    state.loading.deposits = false;
+    finishAuthenticatedRequest(authContext, "deposits");
     if (!silent) render();
     return true;
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.apiMessage = apiErrorMessage(error);
     if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
     state.depositHistory = [];
   }
-  state.loading.deposits = false;
-  if (!silent) render();
+  if (finishAuthenticatedRequest(authContext, "deposits") && !silent) render();
   return false;
 }
 async function loadGameHistory(silent = false) {
   if (!state.loggedIn) return false;
-  state.loading.gameHistory = true;
+  const authContext = beginAuthenticatedRequest("gameHistory");
+  if (!authContext) return false;
   if (!silent) render();
   try {
-    const data = await apiGet("/game/bet-history/mock");
+    const data = await apiGet("/game/bet-history/mock", authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.gameHistory = asArray(data).map(normalizeGameHistory);
-    state.loading.gameHistory = false;
+    finishAuthenticatedRequest(authContext, "gameHistory");
     if (!silent) render();
     return true;
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.apiMessage = apiErrorMessage(error);
     if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
     state.gameHistory = [];
   }
-  state.loading.gameHistory = false;
-  if (!silent) render();
+  if (finishAuthenticatedRequest(authContext, "gameHistory") && !silent) render();
   return false;
 }
 async function loadWithdrawals(silent = false) {
   if (!state.loggedIn) return false;
-  state.loading.withdrawals = true;
+  const authContext = beginAuthenticatedRequest("withdrawals");
+  if (!authContext) return false;
   if (!silent) render();
   try {
-    const data = await apiGet("/withdrawals");
+    const data = await apiGet("/withdrawals", authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.withdrawHistory = asArray(data).map(normalizeWithdraw);
-    state.loading.withdrawals = false;
+    finishAuthenticatedRequest(authContext, "withdrawals");
     if (!silent) render();
     return true;
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return false;
     state.apiMessage = apiErrorMessage(error);
     if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
     state.withdrawHistory = [];
   }
-  state.loading.withdrawals = false;
-  if (!silent) render();
+  if (finishAuthenticatedRequest(authContext, "withdrawals") && !silent) render();
   return false;
 }
 async function loadCurrentUser() {
-  if (!state.loggedIn) return;
-  const data = await apiGet("/me");
-  syncMemberToMock({ user: extractUserData(data) });
+  if (!state.loggedIn && !state.authBootstrapPending) throw new Error("Authentication required");
+  const attempt = captureAuthenticationAttempt();
+  try {
+    const data = await apiGetForAuthenticationAttempt("/me", attempt);
+    if (!isAuthenticationAttemptCurrent(attempt)) return false;
+    syncMemberToMock({ user: extractUserData(data) });
+    return true;
+  } catch (error) {
+    if (isAuthExpiredError(error)) failAuthenticationAttempt(attempt, error);
+    throw error;
+  }
 }
 async function loadWallet() {
-  if (!state.loggedIn) return;
-  const data = await apiGet("/wallet");
-  syncMemberToMock({ wallet: data.wallet || data });
+  if (!state.loggedIn && !state.authBootstrapPending) throw new Error("Authentication required");
+  const attempt = captureAuthenticationAttempt();
+  try {
+    const data = await apiGetForAuthenticationAttempt("/wallet", attempt);
+    if (!isAuthenticationAttemptCurrent(attempt)) return false;
+    syncMemberToMock({ wallet: data.wallet || data });
+    return true;
+  } catch (error) {
+    if (isAuthExpiredError(error)) failAuthenticationAttempt(attempt, error);
+    throw error;
+  }
 }
-async function loadBankAccounts(silent = false) {
-  if (!state.loggedIn) return false;
+async function loadBankAccounts(silent = false, required = false) {
+  if (!state.loggedIn && !state.authBootstrapPending) {
+    if (required) throw new Error("Authentication required");
+    return false;
+  }
+  const attempt = captureAuthenticationAttempt();
   if (!silent) { state.loading.bankAccounts = true; render(); }
   try {
-    const data = await apiGet("/bank-accounts");
+    const data = await apiGetForAuthenticationAttempt("/bank-accounts", attempt);
+    if (!isAuthenticationAttemptCurrent(attempt)) return false;
     syncBankAccounts(data);
     state.loading.bankAccounts = false;
     if (!silent) render();
     return true;
   } catch (error) {
-    state.apiMessage = apiErrorMessage(error);
-    if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
-    syncBankAccounts([]);
+    if (isAuthExpiredError(error)) failAuthenticationAttempt(attempt, error);
+    const isCurrentAttempt = isAuthenticationAttemptCurrent(attempt);
+    if (isCurrentAttempt) {
+      state.apiMessage = apiErrorMessage(error);
+      if (!isAuthExpiredError(error) && !silent) addToast(state.apiMessage);
+      syncBankAccounts([]);
+      state.loading.bankAccounts = false;
+      if (!silent) render();
+    }
+    if (required) throw error;
+    return false;
   }
-  state.loading.bankAccounts = false;
-  if (!silent) render();
-  return false;
 }
-async function loadMemberData(silent = false) {
-  if (!state.loggedIn) return;
+function commitMemberBootstrap(attempt, memberData, walletData, bankData, authenticate = false) {
+  if (!isAuthenticationAttemptCurrent(attempt)) return false;
+  syncMemberToMock({
+    user: extractUserData(memberData),
+    wallet: walletData.wallet || walletData
+  });
+  syncBankAccounts(bankData);
+  if (authenticate) {
+    state.authBootstrapPending = false;
+    state.authBootstrapComplete = true;
+    state.loggedIn = true;
+  }
+  return true;
+}
+async function loadMemberData(silent = false, required = false, authenticationAttempt = null) {
+  if (!state.loggedIn && !state.authBootstrapPending) {
+    if (required) throw new Error("Authentication required");
+    return false;
+  }
+  const attempt = authenticationAttempt || captureAuthenticationAttempt();
+  if (!isAuthenticationAttemptCurrent(attempt)) {
+    if (required) throw new Error("Authentication attempt is no longer active");
+    return false;
+  }
   if (!silent) { state.loading.member = true; render(); }
-  if (localStorage.getItem(DEMO_LOGIN_STORAGE_KEY) === "true" && !localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
-    applyDemoMemberState();
-    state.loading.member = false;
-    if (!silent) render();
-    return;
-  }
   try {
-    await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+    const [memberData, walletData, bankData] = await Promise.all([
+      apiGetForAuthenticationAttempt("/me", attempt),
+      apiGetForAuthenticationAttempt("/wallet", attempt),
+      apiGetForAuthenticationAttempt("/bank-accounts", attempt)
+    ]);
+    const committed = commitMemberBootstrap(attempt, memberData, walletData, bankData, required);
+    if (committed) {
+      state.loading.member = false;
+      if (!silent) render();
+    }
+    return committed;
   } catch (error) {
-    state.apiMessage = apiErrorMessage(error);
-    if (!isAuthExpiredError(error)) addToast(state.apiMessage);
+    if (required) {
+      failAuthenticationAttempt(attempt, error);
+    } else if (isAuthenticationAttemptCurrent(attempt)) {
+      state.apiMessage = apiErrorMessage(error);
+      if (!isAuthExpiredError(error)) addToast(state.apiMessage);
+    }
+    if (isAuthenticationAttemptCurrent(attempt)) {
+      state.loading.member = false;
+      if (!silent) render();
+    }
+    if (required) throw error;
+    return false;
   }
-  state.loading.member = false;
-  if (!silent) render();
 }
 async function refreshWallet() {
   if (!state.loggedIn || state.loading.walletRefresh) return;
-  state.loading.walletRefresh = true;
+  const authContext = beginAuthenticatedRequest("walletRefresh");
+  if (!authContext) return;
   render();
   try {
     await loadWallet();
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     addToast("รีเฟรชกระเป๋าสำเร็จ");
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.apiMessage = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.apiMessage);
   }
-  state.loading.walletRefresh = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "walletRefresh")) render();
 }
 async function refreshProfileBankAccounts() {
   if (!state.loggedIn || state.loading.profileRefresh) return;
-  state.loading.profileRefresh = true;
+  const authContext = beginAuthenticatedRequest("profileRefresh");
+  if (!authContext) return;
   render();
   const [userResult, bankResult] = await Promise.allSettled([loadCurrentUser(), loadBankAccounts(true)]);
+  if (!isAuthenticatedRequestCurrent(authContext)) return;
   if (userResult.status === "fulfilled" && bankResult.status === "fulfilled" && bankResult.value) {
     addToast("รีเฟรชโปรไฟล์สำเร็จ");
   } else {
@@ -1023,15 +1144,15 @@ async function refreshProfileBankAccounts() {
     if (error) state.apiMessage = apiErrorMessage(error);
     if (!error || !isAuthExpiredError(error)) addToast(state.apiMessage || "โหลดข้อมูลโปรไฟล์ไม่สำเร็จ");
   }
-  state.loading.profileRefresh = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "profileRefresh")) render();
 }
 async function refreshHistory() {
   if (!state.loggedIn || state.loading.historyRefresh) return;
-  state.loading.historyRefresh = true;
+  const authContext = beginAuthenticatedRequest("historyRefresh");
+  if (!authContext) return;
   render();
   const [depositsOk, withdrawalsOk, gamesOk] = await Promise.all([loadDeposits(true), loadWithdrawals(true), loadGameHistory(true)]);
-  state.loading.historyRefresh = false;
+  if (!finishAuthenticatedRequest(authContext, "historyRefresh")) return;
   if (depositsOk && withdrawalsOk && gamesOk) addToast("รีเฟรชประวัติสำเร็จ");
   else addToast(state.apiMessage || "โหลดประวัติไม่สำเร็จ");
   render();
@@ -1047,45 +1168,52 @@ function copyTextToClipboard(value, message) {
 }
 async function submitLogin(phone, password) {
   if (state.loading.login) return;
+  const authenticationAttempt = beginAuthenticationAttempt();
+  authSubmissionOwners.login = authenticationAttempt.generation;
   state.loading.login = true;
   state.errors.login = {};
   render();
-  if (!String(phone || "").trim() || !String(password || "").trim()) {
-    state.errors.login = { api: "กรุณากรอกข้อมูล" };
-    state.loading.login = false;
-    render();
-    return;
-  }
   try {
+    if (!String(phone || "").trim() || !String(password || "").trim()) {
+      throw new Error("กรุณากรอกข้อมูล");
+    }
     const data = await apiRequest("POST", "/auth/login", { phone: String(phone).trim(), password }, { auth: false });
     const token = extractAuthToken(data);
     if (!token) throw new Error("API ไม่ได้ส่ง token กลับมา");
-    saveAuth(token);
-    state.loggedIn = true;
-    syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
-    await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+    if (!activateAuthenticationToken(authenticationAttempt, token)) return;
+    const bootstrapped = await loadMemberData(true, true, authenticationAttempt);
+    if (!bootstrapped || !isAuthenticationAttemptCurrent(authenticationAttempt)) return;
     state.drawerOpen = false;
     state.activeModal = "";
     state.errors.login = {};
     state.form.loginPassword = "";
     addToast("เข้าสู่ระบบสำเร็จ");
   } catch (error) {
-    clearAuth();
-    state.loggedIn = false;
-    state.errors.login = { api: apiErrorMessage(error) };
+    const failedCurrentAttempt = error.authenticationAttemptGeneration === authenticationAttempt.generation
+      || failAuthenticationAttempt(authenticationAttempt, error);
+    if (failedCurrentAttempt) {
+      state.errors.login = { api: apiErrorMessage(error) };
+      render();
+    }
+  } finally {
+    if (authSubmissionOwners.login === authenticationAttempt.generation) {
+      authSubmissionOwners.login = 0;
+      state.loading.login = false;
+      render();
+    }
   }
-  state.loading.login = false;
-  render();
 }
 async function submitRegisterMember() {
   if (state.loading.register) return;
+  const authenticationAttempt = beginAuthenticationAttempt();
+  authSubmissionOwners.register = authenticationAttempt.generation;
   state.loading.register = true;
   state.errors.register = {};
   render();
   const phone = state.form.registerPhone.trim();
   const payload = {
     phone,
-    username: phone || state.form.registerEmail.trim(),
+    username: phone,
     password: state.form.registerPassword,
     bank_code: state.form.registerBank.trim(),
     bank_account_number: state.form.registerAccount.trim(),
@@ -1098,44 +1226,50 @@ async function submitRegisterMember() {
     const data = await apiRequest("POST", "/auth/register", payload, { auth: false });
     const token = extractAuthToken(data);
     if (!token) throw new Error("API ไม่ได้ส่ง token กลับมา");
-    saveAuth(token);
-    state.loggedIn = true;
-    syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
-    await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+    if (!activateAuthenticationToken(authenticationAttempt, token)) return;
+    const bootstrapped = await loadMemberData(true, true, authenticationAttempt);
+    if (!bootstrapped || !isAuthenticationAttemptCurrent(authenticationAttempt)) return;
     state.drawerOpen = false;
     state.activeModal = "";
     state.form.registerPassword = "";
     state.form.registerConfirmPassword = "";
-    state.loading.register = false;
     addToast("สมัครสมาชิกสำเร็จ");
     render();
   } catch (error) {
-    state.errors.register = { api: apiErrorMessage(error) };
-    state.loading.register = false;
-    render();
+    const failedCurrentAttempt = error.authenticationAttemptGeneration === authenticationAttempt.generation
+      || failAuthenticationAttempt(authenticationAttempt, error);
+    if (failedCurrentAttempt) {
+      state.errors.register = { api: apiErrorMessage(error) };
+      render();
+    }
+  } finally {
+    if (authSubmissionOwners.register === authenticationAttempt.generation) {
+      authSubmissionOwners.register = 0;
+      state.loading.register = false;
+      render();
+    }
   }
 }
-function logoutMember() {
-  clearAuth();
-  state.loggedIn = false;
-  state.member = {};
-  state.bankAccounts = [];
-  state.walletLedger = [];
-  state.gameHistory = [];
-  state.depositHistory = [];
-  state.withdrawHistory = [];
-  state.drawerOpen = false;
-  state.activeModal = "";
-  addToast("ออกจากระบบแล้ว");
+async function logoutMember() {
+  const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || "";
+  resetAuthenticatedMemberState();
+  const logoutGeneration = authenticationGeneration;
   render();
-}
-async function loginDemoMember() {
-  state.form.loginPhone = "";
-  state.form.loginPassword = "";
-  completeDemoLogin("เข้าสู่ระบบเดโม่สำเร็จ");
-}
-if (state.member && Object.keys(state.member).length) {
-  applyDemoMemberState();
+  let revoked = false;
+  try {
+    await apiRequest("POST", "/auth/logout", {}, {
+      auth: false,
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    revoked = true;
+  } catch (error) {
+    if (logoutGeneration === authenticationGeneration) state.apiMessage = apiErrorMessage(error);
+  } finally {
+    if (logoutGeneration === authenticationGeneration) {
+      addToast(revoked ? "ออกจากระบบและยกเลิกเซสชันแล้ว" : "ออกจากระบบในเครื่องแล้ว แต่ยกเลิกเซสชันบนเซิร์ฟเวอร์ไม่สำเร็จ");
+      render();
+    }
+  }
 }
 function openDeposit(entry) { requireLogin(() => { state.drawerOpen = false; state.depositEntry = entry || "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; setModal("deposit"); }); }
 function depositData() { return mock.depositWithdrawData; }
@@ -1144,9 +1278,19 @@ function apiDepositChannel(channel) {
   if (channel === "QR PAY") return "qr_pay_mock";
   return "bank_transfer";
 }
-async function createDepositRequest(channel, amount, note = "") {
-  const data = await apiPost("/deposits", { amount, channel: apiDepositChannel(channel), note });
-  return normalizeDeposit(data.deposit || data.transaction || data);
+async function createDepositRequest(channel, amount, note = "", authContext) {
+  const payload = { amount: String(amount), channel: apiDepositChannel(channel), note };
+  const submission = moneySubmissionIdempotency.acquire("deposit", payload);
+  try {
+    const data = await apiPost("/deposits", payload, authContext, {
+      headers: { "Idempotency-Key": submission.key }
+    });
+    moneySubmissionIdempotency.accepted("deposit", submission.fingerprint);
+    return normalizeDeposit(data.deposit || data.transaction || data);
+  } catch (error) {
+    moneySubmissionIdempotency.failed("deposit", submission.fingerprint, error);
+    throw error;
+  }
 }
 function turnoverBar() { const data = depositData(); return `<div class="turnover-bar">ทำเทิร์น ${money(data.balance)} / ${money(data.withdrawMin)} ถอนสูงสุด</div>`; }
 function modalParent(name) { if (name === "promotion-detail") return "promotions"; if (name === "commission-detail") return "rebates"; if (name === "revenue-detail") return "revenue"; if (name === "notification-detail") return "notifications"; if (name === "random-box-open" || name === "random-box-history" || name === "random-box-result") return "random-box"; if (name === "wheel-result" || name === "wheel-history" || name === "wheel-rules") return "wheel"; return ""; }
@@ -1430,44 +1574,17 @@ function authErrorSummary(errors) {
   const messages = Object.values(errors || {}).filter(Boolean).map((item) => typeof item === "string" ? item : "กรุณากรอกข้อมูลให้ครบ");
   return messages.length ? `<div class="auth-error-summary"><strong>ตรวจสอบข้อมูล</strong><span>${text(messages[0])}${messages.length > 1 ? ` และอีก ${messages.length - 1} รายการ` : ""}</span></div>` : "";
 }
-function authSocialButtonsHtml(prefix = "login-social") {
-  return `<div class="auth-social-row"><button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button><button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button><button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
-}
 function registerStepperHtml() {
-  const steps = [["1", "วิธีสมัคร"], ["2", "ข้อมูลบัญชี"], ["3", "ยืนยัน"]];
+  const steps = [["1", "ข้อมูลบัญชี"], ["2", "ยืนยัน"]];
   return `<div class="auth-stepper">${steps.map(([index, label]) => `<div class="auth-step ${state.registerStep === Number(index) ? "active" : ""} ${state.registerStep > Number(index) ? "done" : ""}"><span>${text(index)}</span><strong>${text(label)}</strong></div>`).join("")}</div>`;
 }
-function registerMethodsHtml() {
-  const methods = [
-    ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
-    ["line", "สมัครด้วย LINE", "เชื่อมต่อ LINE mock", "line"],
-    ["telegram", "สมัครด้วย Telegram", "เชื่อมต่อ Telegram mock", "telegram"],
-    ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
-  ];
-  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}" data-action="register-method" data-method="${text(id)}">${authIcon(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
-}
-function registerConnectBox(method, connected) {
-  const label = method === "line" ? "LINE" : "Telegram";
-  return `<div class="auth-connect-card ${connected ? "connected" : ""}"><div>${authIcon(method)}<div><strong>เชื่อมต่อ ${text(label)} mock</strong><span>${connected ? "เชื่อมต่อ mock แล้ว" : "กดปุ่มเพื่อจำลองการเชื่อมต่อ"}</span></div></div><button class="${connected ? "secondary-btn" : "primary-btn"}" data-action="register-connect-${text(method)}">${connected ? "เชื่อมต่อแล้ว" : `เชื่อมต่อ ${text(label)}`}</button>${validationText(state.errors.register[method])}</div>`;
-}
 function registerStepOneHtml() {
-  return `<div class="auth-wizard-body">${authErrorSummary(state.errors.register)}<div class="auth-step-title"><h4>เลือกวิธีสมัคร</h4><p>ทุกช่องทางเป็น mock สำหรับเดโม่เท่านั้น</p></div>${registerMethodsHtml()}</div>`;
+  const errors = state.errors.register;
+  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>ข้อมูลบัญชี</h4><p>สมัครด้วยเบอร์โทรศัพท์และรหัสผ่าน</p></div><div class="auth-form-grid compact">${registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone)}${registerPasswordField("registerPassword", "รหัสผ่าน *", errors.password)}${registerPasswordField("registerConfirmPassword", "ยืนยันรหัสผ่าน *", errors.confirmPassword)}</div></div>`;
 }
 function registerStepTwoHtml() {
   const errors = state.errors.register;
-  const identity = state.registerMethod === "email"
-    ? registerField("Email *", "registerEmail", state.form.registerEmail, errors.email)
-    : state.registerMethod === "line"
-      ? registerConnectBox("line", state.registerLineConnected)
-      : state.registerMethod === "telegram"
-        ? registerConnectBox("telegram", state.registerTelegramConnected)
-        : registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone);
-  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>ข้อมูลบัญชี</h4><p>ช่องทาง: ${text(registerMethodLabel())}</p></div><div class="auth-form-grid compact">${identity}${registerPasswordField("registerPassword", "รหัสผ่าน *", errors.password)}${registerPasswordField("registerConfirmPassword", "ยืนยันรหัสผ่าน *", errors.confirmPassword)}</div></div>`;
-}
-function registerStepThreeHtml() {
-  const errors = state.errors.register;
   const reviewRows = [
-    ["ช่องทางสมัคร", registerMethodLabel()],
     ["ข้อมูลติดต่อ", registerIdentityValue() || "-"],
     ["ธนาคาร", state.form.registerBank || "-"],
     ["ชื่อบัญชี", state.form.registerName || "-"],
@@ -1476,17 +1593,17 @@ function registerStepThreeHtml() {
   return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
 function registerWizardHtml() {
-  const body = state.registerStep === 1 ? registerStepOneHtml() : state.registerStep === 2 ? registerStepTwoHtml() : registerStepThreeHtml();
+  const body = state.registerStep === 1 ? registerStepOneHtml() : registerStepTwoHtml();
   const back = state.registerStep > 1 ? `<button class="secondary-btn" data-action="register-back">ย้อนกลับ</button>` : "";
-  const next = state.registerStep < 3 ? `<button class="auth-submit" data-action="register-next">ถัดไป</button>` : `<button class="${state.loading.register ? "disabled-btn" : "auth-submit"}" data-action="submit-register" ${state.loading.register ? "disabled" : ""}>${state.loading.register ? "กำลังสมัคร..." : "ยืนยันสมัครสมาชิก"}</button>`;
+  const next = state.registerStep < 2 ? `<button class="auth-submit" data-action="register-next">ถัดไป</button>` : `<button class="${state.loading.register ? "disabled-btn" : "auth-submit"}" data-action="submit-register" ${state.loading.register ? "disabled" : ""}>${state.loading.register ? "กำลังสมัคร..." : "ยืนยันสมัครสมาชิก"}</button>`;
   return `<div class="auth-wizard">${registerStepperHtml()}${body}<div class="auth-wizard-footer">${back}${next}</div></div>`;
 }
 function authModalHtml() {
   const tabs = authTabsHtml();
   if (state.modalTabs.auth === "login") {
-    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">PG77</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์ / Email</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์หรือ Email"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button><button class="secondary-btn demo-login-btn" type="button" data-action="demo-member-login">ดูตัวอย่างสมาชิก (mock)</button><div class="demo-login-hint">ไม่ต้องใช้รหัสผ่าน และไม่สร้างธุรกรรมจริง</div><div class="auth-divider"><span>ช่องทางอื่นยังเป็น mock</span></div>${authSocialButtonsHtml("login-social")}<div class="helper-text">พบปัญหา ติดต่อฝ่ายบริการลูกค้า</div></div>`, { panelClass: "auth-modal-panel" });
+    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">PG77</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button><div class="helper-text">พบปัญหา ติดต่อฝ่ายบริการลูกค้า</div></div>`, { panelClass: "auth-modal-panel" });
   }
-  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">PG77</div><div class="helper-text">Register Wizard mock</div></div></div>${registerWizardHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
+  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">PG77</div></div></div>${registerWizardHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
 }
 
 function depositTabsHtml() { return `<div class="deposit-top-tabs"><button class="auth-toggle ${state.modalTabs.deposit === "deposit" ? "active" : ""}" data-action="deposit-tab">ฝากเงิน</button><button class="auth-toggle ${state.modalTabs.deposit === "withdraw" ? "active" : ""}" data-action="withdraw-tab">ถอนเงิน</button></div>`; }
@@ -1609,18 +1726,20 @@ function withdrawAccountCarouselHtml() {
 }
 
 function withdrawHtml() {
-  const canWithdraw = mock.user.balance >= depositData().withdrawMin;
+  const canUseAuthenticatedWallet = state.loggedIn && state.authBootstrapComplete;
+  const walletBalance = canUseAuthenticatedWallet ? mock.user.balance : 0;
+  const canWithdraw = canUseAuthenticatedWallet && walletBalance >= depositData().withdrawMin;
   const selected = depositData().withdrawAccounts.find((account) => account.id === state.selectedWithdrawAccount) || depositData().withdrawAccounts[0];
   const options = depositData().withdrawAccounts.map((account) => `${account.bank} / ${account.owner} / ${account.masked}`);
   if (selected) state.form.withdrawAccount = `${selected.bank} / ${selected.owner} / ${selected.masked}`;
   const amount = Number(state.form.withdrawAmount || "0");
-  const amountOverWallet = state.form.withdrawAmount.trim() && Number.isFinite(amount) && amount > mock.user.balance;
+  const amountOverWallet = state.form.withdrawAmount.trim() && Number.isFinite(amount) && amount > walletBalance;
   const canSubmit = canWithdraw && Boolean(selected) && !state.loading.withdrawSubmit && !amountOverWallet;
   const noApprovedMessage = "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน";
   const bankError = selected ? "" : `<div class="validation">${noApprovedMessage}</div>`;
   const validation = state.errors.withdraw || (amountOverWallet ? "จำนวนเงินมากกว่าเครดิต" : "");
   const accountSelect = `<div><label class="field-label" for="withdrawAccountInput">ถอนเข้าบัญชี</label><div class="select-shell"><select id="withdrawAccountInput" class="select-input" data-field="withdrawAccount" ${selected ? "" : "disabled"}><option value="">ถอนเข้าบัญชี</option>${options.map((item) => `<option value="${text(item)}" ${item === state.form.withdrawAccount ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div></div>`;
-  return `${depositTabsHtml()}<div class="withdraw-hub">${withdrawAccountCarouselHtml()}<section class="deposit-section"><div class="withdraw-condition-card field-stack">${turnoverBar()}${!selected ? `<div class="notice-alert danger">${noApprovedMessage}</div>` : canWithdraw ? '<div class="notice-alert success">พร้อมส่งคำขอถอนเงินผ่าน Backend dev</div>' : '<div class="notice-alert danger">คุณไม่ผ่านเงื่อนไขการถอนเงิน ต้องมีเครดิตมากกว่า 20.00 บาท</div>'}<div class="withdraw-balance-grid"><div><span>ยอดถอนได้</span><strong>${money(canWithdraw ? mock.user.balance : 0)}</strong></div><div><span>เครดิตคงเหลือ</span><strong>${money(mock.user.balance)}</strong></div></div></div></section><section class="deposit-section">${sectionTitle("ฟอร์มถอน", "Backend dev")}<div class="deposit-form-panel field-stack">${accountSelect}${bankError}<div><label class="field-label">จำนวนเงินถอน</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="withdrawAmount" value="${text(state.form.withdrawAmount)}" placeholder="จำนวนเงินถอน" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}><span class="input-suffix">บาท</span></div></div><div><label class="field-label">หมายเหตุ</label><div class="field-shell"><input class="field-input" data-field="withdrawNote" value="${text(state.form.withdrawNote)}" placeholder="หมายเหตุ" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}></div></div>${validation ? `<div class="validation">${text(validation)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-withdraw" ${canSubmit ? "" : "disabled"}>${state.loading.withdrawSubmit ? "กำลังส่งคำขอ..." : "ส่งคำขอถอนเงิน"}</button><button class="link-btn" data-action="rules-toast">อ่านกฎกติกา</button></div></section></div>`;
+  return `${depositTabsHtml()}<div class="withdraw-hub">${withdrawAccountCarouselHtml()}<section class="deposit-section"><div class="withdraw-condition-card field-stack">${turnoverBar()}${!selected ? `<div class="notice-alert danger">${noApprovedMessage}</div>` : canWithdraw ? '<div class="notice-alert success">พร้อมส่งคำขอถอนเงินผ่าน Backend dev</div>' : '<div class="notice-alert danger">คุณไม่ผ่านเงื่อนไขการถอนเงิน ต้องมีเครดิตมากกว่า 20.00 บาท</div>'}<div class="withdraw-balance-grid"><div><span>ยอดถอนได้</span><strong>${money(canWithdraw ? walletBalance : 0)}</strong></div><div><span>เครดิตคงเหลือ</span><strong>${money(walletBalance)}</strong></div></div></div></section><section class="deposit-section">${sectionTitle("ฟอร์มถอน", "Backend dev")}<div class="deposit-form-panel field-stack">${accountSelect}${bankError}<div><label class="field-label">จำนวนเงินถอน</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="withdrawAmount" value="${text(state.form.withdrawAmount)}" placeholder="จำนวนเงินถอน" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}><span class="input-suffix">บาท</span></div></div><div><label class="field-label">หมายเหตุ</label><div class="field-shell"><input class="field-input" data-field="withdrawNote" value="${text(state.form.withdrawNote)}" placeholder="หมายเหตุ" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}></div></div>${validation ? `<div class="validation">${text(validation)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-withdraw" ${canSubmit ? "" : "disabled"}>${state.loading.withdrawSubmit ? "กำลังส่งคำขอ..." : "ส่งคำขอถอนเงิน"}</button><button class="link-btn" data-action="rules-toast">อ่านกฎกติกา</button></div></section></div>`;
 }
 
 function depositModalHtml() { return modalShell("ฝาก - ถอน", state.modalTabs.deposit === "withdraw" ? withdrawHtml() : depositMainHtml(), { backAction: depositBackAction(), panelClass: "mobile-sheet deposit-modal-panel" }); }
@@ -2006,23 +2125,25 @@ function openWalletTarget(item) {
 
 async function launchGameMock(element) {
   requireLogin(async () => {
-    if (!getAuthHeaders().Authorization) {
-      window.location.assign("/member/games");
-      return;
-    }
+    const authContext = beginAuthenticatedRequest("launchGame");
+    if (!authContext) return;
     const providerAttr = element.getAttribute("data-provider") || state.selectedProviderId || "";
     const gameAttr = element.getAttribute("data-game") || "";
     if (!providerAttr && !gameAttr) {
       setModal("provider");
       await loadProviders();
+      if (!isAuthenticatedRequestCurrent(authContext)) return;
       addToast("เลือกค่ายและเกมที่ต้องการเล่น");
+      finishAuthenticatedRequest(authContext, "launchGame");
       return;
     }
     const provider = mock.providers.find((item) => item.id === providerAttr || item.code === providerAttr);
     if (!provider) {
       setModal("provider");
       await loadProviders();
+      if (!isAuthenticatedRequestCurrent(authContext)) return;
       addToast("ไม่พบค่ายเกม กรุณาเลือกใหม่");
+      finishAuthenticatedRequest(authContext, "launchGame");
       return;
     }
     const providerCode = provider.code || provider.id || "PG";
@@ -2032,56 +2153,71 @@ async function launchGameMock(element) {
       state.selectedProviderId = provider.id;
       setModal("provider");
       await loadProviderGames(providerCode);
+      if (!isAuthenticatedRequestCurrent(authContext)) return;
       addToast("เลือกเกมที่ต้องการเล่น");
+      finishAuthenticatedRequest(authContext, "launchGame");
       return;
     }
-    state.loading.launchGame = true;
     render();
     try {
       const data = await apiPost("/games/launch", {
         vendorCode: providerCode,
         gameCode: game.code || game.name,
         language: "th"
-      });
+      }, authContext);
+      if (!isAuthenticatedRequestCurrent(authContext)) return;
       const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
       if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
       window.location.assign(launchUrl);
       return;
     } catch (error) {
+      if (!isAuthenticatedRequestCurrent(authContext)) return;
       state.playUrl = "";
       state.playMessage = apiErrorMessage(error);
       addToast(state.playMessage);
       state.activeModal = "";
       location.hash = "#/playgame";
     }
-    state.loading.launchGame = false;
-    render();
+    if (finishAuthenticatedRequest(authContext, "launchGame")) render();
   });
 }
 
 async function submitDepositSuccess(channel, amountValue, status = "pending") {
   if (state.loading.depositSubmit) return;
-  const amount = Number(amountValue || "0");
-  if (!Number.isFinite(amount) || amount <= 0) { state.errors.depositAmount = "กรุณากรอกจำนวนเงิน"; render(); return; }
-  state.loading.depositSubmit = true;
+  const authContext = beginAuthenticatedRequest("depositSubmit");
+  if (!authContext) return;
+  const amountText = String(amountValue || "").trim();
+  const amount = Number(amountText || "0");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    state.errors.depositAmount = "กรุณากรอกจำนวนเงิน";
+    finishAuthenticatedRequest(authContext, "depositSubmit");
+    render();
+    return;
+  }
+  const promotion = state.form.depositPromo || "ไม่รับโปรโมชั่น";
   render();
   try {
-    const note = `member-demo: ${channel}; promotion=${state.form.depositPromo || "ไม่รับโปรโมชั่น"}`;
-    const item = await createDepositRequest(channel, amount, note);
-    state.lastDeposit = { ...item, channel, amount, promo: state.form.depositPromo || "ไม่รับโปรโมชั่น", status: item.status || "pending" };
+    const note = `member-demo: ${channel}; promotion=${promotion}`;
+    const item = await createDepositRequest(channel, amountText, note, authContext);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
+    state.lastDeposit = { ...item, channel, amount, promo: promotion, status: item.status || status };
     state.depositHistory.unshift(state.lastDeposit);
     state.errors.depositAmount = "";
     state.errors.walletAmount = "";
     state.errors.qr = "";
     state.activeModal = "deposit-success";
-    await loadDeposits(true);
     addToast("รายการฝากรอแอดมินอนุมัติ");
+    try {
+      await loadDeposits(true);
+    } catch (_error) {
+      if (isAuthenticatedRequestCurrent(authContext)) addToast("รับรายการฝากแล้ว แต่รีเฟรชประวัติไม่สำเร็จ");
+    }
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.errors.depositAmount = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.depositAmount);
   }
-  state.loading.depositSubmit = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "depositSubmit")) render();
 }
 
 function submitWalletDeposit() {
@@ -2106,56 +2242,89 @@ function submitQrPayment() {
   render();
 }
 
-function simulateQrPaid() {
+async function simulateQrPaid() {
   if (state.loading.depositSubmit) return;
-  const amount = Number(state.form.qrAmount || "0");
-  if (!Number.isFinite(amount) || amount <= 0) { state.errors.qr = "กรุณากรอกจำนวนเงิน"; render(); return; }
-  state.loading.depositSubmit = true;
+  const authContext = beginAuthenticatedRequest("depositSubmit");
+  if (!authContext) return;
+  const amountText = String(state.form.qrAmount || "").trim();
+  const amount = Number(amountText || "0");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    state.errors.qr = "กรุณากรอกจำนวนเงิน";
+    finishAuthenticatedRequest(authContext, "depositSubmit");
+    render();
+    return;
+  }
+  const promotion = state.form.depositPromo || "ไม่รับโปรโมชั่น";
   render();
-  createDepositRequest("QR PAY", amount, `member-demo: QR PAY mock; ref=${state.qrPaymentRef || "-"}`)
-    .then(async (item) => {
-      state.lastDeposit = { ...item, channel: "QR PAY", amount, promo: state.form.depositPromo || "ไม่รับโปรโมชั่น", status: item.status || "pending" };
-      state.depositHistory.unshift(state.lastDeposit);
-      state.activeModal = "deposit-success";
+  try {
+    const item = await createDepositRequest(
+      "QR PAY",
+      amountText,
+      `member-demo: QR PAY mock; ref=${state.qrPaymentRef || "-"}`,
+      authContext
+    );
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
+    state.lastDeposit = { ...item, channel: "QR PAY", amount, promo: promotion, status: item.status || "pending" };
+    state.depositHistory.unshift(state.lastDeposit);
+    state.activeModal = "deposit-success";
+    addToast("รายการฝากรอแอดมินอนุมัติ");
+    try {
       await loadDeposits(true);
-      addToast("รายการฝากรอแอดมินอนุมัติ");
-    })
-    .catch((error) => {
-      state.errors.qr = apiErrorMessage(error);
-      if (!isAuthExpiredError(error)) addToast(state.errors.qr);
-    })
-    .finally(() => {
-      state.loading.depositSubmit = false;
-      render();
-    });
+    } catch (_error) {
+      if (isAuthenticatedRequestCurrent(authContext)) addToast("รับรายการฝากแล้ว แต่รีเฟรชประวัติไม่สำเร็จ");
+    }
+  } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
+    state.errors.qr = apiErrorMessage(error);
+    if (!isAuthExpiredError(error)) addToast(state.errors.qr);
+  }
+  if (finishAuthenticatedRequest(authContext, "depositSubmit")) render();
 }
 
 async function submitSlipDeposit() {
   if (state.loading.depositSubmit) return;
-  const amount = Number(state.form.slipAmount || "0");
+  const authContext = beginAuthenticatedRequest("depositSubmit");
+  if (!authContext) return;
+  const amountText = String(state.form.slipAmount || "").trim();
+  const amount = Number(amountText || "0");
   state.errors.slip = {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
     amount: !state.form.slipAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
     file: state.form.slipUploaded ? "" : "กรุณาอัปโหลดสลิป mock"
   };
-  if (Object.values(state.errors.slip).some(Boolean)) { render(); return; }
-  state.loading.depositSubmit = true;
+  if (Object.values(state.errors.slip).some(Boolean)) {
+    finishAuthenticatedRequest(authContext, "depositSubmit");
+    render();
+    return;
+  }
+  const ownBank = state.form.slipOwnBank;
+  const targetBank = state.form.slipTargetBank;
   render();
   try {
-    const created = await createDepositRequest("ฝากแนบสลิป", amount, `member-demo: slip_upload_mock; from=${state.form.slipOwnBank}; to=${state.form.slipTargetBank}`);
-    const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
+    const created = await createDepositRequest(
+      "ฝากแนบสลิป",
+      amountText,
+      `member-demo: slip_upload_mock; from=${ownBank}; to=${targetBank}`,
+      authContext
+    );
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
+    const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: ownBank, targetAccount: targetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
     state.lastDepositTicket = item;
     state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
     state.activeModal = "deposit-ticket";
-    await loadDeposits(true);
     addToast("รายการฝากรอแอดมินอนุมัติ");
+    try {
+      await loadDeposits(true);
+    } catch (_error) {
+      if (isAuthenticatedRequestCurrent(authContext)) addToast("รับรายการฝากแล้ว แต่รีเฟรชประวัติไม่สำเร็จ");
+    }
   } catch (error) {
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.errors.slip.amount = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.slip.amount);
   }
-  state.loading.depositSubmit = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "depositSubmit")) render();
 }
 
 function checkGiftLink() {
@@ -2196,19 +2365,33 @@ function submitConfirmDeposit() {
 
 async function submitWithdrawRequest() {
   if (state.loading.withdrawSubmit) return;
-  const amount = Number(state.form.withdrawAmount || "0");
-  const canWithdraw = mock.user.balance >= depositData().withdrawMin;
+  const authContext = beginAuthenticatedRequest("withdrawSubmit");
+  if (!authContext) return;
+  const amountText = String(state.form.withdrawAmount || "").trim();
+  const amount = Number(amountText || "0");
+  const canUseAuthenticatedWallet = state.loggedIn && state.authBootstrapComplete;
+  const walletBalance = canUseAuthenticatedWallet ? mock.user.balance : 0;
+  const canWithdraw = canUseAuthenticatedWallet && walletBalance >= depositData().withdrawMin;
   const account = depositData().withdrawAccounts.find((item) => item.id === state.selectedWithdrawAccount);
-  state.errors.withdraw = !account ? "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน" : !canWithdraw ? "คุณไม่ผ่านเงื่อนไขการถอนเงิน" : !state.form.withdrawAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : amount > mock.user.balance ? "จำนวนเงินมากกว่าเครดิต" : "";
-  if (state.errors.withdraw) { render(); return; }
-  state.loading.withdrawSubmit = true;
+  state.errors.withdraw = !canUseAuthenticatedWallet ? "กรุณาเข้าสู่ระบบใหม่" : !account ? "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน" : !canWithdraw ? "คุณไม่ผ่านเงื่อนไขการถอนเงิน" : !state.form.withdrawAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : amount > walletBalance ? "จำนวนเงินมากกว่าเครดิต" : "";
+  if (state.errors.withdraw) {
+    finishAuthenticatedRequest(authContext, "withdrawSubmit");
+    render();
+    return;
+  }
   render();
+  const payload = {
+    user_bank_account_id: account.id,
+    amount: amountText,
+    note: state.form.withdrawNote || "member-demo withdrawal"
+  };
+  const submission = moneySubmissionIdempotency.acquire("withdrawal", payload);
   try {
-    const data = await apiPost("/withdrawals", {
-      user_bank_account_id: account.id,
-      amount,
-      note: state.form.withdrawNote || "member-demo withdrawal"
+    const data = await apiPost("/withdrawals", payload, authContext, {
+      headers: { "Idempotency-Key": submission.key }
     });
+    moneySubmissionIdempotency.accepted("withdrawal", submission.fingerprint);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     const item = normalizeWithdraw(data.withdrawal || data.transaction || data);
     state.lastWithdraw = {
       ...item,
@@ -2219,13 +2402,15 @@ async function submitWithdrawRequest() {
     state.withdrawHistory.unshift(state.lastWithdraw);
     state.activeModal = "withdraw-success";
     await Promise.allSettled([loadWithdrawals(true), loadWallet()]);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     addToast("รายการถอนอยู่ในสถานะ pending");
   } catch (error) {
+    moneySubmissionIdempotency.failed("withdrawal", submission.fingerprint, error);
+    if (!isAuthenticatedRequestCurrent(authContext)) return;
     state.errors.withdraw = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.withdraw);
   }
-  state.loading.withdrawSubmit = false;
-  render();
+  if (finishAuthenticatedRequest(authContext, "withdrawSubmit")) render();
 }
 
 async function claimPromotion(id) {
@@ -2450,17 +2635,12 @@ function handleAction(action, element) {
     "toggle-login-remember": () => { state.form.loginRemember = !state.form.loginRemember; },
     "toggle-register-accepted": () => { state.form.registerAccepted = !state.form.registerAccepted; state.errors.register.accepted = ""; },
     "forgot-password": () => addToast("เมนูนี้เป็น mock"),
-    "demo-member-login": loginDemoMember,
     "submit-login": () => { state.errors.login = loginErrors(); if (Object.values(state.errors.login).some(Boolean)) { render(); return; } submitLogin(state.form.loginPhone.trim(), state.form.loginPassword); },
-    "login-social": () => { const method = element.getAttribute("data-method") || "social"; completeDemoLogin(`เข้าสู่ระบบด้วย ${registerMethodLabel(method)} mock สำเร็จ`); },
-    "register-method": () => { state.registerMethod = element.getAttribute("data-method") || ""; state.registerStep = 2; state.errors.register = {}; render(); },
-    "register-connect-line": () => { state.registerLineConnected = true; state.errors.register.line = ""; addToast("เชื่อมต่อ LINE mock แล้ว"); render(); },
-    "register-connect-telegram": () => { state.registerTelegramConnected = true; state.errors.register.telegram = ""; addToast("เชื่อมต่อ Telegram mock แล้ว"); render(); },
     "register-back": () => { state.registerStep = Math.max(1, state.registerStep - 1); state.errors.register = {}; render(); },
-    "register-next": () => { const errors = registerStepErrors(state.registerStep); state.errors.register = errors; if (Object.values(errors).some(Boolean)) { render(); return; } state.registerStep = Math.min(3, state.registerStep + 1); state.errors.register = {}; render(); },
+    "register-next": () => { const errors = registerStepErrors(state.registerStep); state.errors.register = errors; if (Object.values(errors).some(Boolean)) { render(); return; } state.registerStep = Math.min(2, state.registerStep + 1); state.errors.register = {}; render(); },
     "bonus-yes": () => { state.form.registerBonus = "รับโบนัส"; },
     "bonus-no": () => { state.form.registerBonus = "ไม่รับโบนัส"; },
-    "submit-register": () => { state.errors.register = registerErrors(); if (Object.values(state.errors.register).some(Boolean)) { state.registerStep = Object.values(registerStepErrors(1)).some(Boolean) ? 1 : Object.values(registerStepErrors(2)).some(Boolean) ? 2 : 3; render(); return; } submitRegisterMember(); },
+    "submit-register": () => { state.errors.register = registerErrors(); if (Object.values(state.errors.register).some(Boolean)) { state.registerStep = Object.values(registerStepErrors(1)).some(Boolean) ? 1 : 2; render(); return; } submitRegisterMember(); },
     "deposit-tab": () => { state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; render(); },
     "withdraw-tab": () => { state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; render(); },
     "deposit-method": () => selectDepositMethod(element),
@@ -2613,7 +2793,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
 const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
-const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted"]);
+const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted"]);
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;
@@ -2629,7 +2809,7 @@ function clearFieldValidation(target) {
   if (panel) panel.querySelectorAll(".auth-error-summary").forEach((item) => item.remove());
 }
 function clearFieldError(key) {
-  const registerMap = { registerPhone: "phone", registerEmail: "email", registerPassword: "password", registerConfirmPassword: "confirmPassword", registerBank: "bank", registerAccount: "account", registerName: "name", registerSource: "source", registerAccepted: "accepted" };
+  const registerMap = { registerPhone: "phone", registerPassword: "password", registerConfirmPassword: "confirmPassword", registerBank: "bank", registerAccount: "account", registerName: "name", registerSource: "source", registerAccepted: "accepted" };
   const loginMap = { loginPhone: "phone", loginPassword: "password" };
   if (registerMap[key]) state.errors.register[registerMap[key]] = "";
   if (loginMap[key]) { state.errors.login[loginMap[key]] = ""; state.errors.login.api = ""; }
@@ -2684,7 +2864,22 @@ window.addEventListener("resize", () => { if (isHomeV2() && !skipNonEssentialAut
 async function initApp() {
   render();
   await checkApiHealth(true);
-  if (state.loggedIn) loadMemberData(true);
+  const storedToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  if (storedToken) {
+    const authenticationAttempt = beginAuthenticationAttempt(storedToken, { clearStoredAuth: false });
+    try {
+      await loadMemberData(true, true, authenticationAttempt);
+    } catch (error) {
+      if (error.authenticationAttemptGeneration === authenticationAttempt.generation) {
+        state.apiMessage = apiErrorMessage(error);
+      } else {
+        failAuthenticationAttempt(authenticationAttempt, error);
+      }
+    }
+    render();
+  } else {
+    resetAuthenticatedMemberState();
+  }
   loadPromotions(true);
 }
 initApp();

@@ -21,6 +21,26 @@ function publicUser(user) {
   };
 }
 
+function maskPhone(phone) {
+  const value = String(phone || "");
+  if (!value) return "";
+  if (value.length <= 4) return "*".repeat(value.length);
+  return `${"*".repeat(value.length - 4)}${value.slice(-4)}`;
+}
+
+function publicMemberUser(user) {
+  const result = publicUser(user);
+  if (!result) return null;
+  const { phone, ...safeUser } = result;
+  const phoneMasked = maskPhone(phone);
+  const username = String(safeUser.username || "").trim();
+  return {
+    ...safeUser,
+    username: phone && username === String(phone).trim() ? phoneMasked : safeUser.username,
+    phoneMasked,
+  };
+}
+
 async function listMembers(query = {}, siteId = null) {
   const { skip, take } = pagination(query, { limit: 50, maxLimit: 100 });
   const search = cleanSearch(query.search);
@@ -403,22 +423,22 @@ async function getMemberHistory(id, query = {}, siteId = null) {
   };
 }
 
-async function setBlocked({ id, blocked, admin, req, siteId = null }) {
-  return prisma.$transaction(async (tx) => {
-    const before = await tx.user.findFirst({ where: { id, ...(siteId ? { siteId } : {}) } });
+async function setBlocked({ id, blocked, admin, req, siteId = null, tx = null }) {
+  const updateMember = async (client) => {
+    const before = await client.user.findFirst({ where: { id, ...(siteId ? { siteId } : {}) } });
     if (!before) {
       const error = new Error("Member not found");
       error.statusCode = 404;
       throw error;
     }
 
-    const after = await tx.user.update({
+    const after = await client.user.update({
       where: { id },
       data: { status: blocked ? "blocked" : "active" },
     });
 
     await logAdminAction({
-      tx,
+      tx: client,
       admin,
       action: blocked ? "user.block" : "user.unblock",
       targetType: "user",
@@ -430,10 +450,13 @@ async function setBlocked({ id, blocked, admin, req, siteId = null }) {
     });
 
     return after;
-  });
+  };
+  return tx ? updateMember(tx) : prisma.$transaction(updateMember);
 }
 
 module.exports = {
+  maskPhone,
+  publicMemberUser,
   publicUser,
   listMembers,
   getMember,

@@ -2,10 +2,10 @@ const jwt = require("jsonwebtoken");
 const { z } = require("zod");
 const prisma = require("../config/prisma");
 const env = require("../config/env");
-const { success } = require("../utils/response");
+const { success, fail } = require("../utils/response");
 const { hashPassword, verifyPassword } = require("../utils/password");
 const { ensureWallet, getWalletSummary } = require("../services/wallet.service");
-const { publicUser } = require("../services/member.service");
+const { publicMemberUser } = require("../services/member.service");
 
 const bankCodeSchema = z
   .string()
@@ -32,10 +32,45 @@ const loginSchema = z.object({
 
 function signMemberToken(user) {
   return jwt.sign(
-    { sub: user.id, type: "member", phone: user.phone, siteId: user.siteId, siteCode: user.site && user.site.code },
-    env.jwtSecret,
-    { expiresIn: env.jwtExpiresIn }
+    {
+      sub: user.id,
+      type: "member",
+      siteId: user.siteId,
+      siteCode: user.site && user.site.code,
+      sv: user.sessionVersion,
+    },
+    env.memberJwt.secret,
+    {
+      expiresIn: env.memberJwt.expiresIn,
+      issuer: env.memberJwt.issuer,
+      audience: env.memberJwt.audience,
+      algorithm: env.memberJwt.algorithm,
+    }
   );
+}
+
+function invalidCredentials(res) {
+  return fail(res, "Invalid credentials", 401);
+}
+
+async function recordFailedLogin(user, now) {
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: { increment: 1 },
+        lastFailedLoginAt: now,
+      },
+    });
+    if (updated.failedLoginAttempts >= env.auth.maxFailedAttempts) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          lockedUntil: new Date(now.getTime() + env.auth.lockoutMinutes * 60_000),
+        },
+      });
+    }
+  });
 }
 
 async function register(req, res) {
@@ -80,7 +115,7 @@ async function register(req, res) {
     res,
     {
       token: signMemberToken(user),
-      user: publicUser(user),
+      user: publicMemberUser(user),
       wallet: await getWalletSummary(user.id, req.siteId),
     },
     201
@@ -96,39 +131,70 @@ async function login(req, res) {
     },
     include: { site: true },
   });
-  if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
-    const error = new Error("Invalid phone or password");
-    error.statusCode = 400;
-    throw error;
+  if (!user) return invalidCredentials(res);
+
+  const now = new Date();
+  if (user.lockedUntil && user.lockedUntil > now) {
+    return invalidCredentials(res);
   }
-  if (user.status === "blocked") {
-    const error = new Error("User is blocked");
-    error.statusCode = 403;
-    throw error;
+  if (user.lockedUntil && user.lockedUntil <= now) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastFailedLoginAt: null },
+    });
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { lastLoginAt: new Date() },
+  const matched = await verifyPassword(data.password, user.passwordHash);
+  if (!matched) {
+    await recordFailedLogin(user, now);
+    return invalidCredentials(res);
+  }
+  if (user.status === "blocked") return invalidCredentials(res);
+
+  const loginUpdate = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      siteId: req.siteId,
+      status: "active",
+      OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+    },
+    data: {
+      lastLoginAt: now,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastFailedLoginAt: null,
+    },
   });
+  if (loginUpdate.count !== 1) return invalidCredentials(res);
   await ensureWallet(user.id, prisma, req.siteId);
 
   return success(res, {
     token: signMemberToken(user),
-    user: publicUser(user),
+    user: publicMemberUser(user),
     wallet: await getWalletSummary(user.id, req.siteId),
   });
 }
 
 async function me(req, res) {
   return success(res, {
-    user: publicUser(req.user),
+    user: publicMemberUser(req.user),
     wallet: await getWalletSummary(req.user.id, req.siteId),
   });
+}
+
+async function logout(req, res) {
+  await prisma.user.update({
+    where: { id: req.user.id },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  return success(res, { revoked: true });
 }
 
 module.exports = {
   register,
   login,
   me,
+  logout,
 };

@@ -11,7 +11,11 @@ async function auth(req, res, next) {
       return fail(res, "Authentication required", 401);
     }
 
-    const payload = jwt.verify(token, env.jwtSecret);
+    const payload = jwt.verify(token, env.memberJwt.secret, {
+      algorithms: [env.memberJwt.algorithm],
+      issuer: env.memberJwt.issuer,
+      audience: env.memberJwt.audience,
+    });
     if (payload.type !== "member") {
       return fail(res, "Authentication required", 401);
     }
@@ -25,6 +29,9 @@ async function auth(req, res, next) {
     });
     if (!user) return fail(res, "Authentication required", 401);
     if (user.status === "blocked") return fail(res, "User is blocked", 403);
+    if (!Number.isInteger(payload.sv) || payload.sv !== user.sessionVersion) {
+      return fail(res, "Authentication required", 401);
+    }
 
     req.user = user;
     return next();
