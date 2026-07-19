@@ -7,6 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum AdminGovernanceRequestStatus {
+  pending
+  executing
+  completed
+  rejected
+}
+
 model Site {
   id                  String                   @id @default(cuid())
   code                String                   @unique
@@ -29,6 +36,7 @@ model Site {
   userBankAccounts    UserBankAccount[]
   walletAccounts      WalletAccount[]
   walletLedgers       WalletLedger[]
+  financialCallbackReceipts FinancialCallbackReceipt[]
   deposits            DepositTransaction[]
   withdrawals         WithdrawTransaction[]
   promotions          Promotion[]
@@ -40,6 +48,7 @@ model Site {
   gameTransfers       GameTransfer[]
   gameBetHistoryMocks GameBetHistoryMock[]
   adminLogs           AdminLog[]
+  adminGovernanceRequests AdminGovernanceRequest[]
   wheelCampaigns      WheelCampaign[]
   wheelSpins          WheelSpin[]
   memberRewards       MemberReward[]
@@ -171,6 +180,10 @@ model User {
   acceptBonus          Boolean               @default(false)
   acceptTerms          Boolean               @default(false)
   status               String                @default("active")
+  sessionVersion       Int                   @default(1)
+  failedLoginAttempts  Int                   @default(0)
+  lockedUntil          DateTime?
+  lastFailedLoginAt    DateTime?
   rank                 String?
   points               Decimal               @default(0.00) @db.Decimal(18, 2)
   lastLoginAt          DateTime?
@@ -224,16 +237,24 @@ model UserBankAccount {
 }
 
 model Admin {
-  id           String            @id @default(cuid())
-  username     String            @unique
-  passwordHash String
-  role         String            @default("viewer")
-  status       String            @default("active")
-  lastLoginAt  DateTime?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  logs         AdminLog[]
-  siteAccesses AdminSiteAccess[]
+  id                  String            @id @default(cuid())
+  username            String            @unique
+  passwordHash        String
+  role                String            @default("viewer")
+  status              String            @default("active")
+  sessionVersion      Int               @default(1)
+  mfaCodeHash         String?           @map("mfa_code_hash")
+  mfaChallengeVersion Int               @default(0) @map("mfa_challenge_version")
+  failedLoginAttempts Int               @default(0)
+  lockedUntil         DateTime?
+  lastFailedLoginAt   DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  logs                AdminLog[]
+  siteAccesses        AdminSiteAccess[]
+  governanceRequestsMade AdminGovernanceRequest[] @relation("GovernanceMaker")
+  governanceRequestsApproved AdminGovernanceRequest[] @relation("GovernanceApprover")
 
   @@map("admins")
 }
@@ -276,6 +297,38 @@ model AdminLog {
   @@map("admin_logs")
 }
 
+model AdminGovernanceRequest {
+  id                 String                       @id @default(cuid())
+  siteId             String                       @map("site_id")
+  idempotencyKey     String                       @map("idempotency_key")
+  requestHash        String                       @map("request_hash")
+  operation          String
+  targetId           String                       @map("target_id")
+  reason             String
+  actionPayload      Json                         @map("action_payload")
+  status             AdminGovernanceRequestStatus @default(pending)
+  makerAdminId       String                       @map("maker_admin_id")
+  approverAdminId    String?                      @map("approver_admin_id")
+  decisionReason     String?                      @map("decision_reason")
+  correlationId      String?                      @map("correlation_id")
+  decisionCorrelationId String?                   @map("decision_correlation_id")
+  result             Json?
+  createdAt          DateTime                     @default(now()) @map("created_at")
+  executionStartedAt DateTime?                    @map("execution_started_at")
+  decisionAt         DateTime?                    @map("decision_at")
+  completedAt        DateTime?                    @map("completed_at")
+  rejectedAt         DateTime?                    @map("rejected_at")
+  updatedAt          DateTime                     @updatedAt @map("updated_at")
+  site               Site                         @relation(fields: [siteId], references: [id])
+  maker               Admin                        @relation("GovernanceMaker", fields: [makerAdminId], references: [id])
+  approver            Admin?                       @relation("GovernanceApprover", fields: [approverAdminId], references: [id])
+
+  @@unique([siteId, idempotencyKey])
+  @@index([siteId, status, createdAt])
+  @@index([makerAdminId, createdAt])
+  @@map("admin_governance_requests")
+}
+
 model WalletAccount {
   id        String   @id @default(cuid())
   siteId    String
@@ -298,6 +351,7 @@ model WalletLedger {
   userId          String   @map("user_id")
   type            String
   amount          Decimal  @db.Decimal(18, 2)
+  currency        String   @default("THB")
   balanceBefore   Decimal  @map("before_balance") @db.Decimal(18, 2)
   balanceAfter    Decimal  @map("after_balance") @db.Decimal(18, 2)
   referenceType   String   @map("reference_type")
@@ -313,6 +367,7 @@ model WalletLedger {
   @@index([userId])
   @@index([type])
   @@index([referenceType, referenceId])
+  @@unique([siteId, referenceType, referenceId, type])
   @@map("wallet_ledgers")
 }
 
@@ -320,6 +375,8 @@ model DepositTransaction {
   id             String           @id @default(cuid())
   siteId         String           @map("site_id")
   transactionId  String           @unique @map("transaction_id")
+  idempotencyKey String?          @map("idempotency_key")
+  requestHash    String?          @map("request_hash")
   userId         String           @map("user_id")
   amount         Decimal          @db.Decimal(18, 2)
   channel        String
@@ -341,6 +398,7 @@ model DepositTransaction {
   @@index([siteId])
   @@index([userId])
   @@index([status])
+  @@unique([siteId, userId, idempotencyKey])
   @@map("deposit_transactions")
 }
 
@@ -348,6 +406,8 @@ model WithdrawTransaction {
   id                String          @id @default(cuid())
   siteId            String          @map("site_id")
   transactionId     String          @unique @map("transaction_id")
+  idempotencyKey    String?         @map("idempotency_key")
+  requestHash       String?         @map("request_hash")
   userId            String          @map("user_id")
   userBankAccountId String          @map("user_bank_account_id")
   amount            Decimal         @db.Decimal(18, 2)
@@ -367,7 +427,25 @@ model WithdrawTransaction {
   @@index([siteId])
   @@index([userId])
   @@index([status])
+  @@unique([siteId, userId, idempotencyKey])
   @@map("withdraw_transactions")
+}
+
+model FinancialCallbackReceipt {
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  providerCode String   @map("provider_code")
+  eventId      String   @map("event_id")
+  payloadHash  String   @map("payload_hash")
+  status       String   @default("processing")
+  result       Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+  completedAt  DateTime? @map("completed_at")
+  site         Site     @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, providerCode, eventId])
+  @@index([siteId, status, createdAt])
+  @@map("financial_callback_receipts")
 }
 
 model Promotion {

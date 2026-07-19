@@ -444,7 +444,9 @@ async function runMemberFlow(baseUrl) {
   const token = requireString(login.token, "Member token");
 
   const me = await apiRequest(baseUrl, "/me", { token, label: "member me" });
-  if (!me.user || me.user.phone !== memberPhone) throw new Error("Member /me did not return the smoke member.");
+  if (!me.user || me.user.phone !== undefined || !String(me.user.phoneMasked || "").endsWith(memberPhone.slice(-4))) {
+    throw new Error("Member /me did not return a masked smoke member.");
+  }
 
   const wallet = await apiRequest(baseUrl, "/wallet", { token, label: "member wallet" });
   if (!wallet || typeof wallet.currency !== "string") throw new Error("Wallet response format is invalid.");

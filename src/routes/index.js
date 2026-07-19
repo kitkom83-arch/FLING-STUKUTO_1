@@ -1,5 +1,4 @@
 const express = require("express");
-const healthController = require("../controllers/health.controller");
 const authRoutes = require("./auth.routes");
 const memberRoutes = require("./member.routes");
 const walletRoutes = require("./wallet.routes");
@@ -17,11 +16,13 @@ const siteResolver = require("../middleware/siteResolver");
 const siteController = require("../controllers/site.controller");
 const adminController = require("../controllers/admin.controller");
 const { asyncHandler } = require("../middleware/errorHandler");
+const adminAuth = require("../middleware/adminAuth");
 
 const router = express.Router();
 
-router.get("/health", asyncHandler(healthController.health));
 router.post("/admin/auth/login", asyncHandler(adminController.login));
+router.post("/admin/auth/mfa/verify", asyncHandler(adminController.verifyMfa));
+router.post("/admin/auth/logout", adminAuth, asyncHandler(adminController.logout));
 router.use("/oroplay-demo", oroplayDemoRoutes);
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));

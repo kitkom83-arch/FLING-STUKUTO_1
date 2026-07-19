@@ -1,5 +1,6 @@
 const { ZodError } = require("zod");
 const { fail } = require("../utils/response");
+const { writeTelemetry } = require("../utils/telemetry");
 
 function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -24,13 +25,18 @@ function errorHandler(error, req, res, next) {
   const message = statusCode >= 500 ? "Internal server error" : error.message;
 
   if (statusCode >= 500) {
-    console.error({
-      message: error.message,
-      stack: process.env.NODE_ENV === "development" ? error.stack : undefined,
+    writeTelemetry("error", {
+      event: "request_error",
+      requestId: req.requestId,
+      correlationId: req.correlationId || req.requestId,
+      errorType: error.name || "Error",
     });
   }
 
-  return fail(res, message, statusCode);
+  return fail(res, message, statusCode, {
+    ...(error.code ? { code: error.code } : {}),
+    ...(error.details ? { details: error.details } : {}),
+  });
 }
 
 module.exports = {

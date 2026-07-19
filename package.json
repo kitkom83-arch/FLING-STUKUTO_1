@@ -16,7 +16,8 @@
     "smoke:ui:withdraw-safety": "playwright test tests/member-admin-local-mock-withdrawal-safety.spec.js --reporter=line --workers=1",
     "build:member-lucky-wheel": "npm run build --prefix apps/lucky-wheel-game",
     "prisma:validate": "prisma validate",
-    "prisma:migrate": "prisma migrate dev --name init",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "db:migrate:production": "node src/db-safety-tests/productionMigrationGuard.js && prisma migrate deploy",
     "db:migrate:staging": "node src/db-safety-tests/dbSafetyGuard.js && prisma migrate deploy",
     "staging:db:check": "node src/staging-scripts/stagingDbCheck.js",
     "staging:db:seed": "node src/staging-scripts/stagingDbSeed.js",
@@ -529,6 +530,6 @@
     "@playwright/test": "^1.61.1"
   },
   "engines": {
-    "node": ">=18.18.0"
+    "node": "22.x"
   }
 }

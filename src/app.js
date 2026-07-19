@@ -14,6 +14,14 @@ const {
   handleOroplayTransactionStub,
 } = require("./controllers/oroplayCallbackStub.controller");
 const siteResolver = require("./middleware/siteResolver");
+const productionSurfaceGuard = require("./middleware/productionSurfaceGuard");
+const adminAuth = require("./middleware/adminAuth");
+const { createRateLimit } = require("./middleware/rateLimit");
+const {
+  readinessRateLimit,
+  requireLoopbackReadiness,
+} = require("./middleware/readinessAccess");
+const { requestTelemetry } = require("./middleware/requestTelemetry");
 const { asyncHandler, notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -23,10 +31,14 @@ const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
 const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
 const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
+const sharedUiDir = path.join(__dirname, "shared-ui");
 const mockGameUiDir = path.join(__dirname, "mock-game-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
+const generalRateLimit = createRateLimit({ windowMs: 60_000, max: 300, keyPrefix: "general" });
+const authRateLimit = createRateLimit({ windowMs: 15 * 60_000, max: 10, keyPrefix: "auth" });
+const sensitiveRateLimit = createRateLimit({ windowMs: 60_000, max: 20, keyPrefix: "sensitive" });
 
 function corsOrigin(origin, callback) {
   if (!origin && env.nodeEnv === "development") return callback(null, true);
@@ -36,6 +48,7 @@ function corsOrigin(origin, callback) {
 }
 
 app.disable("x-powered-by");
+app.set("trust proxy", env.trustProxy);
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -46,16 +59,38 @@ app.use(
     },
   })
 );
+app.use(requestTelemetry);
 app.use(
   cors({
     // Dev allows configured localhost/file clients; production must set explicit origins.
     origin: corsOrigin,
-    credentials: true,
+    credentials: env.corsCredentials,
   })
 );
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
-app.get(["/health", "/api/health"], asyncHandler(healthController.health));
+app.get("/health", healthController.liveness);
+app.get("/api/health", asyncHandler(healthController.compatibility));
+app.get(
+  ["/ready", "/api/ready"],
+  requireLoopbackReadiness,
+  readinessRateLimit,
+  asyncHandler(healthController.readiness)
+);
+app.use(generalRateLimit);
+app.use(
+  [
+    "/admin/auth/login",
+    "/admin/auth/mfa/verify",
+    "/api/admin/auth/login",
+    "/api/admin/auth/mfa/verify",
+    "/api/auth/register",
+    "/api/auth/login",
+  ],
+  authRateLimit,
+);
+app.use(["/api/deposits", "/api/withdrawals", "/api/member/wheel", "/api/games/launch"], sensitiveRateLimit);
+app.use(productionSurfaceGuard);
 
 function sendAdminUi(_req, res) {
   res.sendFile(path.join(adminUiDir, "index.html"));
@@ -114,6 +149,8 @@ function staticGetHead(route, dir, options) {
 }
 
 app.post("/admin/auth/login", asyncHandler(adminController.login));
+app.post("/admin/auth/mfa/verify", asyncHandler(adminController.verifyMfa));
+app.post("/admin/auth/logout", adminAuth, asyncHandler(adminController.logout));
 app.use("/admin", (req, res, next) => {
   if (req.method === "GET" || req.method === "HEAD") return next();
   return siteResolver(req, res, (error) => {
@@ -140,6 +177,7 @@ staticGetHead("/admin-wheel", adminWheelUiDir, { index: "index.html" });
 staticGetHead("/admin/lucky-wheel", adminWheelUiDir, { index: "index.html" });
 staticGetHead("/wheel-demo", memberWheelDemoUiDir, { index: "index.html" });
 staticGetHead("/member/wheel-demo", memberWheelDemoUiDir, { index: "index.html" });
+staticGetHead("/shared-ui", sharedUiDir, { index: false });
 staticGetHead("/member-money-demo", moneyDemoUiDir, { index: "member.html" });
 staticGetHead("/member/lucky-wheel", memberLuckyWheelUiDir, { index: "index.html" });
 staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });

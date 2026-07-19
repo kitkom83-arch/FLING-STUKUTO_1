@@ -1,6 +1,9 @@
-const env = require("../config/env");
-const prisma = require("../config/prisma");
-const { success } = require("../utils/response");
+function liveness(_req, res) {
+  return res.json({
+    ok: true,
+    status: "alive",
+  });
+}
 
 const SAFE_EXTERNAL_MODES = new Set(["mock", "sandbox", "disabled"]);
 
@@ -9,7 +12,7 @@ function safeMode(value) {
   return SAFE_EXTERNAL_MODES.has(mode) ? mode : "unsafe";
 }
 
-async function checkDatabaseConnected() {
+async function checkDatabaseConnected(env, prisma) {
   if (!env.databaseUrl) return false;
 
   try {
@@ -20,7 +23,11 @@ async function checkDatabaseConnected() {
   }
 }
 
-async function health(req, res) {
+async function compatibility(_req, res) {
+  const env = require("../config/env");
+  const prisma = require("../config/prisma");
+  const { success } = require("../utils/response");
+
   return success(res, {
     ok: true,
     status: "ok",
@@ -30,7 +37,7 @@ async function health(req, res) {
       nodeEnv: env.nodeEnv,
       appEnv: env.appEnv,
     },
-    databaseConnected: await checkDatabaseConnected(),
+    databaseConnected: await checkDatabaseConnected(env, prisma),
     externalModes: {
       gameProvider: safeMode(env.gameProvider.mode),
       paymentProvider: safeMode(env.paymentProvider.mode),
@@ -41,6 +48,22 @@ async function health(req, res) {
   });
 }
 
+async function readiness(_req, res) {
+  try {
+    const env = require("../config/env");
+    const prisma = require("../config/prisma");
+    env.assertProductionConfig();
+    if (!env.databaseUrl) throw new Error("Database configuration is missing");
+    await prisma.$queryRaw`SELECT 1`;
+    return res.json({ ok: true, status: "ready" });
+  } catch (_error) {
+    return res.status(503).json({ ok: false, status: "not_ready" });
+  }
+}
+
 module.exports = {
-  health,
+  compatibility,
+  health: compatibility,
+  liveness,
+  readiness,
 };
