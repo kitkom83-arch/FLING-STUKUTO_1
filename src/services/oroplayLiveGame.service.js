@@ -104,7 +104,15 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
   // Ensure player exists (idempotent on the OroPlay side).
   await client().createPlayer(tok, player);
 
-  // Determine how much wallet credit to move into the game.
+  // IMPORTANT: pull back any credit still parked in OroPlay from a previous
+  // game before launching a new one. Otherwise credit stranded in game A is
+  // invisible to game B and the new game shows 0 balance ("Insufficient funds").
+  // settleLiveGame is safe/idempotent: it credits back only what actually left
+  // OroPlay and returns 0 when nothing is parked.
+  await settleLiveGame({ user, siteId, siteCode }).catch(() => {});
+
+  // Determine how much wallet credit to move into the game (now includes any
+  // credit we just reclaimed from the previous game).
   const wallet = await walletService.getWalletSummary(user.id, siteId);
   const walletBalance = toDecimal(wallet.balance);
 
