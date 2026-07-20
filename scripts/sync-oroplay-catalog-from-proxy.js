@@ -143,10 +143,16 @@ async function main() {
     });
 
     if (existing) {
-      // Preserve operator status; only refresh name + category + thumbnail.
+      // Preserve operator status; refresh name + category + thumbnail.
+      // Prefer the real proxy thumbnail. Treat the placeholder svg as empty so
+      // a real image always overwrites an old game-art.svg placeholder.
+      const existingThumb = String(existing.thumbnail || "").includes("game-art.svg")
+        ? ""
+        : existing.thumbnail || "";
+      const nextThumb = g.thumbnail || existingThumb || "";
       await prisma.game.update({
         where: { id: existing.id },
-        data: { name: g.gameName, category, providerId, providerCode: g.vendorCode, thumbnail: g.thumbnail || existing.thumbnail || "" },
+        data: { name: g.gameName, category, providerId, providerCode: g.vendorCode, thumbnail: nextThumb },
       });
       updatedGames += 1;
     } else {
