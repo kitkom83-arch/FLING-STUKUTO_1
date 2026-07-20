@@ -415,6 +415,9 @@ const state = {
   playUrl: "",
   drawerOpen: false,
   activeModal: "",
+  // The currently launched real game (for the "กำลังเล่นเกม" modal + settle).
+  liveGame: null, // { name, provider, launchUrl, transferred }
+  liveSettling: false,
   search: "",
   activeCategory: "เกมโปรด",
   // Lobby view: when set, the home page shows the full game grid for that
@@ -1401,7 +1404,7 @@ function homeV2ProviderHtml() {
 }
 function homeV2GameCardHtml(game, index) {
   const badge = game.badge || (index % 3 === 0 ? "HOT" : index % 3 === 1 ? "NEW" : "แตกบ่อย");
-  const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}`;
+  const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}${game.name ? ` data-name="${text(game.name)}"` : ""}${game.provider ? ` data-provider-name="${text(game.provider)}"` : ""}`;
   const maint = game.underMaintenance ? '<i class="home-v2-card-maint">ปรับปรุง</i>' : "";
   // Use the real game art when available; fall back to the gradient placeholder.
   const artStyle = game.thumbnail
@@ -2414,6 +2417,48 @@ function notificationDetailModalHtml() {
 }
 function newsModalHtml() { return notificationsModalHtml(); }
 
+// "กำลังเล่นเกม" modal — shown after a real OroPlay game is opened in a new tab.
+// The member's credit was transferred INTO the game; this modal lets them pull
+// it back (settle) when they return, and keeps the running credit visible.
+function playingLiveModalHtml() {
+  const g = state.liveGame || {};
+  const busy = state.liveSettling;
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card playing-live-modal" onclick="event.stopPropagation()">
+    <div class="modal-head"><h3>🎮 กำลังเล่นเกม</h3></div>
+    <div class="modal-body">
+      <div class="pl-game-name">${text(g.name || "เกม")}</div>
+      <div class="pl-game-prov">${text(g.provider || "")}</div>
+      <div class="pl-transfer">โอนเข้าเกม: <strong>฿${text(g.transferred || "0.00")}</strong></div>
+      <p class="pl-note">เล่นเกมในแท็บใหม่ที่เปิดขึ้น เมื่อเล่นเสร็จแล้วกดปุ่มด้านล่างเพื่อ<strong>ดึงเครดิตกลับเข้ากระเป๋า</strong></p>
+      <div class="pl-actions">
+        <button class="pl-reopen" data-action="live-reopen">เปิดเกมอีกครั้ง</button>
+        <button class="pl-settle" data-action="live-settle" ${busy ? "disabled" : ""}>${busy ? "กำลังดึงเครดิตกลับ..." : "✅ ออกจากเกม / ดึงเครดิตกลับ"}</button>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+// Settle the current live game: pull the member's balance out of OroPlay back
+// into the wallet, refresh the wallet, and close the modal.
+async function settleLiveGameNow() {
+  if (state.liveSettling) return;
+  state.liveSettling = true;
+  render();
+  try {
+    const data = await apiPost("/games/settle", {});
+    const returned = data && (data.returned != null ? data.returned : "0.00");
+    await loadWallet().catch(() => {});
+    state.liveSettling = false;
+    state.liveGame = null;
+    closeModal();
+    addToast(`ดึงเครดิตกลับเข้ากระเป๋าแล้ว ฿${returned}`);
+  } catch (error) {
+    state.liveSettling = false;
+    render();
+    addToast(apiErrorMessage(error));
+  }
+}
+
 function activeModalHtml() {
   if (state.newsOpen && !state.activeModal) return newsModalHtml();
   if (!state.activeModal) return "";
@@ -2426,6 +2471,7 @@ function activeModalHtml() {
   if (state.activeModal === "gift-success") return giftSuccessModalHtml();
   if (state.activeModal === "qr-payment") return qrPaymentModalHtml();
   if (state.activeModal === "withdraw-success") return withdrawSuccessModalHtml();
+  if (state.activeModal === "playing-live") return playingLiveModalHtml();
   if (state.activeModal === "profile") return profileModalHtml();
   if (state.activeModal === "history") return historyModalHtml();
   if (state.activeModal === "promotions") return promotionsModalHtml();
@@ -2563,7 +2609,7 @@ async function launchGameMock(element) {
 }
 
 // Launch a real catalog game directly by vendor + game code.
-async function launchCatalogGame(vendorCode, gameCode) {
+async function launchCatalogGame(vendorCode, gameCode, element = null) {
   if (!getAuthHeaders().Authorization) {
     window.location.assign("/member/games");
     return;
@@ -2575,11 +2621,21 @@ async function launchCatalogGame(vendorCode, gameCode) {
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
     if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
-      // Real OroPlay game: open the real game in a new tab.
-      addToast("เปิดเกมจริงในแท็บใหม่แล้ว" + (data.transferred ? ` · โอนเข้าเกม ฿${data.transferred}` : ""));
-      window.open(launchUrl, "_blank", "noopener");
+      // Real OroPlay game: open in a new tab AND show the "playing" modal so the
+      // member can pull their credit back (settle) when they finish playing.
+      const gameName = element ? (element.getAttribute("data-name") || gameCode) : gameCode;
+      const provider = element ? (element.getAttribute("data-provider-name") || vendorCode) : vendorCode;
+      state.liveGame = {
+        name: gameName,
+        provider,
+        launchUrl,
+        transferred: data.transferred || "0.00",
+      };
       state.loading.launchGame = false;
-      render();
+      window.open(launchUrl, "_blank", "noopener");
+      setModal("playing-live");
+      // Refresh wallet so the debit (credit moved into the game) shows.
+      loadWallet().catch(() => {});
       return;
     }
     // Local mock game (same tab).
@@ -2969,6 +3025,22 @@ function updateAuthRadioState(target) {
   });
 }
 
+// Persist the open lobby category into the URL hash so a page reload keeps the
+// member inside the same lobby instead of bouncing back to the home page.
+function setLobbyHash(category) {
+  const target = category ? `#/lobby/${encodeURIComponent(category)}` : "#/";
+  if (location.hash !== target) {
+    history.replaceState(null, "", target);
+  }
+}
+// Read a lobby category from the URL hash on load (e.g. #/lobby/สล็อต).
+function lobbyCategoryFromHash() {
+  const m = /^#\/lobby\/(.+)$/.exec(location.hash || "");
+  if (!m) return null;
+  const cat = decodeURIComponent(m[1]);
+  return lobbyCategoryIsFull(cat) ? cat : null;
+}
+
 function handleAction(action, element) {
   if (!action) return;
   if (action === "overlay-close") { overlayCloseAction(); return; }
@@ -2981,6 +3053,7 @@ function handleAction(action, element) {
       state.lobbyCategory = cat;
       state.lobbyProvider = "";
       state.lobbyLimit = 60;
+      setLobbyHash(cat);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       state.lobbyCategory = null;
@@ -2998,11 +3071,12 @@ function handleAction(action, element) {
     state.lobbyProvider = "";
     state.lobbyLimit = 60;
     state.search = "";
+    setLobbyHash(thai);
     window.scrollTo({ top: 0, behavior: "smooth" });
     render();
     return;
   }
-  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.search = ""; render(); return; }
+  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.search = ""; setLobbyHash(null); render(); return; }
   if (action === "lobby-provider") { state.lobbyProvider = element.getAttribute("data-provider") || ""; state.lobbyLimit = 60; render(); return; }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
   if (/^banner-\d+$/.test(action)) { setActiveBanner(action.split("-")[1]); return; }
@@ -3049,11 +3123,13 @@ function handleAction(action, element) {
       const vendorCode = element.getAttribute("data-vendor");
       const gameCode = element.getAttribute("data-game");
       if (vendorCode && gameCode) {
-        requireLogin(() => launchCatalogGame(vendorCode, gameCode));
+        requireLogin(() => launchCatalogGame(vendorCode, gameCode, element));
       } else {
         requireLogin(() => launchGameMock(element));
       }
     },
+    "live-settle": () => settleLiveGameNow(),
+    "live-reopen": () => { const url = state.liveGame && state.liveGame.launchUrl; if (url) window.open(url, "_blank", "noopener"); },
     "home-v2-focus-games": () => { const target = document.getElementById("home-v2-games"); if (target) target.scrollIntoView({ behavior: "smooth", block: "start" }); },
     "home-v2-open-withdraw": () => requireLogin(() => { state.drawerOpen = false; state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }),
     "home-v2-free-credit": () => requireLogin(() => { state.modalTabs.freebies = "credits"; setModal("freebies"); loadFreeCreditStatus(); }),
@@ -3307,9 +3383,27 @@ document.addEventListener("change", (event) => {
   if (!authFieldKeys.has(key)) render();
 });
 document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (state.sharePopupOpen) { state.sharePopupOpen = false; render(); return; } if (state.drawerOpen) { closeDrawer(); return; } if (state.activeModal) { if (hasModalParent()) return; closeModal(); return; } if (state.newsOpen) { state.newsOpen = false; render(); } });
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  // Keep the lobby view in sync with the URL hash (browser back/forward).
+  const cat = lobbyCategoryFromHash();
+  if (cat && state.lobbyCategory !== cat) {
+    state.activeCategory = cat;
+    state.lobbyCategory = cat;
+    state.lobbyLimit = 60;
+  } else if (!cat && state.lobbyCategory && location.hash !== "#/playgame") {
+    state.lobbyCategory = null;
+  }
+  render();
+});
 window.addEventListener("resize", () => { if (isHomeV2() && !skipNonEssentialAutoRefresh()) render(); });
 async function initApp() {
+  // Restore an open lobby from the URL hash so a reload stays in the lobby.
+  const lobbyFromHash = lobbyCategoryFromHash();
+  if (lobbyFromHash) {
+    state.activeCategory = lobbyFromHash;
+    state.lobbyCategory = lobbyFromHash;
+    state.lobbyLimit = 60;
+  }
   render();
   await checkApiHealth(true);
   if (state.loggedIn) loadMemberData(true);
