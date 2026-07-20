@@ -254,11 +254,19 @@ function buildPlayerBody(config, player) {
   };
 }
 
+function uniqueOrderNo(prefix, username) {
+  // OroPlay treats orderNo as an idempotency key. A repeated orderNo can be
+  // rejected/ignored, which previously caused a second deposit/withdraw to be
+  // silently dropped. Make every transfer order unique.
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `${prefix}-${username}-${stamp}`.slice(0, 60);
+}
+
 function buildDepositBody(config, player, amount, token) {
   return {
     userCode: player.username,
     balance: Number(amount),
-    orderNo: `dep-${player.username}`,
+    orderNo: uniqueOrderNo("dep", player.username),
   };
 }
 
@@ -275,7 +283,7 @@ function buildWithdrawAllBody(config, player, token, balance) {
   return {
     userCode: player.username,
     balance: Number(balance),
-    orderNo: `wd-${player.username}`,
+    orderNo: uniqueOrderNo("wd", player.username),
   };
 }
 
