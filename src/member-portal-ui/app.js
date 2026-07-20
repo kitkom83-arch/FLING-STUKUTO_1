@@ -2611,7 +2611,10 @@ async function launchGameMock(element) {
 // Launch a real catalog game directly by vendor + game code.
 async function launchCatalogGame(vendorCode, gameCode, element = null) {
   if (!getAuthHeaders().Authorization) {
-    window.location.assign("/member/games");
+    // Not logged in: open the login modal in-place instead of bouncing to the
+    // old dev lobby page. After login the member can tap the game again.
+    addToast("กรุณาเข้าสู่ระบบก่อนเข้าเล่นเกม");
+    setModal("auth");
     return;
   }
   state.loading.launchGame = true;
