@@ -204,13 +204,17 @@ async function transferOutMock(req, res) {
 async function playMockRound(req, res) {
   const data = playMockSchema.parse(req.body);
   await requireActiveProvider(req.siteId, data.provider);
-  const game = adapter.listGames(data.provider).find((item) => item.code === data.game_code);
+  // Resolve the game from the DB catalog (real OroPlay games + local mock games),
+  // not the small hard-coded mock provider list.
+  const game = await prisma.game.findUnique({
+    where: { providerCode_code: { providerCode: data.provider, code: data.game_code } },
+  });
   if (!game) {
     const error = new Error("Game is not available");
     error.statusCode = 404;
     throw error;
   }
-  if (game.underMaintenance) {
+  if (game.status === "maintenance") {
     const error = new Error("Game is temporarily under maintenance");
     error.statusCode = 409;
     throw error;
