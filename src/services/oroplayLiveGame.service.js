@@ -118,6 +118,8 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
 
   let transferred = "0.00";
   if (walletBalance.gt(0)) {
+    const amount = walletBalance.toFixed(2);
+
     // Debit our wallet first (inside a transaction), then deposit into OroPlay.
     await prisma.$transaction(async (tx) => {
       await walletService.createWalletMovement({
@@ -125,7 +127,7 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
         userId: user.id,
         siteId,
         type: "game_debit_mock", // reuse existing debit ledger type
-        amount: walletBalance.toFixed(2),
+        amount,
         referenceType: "oroplay_game_transfer_in",
         referenceId: playerCode,
         createdByType: "member",
@@ -134,15 +136,56 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
         transactionPrefix: "OGI",
       });
     });
+
     // Push credit into OroPlay after the wallet debit succeeded.
-    await client().depositToPlayer(tok, player, walletBalance.toFixed(2));
-    transferred = walletBalance.toFixed(2);
+    // CRITICAL: the OroPlay client now throws when the deposit body reports
+    // success=false (HTTP 200 + logical failure). If that happens the credit
+    // never reached OroPlay, so we MUST refund the wallet debit — otherwise the
+    // member loses credit and the game shows 0 balance.
+    try {
+      const dep = await client().depositToPlayer(tok, player, amount);
+      transferred = amount;
+      console.log(
+        `[oroplay-live] launch deposit OK user=${playerCode} amount=${amount} oroBalance=${dep && dep.balance}`
+      );
+    } catch (depositErr) {
+      // Refund the wallet debit so no credit is lost.
+      await prisma.$transaction(async (tx) => {
+        await walletService.createWalletMovement({
+          tx,
+          userId: user.id,
+          siteId,
+          type: "game_credit_mock",
+          amount,
+          referenceType: "oroplay_game_transfer_in_refund",
+          referenceId: playerCode,
+          createdByType: "member",
+          createdById: user.id,
+          note: `Refund: OroPlay deposit failed for ${vendorCode}/${gameCode}`,
+          transactionPrefix: "OGR",
+        });
+      }).catch((refundErr) => {
+        console.error(
+          `[oroplay-live] CRITICAL refund FAILED user=${playerCode} amount=${amount}:`,
+          refundErr && refundErr.message
+        );
+      });
+      console.error(
+        `[oroplay-live] launch deposit FAILED user=${playerCode} amount=${amount}, wallet refunded:`,
+        depositErr && depositErr.message
+      );
+      const error = new Error("โอนเครดิตเข้าเกมไม่สำเร็จ กรุณาลองใหม่อีกครั้ง (เครดิตถูกคืนเข้ากระเป๋าแล้ว)");
+      error.statusCode = 502;
+      throw error;
+    }
   }
 
   const launch = await client().launchGame(tok, player, {
     vendorCode,
     code: gameCode,
     name: gameName || gameCode,
+    language,
+    lobbyUrl: process.env.OROPLAY_LOBBY_URL || undefined,
   });
   if (!launch.launchUrl) {
     const error = new Error("OroPlay did not return a launch URL");

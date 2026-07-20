@@ -214,6 +214,7 @@ function buildConfig(overrides = {}) {
     clientSecret,
     agentCode: String(overrides.agentCode || process.env.OROPLAY_AGENT_CODE || DEFAULT_AGENT_CODE).trim() || DEFAULT_AGENT_CODE,
     currency: String(overrides.currency || process.env.OROPLAY_CURRENCY || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY,
+    lobbyUrl: String(overrides.lobbyUrl || process.env.OROPLAY_LOBBY_URL || "").trim(),
     timeoutMs: Number(overrides.timeoutMs || process.env.OROPLAY_TIMEOUT_MS || DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
     endpoints: {
       token: normalizeEndpointList(overrides.endpoints && overrides.endpoints.token, DEFAULT_ENDPOINTS.token),
@@ -271,19 +272,25 @@ function buildDepositBody(config, player, amount, token) {
 }
 
 function buildLaunchBody(config, player, game, token) {
-  return {
+  const body = {
     vendorCode: game.vendorCode,
     gameCode: game.code,
     userCode: player.username,
-    language: "en",
+    language: String(game.language || config.language || "th").toLowerCase(),
   };
+  // lobbyUrl is required by some vendors (e.g. Hacksaw) so the game can redirect
+  // the player back when it closes. Send our lobby URL when configured.
+  const lobbyUrl = String(game.lobbyUrl || config.lobbyUrl || process.env.OROPLAY_LOBBY_URL || "").trim();
+  if (lobbyUrl) body.lobbyUrl = lobbyUrl;
+  return body;
 }
 
+// Per the OroPlay API (2.12 Withdraw All), the request body carries ONLY
+// userCode (vendorCode optional for separated wallets). Sending balance/orderNo
+// here is off-spec and can cause the withdraw-all to be rejected.
 function buildWithdrawAllBody(config, player, token, balance) {
   return {
     userCode: player.username,
-    balance: Number(balance),
-    orderNo: uniqueOrderNo("wd", player.username),
   };
 }
 
@@ -354,7 +361,11 @@ async function requestWithFallback(config, endpointName, options = {}) {
 
     const attempt = buildAttemptDetails(candidate, result, null);
     attempts.push(attempt);
-    if (result.response && result.response.ok) {
+    // A candidate only truly succeeds when the HTTP status is ok AND the OroPlay
+    // body does not report success=false / a non-zero errorCode. OroPlay answers
+    // HTTP 200 even for logical failures, so checking response.ok alone would
+    // treat a failed deposit/withdraw as success and silently lose credit.
+    if (result.response && result.response.ok && resolveBodySuccess(result.payload)) {
       return { ...result, endpoint: candidate, attempts };
     }
   }
@@ -363,6 +374,28 @@ async function requestWithFallback(config, endpointName, options = {}) {
     endpointName,
     attempts,
   });
+}
+
+// OroPlay returns HTTP 200 even for logical failures. The real success flag is
+// the `success` boolean in the JSON body ({success, message, errorCode}).
+// A response is only truly OK when the body does not explicitly say success=false.
+// (Endpoints that don't return this envelope — e.g. a plain balance number — are
+//  treated as success as long as HTTP was ok, hence the "!== false" check.)
+function resolveBodySuccess(payload) {
+  if (!payload || typeof payload !== "object") return true;
+  if (payload.success === false) return false;
+  if (payload.success === true) return true;
+  // Some payloads only carry errorCode; a non-zero errorCode means failure.
+  if (payload.errorCode !== undefined && payload.errorCode !== null) {
+    const code = Number(payload.errorCode);
+    if (Number.isFinite(code) && code !== 0) return false;
+  }
+  return true;
+}
+
+function resolveBodyMessage(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  return String(firstDefined(payload.message, payload.error, payload.errorMessage) || "").trim();
 }
 
 function resolveToken(payload) {

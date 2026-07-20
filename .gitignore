@@ -9,3 +9,7 @@ dist
 test-results/
 playwright-report/
 playwright/.auth/
+
+# Vendor API reference docs (keep local only, do not commit)
+API document_latest*.pdf
+__oroplay_api_text.txt
