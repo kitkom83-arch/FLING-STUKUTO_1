@@ -175,8 +175,6 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     tok = await token(true).catch(() => tok);
     balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
   }
-  // eslint-disable-next-line no-console
-  console.log("[settleLive] playerCode=%s balance=%s payload=%j", playerCode, balanceResult && balanceResult.balance, balanceResult && balanceResult.payload);
   const oroBalance = toDecimal(balanceResult.balance || "0.00");
 
   // Nothing parked in OroPlay -> nothing to settle. Skip turnover accrual too so
