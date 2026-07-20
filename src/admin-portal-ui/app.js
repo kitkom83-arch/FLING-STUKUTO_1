@@ -9960,3 +9960,190 @@ function requireAdminLogin(){
   });
 })();
 
+/* =====================================================================
+ * wireRealFeaturedSections()
+ * Real "หมวดเกมหน้าแรก (เกมเด่น)" manager. Injects a self-contained panel
+ * into the settings-games page where the admin picks REAL games (from the
+ * live catalog) into each home section, then saves to
+ * PUT /admin/activity-configs/featured_sections. The member home reads
+ * GET /api/site/featured-sections and renders those exact games.
+ * ===================================================================== */
+(function wireRealFeaturedSections(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+
+  var state = {
+    loaded: false,
+    catalog: [],          // all real games {vendorCode, gameCode, gameName, provider, category, thumbnail}
+    sections: [],         // [{id,name,icon,enabled,order,games:[{vendorCode,gameCode}]}]
+    activeSectionId: "",
+    search: "",
+    providerFilter: "",
+    saving: false,
+    message: "",
+  };
+
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  async function loadCatalog(){
+    try {
+      var res = await fetch("/api/games/catalog", { headers: headers() });
+      var payload = await res.json();
+      state.catalog = (payload && payload.data ? payload.data : []).map(function(g){
+        return { vendorCode: g.vendorCode, gameCode: g.gameCode, gameName: g.gameName, provider: g.provider, category: g.category, thumbnail: (g.thumbnail && String(g.thumbnail).indexOf("game-art.svg") < 0) ? g.thumbnail : "" };
+      });
+    } catch (_e) { state.catalog = []; }
+  }
+
+  async function loadConfig(){
+    try {
+      var res = await fetch("/admin/activity-configs/featured_sections", { headers: headers() });
+      var payload = await res.json();
+      var value = payload && payload.data && payload.data.value ? payload.data.value : {};
+      state.sections = Array.isArray(value.sections) ? value.sections : [];
+    } catch (_e) { state.sections = []; }
+    if (state.sections.length && !state.activeSectionId) state.activeSectionId = state.sections[0].id;
+  }
+
+  function activeSection(){ return state.sections.filter(function(s){ return s.id === state.activeSectionId; })[0] || null; }
+
+  function isPicked(sec, g){
+    return (sec.games || []).some(function(x){ return x.vendorCode === g.vendorCode && x.gameCode === g.gameCode; });
+  }
+  function togglePick(g){
+    var sec = activeSection(); if (!sec) return;
+    if (!Array.isArray(sec.games)) sec.games = [];
+    var i = sec.games.findIndex(function(x){ return x.vendorCode === g.vendorCode && x.gameCode === g.gameCode; });
+    if (i >= 0) sec.games.splice(i, 1);
+    else sec.games.push({ vendorCode: g.vendorCode, gameCode: g.gameCode });
+    renderPanel();
+  }
+
+  function filteredCatalog(){
+    var q = state.search.trim().toLowerCase();
+    var pf = state.providerFilter;
+    return state.catalog.filter(function(g){
+      if (pf && g.provider !== pf) return false;
+      if (q && (g.gameName + " " + g.provider).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).slice(0, 120);
+  }
+  function providerList(){
+    var set = {};
+    state.catalog.forEach(function(g){ if (g.provider) set[g.provider] = true; });
+    return Object.keys(set).sort();
+  }
+
+  async function save(){
+    if (state.saving) return;
+    state.saving = true; state.message = "กำลังบันทึก..."; renderPanel();
+    try {
+      var res = await fetch("/admin/activity-configs/featured_sections", {
+        method: "PUT", headers: headers(),
+        body: JSON.stringify({ enabled: true, value: { sections: state.sections } })
+      });
+      var payload = await res.json();
+      state.message = (payload && payload.success) ? "บันทึกสำเร็จ ✓ (หน้าสมาชิกจะเห็นทันที)" : ("บันทึกไม่สำเร็จ: " + ((payload && payload.message) || ""));
+    } catch (e) { state.message = "บันทึกไม่สำเร็จ: " + e.message; }
+    state.saving = false; renderPanel();
+  }
+
+  function panelHtml(){
+    var sec = activeSection();
+    var secTabs = state.sections.map(function(s){
+      var count = (s.games || []).length;
+      return '<button class="ft-sec-tab ' + (s.id === state.activeSectionId ? "active" : "") + '" data-ft-section="' + esc(s.id) + '">' + esc(s.icon || "🎮") + " " + esc(s.name) + " (" + count + ")</button>";
+    }).join("");
+    var provChips = ['<button class="ft-prov ' + (state.providerFilter ? "" : "active") + '" data-ft-prov="">ทั้งหมด</button>']
+      .concat(providerList().map(function(p){ return '<button class="ft-prov ' + (state.providerFilter === p ? "active" : "") + '" data-ft-prov="' + esc(p) + '">' + esc(p) + "</button>"; }))
+      .join("");
+    var picked = sec ? (sec.games || []) : [];
+    var pickedHtml = picked.length
+      ? picked.map(function(x){
+          var g = state.catalog.filter(function(c){ return c.vendorCode === x.vendorCode && c.gameCode === x.gameCode; })[0];
+          var nm = g ? g.gameName : (x.gameCode);
+          return '<span class="ft-chip" data-ft-remove="' + esc(x.vendorCode) + "::" + esc(x.gameCode) + '">' + esc(nm) + " ✕</span>";
+        }).join("")
+      : '<span class="ft-empty">ยังไม่ได้เลือกเกม — คลิกเกมด้านล่างเพื่อเพิ่ม</span>';
+    var grid = filteredCatalog().map(function(g){
+      var on = sec && isPicked(sec, g);
+      var art = g.thumbnail ? 'style="background-image:url(\'' + esc(g.thumbnail) + '\');background-size:cover;background-position:center;"' : 'style="background:#1a2238;"';
+      return '<button class="ft-game ' + (on ? "on" : "") + '" data-ft-pick="' + esc(g.vendorCode) + "::" + esc(g.gameCode) + '">'
+        + '<span class="ft-game-art" ' + art + '>' + (on ? '<i class="ft-check">✓</i>' : "") + "</span>"
+        + '<span class="ft-game-name">' + esc(g.gameName) + "</span>"
+        + '<span class="ft-game-prov">' + esc(g.provider) + "</span></button>";
+    }).join("");
+    return '<section class="panel panel-body ft-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>🎯 หมวดเกมหน้าแรก (เลือกเกมจริงมาโชว์)</h3><div class="meta">เลือกเกมจาก catalog จริง ' + state.catalog.length + ' เกม ใส่แต่ละหมวด → หน้าสมาชิกแสดงทันที</div></div>'
+      + '<button class="btn btn-green" data-ft-save ' + (state.saving ? "disabled" : "") + '>' + (state.saving ? "กำลังบันทึก..." : "บันทึก") + "</button></div>"
+      + (state.message ? '<div class="ft-msg">' + esc(state.message) + "</div>" : "")
+      + '<div class="ft-sec-tabs">' + secTabs + "</div>"
+      + '<div class="ft-picked-box"><strong>เกมในหมวดนี้:</strong> ' + pickedHtml + "</div>"
+      + '<input class="search-input" data-ft-search placeholder="ค้นหาเกม/ค่าย" value="' + esc(state.search) + '" style="margin:10px 0" />'
+      + '<div class="ft-prov-row">' + provChips + "</div>"
+      + '<div class="ft-game-grid">' + grid + "</div></section>";
+  }
+
+  function mountPoint(){
+    // The settings-games page container.
+    return document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+  }
+
+  function renderPanel(){
+    var existing = document.getElementById("ft-featured-panel");
+    if (!isGamesPage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing) {
+      existing = document.createElement("div");
+      existing.id = "ft-featured-panel";
+      host.appendChild(existing);
+    }
+    existing.innerHTML = panelHtml();
+  }
+
+  function isGamesPage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-games")
+      || location.hash.indexOf("settings-games") >= 0;
+  }
+
+  async function ensureLoaded(){
+    if (state.loaded) { renderPanel(); return; }
+    if (!token()) return;
+    await loadCatalog();
+    await loadConfig();
+    state.loaded = true;
+    renderPanel();
+  }
+
+  // Delegated events.
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var pick = t.closest && t.closest("[data-ft-pick]");
+    if (pick){ var k = pick.getAttribute("data-ft-pick").split("::"); togglePick({ vendorCode:k[0], gameCode:k[1] }); return; }
+    var rm = t.closest && t.closest("[data-ft-remove]");
+    if (rm){ var r = rm.getAttribute("data-ft-remove").split("::"); togglePick({ vendorCode:r[0], gameCode:r[1] }); return; }
+    var st = t.closest && t.closest("[data-ft-section]");
+    if (st){ state.activeSectionId = st.getAttribute("data-ft-section"); renderPanel(); return; }
+    var pv = t.closest && t.closest("[data-ft-prov]");
+    if (pv){ state.providerFilter = pv.getAttribute("data-ft-prov") || ""; renderPanel(); return; }
+    if (t.closest && t.closest("[data-ft-save]")){ save(); return; }
+    // Navigate to games page -> mount panel.
+    var nav = t.closest && t.closest('[data-page="settings-games"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("input", function(event){
+    var s = event.target.closest && event.target.closest("[data-ft-search]");
+    if (s){ state.search = s.value || ""; renderPanel(); }
+  });
+
+  // Try mounting shortly after load in case we're already on the page.
+  setTimeout(ensureLoaded, 1200);
+})();
+

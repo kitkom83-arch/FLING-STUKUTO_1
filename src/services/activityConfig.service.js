@@ -80,6 +80,20 @@ const DEFAULTS = {
       { id: 6, label: "Telegram", type: "link", text: "", url: "https://telegram.org/", html: "" },
     ],
   },
+  // Featured game sections shown on the member home page. Admin picks real games
+  // (by vendorCode + gameCode) into each section. Member reads this to render
+  // the home highlight rows ("สาวหน้าร้าน"). Empty games[] = section hidden.
+  featured_sections: {
+    enabled: true,
+    name: "หมวดเกมหน้าแรก (เกมเด่น)",
+    sections: [
+      { id: "hot", name: "เกมมาแรง", icon: "🔥", enabled: true, order: 1, games: [] },
+      { id: "best-payout", name: "เกมแจกดี", icon: "💸", enabled: true, order: 2, games: [] },
+      { id: "recommended", name: "เกมแนะนำ", icon: "⭐", enabled: true, order: 3, games: [] },
+      { id: "new", name: "เกมใหม่", icon: "🆕", enabled: true, order: 4, games: [] },
+      { id: "popular", name: "ยอดนิยม", icon: "👑", enabled: true, order: 5, games: [] },
+    ],
+  },
 };
 
 function defaultFor(key) {

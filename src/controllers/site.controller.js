@@ -30,6 +30,60 @@ async function helpLinks(req, res) {
   });
 }
 
+// Public featured game sections for the member home page. Admin picks games
+// (vendorCode + gameCode); we join with the DB catalog to return name/thumbnail
+// so the member home can render real game cards without extra lookups.
+async function featuredSections(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "featured_sections");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const sections = Array.isArray(value.sections) ? value.sections : [];
+
+  // Collect all (providerCode, code) pairs referenced across sections.
+  const wanted = [];
+  for (const s of sections) {
+    for (const g of Array.isArray(s.games) ? s.games : []) {
+      const vc = String(g.vendorCode || g.providerCode || "").trim();
+      const gc = String(g.gameCode || g.code || "").trim();
+      if (vc && gc) wanted.push({ providerCode: vc, code: gc });
+    }
+  }
+
+  // Load matching games in one query, keyed for quick lookup.
+  const games = wanted.length
+    ? await prisma.game.findMany({
+        where: { OR: wanted.map((w) => ({ providerCode: w.providerCode, code: w.code })) },
+        include: { provider: true },
+      })
+    : [];
+  const byKey = new Map(games.map((g) => [`${g.providerCode}::${g.code}`, g]));
+
+  const out = sections
+    .filter((s) => s.enabled !== false)
+    .sort((a, b) => (a.order || 0) - (b.order || 0))
+    .map((s) => {
+      const resolved = (Array.isArray(s.games) ? s.games : [])
+        .map((g) => {
+          const vc = String(g.vendorCode || g.providerCode || "").trim();
+          const gc = String(g.gameCode || g.code || "").trim();
+          const dbGame = byKey.get(`${vc}::${gc}`);
+          if (!dbGame || dbGame.status !== "active") return null;
+          return {
+            vendorCode: dbGame.providerCode,
+            gameCode: dbGame.code,
+            gameName: dbGame.name,
+            provider: (dbGame.provider && dbGame.provider.name) || dbGame.providerCode,
+            category: dbGame.category,
+            thumbnail: dbGame.thumbnail || "",
+          };
+        })
+        .filter(Boolean);
+      return { id: s.id, name: s.name, icon: s.icon || "🎮", games: resolved };
+    })
+    .filter((s) => s.games.length > 0);
+
+  return success(res, { enabled: cfg.enabled !== false, sections: out });
+}
+
 function publicProvider(config) {
   return {
     providerCode: config.providerCode,
@@ -84,4 +138,5 @@ async function config(req, res) {
 module.exports = {
   config,
   helpLinks,
+  featuredSections,
 };

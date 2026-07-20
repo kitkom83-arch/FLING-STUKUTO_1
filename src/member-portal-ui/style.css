@@ -11610,3 +11610,41 @@ html:has(body.home-v2-active) {
 .help-embed-wrap { width: 100%; }
 .help-embed-frame { width: 100%; min-height: 320px; border: none; border-radius: 12px; background: #fff; }
 .help-text-body { padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.04); line-height: 1.7; white-space: pre-wrap; }
+
+/* ===== Lobby view (full game grid per category, inside /member) ===== */
+.home-v2-lobby-view { max-width: 1240px; margin: 0 auto; padding: 16px; }
+.lobby-view-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.lobby-back-btn {
+  border: 1px solid rgba(178,205,217,0.2); background: rgba(255,255,255,0.04); color: var(--v2-text, #f7f8fc);
+  padding: 9px 16px; border-radius: 12px; font-weight: 800; cursor: pointer; font-size: 14px; white-space: nowrap;
+}
+.lobby-back-btn:hover { background: rgba(255,255,255,0.08); border-color: #54c7ff; }
+.lobby-view-title { display: flex; flex-direction: column; }
+.lobby-view-title h1 { margin: 0; font-size: 26px; line-height: 1.1; }
+.lobby-view-title span { color: #8ea3b5; font-size: 13px; }
+.lobby-search { margin-bottom: 12px; }
+.lobby-category-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
+.lobby-category-tabs button {
+  border: 1px solid rgba(178,205,217,0.18); background: rgba(255,255,255,0.03); color: #b9c8d4;
+  padding: 8px 18px; border-radius: 999px; font-weight: 700; cursor: pointer; white-space: nowrap; font-size: 14px;
+}
+.lobby-category-tabs button.active {
+  background: linear-gradient(135deg, #a7d93b, #7cb518); color: #0b1120; border-color: transparent;
+}
+.lobby-provider-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 12px; }
+.lobby-prov-chip {
+  border: 1px solid rgba(178,205,217,0.16); background: rgba(255,255,255,0.03); color: #9fb2c0;
+  padding: 6px 14px; border-radius: 999px; font-weight: 600; cursor: pointer; white-space: nowrap; font-size: 13px;
+}
+.lobby-prov-chip.active { background: rgba(84,199,255,0.16); color: #bfe6ff; border-color: rgba(84,199,255,0.4); }
+.lobby-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; gap: 12px !important; }
+.lobby-more { text-align: center; margin: 22px 0; }
+.lobby-more button {
+  border: 1px solid rgba(178,205,217,0.2); background: rgba(255,255,255,0.04); color: var(--v2-text, #f7f8fc);
+  padding: 12px 32px; border-radius: 12px; font-weight: 800; cursor: pointer; font-size: 15px;
+}
+.lobby-more button:hover { background: rgba(255,255,255,0.08); border-color: #a7d93b; }
+@media (max-width: 640px) {
+  .lobby-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .lobby-view-title h1 { font-size: 22px; }
+}

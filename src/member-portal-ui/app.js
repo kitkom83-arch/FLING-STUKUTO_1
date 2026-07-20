@@ -410,12 +410,18 @@ const state = {
   boxOpenResult: "",
   helpLinks: null,
   helpLinkView: null,
+  featuredSections: null,
   playMessage: "",
   playUrl: "",
   drawerOpen: false,
   activeModal: "",
   search: "",
   activeCategory: "เกมโปรด",
+  // Lobby view: when set, the home page shows the full game grid for that
+  // category (all real games) instead of the 12-game teaser sections.
+  lobbyCategory: null,
+  lobbyProvider: "",
+  lobbyLimit: 60,
   activeBanner: 0,
   quickMenuOpen: false,
   newsOpen: false,
@@ -775,6 +781,7 @@ const CATALOG_BADGE_BY_CATEGORY = {
 
 function normalizeCatalogGame(item, index) {
   const category = String(item.category || "other").toLowerCase();
+  const thumb = String(item.thumbnail || "").trim();
   return {
     name: item.gameName || item.gameCode || "-",
     category: CATALOG_CATEGORY_TH[category] || "เกมโปรด",
@@ -782,6 +789,8 @@ function normalizeCatalogGame(item, index) {
     provider: item.provider || item.vendorCode || "",
     vendorCode: item.vendorCode || "",
     gameCode: item.gameCode || "",
+    // Real game art from OroPlay (skip the placeholder svg).
+    thumbnail: thumb && !thumb.includes("game-art.svg") ? thumb : "",
     badge: item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต"),
     underMaintenance: Boolean(item.underMaintenance),
     bg: CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length],
@@ -807,6 +816,32 @@ async function loadCatalog(silent = false) {
   }
   if (!silent) render();
 }
+// Load the admin-curated home game sections (เกมมาแรง/แนะนำ/ฯลฯ). Each section
+// already contains resolved real games (name/provider/thumbnail) from the API.
+async function loadFeaturedSections(silent = false) {
+  try {
+    const res = await fetch("/api/site/featured-sections", {
+      headers: { Accept: "application/json", "X-Site-Code": siteCode },
+    });
+    const payload = await res.json().catch(() => null);
+    if (payload && payload.success && payload.data) {
+      const sections = Array.isArray(payload.data.sections) ? payload.data.sections : [];
+      state.featuredSections = sections.map((s) => ({
+        id: s.id,
+        name: s.name,
+        icon: s.icon || "🎮",
+        games: (Array.isArray(s.games) ? s.games : []).map((g, i) => normalizeCatalogGame({
+          gameName: g.gameName, gameCode: g.gameCode, vendorCode: g.vendorCode,
+          provider: g.provider, category: g.category, thumbnail: g.thumbnail,
+        }, i)),
+      })).filter((s) => s.games.length > 0);
+      if (!silent) render();
+      return;
+    }
+  } catch (_error) { /* keep previous */ }
+  if (!silent) render();
+}
+
 function overlayVisible() { return state.drawerOpen || Boolean(state.activeModal) || state.newsOpen; }
 function currentGames() { const query = state.search.trim().toLowerCase(); return mock.games.filter((game) => game.category === state.activeCategory && (!query || `${game.name} ${game.provider}`.toLowerCase().includes(query))); }
 function nowText() { const now = new Date(); const pad = (value) => String(value).padStart(2, "0"); return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`; }
@@ -1352,7 +1387,12 @@ function homeV2GameCardHtml(game, index) {
   const badge = game.badge || (index % 3 === 0 ? "HOT" : index % 3 === 1 ? "NEW" : "แตกบ่อย");
   const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}`;
   const maint = game.underMaintenance ? '<i class="home-v2-card-maint">ปรับปรุง</i>' : "";
-  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="home-v2-card-art" style="background:${text(game.bg)}"><span>${text(badge)}</span><strong>${String(index + 1).padStart(2, "0")}</strong><em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
+  // Use the real game art when available; fall back to the gradient placeholder.
+  const artStyle = game.thumbnail
+    ? `background-image:url('${text(game.thumbnail)}');background-size:cover;background-position:center;`
+    : `background:${text(game.bg)}`;
+  const artClass = game.thumbnail ? "home-v2-card-art has-thumb" : "home-v2-card-art";
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}"><span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 function homeV2GameSectionHtml(title, subtitle, games, sectionId = "") {
   const list = games.length ? games : [];
@@ -1460,11 +1500,97 @@ function homeV2FooterHtml() {
 function homeV2MobileBottomNavHtml() {
   return `<nav class="home-v2-bottom-nav"><button class="active" data-action="bottom-home"><span>⌂</span><strong>หน้าหลัก</strong></button><button data-action="open-deposit-page"><span>＋</span><strong>ฝากเงิน</strong></button><button class="home-v2-center-nav" data-action="home-v2-focus-games"><span>▶</span><strong>เล่นเกม</strong></button><button data-action="home-v2-open-withdraw"><span>↧</span><strong>ถอนเงิน</strong></button><button data-action="open-wallet"><span>◇</span><strong>กระเป๋า</strong></button></nav>`;
 }
+// Map a Thai lobby category tab -> the raw DB categories it should include.
+// Tabs like "เกมโปรด/เกมใหม่/เกมแตก" are cross-category highlight tabs.
+const LOBBY_CATEGORY_RAW = {
+  "สล็อต": ["slot"],
+  "คาสิโน": ["live"],
+  "ยิงปลา": ["fishing"],
+  "หวย": ["lotto"],
+  "โต๊ะ": ["card"],
+  "กีฬา": ["sport"],
+};
+
+function lobbyCategoryIsFull(category) {
+  // Only real DB categories open a full lobby. Highlight tabs stay on home.
+  return Boolean(LOBBY_CATEGORY_RAW[category]);
+}
+
+// All games for a lobby category (no 12-item cap), with search + provider filter.
+function lobbyGamesFor(category, options = {}) {
+  const raws = LOBBY_CATEGORY_RAW[category] || [];
+  const query = (options.query || "").trim().toLowerCase();
+  const provider = (options.provider || "").trim();
+  return mock.games.filter((game) => {
+    if (raws.length && !raws.includes(game.rawCategory)) return false;
+    if (provider && game.provider !== provider) return false;
+    if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
+    return true;
+  });
+}
+
+// Distinct providers present in a lobby category (for the filter chips).
+function lobbyProvidersFor(category) {
+  const raws = LOBBY_CATEGORY_RAW[category] || [];
+  const set = new Map();
+  for (const game of mock.games) {
+    if (raws.length && !raws.includes(game.rawCategory)) continue;
+    if (game.provider && !set.has(game.provider)) set.set(game.provider, true);
+  }
+  return Array.from(set.keys()).sort();
+}
+
+function homeV2LobbyViewHtml() {
+  const category = state.lobbyCategory;
+  const all = lobbyGamesFor(category, { query: state.search, provider: state.lobbyProvider });
+  const shown = all.slice(0, state.lobbyLimit);
+  const providers = lobbyProvidersFor(category);
+  const providerChips = ['<button class="lobby-prov-chip ' + (state.lobbyProvider ? "" : "active") + '" data-action="lobby-provider" data-provider="">ทั้งหมด</button>']
+    .concat(providers.map((p) => `<button class="lobby-prov-chip ${state.lobbyProvider === p ? "active" : ""}" data-action="lobby-provider" data-provider="${text(p)}">${text(p)}</button>`))
+    .join("");
+  const grid = shown.length
+    ? `<div class="home-v2-grid lobby-grid">${shown.map(homeV2GameCardHtml).join("")}</div>`
+    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเปลี่ยนค่ายหรือค้นหาด้วยชื่อเกม</span></div>`;
+  const more = all.length > shown.length
+    ? `<div class="lobby-more"><button data-action="lobby-more">ดูเพิ่ม (${all.length - shown.length})</button></div>`
+    : "";
+  return `<main class="home-v2-main home-v2-lobby-view">
+    <div class="lobby-view-head">
+      <button class="lobby-back-btn" data-action="lobby-back">← กลับหน้าแรก</button>
+      <div class="lobby-view-title"><h1>${text(category)}</h1><span>พบ ${all.length} เกม</span></div>
+    </div>
+    ${homeV2SearchHtml("lobby-search")}
+    <div class="lobby-category-tabs">${homeV2Categories().filter(lobbyCategoryIsFull).map((item) => `<button class="${item === category ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>
+    <div class="lobby-provider-row">${providerChips}</div>
+    ${grid}
+    ${more}
+    ${homeV2FooterHtml()}
+  </main>`;
+}
+
 function homeV2MainHtml() {
-  const recommended = homeV2GamesFor(state.activeCategory, 12);
-  const slots = mock.games.filter((game) => game.category === "สล็อต").slice(0, 6);
-  const newest = mock.games.filter((game) => game.category === "เกมใหม่").slice(0, 6);
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2GuestCtaHtml()}${homeV2QuickActionsHtml()}`}${homeV2GameSectionHtml("เกมแนะนำ", `${recommended.length ? `พบ ${recommended.length} เกม` : "ไม่พบเกม"}`, recommended, "home-v2-games")}${homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อต mock", slots)}${homeV2GameSectionHtml("เกมใหม่", "รายการใหม่ใน lobby", newest)}${homeV2ProviderHtml()}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  // When a real category is selected, show the full lobby view for it.
+  if (state.lobbyCategory && lobbyCategoryIsFull(state.lobbyCategory)) {
+    return homeV2LobbyViewHtml();
+  }
+  // Admin-curated featured sections (เกมมาแรง/แนะนำ/ฯลฯ) take priority. Each is
+  // a highlight row of the exact games the admin picked. Falls back to auto
+  // sections when the admin hasn't configured any yet.
+  let sectionsHtml = "";
+  const featured = Array.isArray(state.featuredSections) ? state.featuredSections : null;
+  if (featured && featured.length) {
+    sectionsHtml = featured
+      .map((s, idx) => homeV2GameSectionHtml(`${s.icon} ${s.name}`, `${s.games.length} เกม`, s.games.slice(0, 12), idx === 0 ? "home-v2-games" : ""))
+      .join("");
+  } else {
+    const recommended = homeV2GamesFor(state.activeCategory, 12);
+    const slots = mock.games.filter((game) => game.rawCategory === "slot").slice(0, 12);
+    const live = mock.games.filter((game) => game.rawCategory === "live").slice(0, 12);
+    sectionsHtml = homeV2GameSectionHtml("เกมแนะนำ", `${recommended.length ? `พบ ${recommended.length} เกม` : "ไม่พบเกม"}`, recommended, "home-v2-games")
+      + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
+      + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
+  }
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2GuestCtaHtml()}${homeV2QuickActionsHtml()}`}${sectionsHtml}${homeV2ProviderHtml()}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
@@ -2395,6 +2521,15 @@ async function launchCatalogGame(vendorCode, gameCode) {
     const data = await apiPost("/games/launch", { vendorCode, gameCode, language: "th" });
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
+    if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
+      // Real OroPlay game: open the real game in a new tab.
+      addToast("เปิดเกมจริงในแท็บใหม่แล้ว" + (data.transferred ? ` · โอนเข้าเกม ฿${data.transferred}` : ""));
+      window.open(launchUrl, "_blank", "noopener");
+      state.loading.launchGame = false;
+      render();
+      return;
+    }
+    // Local mock game (same tab).
     window.location.assign(launchUrl);
     return;
   } catch (error) {
@@ -2784,7 +2919,25 @@ function updateAuthRadioState(target) {
 function handleAction(action, element) {
   if (!action) return;
   if (action === "overlay-close") { overlayCloseAction(); return; }
-  if (action.startsWith("category-")) { state.activeCategory = action.slice(9); if (isHomeV2()) state.search = ""; render(); return; }
+  if (action.startsWith("category-")) {
+    const cat = action.slice(9);
+    state.activeCategory = cat;
+    if (isHomeV2()) state.search = "";
+    // Real DB categories open the full lobby view; highlight tabs stay on home.
+    if (isHomeV2() && lobbyCategoryIsFull(cat)) {
+      state.lobbyCategory = cat;
+      state.lobbyProvider = "";
+      state.lobbyLimit = 60;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      state.lobbyCategory = null;
+    }
+    render();
+    return;
+  }
+  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.search = ""; render(); return; }
+  if (action === "lobby-provider") { state.lobbyProvider = element.getAttribute("data-provider") || ""; state.lobbyLimit = 60; render(); return; }
+  if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
   if (/^banner-\d+$/.test(action)) { setActiveBanner(action.split("-")[1]); return; }
   const actions = {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
@@ -3096,5 +3249,6 @@ async function initApp() {
   loadPromotions(true);
   loadCatalog(true);
   loadHelpLinks();
+  loadFeaturedSections(true);
 }
 initApp();

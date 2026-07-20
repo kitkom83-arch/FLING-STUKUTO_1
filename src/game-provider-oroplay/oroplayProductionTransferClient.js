@@ -585,18 +585,31 @@ function createOroplayTransferClient(overrides = {}) {
         payload: summarizeResponsePayload(result.payload),
       };
     },
-    async getBettingHistory(token, player) {
+    async getBettingHistory(token, player, options = {}) {
+      // OroPlay by-date-v2 requires: userCode + ISO dates (no ms) + page + limit.
+      const isoNoMs = (d) => new Date(d).toISOString().replace(/\.\d{3}Z$/, "");
+      const end = options.endDate ? isoNoMs(options.endDate) : isoNoMs(Date.now());
+      const start = options.startDate
+        ? isoNoMs(options.startDate)
+        : isoNoMs(Date.now() - 24 * 60 * 60 * 1000);
       const result = await requestWithFallback(config, "bettingHistory", {
         method: "POST",
         token,
         body: {
-          startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, ""),
-          limit: 10,
+          userCode: player && player.username,
+          startDate: start,
+          endDate: end,
+          page: Number(options.page || 1),
+          limit: Number(options.limit || 50),
         },
       });
+      const payloadMessage = result.payload && result.payload.message;
       return {
         endpoint: result.endpoint,
-        history: normalizeHistory(result.payload),
+        history: normalizeHistory(
+          payloadMessage && payloadMessage.histories ? payloadMessage.histories : result.payload
+        ),
+        nextStartDate: payloadMessage && payloadMessage.nextStartDate ? payloadMessage.nextStartDate : null,
         payload: summarizeResponsePayload(result.payload),
       };
     },

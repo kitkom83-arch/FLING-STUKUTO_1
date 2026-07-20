@@ -31,6 +31,7 @@ router.use("/oroplay-demo", oroplayDemoRoutes);
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));
+router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));
 router.use("/auth", authRoutes);
 router.use(memberRoutes);
 router.use(walletRoutes);

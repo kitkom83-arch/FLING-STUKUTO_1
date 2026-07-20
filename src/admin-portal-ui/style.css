@@ -1011,3 +1011,24 @@ body.modal-open{overflow:hidden}
   .topbar-actions{flex-wrap:wrap}
   .api-status-badge{width:100%}
 }
+
+/* ===== Featured sections manager (pick real games for member home) ===== */
+.ft-panel .ft-msg{margin:8px 0;padding:8px 12px;border-radius:8px;background:rgba(80,200,120,0.12);color:#7fe0a0;font-weight:600;font-size:13px}
+.ft-sec-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:12px}
+.ft-sec-tab{border:1px solid rgba(180,200,220,0.2);background:rgba(255,255,255,0.03);color:#c4d2de;padding:8px 16px;border-radius:999px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ft-sec-tab.active{background:linear-gradient(135deg,#f4c85d,#e0912a);color:#1a1206;border-color:transparent}
+.ft-picked-box{padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(180,200,220,0.14);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.ft-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;background:rgba(244,200,93,0.16);color:#f4c85d;border:1px solid rgba(244,200,93,0.4);cursor:pointer;font-size:12px;font-weight:600}
+.ft-chip:hover{background:rgba(244,200,93,0.28)}
+.ft-empty{color:#7d8ba0;font-style:italic}
+.ft-prov-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:12px}
+.ft-prov{border:1px solid rgba(180,200,220,0.16);background:rgba(255,255,255,0.03);color:#9fb2c0;padding:6px 14px;border-radius:999px;font-weight:600;cursor:pointer;white-space:nowrap;font-size:13px}
+.ft-prov.active{background:rgba(84,199,255,0.16);color:#bfe6ff;border-color:rgba(84,199,255,0.4)}
+.ft-game-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.ft-game{display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:10px;border:1px solid rgba(180,200,220,0.14);background:rgba(255,255,255,0.02);cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
+.ft-game:hover{border-color:#54c7ff}
+.ft-game.on{border-color:#f4c85d;background:rgba(244,200,93,0.1)}
+.ft-game-art{position:relative;width:100%;height:70px;border-radius:8px;display:block}
+.ft-check{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:#f4c85d;color:#1a1206;display:grid;place-items:center;font-weight:800;font-style:normal;font-size:13px}
+.ft-game-name{font-size:12px;font-weight:700;color:#e7ecf5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ft-game-prov{font-size:11px;color:#8ea3b5}
