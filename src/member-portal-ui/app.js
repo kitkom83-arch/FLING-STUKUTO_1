@@ -1600,18 +1600,39 @@ function homeV2LobbyViewHtml() {
   </main>`;
 }
 
+// Map a highlight tab (เกมโปรด/เกมใหม่/เกมแตก) to a featured section id/name so
+// clicking the tab pins that section to the top of the home game rows.
+const HIGHLIGHT_TAB_TO_SECTION = {
+  "เกมโปรด": ["favorite"],
+  "เกมใหม่": ["new"],
+  "เกมแตก": ["hot-break"],
+};
+function orderedFeaturedSections(sections, activeCategory) {
+  const wantIds = HIGHLIGHT_TAB_TO_SECTION[activeCategory] || null;
+  if (!wantIds) return sections;
+  const matched = [];
+  const rest = [];
+  sections.forEach((s) => {
+    if (wantIds.includes(s.id)) matched.push(s);
+    else rest.push(s);
+  });
+  return matched.concat(rest);
+}
+
 function homeV2MainHtml() {
   // When a real category is selected, show the full lobby view for it.
   if (state.lobbyCategory && lobbyCategoryIsFull(state.lobbyCategory)) {
     return homeV2LobbyViewHtml();
   }
-  // Admin-curated featured sections (เกมมาแรง/แนะนำ/ฯลฯ) take priority. Each is
-  // a highlight row of the exact games the admin picked. Falls back to auto
-  // sections when the admin hasn't configured any yet.
+  // Admin-curated featured sections take priority. We only show 3 rows at a
+  // time. The row that matches the active highlight tab (เกมโปรด/เกมใหม่/
+  // เกมแตก/…) is pinned to the top, then the next sections follow in order.
   let sectionsHtml = "";
   const featured = Array.isArray(state.featuredSections) ? state.featuredSections : null;
   if (featured && featured.length) {
-    sectionsHtml = featured
+    const ordered = orderedFeaturedSections(featured, state.activeCategory);
+    sectionsHtml = ordered
+      .slice(0, 3)
       .map((s, idx) => homeV2GameSectionHtml(`${s.icon} ${s.name}`, `${s.games.length} เกม`, s.games.slice(0, 12), idx === 0 ? "home-v2-games" : "", s.lobbyCategory || ""))
       .join("");
   } else {
