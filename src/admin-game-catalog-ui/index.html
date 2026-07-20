@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>จัดการเกม | FLING STUKUTO</title>
+  <link rel="stylesheet" href="/admin-games/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">FS</span>
+      <div>
+        <strong>จัดการเกม (Game Catalog)</strong>
+        <small id="mode-label">Local Mock · เปิด/ปิดเกมในลอบบี้</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="admin-status" class="pill pill-muted">ยังไม่เข้าสู่ระบบ</span>
+      <a class="link" href="/member/games" target="_blank">เปิดลอบบี้สมาชิก ↗</a>
+    </div>
+  </header>
+
+  <!-- Login card -->
+  <section id="login-card" class="card login">
+    <h2>เข้าสู่ระบบผู้ดูแล</h2>
+    <p class="muted">ใช้บัญชีแอดมินสำหรับ local demo เท่านั้น</p>
+    <label>ชื่อผู้ใช้
+      <input id="login-username" type="text" value="admin" autocomplete="username" />
+    </label>
+    <label>รหัสผ่าน
+      <input id="login-password" type="password" placeholder="กรอกรหัสผ่านแอดมิน" autocomplete="current-password" />
+    </label>
+    <button id="login-btn" class="btn btn-primary">เข้าสู่ระบบ</button>
+    <p id="login-error" class="error" hidden></p>
+  </section>
+
+  <!-- Management panel -->
+  <main id="panel" hidden>
+    <section class="summary" id="summary"></section>
+
+    <section class="toolbar">
+      <div class="filters">
+        <select id="filter-provider"><option value="">ทุกค่าย</option></select>
+        <select id="filter-category">
+          <option value="">ทุกหมวด</option>
+          <option value="slot">สล็อต</option>
+          <option value="live">คาสิโนสด</option>
+          <option value="fishing">ยิงปลา</option>
+          <option value="card">เกมไพ่</option>
+          <option value="lotto">หวย</option>
+        </select>
+        <input id="filter-search" type="search" placeholder="ค้นหาชื่อเกม..." />
+      </div>
+      <div class="toolbar-buttons">
+        <button id="sync-btn" class="btn btn-sync" title="ดึงเกมจาก OroPlay (ใช้ได้บน VPS)">⟳ Sync จาก OroPlay</button>
+        <button id="reload-btn" class="btn">รีเฟรช</button>
+      </div>
+    </section>
+    <p id="sync-note" class="muted sync-note" hidden></p>
+
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>เกม</th>
+            <th>ค่าย</th>
+            <th>หมวด</th>
+            <th>สถานะ</th>
+            <th class="right">เปิด/ปิด</th>
+          </tr>
+        </thead>
+        <tbody id="games-body"></tbody>
+      </table>
+      <p id="empty" class="muted center" hidden>ไม่พบเกมตามเงื่อนไข</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/admin-games/app.js"></script>
+</body>
+</html>

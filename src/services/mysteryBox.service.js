@@ -1,0 +1,146 @@
+"use strict";
+
+const { Prisma } = require("@prisma/client");
+const prisma = require("../config/prisma");
+const { createWalletMovement } = require("./wallet.service");
+
+// Mystery box. Members spend points to open a box; a prize is picked using
+// server-side weighted random (member cannot influence the result). Credit
+// prizes pay to the wallet; diamond/point prizes go to user.points.
+
+async function listBoxes(siteId, { includeInactive = false } = {}) {
+  return prisma.mysteryBox.findMany({
+    where: { siteId, ...(includeInactive ? {} : { status: "active" }) },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+}
+
+function pickPrize(prizes) {
+  const list = Array.isArray(prizes) ? prizes : [];
+  const total = list.reduce((sum, p) => sum + (Number(p.weight) || 0), 0);
+  if (total <= 0) return list[0] || null;
+  let roll = Math.random() * total;
+  for (const p of list) {
+    roll -= Number(p.weight) || 0;
+    if (roll <= 0) return p;
+  }
+  return list[list.length - 1] || null;
+}
+
+async function open(userId, siteId, boxId) {
+  return prisma.$transaction(async (tx) => {
+    const box = await tx.mysteryBox.findFirst({ where: { id: boxId, siteId } });
+    if (!box || box.status !== "active") {
+      const error = new Error("ไม่พบกล่องสุ่ม หรือปิดอยู่");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const user = await tx.user.findFirst({ where: { id: userId, siteId } });
+    if (!user) {
+      const error = new Error("Member not found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const before = new Prisma.Decimal(user.points);
+    const price = new Prisma.Decimal(box.pricePoints);
+    if (before.lt(price)) {
+      const error = new Error("แต้มไม่พอสำหรับเปิดกล่องนี้");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Deduct the box price in points.
+    const afterCost = before.minus(price);
+    await tx.user.update({ where: { id: userId }, data: { points: afterCost } });
+    await tx.pointLedger.create({
+      data: {
+        userId, siteId, before, amount: price.negated(), after: afterCost,
+        reason: `เปิดกล่องสุ่ม: ${box.name}`,
+        referenceType: "box_open_cost", referenceId: box.id,
+        createdByType: "system", createdById: null,
+      },
+    });
+
+    const prize = pickPrize(box.prizes);
+    if (!prize) {
+      const error = new Error("กล่องนี้ไม่มีของรางวัล");
+      error.statusCode = 409;
+      throw error;
+    }
+    const rewardType = prize.rewardType || "point";
+    const rewardValue = new Prisma.Decimal(Number(prize.rewardValue) || 0);
+
+    const log = await tx.boxOpenLog.create({
+      data: {
+        siteId, userId, boxId: box.id, pricePoints: box.pricePoints,
+        prizeLabel: prize.label || "รางวัล", rewardType, rewardValue,
+      },
+    });
+
+    // Pay out the prize.
+    let walletBalance = null;
+    let pointsBalance = afterCost;
+    if (rewardType === "credit" && rewardValue.gt(0)) {
+      const movement = await createWalletMovement({
+        tx, userId, siteId, type: "bonus", amount: rewardValue,
+        referenceType: "box_reward", referenceId: log.id,
+        createdByType: "system", createdById: null,
+        note: `รางวัลกล่องสุ่ม: ${prize.label}`, transactionPrefix: "BOX",
+      });
+      walletBalance = movement.wallet.balance;
+    } else if ((rewardType === "point" || rewardType === "diamond") && rewardValue.gt(0)) {
+      const p2 = afterCost.plus(rewardValue);
+      await tx.user.update({ where: { id: userId }, data: { points: p2 } });
+      await tx.pointLedger.create({
+        data: {
+          userId, siteId, before: afterCost, amount: rewardValue, after: p2,
+          reason: `รางวัลกล่องสุ่ม: ${prize.label}`,
+          referenceType: "box_reward", referenceId: log.id,
+          createdByType: "system", createdById: null,
+        },
+      });
+      pointsBalance = p2;
+    }
+
+    return {
+      opened: true,
+      prize: { label: prize.label, rewardType, rewardValue: Number(prize.rewardValue) || 0 },
+      pointsBalance,
+      walletBalance,
+    };
+  });
+}
+
+// Admin CRUD
+async function createBox(siteId, data) {
+  return prisma.mysteryBox.create({
+    data: {
+      siteId,
+      name: data.name,
+      pricePoints: Number(data.pricePoints) || 0,
+      prizes: Array.isArray(data.prizes) ? data.prizes : [],
+      status: data.status || "active",
+      sortOrder: Number(data.sortOrder) || 0,
+    },
+  });
+}
+
+async function updateBox(siteId, id, data) {
+  const existing = await prisma.mysteryBox.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("ไม่พบกล่องสุ่ม");
+    error.statusCode = 404;
+    throw error;
+  }
+  const patch = {};
+  if (data.name !== undefined) patch.name = data.name;
+  if (data.pricePoints !== undefined) patch.pricePoints = Number(data.pricePoints);
+  if (data.prizes !== undefined) patch.prizes = data.prizes;
+  if (data.status !== undefined) patch.status = data.status;
+  if (data.sortOrder !== undefined) patch.sortOrder = Number(data.sortOrder);
+  return prisma.mysteryBox.update({ where: { id }, data: patch });
+}
+
+module.exports = { listBoxes, open, createBox, updateBox };

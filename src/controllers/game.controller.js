@@ -81,8 +81,38 @@ function safeCatalogGame(game) {
   };
 }
 
+const DEFAULT_GAME_THUMBNAIL = "/oroplay-demo/game-art.svg";
+
+// Read the active game catalog directly from the database (mock-local-test source).
+// Only games with status "active" are returned so the admin enable/disable toggle
+// controls what members can see in the lobby.
+async function listDbCatalog() {
+  const games = await prisma.game.findMany({
+    where: { status: "active" },
+    include: { provider: true },
+    orderBy: [{ providerCode: "asc" }, { name: "asc" }],
+  });
+  return games.map((game) => ({
+    vendorCode: game.providerCode,
+    gameCode: game.code,
+    gameName: game.name,
+    provider: (game.provider && game.provider.name) || game.providerCode,
+    thumbnail: DEFAULT_GAME_THUMBNAIL,
+    category: game.category || "other",
+    isNew: false,
+    underMaintenance: game.status === "maintenance",
+    catalogMode: "mock-local-test",
+  }));
+}
+
 async function catalog(_req, res) {
-  const games = await memberGameAdapter().listCatalog();
+  // Production read-only / OroPlay test modes still use their adapters.
+  if (usingProductionReadOnlyCatalog() || usingOroplayTest()) {
+    const games = await memberGameAdapter().listCatalog();
+    return success(res, games.map(safeCatalogGame));
+  }
+  // Default local/mock mode reads the DB-backed catalog managed by the admin backoffice.
+  const games = await listDbCatalog();
   return success(res, games.map(safeCatalogGame));
 }
 
@@ -123,7 +153,11 @@ async function launch(req, res) {
     throw error;
   }
   const gameAdapter = memberGameAdapter();
-  const game = (await gameAdapter.listCatalog()).find(
+  // In local/mock mode the catalog source of truth is the DB (admin-managed).
+  const catalogSource = usingOroplayTest()
+    ? await gameAdapter.listCatalog()
+    : await listDbCatalog();
+  const game = catalogSource.find(
     (item) =>
       item.vendorCode === data.vendorCode &&
       (item.gameCode || item.code) === data.gameCode
@@ -139,7 +173,7 @@ async function launch(req, res) {
     throw error;
   }
   if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
-  const launched = await gameAdapter.launchGame(req.user, game.code, data.vendorCode, req.siteId);
+  const launched = await gameAdapter.launchGame(req.user, game.gameCode || game.code, data.vendorCode, req.siteId);
   return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
 }
 

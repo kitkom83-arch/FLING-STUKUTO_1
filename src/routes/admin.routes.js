@@ -6,11 +6,16 @@ const adminController = require("../controllers/admin.controller");
 const adminAuditController = require("../controllers/adminAudit.controller");
 const adminPermissionController = require("../controllers/adminPermission.controller");
 const adminSiteController = require("../controllers/adminSite.controller");
+const gameCatalogController = require("../controllers/gameCatalog.controller");
 const bankAccountController = require("../controllers/bankAccount.controller");
 const bankMockController = require("../controllers/bankMock.controller");
 const depositController = require("../controllers/deposit.controller");
 const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
+const promotionAdminController = require("../controllers/promotionAdmin.controller");
+const activityConfigController = require("../controllers/activityConfig.controller");
+const shopController = require("../controllers/shop.controller");
+const mysteryBoxController = require("../controllers/mysteryBox.controller");
 const wheelController = require("../controllers/wheel.controller");
 const codeCenterController = require("../controllers/codeCenter.controller");
 const { adminHasPermission } = require("../services/adminPermission.service");
@@ -174,6 +179,10 @@ router.get("/sites/:id/bank-accounts", adminAuth, canForSite("bank.view"), async
 router.post("/sites/:id/bank-accounts", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.createBankAccount));
 router.put("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.updateBankAccount));
 router.delete("/sites/:id/bank-accounts/:bankAccountId", adminAuth, canForSite("bank.update"), asyncHandler(adminSiteController.disableBankAccount));
+router.get("/games", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(gameCatalogController.list));
+router.get("/games/sync/status", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(gameCatalogController.syncStatus));
+router.post("/games/sync", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.sync));
+router.put("/games/:id/status", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.updateStatus));
 router.get("/sites/:id/game-providers", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.listGameProviders));
 router.post("/sites/:id/game-providers", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.createGameProvider));
 router.put("/sites/:id/game-providers/:configId", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateGameProvider));
@@ -213,6 +222,22 @@ router.get("/reports/withdrawals", protectedSite, can("reports.view"), asyncHand
 router.get("/reports/wallet-ledger", protectedSite, can("reports.view"), asyncHandler(adminController.reportWalletLedger));
 router.get("/promotions", protectedSite, can("settings.promotion.view"), asyncHandler(adminController.listPromotionConfigs));
 router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminDryRunController.promotionAdminDryRun));
+// Promotion admin CRUD (real write, local/mock, guarded + audited).
+router.post("/promotions", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.create));
+router.put("/promotions/:id", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.update));
+router.put("/promotions/:id/status", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.setStatus));
+// Activity config (check-in / free-credit / ranking) - admin managed, member reads.
+router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
+router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
+router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+// Shop admin CRUD
+router.get("/shop/items", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminList));
+router.post("/shop/items", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminCreate));
+router.put("/shop/items/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminUpdate));
+// Mystery box admin CRUD
+router.get("/mystery-boxes", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(mysteryBoxController.adminList));
+router.post("/mystery-boxes", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminCreate));
+router.put("/mystery-boxes/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminUpdate));
 
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));

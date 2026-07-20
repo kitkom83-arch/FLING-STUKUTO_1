@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ศูนย์ควบคุมหลังบ้าน | FLING STUKUTO</title>
+  <link rel="stylesheet" href="/admin-hub/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">FS</span>
+      <div>
+        <strong>ศูนย์ควบคุมหลังบ้าน</strong>
+        <small>FLING STUKUTO · Admin Control Center</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="admin-status" class="pill pill-muted">ยังไม่เข้าสู่ระบบ</span>
+    </div>
+  </header>
+
+  <section id="login-card" class="card login">
+    <h2>เข้าสู่ระบบผู้ดูแล</h2>
+    <p class="muted">ใช้บัญชีแอดมินสำหรับ local demo เท่านั้น</p>
+    <label>ชื่อผู้ใช้ <input id="login-username" type="text" value="admin" /></label>
+    <label>รหัสผ่าน <input id="login-password" type="password" placeholder="กรอกรหัสผ่านแอดมิน" /></label>
+    <button id="login-btn" class="btn btn-primary">เข้าสู่ระบบ</button>
+    <p id="login-error" class="error" hidden></p>
+  </section>
+
+  <main id="panel" hidden>
+    <!-- Module launcher -->
+    <section class="hub-grid">
+      <a class="hub-card" href="/admin-games" target="_blank">
+        <span class="hub-ico">🎮</span>
+        <strong>จัดการเกม</strong>
+        <small>เปิด/ปิดเกม · Sync OroPlay</small>
+      </a>
+      <a class="hub-card" href="/admin-money" target="_blank">
+        <span class="hub-ico">💰</span>
+        <strong>จัดการเงิน</strong>
+        <small>อนุมัติฝาก/ถอน</small>
+      </a>
+      <a class="hub-card" href="/admin-wheel" target="_blank">
+        <span class="hub-ico">🎡</span>
+        <strong>กงล้อ</strong>
+        <small>Lucky Wheel</small>
+      </a>
+      <a class="hub-card" href="/admin" target="_blank">
+        <span class="hub-ico">📊</span>
+        <strong>Dashboard เดิม</strong>
+        <small>Backoffice mock</small>
+      </a>
+    </section>
+
+    <!-- Promotion manager -->
+    <section class="module">
+      <div class="module-head">
+        <h2>จัดการโปรโมชั่น</h2>
+        <button id="promo-new-btn" class="btn btn-primary">+ สร้างโปรโมชั่น</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ชื่อโปร</th><th>ประเภท</th><th>โบนัส</th><th>เทิร์น</th><th>สถานะ</th><th class="right">จัดการ</th></tr></thead>
+          <tbody id="promo-body"></tbody>
+        </table>
+        <p id="promo-empty" class="muted center" hidden>ยังไม่มีโปรโมชั่น</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Create promo modal -->
+  <div id="promo-modal" class="modal" hidden>
+    <div class="modal-card">
+      <h3>สร้างโปรโมชั่นใหม่</h3>
+      <label>ชื่อโปรโมชั่น <input id="pm-title" type="text" placeholder="เช่น โบนัสฝากแรก 100%" /></label>
+      <div class="modal-row">
+        <label>ประเภทโบนัส
+          <select id="pm-bonusType"><option value="percent">เปอร์เซ็นต์ (%)</option><option value="fixed">จำนวนคงที่ (฿)</option></select>
+        </label>
+        <label>ค่าโบนัส <input id="pm-bonusValue" type="number" value="100" /></label>
+      </div>
+      <div class="modal-row">
+        <label>ฝากขั้นต่ำ <input id="pm-minDeposit" type="number" value="100" /></label>
+        <label>ทำเทิร์น (เท่า) <input id="pm-turnover" type="number" value="3" /></label>
+      </div>
+      <label>ถอนสูงสุด <input id="pm-maxWithdraw" type="number" value="5000" /></label>
+      <p id="pm-error" class="error" hidden></p>
+      <div class="modal-actions">
+        <button id="pm-cancel" class="btn">ยกเลิก</button>
+        <button id="pm-save" class="btn btn-primary">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/admin-hub/app.js"></script>
+</body>
+</html>

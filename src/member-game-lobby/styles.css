@@ -136,6 +136,31 @@ select:focus {
   gap: 16px;
 }
 
+/* When grouped by category, #games holds sections instead of a flat grid. */
+#games:has(.game-section) {
+  display: block;
+}
+
+.game-section { margin-bottom: 28px; }
+
+.game-section-title {
+  font-size: 18px;
+  margin: 0 0 14px;
+  padding-left: 12px;
+  border-left: 4px solid #ff5aa5;
+  color: #ffe0ef;
+}
+
+.game-section-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .game-section-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
 .game-card {
   overflow: hidden;
   border: 1px solid #29314a;

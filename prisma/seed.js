@@ -179,15 +179,39 @@ const PROVIDERS = {
   PRAGMATIC: "Pragmatic Play",
   EVO: "Evolution",
   JOKER: "Joker Gaming",
+  LOTTO: "Lottery",
 };
 
 const GAMES = [
+  // PG Soft - slot
   ["PG", "fortune_tiger", "Fortune Tiger", "slot"],
   ["PG", "fortune_rabbit", "Fortune Rabbit", "slot"],
+  ["PG", "fortune_ox", "Fortune Ox", "slot"],
+  ["PG", "wild_bandito", "Wild Bandito", "slot"],
+  ["PG", "treasures_aztec", "Treasures of Aztec", "slot"],
+  ["PG", "mahjong_ways2", "Mahjong Ways 2", "slot"],
+  // JILI - slot + fishing
   ["JILI", "mahjong_ways", "Mahjong Ways", "slot"],
+  ["JILI", "super_ace", "Super Ace", "slot"],
+  ["JILI", "golden_empire", "Golden Empire", "slot"],
+  ["JILI", "royal_fishing", "Royal Fishing", "fishing"],
+  ["JILI", "jackpot_fishing", "Jackpot Fishing", "fishing"],
+  // Pragmatic Play - slot
   ["PRAGMATIC", "sweet_bonanza", "Sweet Bonanza", "slot"],
-  ["EVO", "baccarat_mock", "Baccarat Mock", "live"],
-  ["JOKER", "joker_treasure_mock", "Joker Treasure Mock", "slot"],
+  ["PRAGMATIC", "gates_olympus", "Gates of Olympus", "slot"],
+  ["PRAGMATIC", "starlight_princess", "Starlight Princess", "slot"],
+  // Evolution - live casino
+  ["EVO", "baccarat_mock", "Baccarat Lobby", "live"],
+  ["EVO", "roulette_mock", "Lightning Roulette", "live"],
+  ["EVO", "dragon_tiger_mock", "Dragon Tiger", "live"],
+  ["EVO", "blackjack_mock", "Blackjack VIP", "live"],
+  // Joker - slot + card
+  ["JOKER", "joker_treasure_mock", "Joker Treasure", "slot"],
+  ["JOKER", "roma_mock", "Roma", "slot"],
+  ["JOKER", "dummy_card_mock", "Dummy Card", "card"],
+  // Lottery
+  ["LOTTO", "thai_gov_lotto", "หวยรัฐบาล", "lotto"],
+  ["LOTTO", "yeekee_lotto", "หวยยี่กี", "lotto"],
 ];
 
 async function upsertSite(def) {

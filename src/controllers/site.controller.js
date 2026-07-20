@@ -1,5 +1,34 @@
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
+const activityConfig = require("../services/activityConfig.service");
+
+// Only allow http/https URLs to prevent javascript: and data: injection.
+function safeUrl(value) {
+  const raw = String(value || "").trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return "";
+}
+
+// Public help/contact links (member footer). Admin-configurable. Embed html is
+// only passed through for the "embed" type; the frontend renders it inside a
+// sandboxed container.
+async function helpLinks(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "help_links");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const items = Array.isArray(value.items) ? value.items : [];
+  return success(res, {
+    enabled: cfg.enabled !== false,
+    name: value.name || "เมนูช่วยเหลือ",
+    items: items.map((it) => ({
+      id: it.id,
+      label: String(it.label || ""),
+      type: ["link", "embed", "image", "text", "modal"].includes(it.type) ? it.type : "text",
+      url: it.type === "link" || it.type === "image" ? safeUrl(it.url) : "",
+      text: it.type === "text" ? String(it.text || "") : "",
+      html: it.type === "embed" ? String(it.html || "") : "",
+    })),
+  });
+}
 
 function publicProvider(config) {
   return {
@@ -54,4 +83,5 @@ async function config(req, res) {
 
 module.exports = {
   config,
+  helpLinks,
 };

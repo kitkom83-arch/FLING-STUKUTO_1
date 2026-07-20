@@ -162,14 +162,57 @@
     return card;
   }
 
+  const CATEGORY_ORDER = ["slot", "live", "fishing", "card", "lotto", "other"];
+  const CATEGORY_LABEL = {
+    slot: "สล็อต",
+    live: "คาสิโนสด",
+    fishing: "ยิงปลา",
+    card: "เกมไพ่",
+    lotto: "หวย",
+    other: "อื่นๆ",
+  };
+
+  function groupByCategory(games) {
+    const groups = new Map();
+    for (const game of games) {
+      const key = CATEGORY_LABEL[game.category] ? game.category : "other";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(game);
+    }
+    return CATEGORY_ORDER
+      .filter((key) => groups.has(key))
+      .map((key) => ({ key, label: CATEGORY_LABEL[key], games: groups.get(key) }));
+  }
+
   function render() {
     const games = visibleGames();
-    gamesElement.replaceChildren(...games.map(createCard));
     countElement.textContent = "พบ " + games.length + " เกม";
 
     if (!games.length) {
+      gamesElement.replaceChildren();
       setStatus("ไม่พบเกมที่ตรงกับคำค้น", "info");
-    } else {
+      return;
+    }
+
+    // Render games grouped by category with a heading per section.
+    const sections = groupByCategory(games).map((group) => {
+      const section = document.createElement("section");
+      section.className = "game-section";
+
+      const heading = document.createElement("h2");
+      heading.className = "game-section-title";
+      heading.textContent = group.label + " (" + group.games.length + ")";
+
+      const grid = document.createElement("div");
+      grid.className = "game-section-grid";
+      grid.append(...group.games.map(createCard));
+
+      section.append(heading, grid);
+      return section;
+    });
+    gamesElement.replaceChildren(...sections);
+
+    {
       const hasLaunchableMock = games.some((game) => !game.underMaintenance && isLocalMockGame(game));
       setStatus(
         hasLaunchableMock

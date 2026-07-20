@@ -24,6 +24,9 @@ const adminAuditUiDir = path.join(__dirname, "admin-audit-ui");
 const memberWheelDemoUiDir = path.join(__dirname, "wheel-demo-ui");
 const moneyDemoUiDir = path.join(__dirname, "money-demo-ui");
 const mockGameUiDir = path.join(__dirname, "mock-game-ui");
+const adminGameCatalogUiDir = path.join(__dirname, "admin-game-catalog-ui");
+const adminMoneyUiDir = path.join(__dirname, "admin-money-ui");
+const adminHubUiDir = path.join(__dirname, "admin-hub-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
@@ -105,6 +108,18 @@ function sendMemberGameLobbyUi(_req, res) {
   res.sendFile(path.join(memberGameLobbyUiDir, "index.html"));
 }
 
+function sendAdminGameCatalogUi(_req, res) {
+  res.sendFile(path.join(adminGameCatalogUiDir, "index.html"));
+}
+
+function sendAdminMoneyUi(_req, res) {
+  res.sendFile(path.join(adminMoneyUiDir, "index.html"));
+}
+
+function sendAdminHubUi(_req, res) {
+  res.sendFile(path.join(adminHubUiDir, "index.html"));
+}
+
 function staticGetHead(route, dir, options) {
   const middleware = express.static(dir, options);
   app.use(route, (req, res, next) => {
@@ -114,8 +129,22 @@ function staticGetHead(route, dir, options) {
 }
 
 app.post("/admin/auth/login", asyncHandler(adminController.login));
+
+// Admin JSON API requests (GET or write) are routed through siteResolver + adminRoutes.
+// Static admin UI GET requests (browser navigation for HTML/CSS/JS) fall through to the
+// static handlers below. We detect API requests by an Authorization bearer header or an
+// explicit JSON Accept, so browser page loads keep serving the SPA shells.
+function isAdminApiRequest(req) {
+  if (req.method !== "GET" && req.method !== "HEAD") return true;
+  const authHeader = String(req.get("authorization") || "");
+  if (/^bearer\s+/i.test(authHeader)) return true;
+  const accept = String(req.get("accept") || "");
+  if (accept.includes("application/json")) return true;
+  return false;
+}
+
 app.use("/admin", (req, res, next) => {
-  if (req.method === "GET" || req.method === "HEAD") return next();
+  if (!isAdminApiRequest(req)) return next();
   return siteResolver(req, res, (error) => {
     if (error) return next(error);
     return adminRoutes(req, res, next);
@@ -133,6 +162,9 @@ app.get(["/admin-money-demo", "/admin-money-demo/"], sendAdminMoneyDemoUi);
 app.get(["/oroplay-demo", "/oroplay-demo/"], sendOroplayDemoUi);
 app.get(["/member", "/member/"], sendMemberPortalUi);
 app.get(["/member/games", "/member/games/"], sendMemberGameLobbyUi);
+app.get(["/admin-games", "/admin-games/"], sendAdminGameCatalogUi);
+app.get(["/admin-money", "/admin-money/"], sendAdminMoneyUi);
+app.get(["/admin-hub", "/admin-hub/"], sendAdminHubUi);
 staticGetHead("/admin/work-schedules", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/roles", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/audit-security", adminAuditUiDir, { index: "index.html" });
@@ -146,6 +178,9 @@ staticGetHead("/admin-money-demo", moneyDemoUiDir, { index: "admin.html" });
 staticGetHead("/oroplay-demo", moneyDemoUiDir, { index: "oroplay.html" });
 staticGetHead("/mock-game", mockGameUiDir, { index: "index.html" });
 staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
+staticGetHead("/admin-games", adminGameCatalogUiDir, { index: "index.html" });
+staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
+staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
 staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
 staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.

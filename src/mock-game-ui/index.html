@@ -1,1 +1,63 @@
-<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PG77 Local Game</title><style>body{font-family:system-ui;background:#111827;color:#fff;max-width:640px;margin:auto;padding:24px}button,input{font:inherit;padding:12px;margin:6px;border-radius:8px}button{background:#f59e0b;border:0;font-weight:bold}button.secondary{background:#374151;color:#fff}.balance{font-size:32px;color:#fbbf24}.msg{min-height:24px}.error{color:#fca5a5}</style></head><body><p>PG77 LOCAL-TEST</p><h1 id="title">เกม</h1><p>เครดิตในเกม</p><div id="balance" class="balance">0.00 THB</div><label>จำนวนเครดิต <input id="amount" type="number" min="0.01" step="0.01" value="10.00"></label><p id="msg" class="msg">กำลังตรวจสอบสมาชิก...</p><p><button id="in">นำเครดิตเข้าเกม</button><button id="out" class="secondary">นำเครดิตออกเกม</button><button id="play">เล่น 1 รอบ</button></p><p id="round">รอบนี้ใช้เครดิต local-test เท่านั้น ไม่มีเงินจริง</p><p><a href="/oroplay-demo" style="color:#fbbf24">กลับหน้าเกม</a></p><script src="/mock-game/game.js"></script></body></html>
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PG77 Game</title>
+  <link rel="stylesheet" href="/mock-game/game.css" />
+</head>
+<body>
+  <header class="game-top">
+    <button id="back" class="back-btn" title="กลับลอบบี้">← กลับ</button>
+    <div class="game-title-wrap">
+      <strong id="title">เกม</strong>
+      <small id="provider-label"></small>
+    </div>
+    <div class="game-balance-pill">
+      <span>เครดิตในเกม</span>
+      <strong id="balance">0.00</strong>
+    </div>
+  </header>
+
+  <main class="game-main">
+    <div id="loader" class="game-loader">
+      <div class="spinner"></div>
+      <p>กำลังเข้าเกม...</p>
+    </div>
+
+    <section class="game-stage">
+      <div class="reels" id="reels"><span>🎰</span><span>🎰</span><span>🎰</span></div>
+      <div id="outcome" class="outcome"></div>
+    </section>
+
+    <section class="game-controls">
+      <div class="bet-row">
+        <label>เดิมพัน</label>
+        <div class="bet-input">
+          <button class="step" data-step="-10">−</button>
+          <input id="amount" type="number" min="1" step="1" value="10" />
+          <button class="step" data-step="10">+</button>
+        </div>
+      </div>
+      <button id="play" class="play-btn">หมุน / เล่น 1 รอบ</button>
+      <p id="msg" class="msg"></p>
+    </section>
+
+    <section class="transfer-row">
+      <button id="in" class="transfer-btn in">＋ เติมเข้าเกม</button>
+      <button id="out" class="transfer-btn out">↧ ถอนออกจากเกม</button>
+    </section>
+
+    <section class="history-section">
+      <div class="history-head">
+        <strong>ประวัติการเล่นล่าสุด</strong>
+        <button id="refresh-history" class="mini-btn">รีเฟรช</button>
+      </div>
+      <div id="history" class="history-list"><div class="history-empty">ยังไม่มีประวัติ</div></div>
+    </section>
+  </main>
+
+  <div id="toast" class="game-toast" hidden></div>
+  <script src="/mock-game/game.js"></script>
+</body>
+</html>

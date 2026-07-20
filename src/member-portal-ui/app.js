@@ -400,6 +400,16 @@ const state = {
   promotionsLoaded: false,
   providersLoaded: false,
   gamesByProvider: {},
+  catalogGames: [],
+  checkinStatus: null,
+  rankingBoard: null,
+  freeCreditStatus: null,
+  pointRewards: null,
+  shopItems: null,
+  mysteryBoxes: null,
+  boxOpenResult: "",
+  helpLinks: null,
+  helpLinkView: null,
   playMessage: "",
   playUrl: "",
   drawerOpen: false,
@@ -731,6 +741,71 @@ function normalizeGame(item, provider) {
 }
 function syncProviderGames(providerCode, data) {
   state.gamesByProvider[providerCode] = asArray(data).map((item) => normalizeGame(item, { code: providerCode }));
+}
+
+// --- Real game catalog (from backend /api/games/catalog) ---
+// Maps the DB-backed catalog into the home-v2 card shape. The admin backoffice
+// controls which games appear here by toggling each game's status.
+const CATALOG_CATEGORY_TH = {
+  slot: "สล็อต",
+  live: "บาคาร่า",
+  fishing: "ยิงปลา",
+  card: "โต๊ะ",
+  lotto: "หวย",
+  other: "เกมโปรด",
+};
+const CATALOG_CARD_GRADIENTS = [
+  "linear-gradient(145deg, #18222e, #2f5470)",
+  "linear-gradient(145deg, #5b1416, #c98b23)",
+  "linear-gradient(145deg, #112338, #4d7ca0)",
+  "linear-gradient(145deg, #2d1b15, #b57422)",
+  "linear-gradient(145deg, #1b2230, #6a8ba7)",
+  "linear-gradient(145deg, #463112, #d0a13c)",
+  "linear-gradient(145deg, #103348, #53a7bf)",
+  "linear-gradient(145deg, #20191c, #7e2026)",
+];
+const CATALOG_BADGE_BY_CATEGORY = {
+  slot: "สล็อต",
+  live: "ไลฟ์",
+  fishing: "ยิงปลา",
+  card: "โต๊ะ",
+  lotto: "หวย",
+  other: "ฮิต",
+};
+
+function normalizeCatalogGame(item, index) {
+  const category = String(item.category || "other").toLowerCase();
+  return {
+    name: item.gameName || item.gameCode || "-",
+    category: CATALOG_CATEGORY_TH[category] || "เกมโปรด",
+    rawCategory: category,
+    provider: item.provider || item.vendorCode || "",
+    vendorCode: item.vendorCode || "",
+    gameCode: item.gameCode || "",
+    badge: item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต"),
+    underMaintenance: Boolean(item.underMaintenance),
+    bg: CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length],
+  };
+}
+
+async function loadCatalog(silent = false) {
+  try {
+    const data = await apiGet("/games/catalog");
+    const list = asArray(data)
+      .filter((item) => item && item.gameCode)
+      .map(normalizeCatalogGame);
+    if (list.length) {
+      state.catalogGames = list;
+      // Replace the mock game list so all home-v2 sections use real games.
+      mock.games = list;
+      // Always re-render once real games are loaded so the lobby reflects the DB.
+      render();
+      return;
+    }
+  } catch (_error) {
+    // Keep the existing mock.games fallback if the catalog is unavailable.
+  }
+  if (!silent) render();
 }
 function overlayVisible() { return state.drawerOpen || Boolean(state.activeModal) || state.newsOpen; }
 function currentGames() { const query = state.search.trim().toLowerCase(); return mock.games.filter((game) => game.category === state.activeCategory && (!query || `${game.name} ${game.provider}`.toLowerCase().includes(query))); }
@@ -1275,7 +1350,9 @@ function homeV2ProviderHtml() {
 }
 function homeV2GameCardHtml(game, index) {
   const badge = game.badge || (index % 3 === 0 ? "HOT" : index % 3 === 1 ? "NEW" : "แตกบ่อย");
-  return `<article class="home-v2-card" data-action="home-v2-play-game"><div class="home-v2-card-art" style="background:${text(game.bg)}"><span>${text(badge)}</span><strong>${String(index + 1).padStart(2, "0")}</strong><em>${text(game.provider)}</em></div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game">เล่น</button></div></article>`;
+  const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}`;
+  const maint = game.underMaintenance ? '<i class="home-v2-card-maint">ปรับปรุง</i>' : "";
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="home-v2-card-art" style="background:${text(game.bg)}"><span>${text(badge)}</span><strong>${String(index + 1).padStart(2, "0")}</strong><em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 function homeV2GameSectionHtml(title, subtitle, games, sectionId = "") {
   const list = games.length ? games : [];
@@ -1315,6 +1392,14 @@ function homeV2PromoNewsHtml() {
   return `<section class="home-v2-bottom-split"><div class="home-v2-bottom-section"><div class="home-v2-bottom-head"><div><h2>โปรโมชั่นเด่น</h2><p>โปรโมชันเด่นจัดไว้ให้เห็นง่าย</p></div><button data-action="open-promotions">ดูโปรโมชั่น</button></div><div class="home-v2-promo-grid">${promos}</div></div><div class="home-v2-bottom-section"><div class="home-v2-bottom-head"><div><h2>ข่าวสารล่าสุด</h2><p>ข่าวสารสำคัญของสมาชิก</p></div><button data-action="open-notifications">ข่าวสาร</button></div><div class="home-v2-news-list">${news}</div></div></section>`;
 }
 function homeV2HelpStripHtml() {
+  // Use admin-configured help links when available, else fall back to mock.
+  const links = state.helpLinks && state.helpLinks.items ? state.helpLinks.items : null;
+  if (links && links.length) {
+    return `<section class="home-v2-help-strip">${links.map((it, idx) => {
+      const badge = it.type === "link" ? "ลิงก์" : it.type === "embed" ? "embed" : it.type === "image" ? "รูป" : it.type === "modal" ? "modal" : "info";
+      return `<button data-action="open-help-link" data-help-index="${idx}"><strong>${text(it.label)}</strong><span>${text(badge)}</span></button>`;
+    }).join("")}</section>`;
+  }
   const items = [
     ["บริการ 24 ชม.", "service-toast"],
     ["วิธีสมัครสมาชิก", "footer-guide-register"],
@@ -1324,6 +1409,44 @@ function homeV2HelpStripHtml() {
     ["Telegram", "tg-toast"]
   ];
   return `<section class="home-v2-help-strip">${items.map(([label, action]) => `<button data-action="${text(action)}"><strong>${text(label)}</strong><span>${action.includes("toast") || action.includes("guide") ? "mock" : "modal"}</span></button>`).join("")}</section>`;
+}
+// Handle a configured help link based on its type.
+function openHelpLink(index) {
+  const links = state.helpLinks && state.helpLinks.items ? state.helpLinks.items : [];
+  const item = links[Number(index)];
+  if (!item) return;
+  if (item.type === "link" || item.type === "image") {
+    if (item.url) { window.open(item.url, "_blank", "noopener"); return; }
+    addToast("ยังไม่ได้ตั้งค่าลิงก์");
+    return;
+  }
+  if (item.type === "modal") { setModal("contact"); return; }
+  // text / embed -> open an info modal
+  state.helpLinkView = item;
+  setModal("help-link");
+}
+function helpLinkModalHtml() {
+  const item = state.helpLinkView;
+  if (!item) return modalShell("ช่วยเหลือ", '<div class="modal-block">ไม่มีข้อมูล</div>');
+  let body = "";
+  if (item.type === "embed" && item.html) {
+    // Render embed inside a sandboxed iframe using srcdoc for safety.
+    const safe = String(item.html).replace(/"/g, "&quot;");
+    body = `<div class="help-embed-wrap"><iframe class="help-embed-frame" sandbox="allow-scripts allow-popups allow-forms allow-same-origin" srcdoc="${safe}"></iframe></div>`;
+  } else {
+    body = `<div class="help-text-body">${text(item.text || "ไม่มีรายละเอียด")}</div>`;
+  }
+  return modalShell(item.label || "ช่วยเหลือ", `<div class="modal-block field-stack">${body}<button class="primary-btn" data-action="close-modal">ปิด</button></div>`, { panelClass: "modal-panel-wide" });
+}
+async function loadHelpLinks() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/help-links`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && payload.data.enabled) {
+      state.helpLinks = payload.data;
+      render();
+    }
+  } catch (_e) { /* keep mock strip */ }
 }
 function homeV2BottomSectionsHtml() {
   return `<div class="home-v2-bottom-sections">${homeV2ProviderShowcaseHtml()}${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
@@ -1733,10 +1856,42 @@ function shopHistoryHtml() {
   return `<div class="field-stack shop-tab-panel">${shopSearchField("shopHistorySearch", "ค้นหาประวัติการแลก")}${histories.length ? `<div class="table-list shop-history-list">${histories.map((item) => `<div class="table-row shop-history-row"><div><div class="helper-text">${text(item.datetime)}</div><div class="menu-title">${text(item.reward)}</div></div><span class="status-pill success">${text(item.status)}</span></div>`).join("")}</div>` : '<div class="empty-box shop-empty-state">ไม่พบข้อมูล</div>'}</div>`;
 }
 function shopReceiptHtml() { const receipt = state.shopReceipt; return receipt ? resultCardHtml("แลกรางวัลสำเร็จ mock", [["ชื่อรางวัล", receipt.title], ["แต้มที่ใช้", money(receipt.points)], ["แต้มก่อนแลก", money(receipt.before)], ["แต้มหลังแลก", money(receipt.after)], ["วันที่แลก", receipt.datetime], ["สถานะ", receipt.status, true]]) : ""; }
+// Real point shop (redeem items with points) rendered inside the shop modal.
+function shopRealItemsHtml() {
+  const items = state.shopItems;
+  if (!items) return `<div class="shop-real-box"><div class="helper-text">กำลังโหลดร้านค้า...</div></div>`;
+  if (!items.length) return "";
+  const rows = items.map((it) => {
+    const rewardLabel = it.rewardType === "credit" ? `เครดิต ฿${money(it.rewardValue)}` : it.rewardType === "diamond" ? `💎 ${money(it.rewardValue)}` : it.name;
+    return `<div class="shop-real-item"><div class="shop-real-info"><div class="menu-title">${text(it.name)}</div><div class="helper-text">${text(it.description || rewardLabel)}</div></div><button class="primary-btn" data-action="redeem-shop-item" data-item="${it.id}"${state.loading.shop ? " disabled" : ""}>แลก ${it.pricePoints} แต้ม</button></div>`;
+  }).join("");
+  return `<div class="shop-real-box"><div class="menu-title shop-real-title">🛍️ แลกด้วยแต้ม (จริง)</div>${rows}</div>`;
+}
 function shopModalHtml() {
   const tab = state.modalTabs.shop;
   const body = tab === "credit" ? shopExchangeHtml("credit") : tab === "cash" ? shopExchangeHtml("cash") : tab === "history" ? shopHistoryHtml() : shopRewardsHtml();
-  return modalShell("ร้านค้า", `<div class="shop-modal field-stack">${shopHeroHtml()}${shopReceiptHtml()}${shopTabsHtml()}${body}</div>`, { panelClass: "modal-panel-wide shop-modal-panel" });
+  return modalShell("ร้านค้า", `<div class="shop-modal field-stack">${shopHeroHtml()}${shopReceiptHtml()}${shopRealItemsHtml()}${shopTabsHtml()}${body}</div>`, { panelClass: "modal-panel-wide shop-modal-panel" });
+}
+async function loadShopItems() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/shop/items");
+    if (data) { state.shopItems = data; render(); }
+  } catch (_e) { /* ignore */ }
+}
+async function redeemShopItem(itemId) {
+  if (state.loading.shop) return;
+  state.loading.shop = true; render();
+  try {
+    const data = await apiPost("/member/shop/redeem", { itemId });
+    const reward = data.item.rewardType === "credit" ? `เครดิต ฿${money(data.item.rewardValue)}` : data.item.rewardType === "diamond" ? `เพชร ${money(data.item.rewardValue)}` : data.item.name;
+    addToast(`แลก ${data.item.name} สำเร็จ! ได้ ${reward}`);
+    if (data.walletBalance !== undefined && data.walletBalance !== null) { mock.user.balance = data.walletBalance; if (state.loggedIn) loadWallet().catch(() => {}); }
+    await loadShopItems();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "แลกสินค้าไม่สำเร็จ");
+  }
+  state.loading.shop = false; render();
 }
 function bonusTrackerModalHtml() {
   return modalShell("ติดตามโบนัส", `<div class="modal-block field-stack bonus-tracker-card"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">โปรโมชันปัจจุบัน</div><div class="menu-desc">${text(mock.user.promotion)}</div></div><div class="stat-card"><div class="menu-title">เทิร์น</div><div class="menu-desc">${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</div></div><div class="stat-card"><div class="menu-title">ถอนสูงสุด</div><div class="menu-desc">${money(0)}</div></div><div class="stat-card"><div class="menu-title">สถานะ</div><div class="menu-desc">ยังไม่ผ่านเงื่อนไข</div></div></div></div>`);
@@ -1789,13 +1944,75 @@ function freebiesRewardCard(item, index, type) {
   const isDiamond = type === "diamonds";
   return `<article class="freebies-reward-card ${isDiamond ? "diamond" : "credit"}"><div class="freebies-reward-icon">${isDiamond ? "💎" : "🪙"}</div><div class="freebies-reward-body"><div class="menu-title">${text(item.title)}</div><div class="helper-text">${text(item.expires)}</div><span class="status-pill ${claimed ? "claimed" : "success"}">${claimed ? "รับแล้ว" : "พร้อมรับ"}</span></div><button class="${claimed ? "disabled-btn" : "primary-btn"} freebies-claim-btn" data-action="${isDiamond ? "claim-free-diamond" : "claim-free-credit"}" data-index="${index}" ${claimed ? "disabled" : ""}>${claimed ? "รับแล้ว" : isDiamond ? "รับเพชร" : "รับโบนัส"}</button></article>`;
 }
+// Daily free credit card wired to the real backend (admin-configured amount).
+function dailyFreeCreditHtml() {
+  const st = state.freeCreditStatus;
+  if (!st) return `<div class="freebies-daily-card"><div class="menu-title">🎁 เครดิตฟรีรายวัน</div><div class="helper-text">กำลังโหลด...</div></div>`;
+  const btn = st.claimedToday
+    ? `<button class="disabled-btn" disabled>วันนี้รับแล้ว ✓</button>`
+    : `<button class="primary-btn" data-action="claim-daily-free-credit"${state.loading.freeCredit ? " disabled" : ""}>${state.loading.freeCredit ? "กำลังรับ..." : `รับ ฿${money(st.amount)}`}</button>`;
+  return `<div class="freebies-daily-card"><div class="freebies-daily-info"><div class="menu-title">🎁 เครดิตฟรีรายวัน</div><div class="helper-text">รับเครดิตฟรีได้วันละ 1 ครั้ง</div></div>${btn}</div>`;
+}
 function freebiesModalHtml() {
   const tab = state.modalTabs.freebies;
   const list = tab === "credits" ? mock.memberRewards.credits : mock.memberRewards.diamonds;
   const title = tab === "credits" ? "เครดิตฟรี" : "รับเพชรฟรี";
   const balance = tab === "diamonds" ? `<div class="diamond-pill freebies-balance">💎 เพชรคงเหลือ ${money(mock.user.diamonds)}</div>` : "";
+  const dailyCard = tab === "credits" ? dailyFreeCreditHtml() + pointRewardsHtml() : "";
   const cards = list.length ? `<div class="freebies-reward-grid">${list.map((item, index) => freebiesRewardCard(item, index, tab)).join("")}</div>` : '<div class="empty-box freebies-empty">ไม่พบข้อมูล</div>';
-  return modalShell(title, `<div class="freebies-modal field-stack"><div class="modal-block field-stack freebies-shell-card"><div class="reward-head freebies-head">${freebiesTabsHtml(tab)}${balance}</div>${cards}</div></div>`, { panelClass: "modal-panel-wide freebies-modal-panel" });
+  return modalShell(title, `<div class="freebies-modal field-stack"><div class="modal-block field-stack freebies-shell-card"><div class="reward-head freebies-head">${freebiesTabsHtml(tab)}${balance}</div>${dailyCard}${cards}</div></div>`, { panelClass: "modal-panel-wide freebies-modal-panel" });
+}
+async function loadFreeCreditStatus() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/free-credit/status");
+    if (data) { state.freeCreditStatus = data; render(); }
+  } catch (_e) { /* keep placeholder */ }
+  // Also load interval-based point reward activities.
+  try {
+    const pr = await apiGet("/member/point-rewards/status");
+    if (pr) { state.pointRewards = pr; render(); }
+  } catch (_e) { /* ignore */ }
+}
+
+// Interval point reward cards (กิจกรรมแจกแต้ม) inside the freebies modal.
+function pointRewardsHtml() {
+  const pr = state.pointRewards;
+  if (!pr || !pr.rows || !pr.rows.length) return "";
+  const rows = pr.rows.map((r) => {
+    const icon = r.rewardType === "diamond" ? "💎" : "🪙";
+    const btn = r.canClaim
+      ? `<button class="primary-btn" data-action="claim-point-reward" data-row="${r.id}"${state.loading.pointReward ? " disabled" : ""}>รับ ${r.amount} ${r.rewardType === "diamond" ? "เพชร" : "แต้ม"}</button>`
+      : `<button class="disabled-btn" disabled>อีก ${Math.ceil(r.nextClaimInSeconds / 60)} นาที</button>`;
+    return `<div class="freebies-daily-card"><div class="freebies-daily-info"><div class="menu-title">${icon} ${text(r.name)}</div><div class="helper-text">รับได้ทุก ${r.intervalMinutes} นาที</div></div>${btn}</div>`;
+  }).join("");
+  return `<div class="point-rewards-box">${rows}</div>`;
+}
+async function claimPointReward(rowId) {
+  if (state.loading.pointReward) return;
+  state.loading.pointReward = true; render();
+  try {
+    const data = await apiPost("/member/point-rewards/claim", { rowId });
+    addToast(`รับ ${data.amount} ${data.rewardType === "diamond" ? "เพชร" : "แต้ม"} สำเร็จ!`);
+    await loadFreeCreditStatus();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "รับไม่สำเร็จ");
+  }
+  state.loading.pointReward = false; render();
+}
+async function claimDailyFreeCredit() {
+  if (state.loading.freeCredit) return;
+  state.loading.freeCredit = true; render();
+  try {
+    const data = await apiPost("/member/free-credit/claim", {});
+    addToast(`รับเครดิตฟรี ฿${money(data.amount)} สำเร็จ!`);
+    if (data.walletBalance !== undefined) mock.user.balance = data.walletBalance;
+    await loadFreeCreditStatus();
+    if (state.loggedIn) loadWallet().catch(() => {});
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "รับเครดิตฟรีไม่สำเร็จ");
+  }
+  state.loading.freeCredit = false; render();
 }
 function couponResultHtml() { const result = state.couponResult; if (!result) return ""; if (result.status === "error") return resultCardHtml("ไม่พบโค้ด หรือโค้ดหมดอายุ", [["สถานะ", "ไม่สำเร็จ"]], { tone: "error" }); return resultCardHtml(result.type === "diamond" ? "ได้รับเพชร 20.00" : "ได้รับเครดิตฟรี 100.00", [["จำนวน", money(result.amount)], ["สถานะ", "สำเร็จ", true]]); }
 function couponModalHtml() { const success = state.couponResult && state.couponResult.status === "success"; return modalShell("กรอกโค้ด", `<div class="modal-block coupon-shell"><div class="coupon-icon">🎟️</div><div class="field-stack"><div><label class="field-label">กรอกโค้ด</label><div class="field-shell"><input class="field-input" data-field="couponCode" value="${text(state.form.couponCode)}" placeholder="กรุณากรอกโค้ด"></div>${validationText(state.errors.coupon)}</div>${couponResultHtml()}<button class="${success ? "disabled-btn" : "auth-submit"}" data-action="submit-coupon" ${success ? "disabled" : ""}>${success ? "รับแล้ว" : "ยืนยัน"}</button>${success ? '<button class="secondary-btn" data-action="close-modal">ปิด</button>' : ""}</div></div>`); }
@@ -1820,9 +2037,43 @@ function randomBoxResultModalHtml() {
 function randomBoxCardHtml(box) {
   return `<article class="random-box-card ${text(box.tone || "gold")}"><div class="random-box-thumb"><span>🎁</span></div><div class="random-box-card-body"><div><div class="menu-title">${text(box.title)}</div><div class="helper-text">กล่องรางวัล mock สำหรับเดโม่</div></div><span class="status-pill primary">แต้มเปิด ${money(box.points)}</span><div class="random-box-card-actions"><button class="primary-btn" data-action="open-box-board" data-box="${text(box.id)}">เปิดกล่องสุ่ม</button><button class="secondary-btn" data-action="open-box-history" data-box="${text(box.id)}">ประวัติการเปิด</button></div></div></article>`;
 }
+// Real mystery boxes (open with points, server-side weighted prize).
+function realBoxesHtml() {
+  const boxes = state.mysteryBoxes;
+  if (!boxes) return `<div class="real-box-wrap"><div class="helper-text">กำลังโหลดกล่องสุ่ม...</div></div>`;
+  if (!boxes.length) return "";
+  const rows = boxes.map((b) => {
+    return `<div class="real-box-item"><div class="real-box-info"><div class="menu-title">🎁 ${text(b.name)}</div><div class="helper-text">เปิด 1 ครั้ง = ${b.pricePoints} แต้ม</div></div><button class="primary-btn" data-action="open-real-box" data-box="${b.id}"${state.loading.box ? " disabled" : ""}>${state.loading.box ? "กำลังเปิด..." : "เปิดกล่อง"}</button></div>`;
+  }).join("");
+  const result = state.boxOpenResult ? `<div class="real-box-result">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
+  return `<div class="real-box-wrap"><div class="menu-title real-box-title">🎲 กล่องสุ่มจริง (ลุ้นรางวัล)</div>${result}${rows}</div>`;
+}
 function randomBoxModalHtml() {
   const cards = mock.randomBoxes.boxes.length ? `<div class="random-box-grid">${mock.randomBoxes.boxes.map(randomBoxCardHtml).join("")}</div>` : '<div class="empty-box random-box-empty">ไม่พบข้อมูล</div>';
-  return modalShell("กิจกรรมกล่องสุ่ม", `<div class="random-box-modal field-stack"><div class="modal-block field-stack random-box-shell-card"><div class="random-box-summary"><div><div class="menu-title">กล่องสุ่มรางวัล</div><div class="helper-text">แต้มคงเหลือ mock: ${money(mock.randomBoxes.pointBalance)}</div></div><span class="status-pill primary">Mock Reward Box</span></div>${cards}</div></div>`, { panelClass: "modal-panel-wide random-box-modal-panel" });
+  return modalShell("กิจกรรมกล่องสุ่ม", `<div class="random-box-modal field-stack"><div class="modal-block field-stack random-box-shell-card"><div class="random-box-summary"><div><div class="menu-title">กล่องสุ่มรางวัล</div><div class="helper-text">แต้มคงเหลือ: ${money(mock.user.points)}</div></div><span class="status-pill primary">Reward Box</span></div>${realBoxesHtml()}${cards}</div></div>`, { panelClass: "modal-panel-wide random-box-modal-panel" });
+}
+async function loadMysteryBoxes() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/mystery-box/list");
+    if (data) { state.mysteryBoxes = data; render(); }
+  } catch (_e) { /* ignore */ }
+}
+async function openRealBox(boxId) {
+  if (state.loading.box) return;
+  state.loading.box = true; state.boxOpenResult = ""; render();
+  try {
+    const data = await apiPost("/member/mystery-box/open", { boxId });
+    const label = data.prize.label || (data.prize.rewardType === "credit" ? `เครดิต ฿${money(data.prize.rewardValue)}` : `${money(data.prize.rewardValue)} ${data.prize.rewardType}`);
+    state.boxOpenResult = label;
+    addToast(`เปิดกล่องได้: ${label} 🎉`);
+    if (data.walletBalance !== undefined && data.walletBalance !== null) { mock.user.balance = data.walletBalance; if (state.loggedIn) loadWallet().catch(() => {}); }
+    if (data.pointsBalance !== undefined) mock.user.points = data.pointsBalance;
+    await loadMysteryBoxes();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "เปิดกล่องไม่สำเร็จ");
+  }
+  state.loading.box = false; render();
 }
 function wheelPrizeIndex() { return Math.abs((state.form.wheelExchangeAmount || "").length + String(state.form.depositAmount || "").length + 1) % mock.wheel.prizes.length; }
 function wheelModalHtml() {
@@ -1861,18 +2112,90 @@ function checkinCell(day) {
 function checkinSummaryHtml() {
   return `<div class="checkin-summary-grid"><div class="checkin-summary-card"><span>เช็คอินเดือนนี้</span><strong>${money(mock.checkin.checkedInCount).replace(".00", "")}/${money(mock.checkin.totalDays).replace(".00", "")} วัน</strong></div><div class="checkin-summary-card"><span>รางวัลวันนี้</span><strong>${text(mock.checkin.todayReward)}</strong></div></div>`;
 }
+// Deposit-gated check-in button wired to the backend (matches backoffice config).
+function checkinRealButtonHtml() {
+  const st = state.checkinStatus;
+  if (!st) {
+    return `<button class="disabled-btn" disabled>กำลังโหลด...</button>`;
+  }
+  const progress = `<div class="checkin-progress-note">เช็คอินแล้ว ${st.currentDay - (st.checkedInToday ? 0 : 1)}/${st.everyDays} วัน · ครบรับ ฿${money(st.credit)}</div>`;
+  if (st.checkedInToday) {
+    return `${progress}<button class="disabled-btn" disabled>วันนี้เช็คอินแล้ว ✓ (${st.currentDay}/${st.everyDays})</button>`;
+  }
+  if (!st.qualifiedToday) {
+    return `${progress}<button class="disabled-btn" disabled>ฝากขั้นต่ำ ฿${money(st.minDeposit)} วันนี้ก่อนเช็คอิน</button>`;
+  }
+  if (st.monthCompletions >= st.monthlyLimit) {
+    return `${progress}<button class="disabled-btn" disabled>ครบจำนวนครั้งต่อเดือนแล้ว</button>`;
+  }
+  const willComplete = st.currentDay >= st.everyDays;
+  const label = willComplete
+    ? `เช็คอินวันสุดท้าย รับ ฿${money(st.credit)} 🎉`
+    : `เช็คอินวันที่ ${st.currentDay}/${st.everyDays}`;
+  return `${progress}<button class="primary-btn" data-action="checkin-do-real"${state.loading.checkin ? " disabled" : ""}>${state.loading.checkin ? "กำลังเช็คอิน..." : label}</button>`;
+}
+async function loadCheckinStatus() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/checkin/status");
+    if (data) { state.checkinStatus = data; render(); }
+  } catch (_e) { /* keep mock */ }
+}
+async function doCheckinReal() {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนเช็คอิน"); return; }
+  if (state.loading.checkin) return;
+  state.loading.checkin = true; render();
+  try {
+    const data = await apiPost("/member/checkin", {});
+    if (data.completed) {
+      addToast(`เช็คอินครบ ${data.everyDays} วัน! รับเครดิต ฿${money(data.rewardCredit)} 🎉`);
+      if (data.walletBalance !== undefined && data.walletBalance !== null) mock.user.balance = data.walletBalance;
+      if (state.loggedIn) loadWallet().catch(() => {});
+    } else {
+      addToast(`เช็คอินวันที่ ${data.day}/${data.everyDays} สำเร็จ!`);
+    }
+    await loadCheckinStatus();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "เช็คอินไม่สำเร็จ");
+  }
+  state.loading.checkin = false; render();
+}
 function checkinLegendHtml() {
   return `<div class="checkin-legend-grid">${mock.checkin.legends.map((item, index) => `<div class="legend-row-demo checkin-legend-card"><span class="legend-dot legend-dot-${index + 1}"></span><span>${text(item)}</span></div>`).join("")}</div>`;
 }
 function checkinModalHtml() {
-  return modalShell("เช็คอิน", `<div class="checkin-modal field-stack"><div class="modal-block field-stack checkin-shell-card">${checkinSummaryHtml()}<div class="calendar-grid-box checkin-calendar-grid">${Array.from({ length: mock.checkin.totalDays }, (_, index) => checkinCell(index + 1)).join("")}</div>${checkinLegendHtml()}<div class="checkin-actions"><button class="primary-btn checkin-deposit-btn" data-action="checkin-open-deposit">ฝากเงินเพื่อรับรางวัล</button><button class="link-btn checkin-rule-link" data-action="open-checkin-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide checkin-modal-panel" });
+  return modalShell("เช็คอิน", `<div class="checkin-modal field-stack"><div class="modal-block field-stack checkin-shell-card">${checkinSummaryHtml()}<div class="calendar-grid-box checkin-calendar-grid">${Array.from({ length: mock.checkin.totalDays }, (_, index) => checkinCell(index + 1)).join("")}</div>${checkinLegendHtml()}<div class="checkin-actions">${checkinRealButtonHtml()}<button class="link-btn checkin-rule-link" data-action="open-checkin-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide checkin-modal-panel" });
 }
 function checkinRulesModalHtml() {
   const rules = ["ฝากขั้นต่ำ 100 บาทต่อวัน", "เช็คอินได้ตามวันที่กำหนด", "รับรางวัลได้เมื่อผ่านเงื่อนไข", "ระบบนี้เป็น mock ยังไม่ต่อ API"];
   return modalShell("กฎกติกาเช็คอิน", `<div class="modal-block field-stack checkin-rules-card">${rules.map((item, index) => `<div class="table-row checkin-rule-row"><span class="checkin-rule-index">${index + 1}</span><div class="menu-title">${text(item)}</div></div>`).join("")}<button class="primary-btn" data-action="back-checkin">กลับไปเช็คอิน</button></div>`, { panelClass: "checkin-modal-panel checkin-rules-panel" });
 }
 function progressRow(item) { const percent = item.target > 0 ? Math.min(100, Math.round((item.current / item.target) * 100)) : 0; return `<div class="progress-row"><div class="progress-meta"><span>${text(item.label)}</span><strong>${money(item.current)} / ${money(item.target)}</strong></div><div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div></div>`; }
-function rankingModalHtml() { return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide"><div class="promo-thumb-large">PG77 RANKING BANNER</div><div class="wallet-grid ranking-level-grid">${mock.ranking.levels.map((level, index) => `<div class="stat-card"><div class="menu-title">${index + 1}. ${text(level)}</div></div>`).join("")}</div><div class="ranking-stage"><div class="ranking-column"><div class="helper-text">ระดับปัจจุบัน</div><div class="ranking-icon silver">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.currentLevel)}</div><button class="secondary-btn" data-action="level-up">อัพเลเวล</button><div class="helper-text">แต้ม/เหรียญ: 0</div></div><div class="ranking-column"><div class="helper-text">ระดับถัดไป</div><div class="ranking-icon gold">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.nextLevel)}</div></div></div><div class="field-stack">${mock.ranking.progress.map(progressRow).join("")}</div><div class="wallet-grid">${mock.ranking.progress.map((item) => `<div class="stat-card"><div class="menu-title">${text(item.label)}</div><div class="menu-desc">${money(item.current)}</div></div>`).join("")}</div></div>`, { panelClass: "modal-panel-wide" }); }
+// Real VIP tier display (from GET /member/ranking).
+function rankingLeaderboardHtml() {
+  const rb = state.rankingBoard;
+  if (!rb) return `<div class="ranking-leaderboard-box"><div class="helper-text">กำลังโหลดระดับ VIP...</div></div>`;
+  const cur = rb.currentTier ? rb.currentTier.name : "-";
+  const next = rb.nextTier;
+  const dep = rb.progress && rb.progress.deposit ? rb.progress.deposit : { current: 0, target: 0, percent: 0 };
+  const progressBar = `<div class="ranking-vip-bar"><div class="ranking-vip-fill" style="width:${dep.percent}%"></div></div>`;
+  const nextNote = next
+    ? `<div class="ranking-vip-next">อีก ฿${money(Math.max(0, dep.target - dep.current))} เพื่อขึ้น <strong>${text(next.name)}</strong> (${dep.percent}%)</div>`
+    : `<div class="ranking-vip-next">คุณอยู่ระดับสูงสุดแล้ว 👑</div>`;
+  const tierRows = (rb.tiers || []).map((t) => {
+    const active = rb.currentTier && t.id === rb.currentTier.id;
+    return `<div class="ranking-tier-row${active ? " ranking-tier-active" : ""}"><span class="ranking-tier-name">${active ? "⭐ " : ""}${text(t.name)}</span><span class="menu-desc">ฝาก ฿${money(t.deposit)}</span></div>`;
+  }).join("");
+  return `<div class="ranking-leaderboard-box"><div class="section-head"><div class="menu-title">👑 ระดับ VIP ของคุณ: <strong>${text(cur)}</strong></div></div><div class="ranking-vip-summary"><div class="helper-text">ยอดฝากสะสม ฿${money(dep.current)}</div>${progressBar}${nextNote}</div><div class="ranking-tier-list">${tierRows}</div></div>`;
+}
+function rankingModalHtml() { return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide"><div class="promo-thumb-large">PG77 RANKING BANNER</div><div class="wallet-grid ranking-level-grid">${mock.ranking.levels.map((level, index) => `<div class="stat-card"><div class="menu-title">${index + 1}. ${text(level)}</div></div>`).join("")}</div><div class="ranking-stage"><div class="ranking-column"><div class="helper-text">ระดับปัจจุบัน</div><div class="ranking-icon silver">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.currentLevel)}</div><button class="secondary-btn" data-action="level-up">อัพเลเวล</button><div class="helper-text">แต้ม/เหรียญ: 0</div></div><div class="ranking-column"><div class="helper-text">ระดับถัดไป</div><div class="ranking-icon gold">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.nextLevel)}</div></div></div>${rankingLeaderboardHtml()}<div class="field-stack">${mock.ranking.progress.map(progressRow).join("")}</div><div class="wallet-grid">${mock.ranking.progress.map((item) => `<div class="stat-card"><div class="menu-title">${text(item.label)}</div><div class="menu-desc">${money(item.current)}</div></div>`).join("")}</div></div>`, { panelClass: "modal-panel-wide" }); }
+async function loadRankingBoard() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/ranking");
+    if (data) { state.rankingBoard = data; render(); }
+  } catch (_e) { /* keep placeholder */ }
+}
 function settingsModalHtml() { return modalShell("ตั้งค่า", `<div class="settings-block field-stack settings-panel"><div class="settings-row"><div class="settings-meta"><span class="settings-icon">🎵</span><span>เสียงเพลง</span></div><button class="switch-btn ${state.form.musicEnabled ? "on" : ""}" data-action="toggle-music"></button></div><div class="field-stack"><label class="field-label settings-inline-label"><span class="settings-meta"><span class="settings-icon">🔊</span><span>ระดับเสียง</span></span><strong>${text(state.form.volume)}%</strong></label><input class="settings-slider accent" type="range" min="0" max="100" data-field="volume" value="${text(state.form.volume)}"></div><div class="field-stack"><label class="field-label settings-meta"><span class="settings-icon">🎼</span><span>เพลง</span></label><div class="field-shell select-shell"><select class="field-input select-input" data-field="musicType"><option value="chill" ${state.form.musicType === "chill" ? "selected" : ""}>chill</option><option value="fun" ${state.form.musicType === "fun" ? "selected" : ""}>fun</option><option value="casino" ${state.form.musicType === "casino" ? "selected" : ""}>casino</option><option value="relax" ${state.form.musicType === "relax" ? "selected" : ""}>relax</option></select></div></div><div class="settings-row"><div class="settings-meta"><span class="settings-icon">💬</span><span>แชทเด้ง</span></div><button class="switch-btn ${state.form.chatPopupEnabled ? "on" : ""}" data-action="toggle-chat-popup"></button></div><button class="settings-submit-btn" data-action="save-settings">ยืนยัน</button></div>`, { panelClass: "settings-modal-panel" }); }
 function contactModalHtml() { return modalShell("ติดต่อเรา", `<div class="modal-block field-stack"><button class="secondary-btn" data-action="line-toast">LINE</button><button class="secondary-btn" data-action="tg-toast">Telegram</button></div>`); }
 function languageModalHtml() { return modalShell("เปลี่ยนภาษา", `<div class="modal-block field-stack"><button class="secondary-btn" data-action="language-toast" data-label="ภาษาไทย">ภาษาไทย</button><button class="secondary-btn" data-action="language-toast" data-label="English">English</button></div>`); }
@@ -1933,6 +2256,7 @@ function activeModalHtml() {
   if (state.activeModal === "revenue") return revenueModalHtml();
   if (state.activeModal === "revenue-detail") { if (state.revenueView === "members") return revenueMembersModalHtml(); if (state.revenueView === "freebies") return revenueFreebiesModalHtml(); return revenueMetricModalHtml(); }
   if (state.activeModal === "wallet") return walletModalHtml();
+  if (state.activeModal === "help-link") return helpLinkModalHtml();
   if (state.activeModal === "shop") return shopModalHtml();
   if (state.activeModal === "provider") return providerModalHtml();
   if (state.activeModal === "bonus-tracker") return bonusTrackerModalHtml();
@@ -1971,13 +2295,13 @@ function handleDrawerItem(item) {
   if (item === "โปรโมชั่น") { requireLoginModal("promotions", () => loadPromotions()); return; }
   if (item === "รับยอดเสีย") { requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }); return; }
   if (item === "สร้างรายได้") { requireLogin(() => { state.revenueView = "main"; setModal("revenue"); }); return; }
-  if (item === "รับเครดิตฟรี") { requireLoginModal("freebies"); return; }
+  if (item === "รับเครดิตฟรี") { requireLoginModal("freebies", () => loadFreeCreditStatus()); return; }
   if (item === "กรอกโค้ด") { requireLoginModal("coupon"); return; }
-  if (item === "กล่องสุ่ม") { requireLoginModal("random-box"); return; }
-  if (item === "กงล้อ") { requireLoginModal("wheel"); return; }
+  if (item === "กล่องสุ่ม") { requireLoginModal("random-box", () => loadMysteryBoxes()); return; }
+  if (item === "กงล้อ") { requireLoginModal("wheel", () => loadWheelConfig()); return; }
   if (item === "เช็คอิน") { requireLoginModal("checkin"); return; }
-  if (item === "Ranking") { requireLoginModal("ranking"); return; }
-  if (item === "ร้านค้า") { requireLoginModal("shop"); return; }
+  if (item === "Ranking") { requireLoginModal("ranking", () => loadRankingBoard()); return; }
+  if (item === "ร้านค้า") { requireLoginModal("shop", () => loadShopItems()); return; }
   if (item === "ติดต่อเรา") { setModal("contact"); return; }
   if (item === "เปลี่ยนภาษา") { setModal("language"); return; }
   if (item === "คู่มือ") { setModal("guide"); return; }
@@ -1994,10 +2318,10 @@ function openWalletTarget(item) {
   if (item === "couponCode") { state.activeModal = "coupon"; render(); return; }
   if (item === "randomBox") { state.activeModal = "random-box"; render(); return; }
   if (item === "wheel") { state.activeModal = "wheel"; render(); return; }
-  if (item === "ranking") { state.activeModal = "ranking"; render(); return; }
+  if (item === "ranking") { state.activeModal = "ranking"; render(); loadRankingBoard(); return; }
   if (item === "income") { state.revenueView = "main"; state.activeModal = "revenue"; render(); return; }
   if (item === "cashback") { state.modalTabs.rebate = "lossback"; state.activeModal = "rebates"; render(); return; }
-  if (item === "checkin") { state.activeModal = "checkin"; render(); return; }
+  if (item === "checkin") { state.activeModal = "checkin"; render(); loadCheckinStatus(); return; }
   if (item === "bonusTracker") { state.activeModal = "bonus-tracker"; render(); return; }
   if (item === "shop") { state.activeModal = "shop"; render(); return; }
   addToast("เมนูนี้เป็น mock");
@@ -2057,6 +2381,28 @@ async function launchGameMock(element) {
     state.loading.launchGame = false;
     render();
   });
+}
+
+// Launch a real catalog game directly by vendor + game code.
+async function launchCatalogGame(vendorCode, gameCode) {
+  if (!getAuthHeaders().Authorization) {
+    window.location.assign("/member/games");
+    return;
+  }
+  state.loading.launchGame = true;
+  render();
+  try {
+    const data = await apiPost("/games/launch", { vendorCode, gameCode, language: "th" });
+    const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
+    if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
+    window.location.assign(launchUrl);
+    return;
+  } catch (error) {
+    state.playMessage = apiErrorMessage(error);
+    addToast(state.playMessage);
+  }
+  state.loading.launchGame = false;
+  render();
 }
 
 async function submitDepositSuccess(channel, amountValue, status = "pending") {
@@ -2344,6 +2690,54 @@ function spinWheelMock() {
   }, 1400);
 }
 
+// Load real wheel config from the backend and reflect it in mock.wheel so the
+// blueprint modal shows live cost/balance.
+async function loadWheelConfig() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/wheel/config");
+    if (!data) return;
+    if (typeof data.costAmount === "number") mock.wheel.costPerSpin = data.costAmount;
+    if (data.memberBalance && typeof data.memberBalance.points === "number") {
+      mock.wheel.balance = data.memberBalance.points;
+    }
+  } catch (_e) { /* keep mock values on failure */ }
+}
+
+// Spin the wheel through the real backend. The backend decides the reward
+// (member cannot influence the result).
+async function spinWheelReal() {
+  if (state.wheelSpinning) return;
+  state.wheelSpinning = true;
+  state.wheelResult = null;
+  render();
+  try {
+    const data = await apiPost("/member/wheel/spin", {});
+    const reward = data && data.reward ? data.reward : null;
+    const label = reward ? (reward.displayValue || reward.label || "รับรางวัล") : "รับรางวัล";
+    state.wheelSpinning = false;
+    state.wheelResult = { reward: "🎉 " + label, datetime: nowText(), status: "สำเร็จ" };
+    // Reflect updated balance from the backend.
+    if (data && data.balanceAfter && typeof data.balanceAfter.points === "number") {
+      mock.wheel.balance = data.balanceAfter.points;
+    }
+    state.activeModal = "wheel-result";
+    render();
+  } catch (error) {
+    state.wheelSpinning = false;
+    addToast(apiErrorMessage(error) || "หมุนกงล้อไม่สำเร็จ");
+    render();
+  }
+}
+
+// Choose real spin when logged in with a real token, otherwise the mock spin.
+function spinWheel() {
+  if (getAuthHeaders().Authorization) {
+    return spinWheelReal();
+  }
+  return spinWheelMock();
+}
+
 function openRandomBoxMock(id) {
   const box = mock.randomBoxes.boxes.find((item) => item.id === id) || mock.randomBoxes.boxes[0];
   if (!box) return;
@@ -2431,14 +2825,28 @@ function handleAction(action, element) {
     "game-center": () => { setModal("provider"); loadProviders(); },
     "open-provider": () => { setModal("provider"); loadProviders(); },
     "play-game": () => launchGameMock(element),
-    "home-v2-play-game": () => { requireLogin(() => launchGameMock(element)); },
+    "home-v2-play-game": () => {
+      const vendorCode = element.getAttribute("data-vendor");
+      const gameCode = element.getAttribute("data-game");
+      if (vendorCode && gameCode) {
+        requireLogin(() => launchCatalogGame(vendorCode, gameCode));
+      } else {
+        requireLogin(() => launchGameMock(element));
+      }
+    },
     "home-v2-focus-games": () => { const target = document.getElementById("home-v2-games"); if (target) target.scrollIntoView({ behavior: "smooth", block: "start" }); },
     "home-v2-open-withdraw": () => requireLogin(() => { state.drawerOpen = false; state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }),
-    "home-v2-free-credit": () => requireLogin(() => { state.modalTabs.freebies = "credits"; setModal("freebies"); }),
-    "home-v2-random-box": () => requireLoginModal("random-box"),
-    "home-v2-wheel": () => requireLoginModal("wheel"),
-    "home-v2-checkin": () => requireLoginModal("checkin"),
-    "home-v2-shop": () => requireLoginModal("shop"),
+    "home-v2-free-credit": () => requireLogin(() => { state.modalTabs.freebies = "credits"; setModal("freebies"); loadFreeCreditStatus(); }),
+    "claim-daily-free-credit": claimDailyFreeCredit,
+    "claim-point-reward": () => claimPointReward(element.getAttribute("data-row")),
+    "redeem-shop-item": () => redeemShopItem(element.getAttribute("data-item")),
+    "open-real-box": () => openRealBox(element.getAttribute("data-box")),
+    "open-help-link": () => openHelpLink(element.getAttribute("data-help-index")),
+    "home-v2-random-box": () => requireLoginModal("random-box", () => loadMysteryBoxes()),
+    "home-v2-wheel": () => requireLoginModal("wheel", () => loadWheelConfig()),
+    "home-v2-checkin": () => requireLoginModal("checkin", () => loadCheckinStatus()),
+    "checkin-do-real": doCheckinReal,
+    "home-v2-shop": () => requireLoginModal("shop", () => loadShopItems()),
     "footer-guide-register": () => addToast("เปิดคู่มือสมัครสมาชิกแบบ mock"),
     "footer-guide-deposit": () => addToast("เปิดคู่มือฝากถอนแบบ mock"),
     "footer-faq": () => addToast("เปิด FAQ แบบ mock"),
@@ -2536,7 +2944,7 @@ function handleAction(action, element) {
     "back-box-main": () => { state.selectedBoxReward = ""; state.boxOpening = false; setModal("random-box"); },
     "pick-box-reward": () => { const index = Number(element.getAttribute("data-index") || "0"); state.selectedBoxReward = text(mock.randomBoxes.rewards[index % mock.randomBoxes.rewards.length] || "500.00 เครดิต"); render(); },
     "confirm-box-reward": () => { state.selectedBoxReward = ""; state.boxOpening = false; addToast("รับรางวัลกล่องสุ่ม mock แล้ว"); setModal("random-box"); },
-    "spin-wheel": spinWheelMock,
+    "spin-wheel": spinWheel,
     "exchange-wheel-credit": () => { state.wheelSubmitted = true; const amount = Number(state.form.wheelExchangeAmount || "0"); if (!state.form.wheelExchangeAmount) { render(); return; } if (!Number.isFinite(amount) || amount < 1) { render(); addToast("ขั้นต่ำ 1.00"); return; } addToast("แลกเงินเข้าเครดิต mock สำเร็จ"); render(); },
     "open-wheel-history": () => setModal("wheel-history"),
     "open-wheel-rules": () => setModal("wheel-rules"),
@@ -2686,5 +3094,7 @@ async function initApp() {
   await checkApiHealth(true);
   if (state.loggedIn) loadMemberData(true);
   loadPromotions(true);
+  loadCatalog(true);
+  loadHelpLinks();
 }
 initApp();

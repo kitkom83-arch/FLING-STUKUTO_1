@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>จัดการเงิน | FLING STUKUTO</title>
+  <link rel="stylesheet" href="/admin-money/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">฿</span>
+      <div>
+        <strong>จัดการเงิน (ฝาก / ถอน)</strong>
+        <small>Local Mock · อนุมัติรายการเงินของสมาชิก</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="admin-status" class="pill pill-muted">ยังไม่เข้าสู่ระบบ</span>
+      <a class="link" href="/admin-games" target="_blank">จัดการเกม ↗</a>
+    </div>
+  </header>
+
+  <section id="login-card" class="card login">
+    <h2>เข้าสู่ระบบผู้ดูแล</h2>
+    <p class="muted">ใช้บัญชีแอดมินสำหรับ local demo เท่านั้น</p>
+    <label>ชื่อผู้ใช้
+      <input id="login-username" type="text" value="admin" autocomplete="username" />
+    </label>
+    <label>รหัสผ่าน
+      <input id="login-password" type="password" placeholder="กรอกรหัสผ่านแอดมิน" autocomplete="current-password" />
+    </label>
+    <button id="login-btn" class="btn btn-primary">เข้าสู่ระบบ</button>
+    <p id="login-error" class="error" hidden></p>
+  </section>
+
+  <main id="panel" hidden>
+    <section class="summary" id="summary"></section>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="deposit">รายการฝาก <span id="dep-count" class="tab-badge">0</span></button>
+      <button class="tab" data-tab="withdraw">รายการถอน <span id="wd-count" class="tab-badge">0</span></button>
+      <button id="reload-btn" class="btn reload">รีเฟรช</button>
+    </div>
+
+    <!-- Deposit tab -->
+    <section id="tab-deposit" class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>สมาชิก</th><th>จำนวน</th><th>ช่องทาง</th><th>สถานะ</th><th>เวลา</th><th class="right">จัดการ</th></tr>
+        </thead>
+        <tbody id="deposit-body"></tbody>
+      </table>
+      <p id="deposit-empty" class="muted center" hidden>ไม่มีรายการฝากรออนุมัติ</p>
+    </section>
+
+    <!-- Withdraw tab -->
+    <section id="tab-withdraw" class="table-wrap" hidden>
+      <table>
+        <thead>
+          <tr><th>สมาชิก</th><th>จำนวน</th><th>บัญชี</th><th>สถานะ</th><th>เวลา</th><th class="right">จัดการ</th></tr>
+        </thead>
+        <tbody id="withdraw-body"></tbody>
+      </table>
+      <p id="withdraw-empty" class="muted center" hidden>ไม่มีรายการถอนรออนุมัติ</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/admin-money/app.js"></script>
+</body>
+</html>

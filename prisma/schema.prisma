@@ -47,6 +47,12 @@ model Site {
   codeCenterCodes     CodeCenterCode[]
   codeRedeemLogs      CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
+  checkinRecords      CheckinRecord[]
+  activityConfigs     ActivityConfig[]
+  shopItems           ShopItem[]
+  shopRedemptions     ShopRedemption[]
+  mysteryBoxes        MysteryBox[]
+  boxOpenLogs         BoxOpenLog[]
 
   @@map("sites")
 }
@@ -193,11 +199,127 @@ model User {
   memberRewards        MemberReward[]
   codeRedeemLogs       CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
+  checkinRecords       CheckinRecord[]
+  shopRedemptions      ShopRedemption[]
+  boxOpenLogs          BoxOpenLog[]
 
   @@unique([siteId, phone])
   @@unique([siteId, username])
   @@index([siteId])
   @@map("users")
+}
+
+model CheckinRecord {
+  id         String   @id @default(cuid())
+  siteId     String   @map("site_id")
+  userId     String   @map("user_id")
+  checkinDate String  @map("checkin_date") // YYYY-MM-DD (site timezone)
+  dayIndex   Int      @map("day_index")    // 1..7 streak position
+  rewardType String   @default("point") @map("reward_type")
+  rewardAmount Decimal @default(0.00) @db.Decimal(18, 2) @map("reward_amount")
+  createdAt  DateTime @default(now()) @map("created_at")
+  site       Site     @relation(fields: [siteId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, checkinDate])
+  @@index([siteId])
+  @@index([userId])
+  @@map("checkin_records")
+}
+
+// Central per-site activity configuration keyed by activity name
+// (e.g. "checkin", "free_credit", "ranking"). Value holds a JSON config the
+// admin backoffice edits and the member endpoints read.
+model ActivityConfig {
+  id        String   @id @default(cuid())
+  siteId    String   @map("site_id")
+  key       String
+  enabled   Boolean  @default(true)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  site      Site     @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, key])
+  @@index([siteId])
+  @@map("activity_configs")
+}
+
+// Shop catalog item redeemable with points.
+model ShopItem {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  name        String
+  description String?
+  pricePoints Int      @map("price_points")
+  rewardType  String   @default("credit") @map("reward_type") // credit | diamond | item
+  rewardValue Decimal  @default(0.00) @db.Decimal(18, 2) @map("reward_value")
+  stock       Int      @default(-1) // -1 = unlimited
+  status      String   @default("active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+  redemptions ShopRedemption[]
+
+  @@index([siteId])
+  @@map("shop_items")
+}
+
+model ShopRedemption {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  userId      String   @map("user_id")
+  shopItemId  String   @map("shop_item_id")
+  pricePoints Int      @map("price_points")
+  rewardType  String   @map("reward_type")
+  rewardValue Decimal  @db.Decimal(18, 2) @map("reward_value")
+  status      String   @default("fulfilled")
+  createdAt   DateTime @default(now()) @map("created_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+  shopItem    ShopItem @relation(fields: [shopItemId], references: [id])
+
+  @@index([siteId])
+  @@index([userId])
+  @@map("shop_redemptions")
+}
+
+// Mystery box definition + prize pool (JSON) and open logs.
+model MysteryBox {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  name        String
+  pricePoints Int      @map("price_points")
+  prizes      Json     // [{ label, rewardType, rewardValue, weight }]
+  status      String   @default("active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+  openLogs    BoxOpenLog[]
+
+  @@index([siteId])
+  @@map("mystery_boxes")
+}
+
+model BoxOpenLog {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  userId      String   @map("user_id")
+  boxId       String   @map("box_id")
+  pricePoints Int      @map("price_points")
+  prizeLabel  String   @map("prize_label")
+  rewardType  String   @map("reward_type")
+  rewardValue Decimal  @db.Decimal(18, 2) @map("reward_value")
+  createdAt   DateTime @default(now()) @map("created_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+  box         MysteryBox @relation(fields: [boxId], references: [id])
+
+  @@index([siteId])
+  @@index([userId])
+  @@map("box_open_logs")
 }
 
 model UserBankAccount {

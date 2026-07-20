@@ -5902,6 +5902,20 @@ body.home-v2-active::before {
   white-space: nowrap;
 }
 
+.home-v2-card-maint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.9);
+  color: #1a1206;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+}
+
 .home-v2-card-body {
   display: grid;
   gap: 7px;
@@ -11481,3 +11495,118 @@ html:has(body.home-v2-active) {
     min-height: 34px;
   }
 }
+
+/* ============================================================
+ * "จ๊าบๆ" enhancement layer for the member game lobby.
+ * Adds shine sweep, badge glow, and play-button pulse without
+ * changing the blueprint structure. Appended, non-destructive.
+ * ============================================================ */
+.home-v2-card { will-change: transform; }
+
+/* Shine sweep on hover */
+.home-v2-card-art::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  z-index: 2;
+  background: linear-gradient(115deg, transparent 0%, rgba(255,255,255,0.16) 45%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.16) 55%, transparent 100%);
+  transform: skewX(-18deg);
+  transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.home-v2-card:hover .home-v2-card-art::before { left: 140%; }
+
+/* Zoom art slightly on hover */
+.home-v2-card:hover .home-v2-card-art { transform: scale(1.04); transition: transform 0.4s ease; }
+.home-v2-card-art { transition: transform 0.4s ease; }
+
+/* Badge glow */
+.home-v2-card-art span:first-child {
+  box-shadow: 0 0 10px rgba(167, 217, 59, 0.45);
+  animation: v2BadgePulse 2.6s ease-in-out infinite;
+}
+@keyframes v2BadgePulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(167, 217, 59, 0.35); }
+  50% { box-shadow: 0 0 16px rgba(167, 217, 59, 0.7); }
+}
+
+/* Play button pulse + gradient sheen */
+.home-v2-card-body button {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.home-v2-card:hover .home-v2-card-body button {
+  box-shadow: 0 6px 18px rgba(167, 217, 59, 0.35);
+}
+.home-v2-card-body button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.5s ease;
+}
+.home-v2-card:hover .home-v2-card-body button::after { transform: translateX(120%); }
+
+/* Section title accent shimmer */
+.game-section-title, .home-v2-section-head h2 {
+  background: linear-gradient(90deg, #ffe0ef, #a7d93b, #54c7ff, #ffe0ef);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: v2TitleShimmer 6s linear infinite;
+}
+@keyframes v2TitleShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 300% 50%; }
+}
+
+/* Card entrance animation */
+.home-v2-grid .home-v2-card, .game-section-grid .home-v2-card {
+  animation: v2CardIn 0.4s ease both;
+}
+@keyframes v2CardIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Ranking leaderboard (real data) */
+.ranking-leaderboard-box { margin: 14px 0; padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(178,205,217,0.14); }
+.ranking-lb-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.ranking-lb-row .menu-title { flex: 1; }
+.ranking-lb-rank { min-width: 34px; font-weight: 800; font-size: 15px; }
+.ranking-row-me { background: rgba(167,217,59,0.12); border-radius: 8px; }
+.ranking-lb-me-note { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(167,217,59,0.14); color: #cde98a; font-weight: 700; font-size: 13px; }
+
+/* Daily free credit card (real backend) */
+.freebies-daily-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; margin-bottom: 14px; border-radius: 12px; background: linear-gradient(135deg, rgba(167,217,59,0.14), rgba(84,199,255,0.10)); border: 1px solid rgba(167,217,59,0.3); }
+.freebies-daily-info .menu-title { font-size: 15px; }
+
+/* Check-in progress note (deposit-gated) */
+.checkin-progress-note { text-align: center; font-size: 13px; color: #a7d93b; font-weight: 700; margin-bottom: 8px; }
+
+/* VIP tier ranking (real) */
+.ranking-vip-summary { margin: 10px 0 14px; }
+.ranking-vip-bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 8px 0; }
+.ranking-vip-fill { height: 100%; background: linear-gradient(90deg, #a7d93b, #54c7ff); transition: width 0.4s ease; }
+.ranking-vip-next { font-size: 13px; color: #cde98a; font-weight: 600; }
+.ranking-tier-list { display: flex; flex-direction: column; gap: 4px; }
+.ranking-tier-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.ranking-tier-active { background: rgba(167,217,59,0.14); border: 1px solid rgba(167,217,59,0.35); }
+.ranking-tier-name { font-weight: 700; }
+
+/* Real shop + mystery box in member modals */
+.shop-real-box, .real-box-wrap { margin: 12px 0; padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(167,217,59,0.25); }
+.shop-real-title, .real-box-title { margin-bottom: 10px; }
+.shop-real-item, .real-box-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.shop-real-item:last-child, .real-box-item:last-child { border-bottom: none; }
+.real-box-result { text-align: center; padding: 10px; margin-bottom: 10px; border-radius: 10px; background: rgba(167,217,59,0.15); color: #cde98a; font-weight: 700; }
+
+/* Help link modal (embed / text) */
+.help-embed-wrap { width: 100%; }
+.help-embed-frame { width: 100%; min-height: 320px; border: none; border-radius: 12px; background: #fff; }
+.help-text-body { padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.04); line-height: 1.7; white-space: pre-wrap; }

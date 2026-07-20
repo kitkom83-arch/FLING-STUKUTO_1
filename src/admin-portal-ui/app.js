@@ -9638,3 +9638,325 @@ function requireAdminLogin(){
   raBoot();
 })();
 
+/* =====================================================================
+ * Real VIP tier wiring for the "แรงกิ้ง" (service-ranking) backoffice page.
+ * Loads /admin/activity-configs/ranking tiers into the blueprint ranking rows
+ * and saves edits back. Member /member/ranking reads the same tiers.
+ * ===================================================================== */
+(function wireRealRankingConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function num(x, d){ var n = Number(x); return Number.isFinite(n) ? n : (d || 0); }
+
+  // config tiers -> blueprint ranking rows
+  function tiersToRows(tiers){
+    return (tiers || []).map(function(t, i){
+      return {
+        id: t.id || (i + 1),
+        name: t.name || ("Tier " + (i + 1)),
+        image: String(t.name || "T").slice(0, 2).toUpperCase(),
+        deposit: { enabled: true, bonus: "ไม่รับโบนัส", type: "ตลอดชีพ", amount: num(t.deposit) },
+        play: { enabled: num(t.play) > 0, bonus: "ไม่รับโบนัส", type: "ตลอดชีพ", amount: num(t.play) },
+        loss: { enabled: num(t.loss) > 0, bonus: "ไม่รับโบนัส", type: "แบบเดือน", amount: num(t.loss) },
+      };
+    });
+  }
+  // blueprint ranking rows -> config tiers
+  function rowsToTiers(rows){
+    return (rows || []).map(function(r, i){
+      return {
+        id: r.id || (i + 1),
+        name: r.name,
+        deposit: num(r.deposit && r.deposit.amount),
+        play: num(r.play && r.play.amount),
+        loss: num(r.loss && r.loss.amount),
+      };
+    });
+  }
+
+  async function loadRankingConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/activity-configs/ranking", { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success && payload.data && payload.data.value && Array.isArray(payload.data.value.tiers)) {
+        if (typeof getRankingState === "function") {
+          getRankingState().rows = tiersToRows(payload.data.value.tiers);
+          getRankingState().liveLoaded = true;
+          if (typeof appState !== "undefined" && appState.currentPage === "service-ranking" && typeof renderPage === "function") renderPage();
+        }
+      }
+    } catch (_e) { /* keep blueprint mock */ }
+  }
+
+  async function saveRankingConfig(){
+    if (typeof getRankingState !== "function") return;
+    var tiers = rowsToTiers(getRankingState().rows);
+    if (!tiers.length) return;
+    try {
+      var res = await fetch("/admin/activity-configs/ranking", {
+        method: "PUT",
+        headers: headers(),
+        body: JSON.stringify({ value: { tiers: tiers }, reason: "save from backoffice ranking settings" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success) {
+        if (typeof showToast === "function") showToast("บันทึกระดับ VIP ลงระบบจริงแล้ว");
+      }
+    } catch (_e) { /* ignore */ }
+  }
+
+  document.addEventListener("click", function(event){
+    if (!event.target.closest) return;
+    // Persist after the blueprint updates its rows (save / delete / reset).
+    if (event.target.closest("[data-ranking-form-save]") || event.target.closest("[data-ranking-confirm]")) {
+      setTimeout(saveRankingConfig, 80);
+    }
+    var nav = event.target.closest('[data-page="service-ranking"]');
+    if (nav) setTimeout(loadRankingConfig, 400);
+  });
+  function schedule(){ setTimeout(loadRankingConfig, 950); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule);
+  else schedule();
+})();
+
+/* =====================================================================
+ * Real Activity Config wiring for the "เช็คอิน" backoffice page.
+ * Loads /admin/activity-configs/checkin into the blueprint serviceCheckin
+ * state and saves edits back via PUT. Member endpoints read the same config.
+ * ===================================================================== */
+(function wireRealCheckinConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+
+  // Map stored config value -> blueprint form/config fields (all fields).
+  function applyConfigToState(cfg){
+    if (typeof getCheckinState !== "function") return;
+    var st = getCheckinState();
+    var v = (cfg && cfg.value) || {};
+    var fields = ["name", "credit", "hold", "turn", "turnMethod", "depositType", "calcFrom", "minDeposit", "receiveMode", "monthlyLimit", "everyDays", "provider", "rules"];
+    fields.forEach(function(k){
+      if (v[k] !== undefined && v[k] !== null) {
+        st.config[k] = String(v[k]);
+        st.form[k] = String(v[k]);
+      }
+    });
+    if (Array.isArray(v.games)) { st.config.games = v.games.slice(); st.form.games = v.games.slice(); }
+    st.config.enabled = cfg.enabled !== false;
+    st.form.enabled = st.config.enabled;
+    st.liveLoaded = true;
+  }
+
+  async function loadCheckinConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/activity-configs/checkin", { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) {
+        applyConfigToState(payload.data);
+        if (typeof appState !== "undefined" && appState.currentPage === "service-checkin" && typeof renderPage === "function") renderPage();
+      }
+    } catch (_e) { /* keep blueprint defaults */ }
+  }
+
+  async function saveCheckinConfig(){
+    if (typeof getCheckinState !== "function") return;
+    var st = getCheckinState();
+    var num = function(x, d){ var n = Number(x); return Number.isFinite(n) ? n : d; };
+    var value = {
+      name: st.config.name,
+      credit: num(st.config.credit, 60),
+      hold: num(st.config.hold, 600),
+      turn: num(st.config.turn, 1),
+      turnMethod: st.config.turnMethod,
+      depositType: st.config.depositType,
+      calcFrom: st.config.calcFrom,
+      minDeposit: num(st.config.minDeposit, 100),
+      receiveMode: st.config.receiveMode,
+      monthlyLimit: num(st.config.monthlyLimit, 10),
+      everyDays: num(st.config.everyDays, 4),
+      provider: st.config.provider,
+      games: Array.isArray(st.config.games) ? st.config.games : [],
+      rules: st.config.rules,
+    };
+    try {
+      var res = await fetch("/admin/activity-configs/checkin", {
+        method: "PUT",
+        headers: headers(),
+        body: JSON.stringify({ enabled: st.config.enabled !== false, value: value, reason: "save from backoffice checkin settings" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success) {
+        if (typeof showToast === "function") showToast("บันทึกตั้งค่าเช็คอินสำเร็จ (บันทึกลงระบบจริง)");
+      } else {
+        if (typeof showToast === "function") showToast("บันทึกไม่สำเร็จ", "error");
+      }
+    } catch (_e) {
+      if (typeof showToast === "function") showToast("เชื่อมต่อไม่ได้", "error");
+    }
+  }
+
+  // Intercept the blueprint save buttons (capture phase) to persist to the API.
+  document.addEventListener("click", function(event){
+    if (!event.target.closest) return;
+    if (event.target.closest("[data-checkin-save]") || event.target.closest("[data-checkin-page-save]")) {
+      // Let the blueprint update its state first, then persist.
+      setTimeout(saveCheckinConfig, 50);
+    }
+    var nav = event.target.closest('[data-page="service-checkin"]');
+    if (nav) setTimeout(loadCheckinConfig, 400);
+  });
+
+  function schedule(){ setTimeout(loadCheckinConfig, 900); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule);
+  else schedule();
+})();
+
+/* =====================================================================
+ * Real Game Catalog wiring for the "ตั้งค่าเกมส์" page.
+ * Loads live games from GET /admin/games, maps them into the existing
+ * settings-games category/provider structure, and sends real toggle
+ * updates to PUT /admin/games/:id/status. This keeps the blueprint UI
+ * intact while making the enable/disable switches actually work.
+ * ===================================================================== */
+(function wireRealGameCatalog(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  // Map DB category -> the settings-games sidebar category label.
+  var CATEGORY_MAP = { slot:"SLOT", live:"CASINO", fishing:"FISHING", card:"TABLE", lotto:"KENO", other:"SLOT" };
+
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+
+  // Build the settings-games `categories` object from live games.
+  function buildCategories(games){
+    var cats = { FISHING:[], CASINO:[], SLOT:[], KENO:[], TABLE:[], WHEEL:[], SPORT:[] };
+    var providerIndex = {}; // key: catLabel|providerCode -> provider object
+    games.forEach(function(g){
+      var catLabel = CATEGORY_MAP[String(g.category||"other").toLowerCase()] || "SLOT";
+      var key = catLabel + "|" + g.providerCode;
+      var provider = providerIndex[key];
+      if (!provider){
+        provider = {
+          id: "live-" + catLabel.toLowerCase() + "-" + String(g.providerCode).toLowerCase(),
+          name: g.providerName || g.providerCode,
+          code: g.providerCode,
+          category: catLabel,
+          enabled: true,
+          popular: false,
+          tags: { activity:false, hot:false, new:false },
+          games: [],
+        };
+        providerIndex[key] = provider;
+        (cats[catLabel] || (cats[catLabel]=[])).push(provider);
+      }
+      provider.games.push({
+        id: g.id,                    // real DB id (used for API toggle)
+        gameCode: g.code,
+        name: g.name,
+        enabled: g.status === "active",
+        provider: provider.name,
+        category: catLabel,
+        rtp: "96.00%",
+        badge: "Hot",
+        isNew: false, isRecommended: false, isHot: false, selected: false, image: "",
+      });
+    });
+    // A provider is considered enabled if it has at least one active game.
+    Object.keys(providerIndex).forEach(function(k){
+      var p = providerIndex[k];
+      p.enabled = p.games.some(function(x){ return x.enabled; });
+    });
+    return cats;
+  }
+
+  async function loadLiveGames(){
+    if (!token()) return; // only when an admin is logged in
+    try {
+      var res = await fetch("/admin/games", { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (!payload || !payload.success || !payload.data) return;
+      var cats = buildCategories(payload.data.games || []);
+      // Inject into the live settings-games state if the page has initialised it.
+      if (typeof getSettingsGamesState === "function"){
+        var state = getSettingsGamesState();
+        state.categories = cats;
+        state.liveLoaded = true;
+        // Refresh view if we're currently on the games settings page.
+        if (typeof appState !== "undefined" && appState.currentPage === "settings-games" && typeof renderPage === "function"){
+          renderPage();
+        }
+      }
+    } catch (_e) { /* keep blueprint mock on failure */ }
+  }
+
+  async function toggleGame(gameId, nextEnabled){
+    var res = await fetch("/admin/games/" + encodeURIComponent(gameId) + "/status", {
+      method: "PUT",
+      headers: Object.assign({ "Content-Type":"application/json" }, headers()),
+      body: JSON.stringify({ status: nextEnabled ? "active" : "disabled", reason: "toggle from settings-games" }),
+    });
+    if (!res.ok) throw new Error("update failed");
+    return res.json();
+  }
+
+  // Intercept game toggle clicks on the settings-games page (capture phase,
+  // runs before the blueprint mock handler) and send a real API update.
+  document.addEventListener("click", function(event){
+    var gameToggle = event.target.closest && event.target.closest("[data-settings-games-game-toggle]");
+    if (!gameToggle) return;
+    if (typeof getSettingsGamesState !== "function") return;
+    var state = getSettingsGamesState();
+    if (!state.liveLoaded) return; // only handle when live data is active
+    var gameId = gameToggle.getAttribute("data-settings-games-game-toggle");
+    // Find the game in the live state to know its current status.
+    var found = null;
+    Object.keys(state.categories || {}).forEach(function(cat){
+      (state.categories[cat] || []).forEach(function(p){
+        (p.games || []).forEach(function(gm){ if (gm.id === gameId) found = gm; });
+      });
+    });
+    if (!found) return;
+    var next = !found.enabled;
+    toggleGame(gameId, next).then(function(){
+      found.enabled = next;
+      if (typeof showToast === "function") showToast(next ? "เปิดเกมแล้ว" : "ปิดเกมแล้ว");
+      if (typeof renderPage === "function") renderPage();
+    }).catch(function(){
+      if (typeof showToast === "function") showToast("อัปเดตเกมไม่สำเร็จ", "error");
+    });
+  }, true);
+
+  // Load live games shortly after boot and whenever the admin logs in.
+  function scheduleLoad(){ setTimeout(loadLiveGames, 800); }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scheduleLoad);
+  } else {
+    scheduleLoad();
+  }
+  // Re-load when navigating to the games settings page.
+  document.addEventListener("click", function(event){
+    var nav = event.target.closest && event.target.closest('[data-page="settings-games"]');
+    if (nav) setTimeout(loadLiveGames, 400);
+  });
+})();
+

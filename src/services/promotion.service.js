@@ -135,8 +135,81 @@ async function claimPromotion(userId, siteId, promotionId) {
   }
 }
 
+// ---- Admin promotion CRUD (local/mock, guarded by permission + audit) ----
+
+const PROMOTION_SELECT = {
+  id: true, title: true, type: true, minDeposit: true, maxDeposit: true,
+  bonusType: true, bonusValue: true, turnoverMultiplier: true, maxWithdraw: true,
+  status: true, startAt: true, endAt: true, createdAt: true, updatedAt: true,
+};
+
+function nullableDecimal(value) {
+  if (value === undefined || value === null || value === "") return null;
+  return toDecimal(value);
+}
+
+function nullableDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function buildPromotionData(input) {
+  const data = {
+    title: input.title,
+    type: input.type || "deposit",
+    bonusType: input.bonusType || "percent",
+    status: input.status || "active",
+  };
+  if (input.minDeposit !== undefined) data.minDeposit = nullableDecimal(input.minDeposit);
+  if (input.maxDeposit !== undefined) data.maxDeposit = nullableDecimal(input.maxDeposit);
+  if (input.bonusValue !== undefined) data.bonusValue = nullableDecimal(input.bonusValue);
+  if (input.turnoverMultiplier !== undefined) data.turnoverMultiplier = toDecimal(input.turnoverMultiplier || "0.00");
+  if (input.maxWithdraw !== undefined) data.maxWithdraw = nullableDecimal(input.maxWithdraw);
+  if (input.startAt !== undefined) data.startAt = nullableDate(input.startAt);
+  if (input.endAt !== undefined) data.endAt = nullableDate(input.endAt);
+  return data;
+}
+
+async function createPromotion(siteId, input) {
+  const data = buildPromotionData(input);
+  return prisma.promotion.create({
+    data: { ...data, siteId },
+    select: PROMOTION_SELECT,
+  });
+}
+
+async function getPromotion(siteId, id) {
+  return prisma.promotion.findFirst({ where: { id, siteId }, select: PROMOTION_SELECT });
+}
+
+async function updatePromotion(siteId, id, input) {
+  const existing = await prisma.promotion.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("Promotion not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  const data = buildPromotionData({ ...existing, ...input });
+  return prisma.promotion.update({ where: { id }, data, select: PROMOTION_SELECT });
+}
+
+async function setPromotionStatus(siteId, id, status) {
+  const existing = await prisma.promotion.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("Promotion not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  return prisma.promotion.update({ where: { id }, data: { status }, select: PROMOTION_SELECT });
+}
+
 module.exports = {
   listPromotions,
   listAdminPromotionConfigs,
   claimPromotion,
+  createPromotion,
+  getPromotion,
+  updatePromotion,
+  setPromotionStatus,
 };

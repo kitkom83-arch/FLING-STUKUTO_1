@@ -1,0 +1,123 @@
+"use strict";
+
+const prisma = require("../config/prisma");
+
+// Central activity configuration store. Admin writes config; member reads it.
+// Each activity has a key and a JSON value. Defaults mirror the blueprint
+// backoffice fields so behaviour is consistent before an admin edits anything.
+
+const DEFAULTS = {
+  // Deposit-gated streak check-in: deposit >= minDeposit each day, complete
+  // everyDays consecutive days, then receive `credit` THB (with turnover/hold).
+  // Mirrors the blueprint backoffice "เช็คอิน" settings exactly.
+  checkin: {
+    enabled: true,
+    name: "เช็คอินประจำวัน",
+    credit: 60, // THB reward when the streak completes
+    hold: 600, // max withdraw hold (อั้นถอน)
+    turn: 1, // turnover multiplier
+    turnMethod: "เทิร์นโอเวอร์",
+    depositType: "ไม่รับโบนัส",
+    calcFrom: "ยอดฝาก",
+    minDeposit: 100, // minimum deposit per qualifying day
+    receiveMode: "รับภายในวันนี้",
+    monthlyLimit: 10, // max completions per month
+    everyDays: 4, // consecutive qualifying days to complete
+    creditReceiveEnabled: true,
+    cashReceiveEnabled: false,
+    games: ["SLOT", "FISHING"],
+    provider: "155.io",
+    rules:
+      "📘 ระบบเช็คอิน รับเครดิตฟรีทุกวัน\nเข้าเล่นต่อเนื่องฝากขั้นต่ำ 100 บาท\nฝากแบบไม่รับโปร ครบ 4 วัน รับโบนัสฟรี 60 บาททันที",
+  },
+  free_credit: {
+    enabled: true,
+    name: "เครดิตฟรีรายวัน",
+    amount: 5, // THB per day
+    dailyLimit: 1,
+  },
+  // VIP tier system. Members are placed into a tier based on lifetime/monthly
+  // deposit, turnover (play) and loss thresholds. Highest matched tier wins.
+  ranking: {
+    enabled: true,
+    name: "ระบบแรงกิ้ง VIP",
+    tiers: [
+      { id: 1, name: "Supreme", deposit: 1000000, play: 5000000, loss: 0 },
+      { id: 2, name: "Diamond", deposit: 500000, play: 2500000, loss: 0 },
+      { id: 3, name: "Platinum", deposit: 100000, play: 750000, loss: 0 },
+      { id: 4, name: "Gold", deposit: 10000, play: 150000, loss: 5000 },
+      { id: 5, name: "Silver", deposit: 5000, play: 80000, loss: 3000 },
+      { id: 6, name: "Bronze", deposit: 1000, play: 0, loss: 1000 },
+      { id: 7, name: "Starter", deposit: 300, play: 0, loss: 0 },
+    ],
+  },
+  // Point-reward activities (กิจกรรมแจกแต้ม). Each row grants points/diamonds
+  // on an interval (minutes). Members claim when the interval has elapsed.
+  point_rewards: {
+    enabled: true,
+    name: "กิจกรรมแจกแต้ม",
+    rows: [
+      { id: 1, name: "รับเพชร", rewardType: "diamond", amount: 10, intervalMinutes: 30 },
+      { id: 2, name: "โบนัสล็อกอินรายวัน", rewardType: "point", amount: 20, intervalMinutes: 1440 },
+    ],
+  },
+  // Help / contact links shown in the member footer strip. Each item is
+  // admin-editable: label + action type (link | embed | image | text | modal).
+  //  - link:  opens `url` in a new tab (e.g. LINE / Telegram / external page)
+  //  - image: opens `url` as an image link
+  //  - embed: shows raw `html` inside a modal (iframe / embedded content)
+  //  - text:  shows `text` content inside a modal
+  //  - modal: internal action (contact form etc.)
+  help_links: {
+    enabled: true,
+    name: "เมนูช่วยเหลือ / ลิงก์ติดต่อ",
+    items: [
+      { id: 1, label: "บริการ 24 ชม.", type: "text", text: "ทีมงานพร้อมให้บริการตลอด 24 ชั่วโมง", url: "", html: "" },
+      { id: 2, label: "วิธีสมัครสมาชิก", type: "text", text: "กดปุ่มสมัครสมาชิก กรอกเบอร์โทรและรหัสผ่าน", url: "", html: "" },
+      { id: 3, label: "วิธีฝากถอน", type: "text", text: "เข้าเมนูฝาก-ถอน ทำรายการตามขั้นตอน", url: "", html: "" },
+      { id: 4, label: "ติดต่อแอดมิน", type: "modal", text: "", url: "", html: "" },
+      { id: 5, label: "LINE", type: "link", text: "", url: "https://line.me/", html: "" },
+      { id: 6, label: "Telegram", type: "link", text: "", url: "https://telegram.org/", html: "" },
+    ],
+  },
+};
+
+function defaultFor(key) {
+  return DEFAULTS[key] ? JSON.parse(JSON.stringify(DEFAULTS[key])) : {};
+}
+
+// Read a config for a site, falling back to defaults (and persisting the
+// default row so the admin UI has something to edit).
+async function get(siteId, key) {
+  let row = await prisma.activityConfig.findUnique({
+    where: { siteId_key: { siteId, key } },
+  });
+  if (!row) {
+    const value = defaultFor(key);
+    row = await prisma.activityConfig.create({
+      data: { siteId, key, enabled: value.enabled !== false, value },
+    });
+  }
+  return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
+}
+
+async function set(siteId, key, { enabled, value }) {
+  const current = await get(siteId, key);
+  const nextValue = value && typeof value === "object" ? { ...current.value, ...value } : current.value;
+  const nextEnabled = typeof enabled === "boolean" ? enabled : current.enabled;
+  const row = await prisma.activityConfig.upsert({
+    where: { siteId_key: { siteId, key } },
+    update: { enabled: nextEnabled, value: nextValue },
+    create: { siteId, key, enabled: nextEnabled, value: nextValue },
+  });
+  return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
+}
+
+async function list(siteId) {
+  const keys = Object.keys(DEFAULTS);
+  const out = [];
+  for (const key of keys) out.push(await get(siteId, key));
+  return out;
+}
+
+module.exports = { get, set, list, DEFAULTS, defaultFor };
