@@ -245,12 +245,28 @@ async function settleLive(req, res) {
     // Nothing to settle in mock mode; return zero so the client can proceed.
     return success(res, { returned: "0.00", live: false });
   }
-  const result = await oroplayLiveGame.settleLiveGame({
-    user: req.user,
-    siteId: req.siteId,
-    siteCode: req.siteCode,
-  });
-  return success(res, { ...result, live: true });
+  try {
+    const result = await oroplayLiveGame.settleLiveGame({
+      user: req.user,
+      siteId: req.siteId,
+      siteCode: req.siteCode,
+    });
+    return success(res, { ...result, live: true });
+  } catch (error) {
+    // Money-critical endpoint: never surface a raw 500 that could hide a
+    // partial state. Log the real cause and return a soft, retryable result so
+    // the seamless auto-settle keeps working and the member can retry.
+    // The credit itself is never lost — it stays in OroPlay until a later
+    // settle succeeds (settleLiveGame only credits what actually left OroPlay).
+    // eslint-disable-next-line no-console
+    console.error("[settleLive] settle failed:", error && (error.stack || error.message));
+    return success(res, {
+      returned: "0.00",
+      live: true,
+      pending: true,
+      message: error && error.message ? error.message : "settle retry",
+    });
+  }
 }
 
 async function playMockRound(req, res) {
