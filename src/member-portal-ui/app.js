@@ -25,7 +25,7 @@ const DEMO_MEMBER_PROFILE = {
   ranking: "นางเงือกสาว",
   rank: "นางเงือกสาว",
   points: 47,
-  balance: 11.09
+  balance: 0
 };
 function stripSensitiveData(value) {
   if (Array.isArray(value)) return value.map(stripSensitiveData);
@@ -151,7 +151,7 @@ const mock = {
     { name: "Royal Pok Deng", category: "ป๊อกเด้ง", provider: "JOKER", badge: "โต๊ะฮิต", bg: "linear-gradient(145deg, #402116, #c08a2a)" }
   ],
   depositWithdrawData: {
-    balance: 11.09,
+    balance: 0,
     withdrawMin: 20,
     bank: "BIO",
     promotions: ["ไม่รับโปรโมชั่น", "สมาชิกใหม่", "ฝากครั้งแรกของวัน", "1 รับ 50"],
