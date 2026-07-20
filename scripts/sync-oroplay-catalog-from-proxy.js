@@ -172,6 +172,41 @@ async function main() {
   console.log(`Games updated:     ${updatedGames}`);
   console.log(`Games in DB now:   ${total}`);
 
+  // Ensure every vendor has an active SiteGameProviderConfig for the site so
+  // members can launch games (requireActiveProvider checks this table).
+  const site = await prisma.site.findFirst({ where: { code: SITE_CODE } });
+  if (site) {
+    let cfgCreated = 0;
+    let cfgActivated = 0;
+    for (const [vendorCode, providerId] of providerIdByCode.entries()) {
+      const prov = await prisma.gameProvider.findUnique({ where: { id: providerId } });
+      const existing = await prisma.siteGameProviderConfig.findUnique({
+        where: { siteId_providerCode: { siteId: site.id, providerCode: vendorCode } },
+      });
+      if (!existing) {
+        await prisma.siteGameProviderConfig.create({
+          data: {
+            siteId: site.id,
+            providerCode: vendorCode,
+            displayName: (prov && prov.name) || vendorCode,
+            status: "active",
+            walletMode: "transfer",
+          },
+        });
+        cfgCreated += 1;
+      } else if (existing.status !== "active") {
+        await prisma.siteGameProviderConfig.update({
+          where: { id: existing.id },
+          data: { status: "active" },
+        });
+        cfgActivated += 1;
+      }
+    }
+    console.log(`Site provider configs: created ${cfgCreated}, reactivated ${cfgActivated} (site ${SITE_CODE}).`);
+  } else {
+    console.log(`WARN: site ${SITE_CODE} not found; skipped provider config sync.`);
+  }
+
   await prisma.$disconnect();
 }
 
