@@ -48,9 +48,41 @@ function client() {
   return sharedClient;
 }
 
-async function token() {
-  const result = await client().createToken();
-  return result.token;
+// Cache the OroPlay token so we don't hit auth/createtoken on every call.
+// The token is long-lived; we refresh it after TOKEN_TTL_MS or on demand.
+let cachedToken = null;
+let cachedTokenAt = 0;
+const TOKEN_TTL_MS = 20 * 60 * 1000; // 20 minutes
+
+async function createTokenWithRetry(attempts = 3) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const result = await client().createToken();
+      if (result && result.token) return result.token;
+      lastErr = new Error("Empty token from OroPlay");
+    } catch (err) {
+      lastErr = err;
+    }
+    // brief backoff before retrying
+    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  throw lastErr || new Error("createToken failed");
+}
+
+async function token(forceRefresh = false) {
+  const fresh = cachedToken && Date.now() - cachedTokenAt < TOKEN_TTL_MS;
+  if (fresh && !forceRefresh) return cachedToken;
+  cachedToken = await createTokenWithRetry();
+  cachedTokenAt = Date.now();
+  return cachedToken;
+}
+
+// Invalidate the cached token (e.g. after an auth error) so the next call
+// fetches a fresh one.
+function clearToken() {
+  cachedToken = null;
+  cachedTokenAt = 0;
 }
 
 /**
@@ -124,11 +156,25 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     throw error;
   }
   const playerCode = playerCodeFor(user, siteCode);
-  const tok = await token();
   const player = { username: playerCode };
 
-  // Read the current OroPlay balance first.
-  const balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
+  // Get a token (cached + retried). If the cached one is stale, force a refresh.
+  let tok;
+  try {
+    tok = await token();
+  } catch (_e) {
+    clearToken();
+    tok = await token(true);
+  }
+
+  // Read the current OroPlay balance first. If it fails on an auth issue, try
+  // once more with a freshly minted token before giving up.
+  let balanceResult = await client().getUserBalance(tok, player).catch(() => null);
+  if (balanceResult == null) {
+    clearToken();
+    tok = await token(true).catch(() => tok);
+    balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
+  }
   const oroBalance = toDecimal(balanceResult.balance || "0.00");
 
   // Nothing parked in OroPlay -> nothing to settle. Skip turnover accrual too so
