@@ -5,6 +5,7 @@ const MockGameProviderAdapter = require("../adapters/game/MockGameProviderAdapte
 const OroplayTestGameProviderAdapter = require("../adapters/game/OroplayTestGameProviderAdapter");
 const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/OroplayProductionReadOnlyCatalogAdapter");
 const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
+const oroplayLiveGame = require("../services/oroplayLiveGame.service");
 
 const adapter = new MockGameProviderAdapter();
 let productionReadOnlyAdapter = null;
@@ -106,12 +107,14 @@ async function listDbCatalog() {
 }
 
 async function catalog(_req, res) {
-  // Production read-only / OroPlay test modes still use their adapters.
-  if (usingProductionReadOnlyCatalog() || usingOroplayTest()) {
+  // Production read-only catalog mode uses its dedicated adapter.
+  if (usingProductionReadOnlyCatalog()) {
     const games = await memberGameAdapter().listCatalog();
     return success(res, games.map(safeCatalogGame));
   }
-  // Default local/mock mode reads the DB-backed catalog managed by the admin backoffice.
+  // Everywhere else (including live transfer mode) the catalog source of truth
+  // is the DB, which already holds the synced OroPlay games. This keeps the full
+  // 3000+ game catalog visible even when OROPLAY_ENABLED=1 for live launches.
   const games = await listDbCatalog();
   return success(res, games.map(safeCatalogGame));
 }
@@ -147,6 +150,42 @@ async function controlledLaunch(req, res) {
 }
 async function launch(req, res) {
   const data = publicLaunchSchema.parse(req.body);
+
+  // --- REAL OroPlay launch (transfer wallet -> OroPlay -> real game URL) ---
+  if (oroplayLiveGame.liveLaunchEnabled()) {
+    await requireActiveProvider(req.siteId, data.vendorCode);
+    // Confirm the game exists in the DB catalog.
+    const dbGame = await prisma.game.findUnique({
+      where: { providerCode_code: { providerCode: data.vendorCode, code: data.gameCode } },
+    });
+    if (!dbGame) {
+      const error = new Error("Game is not available");
+      error.statusCode = 404;
+      throw error;
+    }
+    if (dbGame.status === "maintenance") {
+      const error = new Error("Game is temporarily under maintenance");
+      error.statusCode = 409;
+      throw error;
+    }
+    const result = await oroplayLiveGame.launchLiveGame({
+      user: req.user,
+      siteId: req.siteId,
+      siteCode: req.siteCode,
+      vendorCode: data.vendorCode,
+      gameCode: dbGame.code,
+      gameName: dbGame.name,
+      language: data.language,
+    });
+    return success(res, {
+      launchUrl: result.launchUrl,
+      openMode: "new-tab",
+      live: true,
+      transferred: result.transferred,
+    });
+  }
+
+  // --- Mock / read-only paths below ---
   if (usingProductionReadOnlyCatalog()) {
     const error = new Error("Game launch is disabled in production read-only catalog mode");
     error.statusCode = 403;
@@ -201,6 +240,19 @@ async function transferOutMock(req, res) {
   return success(res, await adapter.transferOut(req.user, data.amount, data.provider, req.siteId));
 }
 
+async function settleLive(req, res) {
+  if (!oroplayLiveGame.liveLaunchEnabled()) {
+    // Nothing to settle in mock mode; return zero so the client can proceed.
+    return success(res, { returned: "0.00", live: false });
+  }
+  const result = await oroplayLiveGame.settleLiveGame({
+    user: req.user,
+    siteId: req.siteId,
+    siteCode: req.siteCode,
+  });
+  return success(res, { ...result, live: true });
+}
+
 async function playMockRound(req, res) {
   const data = playMockSchema.parse(req.body);
   await requireActiveProvider(req.siteId, data.provider);
@@ -252,6 +304,7 @@ module.exports = {
   controlledLaunchStatus,
   controlledLaunch,
   launch,
+  settleLive,
   launchMock,
   balanceMock,
   transferInMock,

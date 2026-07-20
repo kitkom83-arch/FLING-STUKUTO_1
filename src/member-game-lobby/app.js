@@ -45,13 +45,13 @@
 
   async function requestLocalMockLaunch(game, button) {
     const token = memberToken();
-    if (!token || !isLocalMockGame(game)) {
-      setStatus("เข้าสู่ระบบที่ Member Portal ก่อนเปิด Local Mock", "error");
+    if (!token) {
+      setStatus("เข้าสู่ระบบที่ Member Portal ก่อนเปิดเกม", "error");
       return;
     }
 
     button.disabled = true;
-    setStatus("กำลังเปิด Local Mock...", "info");
+    setStatus("กำลังเปิดเกม...", "info");
     try {
       const response = await fetch("/api/games/launch", {
         method: "POST",
@@ -64,13 +64,22 @@
         body: JSON.stringify({ vendorCode: game.vendorCode, gameCode: game.gameCode, language: "th" }),
       });
       const payload = await response.json().catch(() => ({}));
-      const launchUrl = String(payload?.data?.launchUrl || "").trim();
-      if (!response.ok || !payload.success || !launchUrl.startsWith("/mock-game")) {
-        throw new Error("Local Mock launch is unavailable.");
+      const data = payload && payload.data ? payload.data : {};
+      const launchUrl = String(data.launchUrl || "").trim();
+      if (!response.ok || !payload.success || !launchUrl) {
+        throw new Error("Launch is unavailable.");
       }
-      window.location.assign(launchUrl);
+      if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
+        // Real OroPlay game: open the real game in a new tab.
+        setStatus("เปิดเกมจริงในแท็บใหม่แล้ว" + (data.transferred ? ` · โอนเข้าเกม ฿${data.transferred}` : ""), "success");
+        window.open(launchUrl, "_blank", "noopener");
+        button.disabled = false;
+      } else {
+        // Local mock game (same-tab).
+        window.location.assign(launchUrl);
+      }
     } catch (_error) {
-      setStatus("ไม่สามารถเปิด Local Mock ได้", "error");
+      setStatus("ไม่สามารถเปิดเกมได้", "error");
       button.disabled = false;
     }
   }

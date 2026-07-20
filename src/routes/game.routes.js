@@ -17,6 +17,7 @@ router.post(
   asyncHandler(gameController.controlledLaunch)
 );
 router.post("/games/launch", auth, asyncHandler(gameController.launch));
+router.post("/games/settle", auth, asyncHandler(gameController.settleLive));
 
 router.get("/game/providers", auth, asyncHandler(gameController.providers));
 router.get("/game/providers/:provider/games", auth, asyncHandler(gameController.games));
