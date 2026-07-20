@@ -599,6 +599,7 @@ model Game {
   name         String
   category     String        @default("slot")
   status       String        @default("active")
+  thumbnail    String        @default("")
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   provider     GameProvider  @relation(fields: [providerId], references: [id])

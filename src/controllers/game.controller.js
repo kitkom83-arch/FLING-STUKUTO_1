@@ -97,7 +97,7 @@ async function listDbCatalog() {
     gameCode: game.code,
     gameName: game.name,
     provider: (game.provider && game.provider.name) || game.providerCode,
-    thumbnail: DEFAULT_GAME_THUMBNAIL,
+    thumbnail: game.thumbnail || DEFAULT_GAME_THUMBNAIL,
     category: game.category || "other",
     isNew: false,
     underMaintenance: game.status === "maintenance",

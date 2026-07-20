@@ -76,8 +76,11 @@ function normalize(game) {
   const gameCode = String(game.gameCode || game.game_code || game.code || "").trim();
   const gameName = String(game.gameName || game.game_name || game.name || gameCode).trim();
   const provider = String(game.provider || game.vendorName || vendorCode).trim();
+  const thumbnail = String(
+    game.thumbnail || game.thumbnailUrl || game.thumbnail_url || game.imageUrl || game.image_url || game.image || game.icon || ""
+  ).trim();
   const underMaintenance = game.underMaintenance === true;
-  return { vendorCode, gameCode, gameName, provider, underMaintenance };
+  return { vendorCode, gameCode, gameName, provider, thumbnail, underMaintenance };
 }
 
 async function main() {
@@ -140,10 +143,10 @@ async function main() {
     });
 
     if (existing) {
-      // Preserve operator status; only refresh name + category.
+      // Preserve operator status; only refresh name + category + thumbnail.
       await prisma.game.update({
         where: { id: existing.id },
-        data: { name: g.gameName, category, providerId, providerCode: g.vendorCode },
+        data: { name: g.gameName, category, providerId, providerCode: g.vendorCode, thumbnail: g.thumbnail || existing.thumbnail || "" },
       });
       updatedGames += 1;
     } else {
@@ -155,6 +158,7 @@ async function main() {
           name: g.gameName,
           category,
           status,
+          thumbnail: g.thumbnail || "",
         },
       });
       createdGames += 1;
