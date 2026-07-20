@@ -127,18 +127,21 @@ async function settleLiveGame({ user, siteId, siteCode }) {
   const tok = await token();
   const player = { username: playerCode };
 
-  // Accumulate real bet volume into any active turnover requirement.
-  const turnover = await accrueTurnoverFromHistory({ user, siteId, playerCode, tok }).catch(
-    (err) => ({ applied: "0.00", error: err && err.message })
-  );
-
-  // Read the current OroPlay balance, then withdraw all of it.
+  // Read the current OroPlay balance first.
   const balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
   const oroBalance = toDecimal(balanceResult.balance || "0.00");
 
+  // Nothing parked in OroPlay -> nothing to settle. Skip turnover accrual too so
+  // repeated auto-settle calls (on every wallet load) never double-count bets.
   if (oroBalance.lte(0)) {
-    return { returned: "0.00", turnover };
+    return { returned: "0.00", turnover: { applied: "0.00" } };
   }
+
+  // There IS credit to pull back, meaning a real play session just ended.
+  // Accrue the real bet volume into any active turnover requirement now.
+  const turnover = await accrueTurnoverFromHistory({ user, siteId, playerCode, tok }).catch(
+    (err) => ({ applied: "0.00", error: err && err.message })
+  );
 
   const withdrawResult = await client().withdrawAll(tok, player, oroBalance.toFixed(2));
   const returnedAmount = toDecimal(

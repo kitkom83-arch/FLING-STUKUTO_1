@@ -1070,8 +1070,33 @@ async function loadCurrentUser() {
   const data = await apiGet("/me");
   syncMemberToMock({ user: extractUserData(data) });
 }
+// Silently pull back any credit still sitting in OroPlay (e.g. the member
+// closed the game tab without pressing the settle button). This makes the
+// wallet feel seamless — the balance is always the real spendable amount,
+// the member never has to think about "moving credit". Safe & idempotent:
+// if there is nothing to settle the API returns 0.00 and nothing happens.
+let autoSettleInFlight = false;
+async function autoSettleLiveCredit() {
+  if (!state.loggedIn || autoSettleInFlight) return;
+  autoSettleInFlight = true;
+  try {
+    const data = await apiPost("/games/settle", {});
+    const returned = Number(data && data.returned) || 0;
+    // If we actually recovered credit, close any leftover playing modal.
+    if (returned > 0 && state.activeModal === "playing-live") {
+      state.liveGame = null;
+      closeModal();
+    }
+  } catch (_error) {
+    /* settle disabled (mock) or no live credit — ignore silently */
+  } finally {
+    autoSettleInFlight = false;
+  }
+}
 async function loadWallet() {
   if (!state.loggedIn) return;
+  // Always reconcile OroPlay credit back first so the shown balance is real.
+  await autoSettleLiveCredit();
   const data = await apiGet("/wallet");
   syncMemberToMock({ wallet: data.wallet || data });
   try {
@@ -2428,11 +2453,11 @@ function playingLiveModalHtml() {
     <div class="modal-body">
       <div class="pl-game-name">${text(g.name || "เกม")}</div>
       <div class="pl-game-prov">${text(g.provider || "")}</div>
-      <div class="pl-transfer">โอนเข้าเกม: <strong>฿${text(g.transferred || "0.00")}</strong></div>
-      <p class="pl-note">เล่นเกมในแท็บใหม่ที่เปิดขึ้น เมื่อเล่นเสร็จแล้วกดปุ่มด้านล่างเพื่อ<strong>ดึงเครดิตกลับเข้ากระเป๋า</strong></p>
+      <div class="pl-transfer">เครดิตในเกม: <strong>฿${text(g.transferred || "0.00")}</strong></div>
+      <p class="pl-note">เกมเปิดในแท็บใหม่แล้ว เล่นได้เลย 🎉<br/>ยอดเครดิตจะ<strong>อัปเดตกลับกระเป๋าอัตโนมัติ</strong>เมื่อกลับมาหน้านี้</p>
       <div class="pl-actions">
         <button class="pl-reopen" data-action="live-reopen">เปิดเกมอีกครั้ง</button>
-        <button class="pl-settle" data-action="live-settle" ${busy ? "disabled" : ""}>${busy ? "กำลังดึงเครดิตกลับ..." : "✅ ออกจากเกม / ดึงเครดิตกลับ"}</button>
+        <button class="pl-settle" data-action="live-settle" ${busy ? "disabled" : ""}>${busy ? "กำลังอัปเดตยอด..." : "✅ เล่นเสร็จแล้ว กลับหน้าหลัก"}</button>
       </div>
     </div>
   </div></div>`;
@@ -3417,4 +3442,17 @@ async function initApp() {
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();
 }
+
+// When the member returns to this tab (came back from the game tab), silently
+// pull any credit still parked in OroPlay back into the wallet and refresh.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.loggedIn) {
+    loadWallet().catch(() => {});
+  }
+});
+// Same when the window regains focus (e.g. closed the game popup).
+window.addEventListener("focus", () => {
+  if (state.loggedIn) loadWallet().catch(() => {});
+});
+
 initApp();
