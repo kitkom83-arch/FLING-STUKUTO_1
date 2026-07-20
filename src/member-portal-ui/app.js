@@ -820,8 +820,8 @@ async function loadCatalog(silent = false) {
 // already contains resolved real games (name/provider/thumbnail) from the API.
 async function loadFeaturedSections(silent = false) {
   try {
-    const res = await fetch("/api/site/featured-sections", {
-      headers: { Accept: "application/json", "X-Site-Code": siteCode },
+    const res = await fetch(`${API_BASE_URL}/site/featured-sections`, {
+      headers: { Accept: "application/json", "X-Site-Code": "PG77" },
     });
     const payload = await res.json().catch(() => null);
     if (payload && payload.success && payload.data) {
@@ -3249,6 +3249,8 @@ async function initApp() {
   loadPromotions(true);
   loadCatalog(true);
   loadHelpLinks();
-  loadFeaturedSections(true);
+  // Not silent: re-render the home once the admin-picked featured sections load
+  // so the home highlight rows reflect the admin's selection.
+  loadFeaturedSections();
 }
 initApp();

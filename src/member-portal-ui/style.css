@@ -11648,3 +11648,57 @@ html:has(body.home-v2-active) {
   .lobby-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .lobby-view-title h1 { font-size: 22px; }
 }
+
+/* ===== Real-thumbnail game cards (prettier) ===== */
+.home-v2-card-art.has-thumb {
+  min-height: 150px;
+  transition: transform 0.35s ease;
+}
+.home-v2-card:hover .home-v2-card-art.has-thumb {
+  transform: scale(1.06);
+}
+/* Dark gradient overlay so the provider chip + name stay readable on art. */
+.home-v2-card-art.has-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(3,11,18,0.05) 0%, rgba(3,11,18,0.12) 55%, rgba(3,11,18,0.78) 100%);
+  pointer-events: none;
+}
+.home-v2-card-art.has-thumb em {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 11px;
+  color: #e7ecf5;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+}
+.home-v2-card-art.has-thumb span {
+  z-index: 2;
+  background: linear-gradient(135deg, #ffd34d, #f2a33c);
+  color: #241202;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+/* Glow ring on hover */
+.home-v2-card:hover {
+  border-color: rgba(167,217,59,0.5) !important;
+  box-shadow: 0 16px 34px rgba(0,0,0,0.4), 0 0 0 1px rgba(167,217,59,0.25) !important;
+}
+/* Play button in card body */
+.home-v2-card-body button {
+  background: linear-gradient(135deg, #a7d93b, #7cb518);
+  color: #0b1120;
+  font-weight: 800;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 0;
+  width: 100%;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+}
+.home-v2-card-body button:hover { filter: brightness(1.08); }
+.home-v2-card-body button:active { transform: scale(0.97); }
