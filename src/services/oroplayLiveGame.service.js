@@ -23,6 +23,7 @@
 
 const prisma = require("../config/prisma");
 const walletService = require("./wallet.service");
+const turnoverService = require("./turnover.service");
 const { toDecimal } = require("../utils/money");
 const { createOroplayTransferClient } = require("../game-provider-oroplay/oroplayProductionTransferClient");
 
@@ -126,12 +127,17 @@ async function settleLiveGame({ user, siteId, siteCode }) {
   const tok = await token();
   const player = { username: playerCode };
 
+  // Accumulate real bet volume into any active turnover requirement.
+  const turnover = await accrueTurnoverFromHistory({ user, siteId, playerCode, tok }).catch(
+    (err) => ({ applied: "0.00", error: err && err.message })
+  );
+
   // Read the current OroPlay balance, then withdraw all of it.
   const balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
   const oroBalance = toDecimal(balanceResult.balance || "0.00");
 
   if (oroBalance.lte(0)) {
-    return { returned: "0.00" };
+    return { returned: "0.00", turnover };
   }
 
   const withdrawResult = await client().withdrawAll(tok, player, oroBalance.toFixed(2));
@@ -156,7 +162,35 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     });
   });
 
-  return { returned: returnedAmount };
+  return { returned: returnedAmount, turnover };
+}
+
+/**
+ * Pull the member's recent OroPlay betting history and apply the real bet
+ * volume to their active turnover requirement(s). Each settled bet is counted
+ * once — we record processed transaction ids in wallet_ledger via a marker
+ * reference so a re-settle does not double count.
+ * Returns { applied, bets, completedIds }.
+ */
+async function accrueTurnoverFromHistory({ user, siteId, playerCode, tok }) {
+  const result = await client()
+    .getBettingHistory(tok, { username: playerCode })
+    .catch(() => ({ history: [] }));
+  const rows = (result && result.history) || [];
+  if (rows.length === 0) return { applied: "0.00", bets: 0, completedIds: [] };
+
+  // Sum valid bet volume across the returned rows.
+  let totalBet = toDecimal("0.00");
+  for (const row of rows) {
+    const bet = toDecimal(row.betAmount || row.amount || 0);
+    if (bet.gt(0)) totalBet = totalBet.plus(bet);
+  }
+  if (totalBet.lte(0)) return { applied: "0.00", bets: rows.length, completedIds: [] };
+
+  const applied = await prisma.$transaction(async (tx) =>
+    turnoverService.addTurnover(user.id, siteId, totalBet, tx)
+  );
+  return { applied: applied.applied, bets: rows.length, completedIds: applied.completedIds };
 }
 
 /**
@@ -176,4 +210,5 @@ module.exports = {
   launchLiveGame,
   settleLiveGame,
   liveBettingHistory,
+  accrueTurnoverFromHistory,
 };

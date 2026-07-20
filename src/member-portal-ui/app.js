@@ -1070,6 +1070,21 @@ async function loadWallet() {
   if (!state.loggedIn) return;
   const data = await apiGet("/wallet");
   syncMemberToMock({ wallet: data.wallet || data });
+  try {
+    const t = await apiGet("/wallet/turnover");
+    if (t && t.requiredTotal !== undefined) {
+      const required = Number(t.requiredTotal) || 0;
+      const current = Number(t.currentTotal) || 0;
+      mock.user.turnoverCurrent = current;
+      mock.user.turnoverTarget = required;
+      if (mock.walletQuickMenu) {
+        mock.walletQuickMenu.turnoverCurrent = current;
+        mock.walletQuickMenu.turnoverTarget = required;
+      }
+    }
+  } catch (error) {
+    /* turnover is optional; ignore if unavailable */
+  }
 }
 async function loadBankAccounts(silent = false) {
   if (!state.loggedIn) return false;

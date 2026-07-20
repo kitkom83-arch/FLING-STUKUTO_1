@@ -4,6 +4,7 @@ const { transactionId } = require("../utils/ids");
 const { createWalletMovement, ensureWallet } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
+const turnoverService = require("./turnover.service");
 
 async function createWithdrawal(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
@@ -15,6 +16,9 @@ async function createWithdrawal(userId, siteId, data) {
     error.statusCode = 404;
     throw error;
   }
+
+  // Block withdrawals while the member still has unmet turnover requirements.
+  await turnoverService.assertWithdrawAllowed(userId, siteId);
 
   const wallet = await ensureWallet(userId, prisma, siteId);
   if (wallet.balance.lt(amount)) {

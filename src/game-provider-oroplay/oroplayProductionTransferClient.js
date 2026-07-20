@@ -454,6 +454,7 @@ function normalizeHistory(payload) {
     transactionId: String(firstDefined(row && row.transactionId, row && row.transaction_id, row && row.id, row && row.refId, row && row.referenceId) || "").trim(),
     gameCode: String(firstDefined(row && row.gameCode, row && row.game_code, row && row.code) || "").trim(),
     amount: Number(firstDefined(row && row.amount, row && row.betAmount, row && row.winAmount, row && row.transactionAmount, row && row.value) || 0),
+    betAmount: Number(firstDefined(row && row.betAmount, row && row.bet_amount, row && row.validBet, row && row.valid_bet, row && row.stake, row && row.turnover, row && row.amount) || 0),
     createdAt: String(firstDefined(row && row.createdAt, row && row.created_at, row && row.time, row && row.timestamp) || "").trim(),
     status: String(firstDefined(row && row.status, row && row.result) || "").trim(),
   }));
