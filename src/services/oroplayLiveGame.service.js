@@ -143,12 +143,48 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     (err) => ({ applied: "0.00", error: err && err.message })
   );
 
-  const withdrawResult = await client().withdrawAll(tok, player, oroBalance.toFixed(2));
-  const returnedAmount = toDecimal(
-    withdrawResult && withdrawResult.balance != null ? oroBalance : oroBalance
-  ).toFixed(2);
+  // Withdraw everything from OroPlay. This is the money-critical step: if the
+  // withdraw call errors we must NOT lose the member's credit. So we:
+  //   1. try withdrawAll,
+  //   2. re-read the OroPlay balance,
+  //   3. credit back whatever ACTUALLY left OroPlay (before minus after),
+  // which is safe against partial success, timeouts and double calls.
+  let withdrawError = null;
+  try {
+    await client().withdrawAll(tok, player, oroBalance.toFixed(2));
+  } catch (err) {
+    withdrawError = err;
+  }
 
-  // Credit the withdrawn amount back into our wallet.
+  // Verify how much actually left OroPlay by re-reading the balance.
+  const afterResult = await client().getUserBalance(tok, player).catch(() => null);
+  const afterBalance = afterResult ? toDecimal(afterResult.balance || "0.00") : null;
+
+  // Amount that truly left OroPlay = before - after (never negative).
+  // If we could not read the after-balance, fall back to the pre-withdraw
+  // balance only when the withdraw call itself did not error.
+  let leftOroplay;
+  if (afterBalance != null) {
+    leftOroplay = oroBalance.minus(afterBalance);
+    if (leftOroplay.lt(0)) leftOroplay = toDecimal("0.00");
+  } else {
+    leftOroplay = withdrawError ? toDecimal("0.00") : oroBalance;
+  }
+
+  // If nothing actually left OroPlay and the call errored, surface the error so
+  // the member can retry — but credit is still safe in OroPlay (not lost).
+  if (leftOroplay.lte(0)) {
+    if (withdrawError) {
+      const error = new Error("OroPlay ถอนเครดิตไม่สำเร็จ กรุณาลองใหม่อีกครั้ง (เครดิตยังอยู่ในเกม)");
+      error.statusCode = 502;
+      throw error;
+    }
+    return { returned: "0.00", turnover };
+  }
+
+  const returnedAmount = leftOroplay.toFixed(2);
+
+  // Credit the amount that actually left OroPlay back into our wallet.
   await prisma.$transaction(async (tx) => {
     await walletService.createWalletMovement({
       tx,
