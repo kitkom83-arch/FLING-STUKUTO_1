@@ -77,9 +77,17 @@ async function featuredSections(req, res) {
           };
         })
         .filter(Boolean);
-      return { id: s.id, name: s.name, icon: s.icon || "🎮", games: resolved };
+      return {
+        id: s.id,
+        name: s.name,
+        icon: s.icon || "🎮",
+        lobbyCategory: String(s.lobbyCategory || "").trim(),
+        games: resolved,
+      };
     })
-    .filter((s) => s.games.length > 0);
+    // Keep a section if it has games to show OR it has a lobby target so the
+    // member home can still render its "NEXT »" card into the full lobby.
+    .filter((s) => s.games.length > 0 || s.lobbyCategory);
 
   return success(res, { enabled: cfg.enabled !== false, sections: out });
 }

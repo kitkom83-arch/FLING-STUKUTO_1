@@ -95,16 +95,18 @@ const DEFAULTS = {
     ],
   },
   // Home featured game sections. Admin picks REAL games (vendorCode + gameCode)
-  // into each section; the member home renders these exact games.
+  // into each section; the member home renders these exact games. Each section
+  // also has a `lobbyCategory` so the "NEXT »" card can jump into the full
+  // lobby filtered to that category (empty = all games).
   featured_sections: {
     enabled: true,
     name: "หมวดเกมหน้าแรก",
     sections: [
-      { id: "hot", name: "เกมมาแรง", icon: "🔥", enabled: true, order: 1, games: [] },
-      { id: "best-payout", name: "แตกดีที่สุด", icon: "💸", enabled: true, order: 2, games: [] },
-      { id: "recommended", name: "แนะนำ", icon: "⭐", enabled: true, order: 3, games: [] },
-      { id: "new", name: "เกมใหม่", icon: "🆕", enabled: true, order: 4, games: [] },
-      { id: "popular", name: "ยอดนิยม", icon: "👑", enabled: true, order: 5, games: [] },
+      { id: "favorite", name: "เกมโปรด", icon: "⭐", enabled: true, order: 1, lobbyCategory: "", games: [] },
+      { id: "slot-hot", name: "สล็อตยอดฮิต", icon: "🎰", enabled: true, order: 2, lobbyCategory: "slot", games: [] },
+      { id: "casino", name: "คาสิโน", icon: "🎲", enabled: true, order: 3, lobbyCategory: "live", games: [] },
+      { id: "new", name: "เกมใหม่", icon: "🆕", enabled: true, order: 4, lobbyCategory: "", games: [] },
+      { id: "hot-break", name: "เกมแตก", icon: "💥", enabled: true, order: 5, lobbyCategory: "slot", games: [] },
     ],
   },
 };

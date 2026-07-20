@@ -1032,3 +1032,26 @@ body.modal-open{overflow:hidden}
 .ft-check{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:#f4c85d;color:#1a1206;display:grid;place-items:center;font-weight:800;font-style:normal;font-size:13px}
 .ft-game-name{font-size:12px;font-weight:700;color:#e7ecf5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ft-game-prov{font-size:11px;color:#8ea3b5}
+/* lobby note + picked list + add button */
+.ft-lobby-note{margin:4px 0 10px;font-size:12px;color:#9fb2c0}
+.ft-lobby-note b{color:#bfe6ff}
+.ft-picked-label{font-weight:700;color:#c4d2de;font-size:13px;margin-bottom:8px}
+.ft-picked-list{display:flex;flex-wrap:wrap;gap:8px;min-height:20px}
+.ft-chip small{color:#c9a24a;font-weight:500}
+.ft-add-btn{margin-top:12px;padding:12px 24px;border-radius:12px;border:2px dashed rgba(84,199,255,0.5);background:rgba(84,199,255,0.08);color:#bfe6ff;font-weight:800;font-size:15px;cursor:pointer;width:100%;transition:background .15s,border-color .15s}
+.ft-add-btn:hover{background:rgba(84,199,255,0.16);border-color:#54c7ff}
+/* add-game popup */
+.ft-modal-overlay{position:fixed;inset:0;background:rgba(6,10,20,0.72);backdrop-filter:blur(3px);display:grid;place-items:center;z-index:9999;padding:20px}
+.ft-modal{width:min(920px,96vw);max-height:88vh;display:flex;flex-direction:column;background:#101725;border:1px solid rgba(180,200,220,0.2);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.5)}
+.ft-modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid rgba(180,200,220,0.12);font-size:16px;color:#e7ecf5}
+.ft-modal-x{background:transparent;border:none;color:#9fb2c0;font-size:20px;cursor:pointer;padding:4px 10px;border-radius:8px}
+.ft-modal-x:hover{background:rgba(255,255,255,0.08);color:#fff}
+.ft-modal-provs{display:flex;gap:8px;overflow-x:auto;padding:14px 20px;border-bottom:1px solid rgba(180,200,220,0.1);flex-wrap:wrap}
+.ft-pick-prov{border:1px solid rgba(180,200,220,0.18);background:rgba(255,255,255,0.03);color:#c4d2de;padding:8px 16px;border-radius:999px;font-weight:700;cursor:pointer;white-space:nowrap;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.ft-pick-prov span{background:rgba(255,255,255,0.1);border-radius:999px;padding:1px 8px;font-size:11px;color:#9fb2c0}
+.ft-pick-prov.active{background:linear-gradient(135deg,#54c7ff,#2a7fe0);color:#04121f;border-color:transparent}
+.ft-pick-prov.active span{background:rgba(0,0,0,0.2);color:#04121f}
+.ft-modal-body{padding:16px 20px;overflow-y:auto;flex:1}
+.ft-pick-hint{color:#7d8ba0;font-style:italic;text-align:center;padding:40px 0}
+.ft-pick-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.ft-modal-foot{padding:14px 20px;border-top:1px solid rgba(180,200,220,0.12);display:flex;justify-content:flex-end}
