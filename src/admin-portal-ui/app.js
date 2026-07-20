@@ -10003,7 +10003,7 @@ function requireAdminLogin(){
 
   async function loadConfig(){
     try {
-      var res = await fetch("/admin/activity-configs/featured_sections", { headers: headers() });
+      var res = await fetch("/api/admin/activity-configs/featured_sections", { headers: headers() });
       var payload = await res.json();
       var value = payload && payload.data && payload.data.value ? payload.data.value : {};
       state.sections = Array.isArray(value.sections) ? value.sections : [];
@@ -10044,7 +10044,7 @@ function requireAdminLogin(){
     if (state.saving) return;
     state.saving = true; state.message = "กำลังบันทึก..."; renderPanel();
     try {
-      var res = await fetch("/admin/activity-configs/featured_sections", {
+      var res = await fetch("/api/admin/activity-configs/featured_sections", {
         method: "PUT", headers: headers(),
         body: JSON.stringify({ enabled: true, value: { sections: state.sections } })
       });
