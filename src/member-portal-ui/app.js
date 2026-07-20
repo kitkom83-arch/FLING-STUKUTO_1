@@ -109,10 +109,10 @@ const mock = {
     ranking: "นางเงือกสาว",
     level: "นางเงือกสาว",
     diamonds: 47,
-    creditDisplay: 11.09,
-    balance: 11.09,
-    commission: 0.09,
-    turnoverCurrent: 11.09,
+    creditDisplay: 0,
+    balance: 0,
+    commission: 0,
+    turnoverCurrent: 0,
     turnoverTarget: 20,
     promotion: "ไม่รับโปรโมชั่น"
   },
@@ -234,10 +234,10 @@ const mock = {
     cards: ["ยอดเล่น", "ยอดเสีย", "ยอดฝาก", "รับเครดิตฟรี", "สมาชิกแนะนำ"]
   },
   walletQuickMenu: {
-    balance: 11.09,
+    balance: 0,
     diamond: 47,
     promotionStatus: "ไม่รับโปร",
-    turnoverCurrent: 11.09,
+    turnoverCurrent: 0,
     turnoverTarget: 20,
     menuItems: [
       { id: "freeCredit", label: "เครดิตฟรี", icon: "🎁" },
