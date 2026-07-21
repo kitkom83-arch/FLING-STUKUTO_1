@@ -45,6 +45,13 @@ app.use(
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
         "img-src": ["'self'", "data:", "https:"],
+        // Allow the Telegram Login Widget: its script is loaded from
+        // telegram.org, it opens an auth popup/iframe on oauth.telegram.org,
+        // and it shows the user's profile photo from t.me / telegram cdn.
+        "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
+        "script-src-attr": ["'unsafe-inline'"], // widget uses data-onauth inline callback
+        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org"],
+        "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
       },
     },
   })

@@ -5,17 +5,23 @@ const { toDecimal } = require("../utils/money");
 
 function publicUser(user) {
   if (!user) return null;
+  // A social (Telegram) account is created without a real phone or bank account.
+  // It must complete its profile (real phone + bank) before it can deposit.
+  const isSocialPlaceholderPhone = String(user.phone || "").startsWith("tg:");
+  const hasBank = Array.isArray(user.bankAccounts) && user.bankAccounts.length > 0;
+  const needsProfile = isSocialPlaceholderPhone || (user.bankAccounts !== undefined && !hasBank);
   return {
     id: user.id,
     siteId: user.siteId,
     username: user.username,
-    phone: user.phone,
+    phone: isSocialPlaceholderPhone ? "" : user.phone,
     referralSource: user.referralSource,
     acceptBonus: user.acceptBonus,
     acceptTerms: user.acceptTerms,
     status: user.status,
     rank: user.rank,
     points: user.points,
+    needsProfile,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

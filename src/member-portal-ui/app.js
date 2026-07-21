@@ -1285,28 +1285,47 @@ function signupOtpRequired() {
 // Telegram's widget calls a global callback with the signed auth payload. We
 // forward that payload to the backend which verifies the HMAC with the bot
 // token and returns a member session.
-window.onTelegramAuth = async function (tgUser) {
-  addToast("กำลังยืนยัน Telegram...");
-  state.loading.telegramLogin = true;
+// Submit the complete-profile form (phone + bank) for a social account.
+async function submitCompleteProfile() {
+  const cp = state.completeProfile || {};
+  const phone = String(state.form.cpPhone || "").trim();
+  const bank = String(state.form.cpBank || "").trim();
+  const account = String(state.form.cpAccount || "").trim();
+  const name = String(state.form.cpName || "").trim();
+  const errs = {};
+  if (phone.length < 6) errs.cpPhone = "เบอร์โทรศัพท์ไม่ถูกต้อง";
+  if (!bank) errs.cpBank = "กรุณาเลือกธนาคาร";
+  if (!account) errs.cpAccount = "กรุณากรอกเลขบัญชี";
+  if (!name) errs.cpName = "กรุณากรอกชื่อบัญชี";
+  if (Object.keys(errs).length) { state.completeProfile = { ...cp, errors: errs }; render(); return; }
+  if (state.loading.completeProfile) return;
+  state.loading.completeProfile = true;
+  state.completeProfile = { ...cp, errors: {} };
   render();
   try {
-    const data = await apiRequest("POST", "/auth/telegram/verify", tgUser, { auth: false });
-    const token = extractAuthToken(data);
-    if (!token) throw new Error("API ไม่ได้ส่ง token กลับมา");
-    saveAuth(token);
-    state.loggedIn = true;
+    const data = await apiRequest("POST", "/member/complete-profile", {
+      phone, bank_code: bank, bank_account_number: account, bank_account_name: name,
+    });
     syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
-    await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
-    state.drawerOpen = false;
+    await Promise.all([loadCurrentUser(), loadBankAccounts(true)]);
+    state.completeProfile = null;
     state.activeModal = "";
-    state.telegramLogin = null;
-    addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
+    addToast("✅ บันทึกข้อมูลบัญชีแล้ว พร้อมฝากถอน");
   } catch (error) {
+    const mapped = {};
+    const fe = error && error.errors && error.errors.fieldErrors;
+    if (fe) {
+      if (fe.phone) mapped.cpPhone = "เบอร์โทรศัพท์ไม่ถูกต้อง";
+      if (fe.bank_code) mapped.cpBank = "กรุณาเลือกธนาคาร";
+      if (fe.bank_account_number) mapped.cpAccount = "เลขบัญชีไม่ถูกต้อง";
+      if (fe.bank_account_name) mapped.cpName = "กรุณากรอกชื่อบัญชี";
+    }
+    state.completeProfile = { ...cp, errors: mapped };
     addToast("❌ " + apiErrorMessage(error));
   }
-  state.loading.telegramLogin = false;
+  state.loading.completeProfile = false;
   render();
-};
+}
 
 // Send a Telegram password-recovery link.
 async function sendRecoveryLink() {
@@ -1348,38 +1367,83 @@ async function submitResetPassword() {
   render();
 }
 
-// Open the Telegram Login Widget in a popup. We inject the official widget
-// script into a small popup window that calls back to window.onTelegramAuth.
-function startTelegramLogin() {
-  const botUsername = state.authConfig && state.authConfig.telegram && state.authConfig.telegram.botUsername;
-  if (!botUsername) {
-    addToast("ยังไม่ได้ตั้งค่า Telegram");
-    return;
+// --- Telegram deep-link OTP login -----------------------------------------
+// Flow: start -> open the bot deep link (user presses START) -> the bot DMs an
+// OTP -> user enters it here -> verify -> logged in. No widget, no CSP issues.
+let telegramOtpPollTimer = null;
+async function startTelegramLogin() {
+  if (state.loading.telegramLogin) return;
+  state.loading.telegramLogin = true;
+  render();
+  try {
+    const data = await apiRequest("POST", "/auth/telegram/otp/start", { purpose: "login" }, { auth: false });
+    state.telegramOtp = { sessionId: data.sessionId, botUrl: data.botUrl, phase: "start", code: "" };
+    setModal("telegram-otp");
+    // Open the bot so the user can press START.
+    window.open(data.botUrl, "_blank", "noopener");
+    pollTelegramOtpStatus();
+  } catch (error) {
+    addToast("❌ " + apiErrorMessage(error));
   }
-  // Telegram widget requires the auth to originate from the site's domain. We
-  // render the official widget button into a container and let the member click
-  // it. Show it inside a lightweight modal.
-  state.telegramLogin = { botUsername };
-  setModal("telegram-login");
+  state.loading.telegramLogin = false;
+  render();
 }
 
-// Mount the official Telegram widget script into the modal container (called
-// after render when the telegram-login modal is open).
-function mountTelegramWidget() {
-  const container = document.getElementById("telegram-widget-container");
-  if (!container || container.dataset.mounted === "1") return;
-  const botUsername = state.telegramLogin && state.telegramLogin.botUsername;
-  if (!botUsername) return;
-  container.dataset.mounted = "1";
-  const s = document.createElement("script");
-  s.async = true;
-  s.src = "https://telegram.org/js/telegram-widget.js?22";
-  s.setAttribute("data-telegram-login", botUsername);
-  s.setAttribute("data-size", "large");
-  s.setAttribute("data-userpic", "true");
-  s.setAttribute("data-request-access", "write");
-  s.setAttribute("data-onauth", "onTelegramAuth(user)");
-  container.appendChild(s);
+// Poll whether the member has pressed START (code sent) so we can advance the UI.
+function pollTelegramOtpStatus() {
+  if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+  telegramOtpPollTimer = setInterval(async () => {
+    const s = state.telegramOtp;
+    if (!s || state.activeModal !== "telegram-otp") { clearInterval(telegramOtpPollTimer); return; }
+    try {
+      const st = await apiRequest("GET", `/auth/telegram/otp/status?sessionId=${encodeURIComponent(s.sessionId)}`, null, { auth: false });
+      if (st.expired) { state.telegramOtp = { ...s, phase: "expired" }; clearInterval(telegramOtpPollTimer); render(); return; }
+      if (st.codeSent && s.phase !== "code") { state.telegramOtp = { ...s, phase: "code" }; render(); }
+    } catch (_e) { /* keep polling */ }
+  }, 2000);
+}
+
+// Verify the OTP the member received in Telegram.
+async function verifyTelegramOtp() {
+  const s = state.telegramOtp;
+  if (!s) return;
+  const code = String(state.form.telegramOtpCode || "").trim();
+  if (!code) { addToast("กรุณากรอกรหัส"); return; }
+  if (state.loading.telegramLogin) return;
+  state.loading.telegramLogin = true;
+  render();
+  try {
+    const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: s.sessionId, code }, { auth: false });
+    if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+    handleTelegramLoginSuccess(data);
+  } catch (error) {
+    addToast("❌ " + apiErrorMessage(error));
+  }
+  state.loading.telegramLogin = false;
+  render();
+}
+
+// Shared success handler for a Telegram login (OTP). Saves the session and, for
+// brand-new accounts, forces profile completion (phone + bank) for auto deposit.
+async function handleTelegramLoginSuccess(data) {
+  const token = extractAuthToken(data);
+  if (!token) { addToast("API ไม่ได้ส่ง token กลับมา"); return; }
+  saveAuth(token);
+  state.loggedIn = true;
+  const userData = extractUserData(data);
+  syncMemberToMock({ user: userData, wallet: data.wallet || {} });
+  await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+  state.drawerOpen = false;
+  state.telegramOtp = null;
+  if (userData && userData.needsProfile) {
+    state.completeProfile = {};
+    state.activeModal = "complete-profile";
+    addToast("✅ ยืนยัน Telegram แล้ว กรอกข้อมูลบัญชีเพื่อฝาก-ถอน");
+  } else {
+    state.activeModal = "";
+    addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
+  }
+  render();
 }
 
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
@@ -2741,15 +2805,40 @@ function notificationDetailModalHtml() {
 }
 function newsModalHtml() { return notificationsModalHtml(); }
 
-// Telegram Login Widget modal — the official widget button is mounted into the
-// container by mountTelegramWidget() after render.
-function telegramLoginModalHtml() {
-  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-login-modal" onclick="event.stopPropagation()">
+// Telegram deep-link OTP modal. Step 1: open bot + press START. Step 2: enter
+// the OTP the bot sent. Polling auto-advances from step 1 to step 2.
+function telegramOtpModalHtml() {
+  const s = state.telegramOtp || {};
+  const busy = state.loading.telegramLogin;
+  let body;
+  if (s.phase === "expired") {
+    body = `<div class="tg-otp-step"><p class="helper-text">เซสชันหมดอายุ กรุณาเริ่มใหม่</p><button class="auth-submit" data-action="telegram-login">เริ่มใหม่</button></div>`;
+  } else if (s.phase === "code") {
+    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส 6 หลักที่บอทส่งให้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${busy ? "disabled" : ""} style="margin-top:10px">${busy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
+  } else {
+    body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) บอทจะส่งรหัสมาให้ นำมากรอกที่นี่</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
+  }
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-otp-modal" onclick="event.stopPropagation()">
     <div class="modal-head"><h3>เข้าสู่ระบบด้วย Telegram</h3><button class="modal-close" data-action="close-modal">✕</button></div>
+    <div class="modal-body">${body}</div>
+  </div></div>`;
+}
+
+// Complete-profile modal for a fresh social (Telegram) account: real phone +
+// bank account so the member can deposit through the auto system.
+function completeProfileModalHtml() {
+  const e = (state.completeProfile && state.completeProfile.errors) || {};
+  const busy = state.loading.completeProfile;
+  const banks = ["KBANK", "SCB", "BBL", "KTB", "BAY", "TTB", "GSB", "KKP", "CIMB", "UOB", "TISCO", "BAAC"];
+  return `<div class="modal-wrap"><div class="modal-card complete-profile-modal" onclick="event.stopPropagation()">
+    <div class="modal-head"><h3>กรอกข้อมูลบัญชี</h3></div>
     <div class="modal-body">
-      <p class="helper-text">กดปุ่มด้านล่างเพื่อยืนยันตัวตนผ่าน Telegram</p>
-      <div id="telegram-widget-container" class="telegram-widget-container"></div>
-      <p class="helper-text" style="margin-top:12px">ระบบจะเปิดหน้าต่าง Telegram เพื่อยืนยัน</p>
+      <p class="helper-text">เพื่อฝาก-ถอนอัตโนมัติ กรุณากรอกเบอร์และบัญชีธนาคารของคุณ</p>
+      <div><label class="field-label">เบอร์โทรศัพท์ *</label><div class="field-shell${e.cpPhone ? " field-invalid" : ""}"><input class="field-input" inputmode="numeric" data-field="cpPhone" value="${text(state.form.cpPhone || "")}" placeholder="เบอร์โทรศัพท์"></div>${e.cpPhone ? `<div class="validation">${text(e.cpPhone)}</div>` : ""}</div>
+      <div style="margin-top:8px"><label class="field-label">ธนาคาร *</label><div class="select-shell${e.cpBank ? " field-invalid" : ""}"><select class="select-input" data-field="cpBank"><option value="">เลือกธนาคาร</option>${banks.map((b) => `<option value="${b}" ${state.form.cpBank === b ? "selected" : ""}>${b}</option>`).join("")}</select></div>${e.cpBank ? `<div class="validation">${text(e.cpBank)}</div>` : ""}</div>
+      <div style="margin-top:8px"><label class="field-label">เลขบัญชีธนาคาร *</label><div class="field-shell${e.cpAccount ? " field-invalid" : ""}"><input class="field-input" inputmode="numeric" data-field="cpAccount" value="${text(state.form.cpAccount || "")}" placeholder="เลขบัญชี"></div>${e.cpAccount ? `<div class="validation">${text(e.cpAccount)}</div>` : ""}</div>
+      <div style="margin-top:8px"><label class="field-label">ชื่อ - นามสกุล (ตามบัญชี) *</label><div class="field-shell${e.cpName ? " field-invalid" : ""}"><input class="field-input" data-field="cpName" value="${text(state.form.cpName || "")}" placeholder="ชื่อ - นามสกุล"></div>${e.cpName ? `<div class="validation">${text(e.cpName)}</div>` : ""}</div>
+      <button class="auth-submit" data-action="complete-profile-submit" ${busy ? "disabled" : ""} style="margin-top:14px">${busy ? "กำลังบันทึก..." : "บันทึกข้อมูล"}</button>
     </div>
   </div></div>`;
 }
@@ -2835,7 +2924,8 @@ function activeModalHtml() {
   if (state.activeModal === "notifications") return notificationsModalHtml();
   if (state.activeModal === "notification-detail") return notificationDetailModalHtml();
   if (state.activeModal === "auth") return authModalHtml();
-  if (state.activeModal === "telegram-login") return telegramLoginModalHtml();
+  if (state.activeModal === "telegram-otp") return telegramOtpModalHtml();
+  if (state.activeModal === "complete-profile") return completeProfileModalHtml();
   if (state.activeModal === "recovery") return recoveryModalHtml();
   if (state.activeModal === "deposit") return depositModalHtml();
   if (state.activeModal === "deposit-success") return depositSuccessModalHtml();
@@ -2897,7 +2987,7 @@ function render() {
   app.innerHTML = inPlay ? playPageHtml() : (isHomeV2() ? homeV2PageHtml() : homePageHtml());
   overlayRoot.innerHTML = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
   // Mount the Telegram widget once its modal is on screen.
-  if (state.activeModal === "telegram-login") mountTelegramWidget();
+
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
 function handleDrawerItem(item) {
@@ -3550,6 +3640,8 @@ function handleAction(action, element) {
     "toggle-register-accepted": () => { state.form.registerAccepted = !state.form.registerAccepted; state.errors.register.accepted = ""; },
     "forgot-password": () => { state.recovery = {}; setModal("recovery"); },
     "telegram-login": () => startTelegramLogin(),
+    "telegram-otp-verify": () => verifyTelegramOtp(),
+    "complete-profile-submit": () => submitCompleteProfile(),
     "recovery-send": () => sendRecoveryLink(),
     "reset-submit": () => submitResetPassword(),
     "reset-done": () => { state.resetPassword = null; location.hash = ""; setModal("auth"); },
@@ -3729,7 +3821,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
 const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
-const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted"]);
+const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2"]);
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;

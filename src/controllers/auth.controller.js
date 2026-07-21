@@ -208,8 +208,68 @@ async function login(req, res) {
 }
 
 async function me(req, res) {
+  const fullUser = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    include: { bankAccounts: true },
+  });
   return success(res, {
-    user: publicUser(req.user),
+    user: publicUser(fullUser || req.user),
+    wallet: await getWalletSummary(req.user.id, req.siteId),
+  });
+}
+
+const completeProfileSchema = z.object({
+  phone: z.string().min(6),
+  bank_code: bankCodeSchema,
+  bank_account_number: z.string().min(1),
+  bank_account_name: z.string().min(1),
+});
+
+// Complete a social (Telegram) account's profile: set a real phone + bank
+// account so the member can deposit through the auto system. Idempotent-ish:
+// updates the placeholder phone and adds a pending bank account.
+async function completeProfile(req, res) {
+  const data = completeProfileSchema.parse(req.body);
+
+  // Ensure the new phone isn't already used by another member on this site.
+  const clash = await prisma.user.findFirst({
+    where: { siteId: req.siteId, phone: data.phone, NOT: { id: req.user.id } },
+  });
+  if (clash) {
+    const error = new Error("เบอร์นี้ถูกใช้งานแล้ว");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: req.user.id },
+      data: { phone: data.phone },
+    });
+    // Add the bank account if the member has none yet.
+    const existingBank = await tx.userBankAccount.findFirst({ where: { userId: req.user.id } });
+    if (!existingBank) {
+      await tx.userBankAccount.create({
+        data: {
+          userId: req.user.id,
+          siteId: req.siteId,
+          bankCode: data.bank_code,
+          accountNumber: data.bank_account_number,
+          accountName: data.bank_account_name,
+          status: "pending",
+        },
+      });
+    }
+    return tx.user.findUnique({ where: { id: req.user.id }, include: { bankAccounts: true, site: true } });
+  });
+
+  await authEventLog.record({
+    siteId: req.siteId, phone: data.phone, event: "profile_complete", status: "success",
+    ip: clientIp(req),
+  });
+
+  return success(res, {
+    user: publicUser(updated),
     wallet: await getWalletSummary(req.user.id, req.siteId),
   });
 }
@@ -326,6 +386,7 @@ module.exports = {
   register,
   login,
   me,
+  completeProfile,
   publicConfig,
   signupOtpStart,
   signupOtpVerify,

@@ -1,0 +1,134 @@
+"use strict";
+
+const crypto = require("crypto");
+const prisma = require("../config/prisma");
+const authProviderService = require("./authProvider.service");
+const { sendMessage } = require("../auth/providers/telegram/TelegramBotRecoveryProvider");
+
+// Deep-link Telegram OTP. The member opens t.me/<bot>?start=<startToken> and
+// presses START; the webhook then links the chat and an OTP is sent. The member
+// enters the OTP to finish login/signup.
+
+const SESSION_TTL_MS = Number(process.env.TELEGRAM_OTP_TTL_MS || 10 * 60 * 1000); // 10 min
+const CODE_LENGTH = 6;
+const MAX_ATTEMPTS = 5;
+
+class TelegramOtpError extends Error {
+  constructor(message, statusCode = 400, code = "telegram_otp_error") {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+function genStartToken() {
+  return crypto.randomBytes(16).toString("hex");
+}
+function genCode() {
+  return String(crypto.randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, "0");
+}
+function hashCode(sessionId, code) {
+  return crypto.createHash("sha256").update(`${sessionId}:${code}`).digest("hex");
+}
+
+async function botUsername(siteId) {
+  const cfg = await authProviderService.getConfig(siteId, "telegram");
+  return (cfg.publicConfig && cfg.publicConfig.botUsername) || null;
+}
+
+// 1) Create a start session and return the deep-link URL for the member to open.
+async function createStartSession({ siteId, purpose = "login" }) {
+  const active = await authProviderService.isActive(siteId, "telegram");
+  if (!active) throw new TelegramOtpError("Telegram ยังไม่เปิดใช้งาน", 400, "provider_inactive");
+  const uname = await botUsername(siteId);
+  if (!uname) throw new TelegramOtpError("ยังไม่ได้ตั้งค่าบอท", 400, "no_bot");
+
+  const startToken = genStartToken();
+  const session = await prisma.telegramLinkSession.create({
+    data: {
+      siteId,
+      purpose: purpose === "signup" ? "signup" : "login",
+      startToken,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    },
+  });
+  return {
+    sessionId: session.id,
+    startToken,
+    botUrl: `https://t.me/${uname}?start=${startToken}`,
+  };
+}
+
+// 2) Called from the webhook when a /start <token> update arrives. Links the
+// chat to the session and sends the OTP code.
+async function handleStartUpdate({ startToken, chatId, username, displayName }) {
+  if (!startToken || !chatId) return { ok: false, reason: "missing" };
+  const session = await prisma.telegramLinkSession.findUnique({ where: { startToken } });
+  if (!session) return { ok: false, reason: "no_session" };
+  if (session.consumedAt) return { ok: false, reason: "consumed" };
+  if (new Date(session.expiresAt).getTime() < Date.now()) return { ok: false, reason: "expired" };
+
+  const code = genCode();
+  await prisma.telegramLinkSession.update({
+    where: { id: session.id },
+    data: {
+      chatId: String(chatId),
+      username: username || null,
+      displayName: displayName || null,
+      codeHash: hashCode(session.id, code),
+      linkedAt: new Date(),
+    },
+  });
+
+  const botToken = await authProviderService.getSecret(session.siteId, "telegram");
+  await sendMessage({
+    botToken,
+    chatId,
+    text: `🔐 รหัสยืนยันของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บเพื่อเข้าสู่ระบบ (หมดอายุใน 10 นาที)`,
+  }).catch(() => ({ ok: false }));
+
+  return { ok: true };
+}
+
+// 3) Poll status: has the member pressed START (chat linked / code sent)?
+async function getStatus({ siteId, sessionId }) {
+  const s = await prisma.telegramLinkSession.findFirst({ where: { id: sessionId, siteId } });
+  if (!s) throw new TelegramOtpError("ไม่พบเซสชัน", 404, "no_session");
+  return {
+    linked: Boolean(s.chatId),
+    codeSent: Boolean(s.codeHash),
+    expired: new Date(s.expiresAt).getTime() < Date.now(),
+    consumed: Boolean(s.consumedAt),
+  };
+}
+
+// 4) Verify the OTP the member typed. Returns { chatId, username, displayName,
+// purpose } on success; caller creates/links the member.
+async function verifyOtp({ siteId, sessionId, code }) {
+  const s = await prisma.telegramLinkSession.findFirst({ where: { id: sessionId, siteId } });
+  if (!s) throw new TelegramOtpError("ไม่พบเซสชัน กรุณาเริ่มใหม่", 400, "no_session");
+  if (s.consumedAt) throw new TelegramOtpError("เซสชันถูกใช้แล้ว", 400, "consumed");
+  if (!s.chatId || !s.codeHash) throw new TelegramOtpError("กรุณากด START ในเทเลแกรมก่อน", 400, "not_linked");
+  if (new Date(s.expiresAt).getTime() < Date.now()) throw new TelegramOtpError("รหัสหมดอายุ กรุณาเริ่มใหม่", 400, "expired");
+  if (s.attempts >= MAX_ATTEMPTS) throw new TelegramOtpError("กรอกรหัสผิดหลายครั้ง กรุณาเริ่มใหม่", 429, "too_many");
+
+  const actual = hashCode(s.id, String(code || "").trim());
+  const match =
+    s.codeHash.length === actual.length &&
+    crypto.timingSafeEqual(Buffer.from(s.codeHash), Buffer.from(actual));
+  if (!match) {
+    await prisma.telegramLinkSession.update({ where: { id: s.id }, data: { attempts: { increment: 1 } } });
+    throw new TelegramOtpError("รหัสไม่ถูกต้อง", 400, "invalid_code");
+  }
+
+  await prisma.telegramLinkSession.update({ where: { id: s.id }, data: { consumedAt: new Date() } });
+  return { chatId: s.chatId, username: s.username, displayName: s.displayName, purpose: s.purpose };
+}
+
+module.exports = {
+  createStartSession,
+  handleStartUpdate,
+  getStatus,
+  verifyOtp,
+  TelegramOtpError,
+};

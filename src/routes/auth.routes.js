@@ -21,6 +21,12 @@ router.post("/phone/login/otp/verify", asyncHandler(authController.loginOtpVerif
 // token, then logs in / creates the member).
 router.post("/telegram/verify", asyncHandler(telegramAuthController.verify));
 
+// Telegram deep-link OTP: start -> (member presses START in bot) -> status ->
+// verify. The webhook itself is mounted before siteResolver in routes/index.js.
+router.post("/telegram/otp/start", asyncHandler(telegramAuthController.otpStart));
+router.get("/telegram/otp/status", asyncHandler(telegramAuthController.otpStatus));
+router.post("/telegram/otp/verify", asyncHandler(telegramAuthController.otpVerify));
+
 // Password recovery via Telegram (sends a reset link through the bot).
 router.post("/recovery/telegram/start", asyncHandler(recoveryController.startTelegram));
 router.post("/recovery/password/reset", asyncHandler(recoveryController.resetPassword));

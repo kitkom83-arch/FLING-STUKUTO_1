@@ -13,7 +13,7 @@
 
 const DEFAULT_API_BASE = "https://api.telegram.org";
 
-async function sendRecoveryMessage({ botToken, chatId, text, apiBase = DEFAULT_API_BASE }) {
+async function sendMessage({ botToken, chatId, text, apiBase = DEFAULT_API_BASE }) {
   if (!botToken) return { ok: false, reason: "missing_bot_token" };
   if (!chatId) return { ok: false, reason: "missing_chat_id" };
 
@@ -34,4 +34,7 @@ async function sendRecoveryMessage({ botToken, chatId, text, apiBase = DEFAULT_A
   }
 }
 
-module.exports = { sendRecoveryMessage };
+// Backwards-compatible alias used by the password recovery flow.
+const sendRecoveryMessage = sendMessage;
+
+module.exports = { sendMessage, sendRecoveryMessage };

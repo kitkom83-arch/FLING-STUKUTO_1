@@ -28,6 +28,10 @@ const router = express.Router();
 router.get("/health", asyncHandler(healthController.health));
 router.post("/admin/auth/login", asyncHandler(adminController.login));
 router.use("/oroplay-demo", oroplayDemoRoutes);
+// Telegram webhook has no X-Site-Code header (Telegram calls it directly). It
+// resolves the site from the start-token session, so mount it BEFORE siteResolver.
+const telegramAuthController = require("../controllers/telegramAuth.controller");
+router.post("/auth/telegram/webhook", asyncHandler(telegramAuthController.webhook));
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));

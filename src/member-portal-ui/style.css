@@ -2615,12 +2615,25 @@ button:disabled {
   padding-bottom: 40vh;
 }
 
-/* Telegram widget + recovery + reset-password. */
-.telegram-widget-container {
-  display: flex;
-  justify-content: center;
-  min-height: 52px;
-  margin: 10px 0;
+/* Telegram OTP + recovery + reset-password. */
+.tg-otp-step {
+  text-align: center;
+}
+.tg-open-btn {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  margin: 14px 0 8px;
+}
+.tg-otp-ok {
+  color: #58d67e;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.tg-otp-waiting {
+  margin-top: 10px;
+  color: #f4c85d;
+  font-size: 13px;
 }
 .recovery-sent,
 .reset-card .recovery-icon {
