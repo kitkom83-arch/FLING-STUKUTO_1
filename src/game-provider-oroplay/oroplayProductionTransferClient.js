@@ -369,7 +369,13 @@ async function requestWithFallback(config, endpointName, options = {}) {
     // body does not report success=false / a non-zero errorCode. OroPlay answers
     // HTTP 200 even for logical failures, so checking response.ok alone would
     // treat a failed deposit/withdraw as success and silently lose credit.
-    if (result.response && result.response.ok && resolveBodySuccess(result.payload)) {
+    //
+    // EXCEPTION: some idempotent operations (e.g. create user) reply
+    // {success:false,errorCode:1} when the entity already exists. That is NOT a
+    // real failure for our flow, so callers can pass allowBodyFailure=true to
+    // accept an HTTP-200 response regardless of the body success flag.
+    const httpOk = result.response && result.response.ok;
+    if (httpOk && (options.allowBodyFailure || resolveBodySuccess(result.payload))) {
       return { ...result, endpoint: candidate, attempts };
     }
   }
@@ -578,6 +584,10 @@ function createOroplayTransferClient(overrides = {}) {
         method: "POST",
         token,
         body: buildPlayerBody(config, player),
+        // OroPlay returns {success:false,errorCode:1} when the user already
+        // exists. Creating a player is idempotent for us, so accept HTTP 200
+        // regardless of the body success flag (existing user == fine).
+        allowBodyFailure: true,
       });
       return {
         endpoint: result.endpoint,
