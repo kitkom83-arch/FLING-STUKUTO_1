@@ -1467,6 +1467,19 @@ async function verifyTelegramOtp() {
     if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
     handleTelegramLoginSuccess(data);
   } catch (error) {
+    const code2 = (error && error.errors && error.errors.code) || "";
+    if (code2 === "no_session" || code2 === "expired" || code2 === "consumed") {
+      // Session is stale (e.g. old localStorage). Reset cleanly and restart.
+      if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+      state.telegramOtp = null;
+      state.form.telegramOtpCode = "";
+      try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
+      state.loading.telegramLogin = false;
+      addToast("เซสชันหมดอายุ กำลังเริ่มใหม่...");
+      render();
+      startTelegramLogin();
+      return;
+    }
     addToast("❌ " + apiErrorMessage(error));
   }
   state.loading.telegramLogin = false;

@@ -9,7 +9,7 @@ const { sendMessage } = require("../auth/providers/telegram/TelegramBotRecoveryP
 // presses START; the webhook then links the chat and an OTP is sent. The member
 // enters the OTP to finish login/signup.
 
-const SESSION_TTL_MS = Number(process.env.TELEGRAM_OTP_TTL_MS || 10 * 60 * 1000); // 10 min
+const SESSION_TTL_MS = Number(process.env.TELEGRAM_OTP_TTL_MS || 15 * 60 * 1000); // 15 min
 const CODE_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 
