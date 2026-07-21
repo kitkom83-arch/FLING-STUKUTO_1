@@ -1078,6 +1078,13 @@ async function loadCurrentUser() {
 let autoSettleInFlight = false;
 async function autoSettleLiveCredit() {
   if (!state.loggedIn || autoSettleInFlight) return;
+  // CRITICAL: never auto-settle while the member is actively playing a live
+  // game. state.liveGame is set the moment a real game is launched and cleared
+  // only when the member presses "เล่นเสร็จแล้ว" (or settle recovers credit).
+  // Without this guard, simply switching back to this tab (focus/visibility)
+  // would withdraw the credit we JUST deposited into OroPlay, leaving the game
+  // screen showing 0. Settle must happen on explicit finish, not on tab focus.
+  if (state.liveGame) return;
   autoSettleInFlight = true;
   try {
     const data = await apiPost("/games/settle", {});
@@ -1099,6 +1106,20 @@ async function loadWallet() {
   await autoSettleLiveCredit();
   const data = await apiGet("/wallet");
   syncMemberToMock({ wallet: data.wallet || data });
+  await refreshTurnoverDisplay();
+}
+
+// Load and display the wallet balance WITHOUT running settle. Used right after
+// launching a live game so we can show the debited balance without pulling the
+// just-deposited credit back out of OroPlay.
+async function refreshWalletBalanceOnly() {
+  if (!state.loggedIn) return;
+  const data = await apiGet("/wallet");
+  syncMemberToMock({ wallet: data.wallet || data });
+  await refreshTurnoverDisplay();
+}
+
+async function refreshTurnoverDisplay() {
   try {
     const t = await apiGet("/wallet/turnover");
     if (t && t.requiredTotal !== undefined) {
@@ -2472,9 +2493,12 @@ async function settleLiveGameNow() {
   try {
     const data = await apiPost("/games/settle", {});
     const returned = data && (data.returned != null ? data.returned : "0.00");
+    // Clear the live-game flag BEFORE refreshing the wallet so the wallet
+    // reload reflects the settled balance (and the auto-settle guard, which
+    // skips while state.liveGame is set, no longer blocks the reconcile).
+    state.liveGame = null;
     await loadWallet().catch(() => {});
     state.liveSettling = false;
-    state.liveGame = null;
     closeModal();
     addToast(`ดึงเครดิตกลับเข้ากระเป๋าแล้ว ฿${returned}`);
   } catch (error) {
@@ -2662,8 +2686,11 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
       state.loading.launchGame = false;
       window.open(launchUrl, "_blank", "noopener");
       setModal("playing-live");
-      // Refresh wallet so the debit (credit moved into the game) shows.
-      loadWallet().catch(() => {});
+      // Refresh wallet balance ONLY (no settle) so the debit shows but the
+      // credit we just moved into OroPlay stays in the game. Using loadWallet()
+      // here would auto-settle and immediately pull the credit back out, so the
+      // game would open with 0 balance.
+      refreshWalletBalanceOnly().catch(() => {});
       return;
     }
     // Local mock game (same tab).
