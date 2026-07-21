@@ -143,8 +143,22 @@ async function config(req, res) {
   });
 }
 
+// Public progressive-profiling gates. Tells the member frontend which features
+// require a completed profile (phone + bank) before use. Admin-editable.
+async function profileGates(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "profile_gates");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const gates = value.gates && typeof value.gates === "object" ? value.gates : {};
+  // Coerce every gate to a boolean; if the whole feature is disabled, no gating.
+  const enabled = cfg.enabled !== false;
+  const out = {};
+  for (const [k, v] of Object.entries(gates)) out[k] = enabled ? v !== false : false;
+  return success(res, { enabled, gates: out });
+}
+
 module.exports = {
   config,
   helpLinks,
   featuredSections,
+  profileGates,
 };

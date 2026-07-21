@@ -7,6 +7,23 @@ const prisma = require("../config/prisma");
 // backoffice fields so behaviour is consistent before an admin edits anything.
 
 const DEFAULTS = {
+  // Progressive-profiling gates. When a gate is true, the member must complete
+  // their profile (phone + bank) before using that feature. Set false to allow
+  // the feature without a profile. Admin-editable from the backoffice.
+  profile_gates: {
+    enabled: true,
+    name: "จุดที่ต้องกรอกข้อมูลบัญชี (ก่อนใช้บริการ)",
+    gates: {
+      freeCredit: true,   // เครดิตฟรี
+      wheel: true,        // กงล้อเสี่ยงโชค
+      launchGame: true,   // เข้าเกมจริง
+      shop: true,         // ร้านค้า / แลกของ
+      deposit: true,      // ฝากเงิน
+      withdraw: true,     // ถอนเงิน
+      checkin: true,      // เช็คอิน / กิจกรรมแจกแต้ม
+      coupon: true,       // คูปอง / Code Center
+    },
+  },
   // Deposit-gated streak check-in: deposit >= minDeposit each day, complete
   // everyDays consecutive days, then receive `credit` THB (with turnover/hold).
   // Mirrors the blueprint backoffice "เช็คอิน" settings exactly.

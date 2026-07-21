@@ -1308,9 +1308,14 @@ async function submitCompleteProfile() {
     });
     syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
     await Promise.all([loadCurrentUser(), loadBankAccounts(true)]);
+    const resumeFeature = cp.returnFeature || "";
     state.completeProfile = null;
     state.activeModal = "";
-    addToast("✅ บันทึกข้อมูลบัญชีแล้ว พร้อมฝากถอน");
+    addToast("✅ บันทึกข้อมูลบัญชีแล้ว พร้อมใช้บริการ");
+    render();
+    // Resume the action the member was trying to do before the gate.
+    resumeAfterProfile(resumeFeature);
+    return;
   } catch (error) {
     const mapped = {};
     const fe = error && error.errors && error.errors.fieldErrors;
@@ -1507,15 +1512,55 @@ async function handleTelegramLoginSuccess(data) {
   state.drawerOpen = false;
   state.telegramOtp = null;
   try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
-  if (userData && userData.needsProfile) {
-    state.completeProfile = {};
-    state.activeModal = "complete-profile";
-    addToast("✅ ยืนยัน Telegram แล้ว กรอกข้อมูลบัญชีเพื่อฝาก-ถอน");
-  } else {
-    state.activeModal = "";
-    addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
-  }
+  // Progressive profiling: log in straight to the lobby. We only ask for phone +
+  // bank later, when the member tries an action that actually needs it
+  // (free credit, wheel, launch game, shop, deposit/withdraw, etc.) via
+  // requireProfile(). This avoids friction for people just browsing.
+  state.activeModal = "";
+  addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
   render();
+}
+
+// Gate for actions that need a completed profile (phone + approved bank account).
+// If the member hasn't completed it, open the complete-profile modal and return
+// false so the caller can stop. Returns true when the profile is ready.
+// `feature` is an optional key so the backoffice can turn gating on/off per feature.
+function requireProfile(feature) {
+  // Backoffice switch: state.profileGates maps feature -> boolean (default true).
+  const gates = state.profileGates || {};
+  const gateOn = feature ? gates[feature] !== false : true;
+  if (!gateOn) return true;
+  const u = state.currentUser || {};
+  const needs = u.needsProfile === true || memberNeedsProfile(u);
+  if (!needs) return true;
+  state.completeProfile = { returnFeature: feature || "" };
+  state.activeModal = "complete-profile";
+  addToast("กรอกข้อมูลบัญชีก่อนใช้บริการนี้");
+  render();
+  return false;
+}
+
+// After the member completes their profile, re-open whatever they were trying
+// to do (deposit modal, wheel, etc). Keeps the flow smooth.
+function resumeAfterProfile(feature) {
+  switch (feature) {
+    case "deposit": openDeposit("page"); break;
+    case "withdraw": requireLogin(() => { state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }); break;
+    case "shop": setModal("shop"); break;
+    // For freeCredit / wheel / checkin / coupon / launchGame the member can just
+    // tap again; we don't auto-fire money/game actions to avoid surprises.
+    default: break;
+  }
+}
+
+// A member needs to complete their profile if their phone is a placeholder
+// (tg:<id>) or they have no approved bank account yet.
+function memberNeedsProfile(user) {
+  const phone = String((user && user.phone) || "");
+  if (!phone || phone.startsWith("tg:") || phone.startsWith("tg_")) return true;
+  const banks = (user && user.bankAccounts) || state.bankAccounts || [];
+  const hasApprovedBank = Array.isArray(banks) && banks.some((b) => (b.status || "").toLowerCase() === "approved" || !b.status);
+  return !hasApprovedBank;
 }
 
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
@@ -1702,7 +1747,7 @@ async function loginDemoMember() {
 if (state.member && Object.keys(state.member).length) {
   applyDemoMemberState();
 }
-function openDeposit(entry) { requireLogin(() => { state.drawerOpen = false; state.depositEntry = entry || "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; setModal("deposit"); }); }
+function openDeposit(entry) { requireLogin(() => { if (!requireProfile("deposit")) return; state.drawerOpen = false; state.depositEntry = entry || "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; setModal("deposit"); }); }
 function depositData() { return mock.depositWithdrawData; }
 function apiDepositChannel(channel) {
   if (channel === "ฝากแนบสลิป") return "slip_upload_mock";
@@ -1958,6 +2003,17 @@ async function loadHelpLinks() {
       render();
     }
   } catch (_e) { /* keep mock strip */ }
+}
+
+// Load which features require a completed profile (backoffice-configurable).
+async function loadProfileGates() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/profile-gates`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && payload.data.gates) {
+      state.profileGates = payload.data.gates;
+    }
+  } catch (_e) { /* default: all gates on */ }
 }
 function homeV2BottomSectionsHtml() {
   return `<div class="home-v2-bottom-sections">${homeV2ProviderShowcaseHtml()}${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
@@ -2522,6 +2578,7 @@ async function loadShopItems() {
   } catch (_e) { /* ignore */ }
 }
 async function redeemShopItem(itemId) {
+  if (!requireProfile("shop")) return;
   if (state.loading.shop) return;
   state.loading.shop = true; render();
   try {
@@ -2643,6 +2700,7 @@ async function claimPointReward(rowId) {
   state.loading.pointReward = false; render();
 }
 async function claimDailyFreeCredit() {
+  if (!requireProfile("freeCredit")) return;
   if (state.loading.freeCredit) return;
   state.loading.freeCredit = true; render();
   try {
@@ -2785,6 +2843,7 @@ async function loadCheckinStatus() {
 }
 async function doCheckinReal() {
   if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนเช็คอิน"); return; }
+  if (!requireProfile("checkin")) return;
   if (state.loading.checkin) return;
   state.loading.checkin = true; render();
   try {
@@ -2903,10 +2962,10 @@ function completeProfileModalHtml() {
   const e = (state.completeProfile && state.completeProfile.errors) || {};
   const busy = state.loading.completeProfile;
   const banks = ["KBANK", "SCB", "BBL", "KTB", "BAY", "TTB", "GSB", "KKP", "CIMB", "UOB", "TISCO", "BAAC"];
-  return `<div class="modal-wrap"><div class="modal-card complete-profile-modal" onclick="event.stopPropagation()">
-    <div class="modal-head"><h3>กรอกข้อมูลบัญชี</h3></div>
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card complete-profile-modal">
+    <div class="modal-head"><h3>กรอกข้อมูลบัญชี</h3><button class="modal-close" data-action="close-modal">✕</button></div>
     <div class="modal-body">
-      <p class="helper-text">เพื่อฝาก-ถอนอัตโนมัติ กรุณากรอกเบอร์และบัญชีธนาคารของคุณ</p>
+      <p class="helper-text">เพื่อฝาก-ถอนอัตโนมัติ กรุณากรอกเบอร์และบัญชีธนาคารของคุณ (ปิดหน้านี้เพื่อเดินดูก่อนได้)</p>
       <div><label class="field-label">เบอร์โทรศัพท์ *</label><div class="field-shell${e.cpPhone ? " field-invalid" : ""}"><input class="field-input" inputmode="numeric" data-field="cpPhone" value="${text(state.form.cpPhone || "")}" placeholder="เบอร์โทรศัพท์"></div>${e.cpPhone ? `<div class="validation">${text(e.cpPhone)}</div>` : ""}</div>
       <div style="margin-top:8px"><label class="field-label">ธนาคาร *</label><div class="select-shell${e.cpBank ? " field-invalid" : ""}"><select class="select-input" data-field="cpBank"><option value="">เลือกธนาคาร</option>${banks.map((b) => `<option value="${b}" ${state.form.cpBank === b ? "selected" : ""}>${b}</option>`).join("")}</select></div>${e.cpBank ? `<div class="validation">${text(e.cpBank)}</div>` : ""}</div>
       <div style="margin-top:8px"><label class="field-label">เลขบัญชีธนาคาร *</label><div class="field-shell${e.cpAccount ? " field-invalid" : ""}"><input class="field-input" inputmode="numeric" data-field="cpAccount" value="${text(state.form.cpAccount || "")}" placeholder="เลขบัญชี"></div>${e.cpAccount ? `<div class="validation">${text(e.cpAccount)}</div>` : ""}</div>
@@ -2967,7 +3026,7 @@ function resetPasswordPageHtml() {
 function playingLiveModalHtml() {
   const g = state.liveGame || {};
   const busy = state.liveSettling;
-  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card playing-live-modal" onclick="event.stopPropagation()">
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card playing-live-modal">
     <div class="modal-head"><h3>🎮 กำลังเล่นเกม</h3></div>
     <div class="modal-body">
       <div class="pl-game-name">${text(g.name || "เกม")}</div>
@@ -3183,6 +3242,7 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
     setModal("auth");
     return;
   }
+  if (!requireProfile("launchGame")) return;
   state.loading.launchGame = true;
   render();
   try {
@@ -3422,6 +3482,7 @@ function selectPromotionMock(value, showToast = true) {
 }
 
 function submitCouponCode() {
+  if (!requireProfile("coupon")) return;
   const code = state.form.couponCode.trim().toUpperCase();
   state.couponSubmitted = true;
   state.couponResult = null;
@@ -3524,6 +3585,7 @@ async function loadWheelConfig() {
 // Spin the wheel through the real backend. The backend decides the reward
 // (member cannot influence the result).
 async function spinWheelReal() {
+  if (!requireProfile("wheel")) return;
   if (state.wheelSpinning) return;
   state.wheelSpinning = true;
   state.wheelResult = null;
@@ -3704,7 +3766,7 @@ function handleAction(action, element) {
     "live-settle": () => settleLiveGameNow(),
     "live-reopen": () => { const url = state.liveGame && state.liveGame.launchUrl; if (url) window.open(url, "_blank", "noopener"); },
     "home-v2-focus-games": () => { const target = document.getElementById("home-v2-games"); if (target) target.scrollIntoView({ behavior: "smooth", block: "start" }); },
-    "home-v2-open-withdraw": () => requireLogin(() => { state.drawerOpen = false; state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }),
+    "home-v2-open-withdraw": () => requireLogin(() => { if (!requireProfile("withdraw")) return; state.drawerOpen = false; state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }),
     "home-v2-free-credit": () => requireLogin(() => { state.modalTabs.freebies = "credits"; setModal("freebies"); loadFreeCreditStatus(); }),
     "claim-daily-free-credit": claimDailyFreeCredit,
     "claim-point-reward": () => claimPointReward(element.getAttribute("data-row")),
@@ -4050,6 +4112,7 @@ async function initApp() {
   loadPromotions(true);
   loadCatalog(true);
   loadHelpLinks();
+  loadProfileGates();
   // Not silent: re-render the home once the admin-picked featured sections load
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();

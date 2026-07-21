@@ -36,6 +36,7 @@ router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));
 router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));
+router.get("/site/profile-gates", asyncHandler(siteController.profileGates));
 const authController = require("../controllers/auth.controller");
 router.get("/public/auth/config", asyncHandler(authController.publicConfig));
 router.use("/auth", authRoutes);
