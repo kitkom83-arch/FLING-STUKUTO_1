@@ -2552,6 +2552,35 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* Sign-up OTP verification block (shown on the last register step when the
+   tenant requires OTP). */
+.auth-otp-block {
+  margin: 12px 0 4px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(9, 30, 45, 0.7);
+  border: 1px solid rgba(167, 217, 59, 0.24);
+}
+.auth-otp-block.verified {
+  border-color: rgba(88, 214, 126, 0.5);
+  background: rgba(16, 46, 30, 0.5);
+}
+.auth-otp-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.auth-otp-block .field-shell {
+  margin: 10px 0;
+}
+.auth-otp-actions {
+  display: flex;
+  gap: 8px;
+}
+.auth-otp-actions .auth-submit,
+.auth-otp-actions .secondary-btn {
+  flex: 1;
+}
+
 .auth-wizard-footer {
   position: sticky;
   bottom: -14px;

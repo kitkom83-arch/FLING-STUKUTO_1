@@ -53,6 +53,9 @@ model Site {
   shopRedemptions     ShopRedemption[]
   mysteryBoxes        MysteryBox[]
   boxOpenLogs         BoxOpenLog[]
+  authPolicy          TenantAuthPolicy?
+  otpChallenges       OtpChallenge[]
+  authEventLogs       AuthEventLog[]
 
   @@map("sites")
 }
@@ -165,6 +168,71 @@ model SiteGameProviderConfig {
   @@unique([siteId, providerCode])
   @@index([siteId])
   @@map("site_game_provider_configs")
+}
+
+// Per-tenant (site) authentication policy. Controls how members may sign up and
+// log in. Admin-editable; the member frontend reads a sanitized subset via
+// GET /api/public/auth/config. One row per site (auto-seeded with defaults).
+model TenantAuthPolicy {
+  id                  String   @id @default(cuid())
+  siteId              String   @unique @map("site_id")
+  phoneSignupEnabled  Boolean  @default(true) @map("phone_signup_enabled")
+  // REQUIRED = OTP must be verified to sign up. DISABLED = no OTP on signup.
+  signupOtpMode       String   @default("DISABLED") @map("signup_otp_mode")
+  // PASSWORD | OTP | PASSWORD_OR_OTP
+  phoneLoginMode      String   @default("PASSWORD") @map("phone_login_mode")
+  otpProvider         String   @default("local_mock") @map("otp_provider")
+  otpEnvironment      String   @default("test") @map("otp_environment")
+  // Social providers are P0-disabled; kept here so the public config can report them.
+  googleEnabled       Boolean  @default(false) @map("google_enabled")
+  lineEnabled         Boolean  @default(false) @map("line_enabled")
+  telegramEnabled     Boolean  @default(false) @map("telegram_enabled")
+  profileCompletionRequired Boolean @default(false) @map("profile_completion_required")
+  metadata            Json?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  site                Site     @relation(fields: [siteId], references: [id])
+
+  @@map("tenant_auth_policies")
+}
+
+// One-time password challenge. The code itself is stored HASHED only. Used for
+// signup and login OTP flows. Rate limiting is enforced in the service layer.
+model OtpChallenge {
+  id          String    @id @default(cuid())
+  siteId      String    @map("site_id")
+  phone       String
+  purpose     String    // signup | login
+  codeHash    String    @map("code_hash")
+  expiresAt   DateTime  @map("expires_at")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  site        Site      @relation(fields: [siteId], references: [id])
+
+  @@index([siteId, phone, purpose])
+  @@index([expiresAt])
+  @@map("otp_challenges")
+}
+
+// Authentication usage / audit log. NEVER stores OTP codes, passwords, tokens,
+// or secrets — only the event, status and coarse metadata.
+model AuthEventLog {
+  id        String   @id @default(cuid())
+  siteId    String   @map("site_id")
+  phone     String?
+  event     String   // signup_start | signup_complete | login_password | login_otp_start | login_otp_verify | otp_send | otp_verify
+  status    String   // success | fail | rate_limited | expired | invalid
+  provider  String   @default("local") // local | twilio | google | line | telegram
+  ip        String?
+  detail    String?
+  createdAt DateTime @default(now()) @map("created_at")
+  site      Site     @relation(fields: [siteId], references: [id])
+
+  @@index([siteId, event])
+  @@index([siteId, createdAt])
+  @@map("auth_event_logs")
 }
 
 model User {

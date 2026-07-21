@@ -14,6 +14,7 @@ const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
+const authPolicyAdminController = require("../controllers/authPolicyAdmin.controller");
 const shopController = require("../controllers/shop.controller");
 const mysteryBoxController = require("../controllers/mysteryBox.controller");
 const wheelController = require("../controllers/wheel.controller");
@@ -230,6 +231,9 @@ router.put("/promotions/:id/status", protectedSite, canAny(["settings.promotion.
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
 router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+// Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
+router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
+router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));
 // Shop admin CRUD
 router.get("/shop/items", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminList));
 router.post("/shop/items", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminCreate));

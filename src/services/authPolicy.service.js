@@ -1,0 +1,98 @@
+"use strict";
+
+const prisma = require("../config/prisma");
+
+// Per-tenant (site) authentication policy. The site owner controls how members
+// sign up and log in from the backoffice; members never choose these. Defaults
+// keep the existing phone+password flow working with OTP off until an admin
+// turns it on.
+
+const SIGNUP_OTP_MODES = ["REQUIRED", "DISABLED"];
+const PHONE_LOGIN_MODES = ["PASSWORD", "OTP", "PASSWORD_OR_OTP"];
+const OTP_PROVIDERS = ["local_mock"]; // real providers (twilio, ...) added later
+const OTP_ENVIRONMENTS = ["test", "live"];
+
+// Fields an admin may set + how to coerce/validate them.
+const FIELD_VALIDATORS = {
+  phoneSignupEnabled: (v) => Boolean(v),
+  signupOtpMode: (v) => oneOf(String(v).toUpperCase(), SIGNUP_OTP_MODES, "DISABLED"),
+  phoneLoginMode: (v) => oneOf(String(v).toUpperCase(), PHONE_LOGIN_MODES, "PASSWORD"),
+  otpProvider: (v) => oneOf(String(v).toLowerCase(), OTP_PROVIDERS, "local_mock"),
+  otpEnvironment: (v) => oneOf(String(v).toLowerCase(), OTP_ENVIRONMENTS, "test"),
+  googleEnabled: (v) => Boolean(v),
+  lineEnabled: (v) => Boolean(v),
+  telegramEnabled: (v) => Boolean(v),
+  profileCompletionRequired: (v) => Boolean(v),
+};
+
+function oneOf(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+// Shape returned to callers (safe: no secrets in this model at all).
+function serialize(row) {
+  return {
+    phoneSignupEnabled: row.phoneSignupEnabled,
+    signupOtpMode: row.signupOtpMode,
+    phoneLoginMode: row.phoneLoginMode,
+    otpProvider: row.otpProvider,
+    otpEnvironment: row.otpEnvironment,
+    googleEnabled: row.googleEnabled,
+    lineEnabled: row.lineEnabled,
+    telegramEnabled: row.telegramEnabled,
+    profileCompletionRequired: row.profileCompletionRequired,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// Read the policy for a site, creating the default row on first access so the
+// admin UI always has something to edit.
+async function getPolicy(siteId) {
+  let row = await prisma.tenantAuthPolicy.findUnique({ where: { siteId } });
+  if (!row) {
+    row = await prisma.tenantAuthPolicy.create({ data: { siteId } });
+  }
+  return serialize(row);
+}
+
+// Update the policy for a site. Only known fields are applied and each is
+// validated/coerced to a safe value.
+async function setPolicy(siteId, patch = {}) {
+  await getPolicy(siteId); // ensure a row exists
+  const data = {};
+  for (const [field, validator] of Object.entries(FIELD_VALIDATORS)) {
+    if (patch[field] !== undefined) data[field] = validator(patch[field]);
+  }
+  const row = await prisma.tenantAuthPolicy.update({ where: { siteId }, data });
+  return serialize(row);
+}
+
+// Public-safe config for the member frontend. Reports which sign-up / login
+// methods are available so the UI can render the right options. No secrets.
+async function getPublicConfig(siteId) {
+  const p = await getPolicy(siteId);
+  return {
+    phoneSignup: {
+      enabled: p.phoneSignupEnabled,
+      otpMode: p.signupOtpMode, // REQUIRED | DISABLED
+    },
+    phoneLogin: {
+      mode: p.phoneLoginMode, // PASSWORD | OTP | PASSWORD_OR_OTP
+    },
+    providers: {
+      google: p.googleEnabled,
+      line: p.lineEnabled,
+      telegram: p.telegramEnabled,
+    },
+  };
+}
+
+module.exports = {
+  getPolicy,
+  setPolicy,
+  getPublicConfig,
+  SIGNUP_OTP_MODES,
+  PHONE_LOGIN_MODES,
+  OTP_PROVIDERS,
+  OTP_ENVIRONMENTS,
+};

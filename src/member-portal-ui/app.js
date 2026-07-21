@@ -1258,12 +1258,96 @@ async function submitLogin(phone, password) {
   state.loading.login = false;
   render();
 }
+// Load the tenant's public auth config (which sign-up / login methods are on).
+// Drives the OTP steps in the register/login modals. Silent + best-effort.
+async function loadAuthConfig() {
+  try {
+    const data = await apiRequest("GET", "/public/auth/config", null, { auth: false });
+    state.authConfig = data && (data.data || data);
+  } catch (_error) {
+    // Default to the simplest working config if it can't be loaded.
+    state.authConfig = {
+      phoneSignup: { enabled: true, otpMode: "DISABLED" },
+      phoneLogin: { mode: "PASSWORD" },
+      providers: { google: false, line: false, telegram: false },
+    };
+  }
+  render();
+}
+
+function signupOtpRequired() {
+  return Boolean(state.authConfig && state.authConfig.phoneSignup && state.authConfig.phoneSignup.otpMode === "REQUIRED");
+}
+
+// Send a sign-up OTP to the phone the member entered. Shows the code entry step.
+async function sendSignupOtp() {
+  const phone = String(state.form.registerPhone || "").trim();
+  if (phone.length < 6) {
+    state.errors.register = { api: "กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง" };
+    render();
+    return;
+  }
+  if (state.loading.otpSend) return;
+  state.loading.otpSend = true;
+  render();
+  try {
+    await apiRequest("POST", "/auth/phone/register/start", { phone }, { auth: false });
+    state.otp = { ...(state.otp || {}), phase: "code", phone, verified: false };
+    addToast("ส่งรหัส OTP แล้ว (โหมดทดสอบใช้ 123456)");
+  } catch (error) {
+    state.errors.register = { api: apiErrorMessage(error) };
+  }
+  state.loading.otpSend = false;
+  render();
+}
+
+// Verify the entered sign-up OTP code. On success mark verified so the member
+// can complete registration.
+async function verifySignupOtp() {
+  const phone = String(state.form.registerPhone || "").trim();
+  const code = String(state.form.otpCode || "").trim();
+  if (!code) {
+    state.errors.register = { api: "กรุณากรอกรหัส OTP" };
+    render();
+    return;
+  }
+  if (state.loading.otpVerify) return;
+  state.loading.otpVerify = true;
+  render();
+  try {
+    await apiRequest("POST", "/auth/phone/register/verify", { phone, code }, { auth: false });
+    state.otp = { ...(state.otp || {}), phase: "verified", phone, verified: true };
+    state.errors.register = {};
+    addToast("ยืนยัน OTP สำเร็จ");
+  } catch (error) {
+    state.errors.register = { api: apiErrorMessage(error) };
+  }
+  state.loading.otpVerify = false;
+  render();
+}
+
 async function submitRegisterMember() {
   if (state.loading.register) return;
+  const phone = state.form.registerPhone.trim();
+
+  // Enforce sign-up OTP when the tenant requires it: the phone must be verified
+  // in this session before we submit the registration.
+  if (signupOtpRequired()) {
+    const verified = state.otp && state.otp.verified && state.otp.phone === phone;
+    if (!verified) {
+      if (!state.otp || state.otp.phase !== "code") {
+        await sendSignupOtp();
+      } else {
+        state.errors.register = { api: "กรุณายืนยันรหัส OTP ก่อนสมัคร" };
+        render();
+      }
+      return;
+    }
+  }
+
   state.loading.register = true;
   state.errors.register = {};
   render();
-  const phone = state.form.registerPhone.trim();
   const payload = {
     phone,
     username: phone || state.form.registerEmail.trim(),
@@ -1287,6 +1371,8 @@ async function submitRegisterMember() {
     state.activeModal = "";
     state.form.registerPassword = "";
     state.form.registerConfirmPassword = "";
+    state.form.otpCode = "";
+    state.otp = null;
     state.loading.register = false;
     addToast("สมัครสมาชิกสำเร็จ");
     render();
@@ -1832,11 +1918,27 @@ function registerStepThreeHtml() {
   ];
   return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
+// OTP block shown on the last register step when the tenant requires sign-up OTP.
+function registerOtpBlockHtml() {
+  if (state.registerStep !== 3 || !signupOtpRequired()) return "";
+  const otp = state.otp || {};
+  const verified = otp.verified && otp.phone === String(state.form.registerPhone || "").trim();
+  if (verified) {
+    return `<div class="auth-otp-block verified"><div class="auth-otp-title">✅ ยืนยันเบอร์แล้ว</div><div class="helper-text">พร้อมสมัครสมาชิก</div></div>`;
+  }
+  if (otp.phase === "code") {
+    return `<div class="auth-otp-block"><div class="auth-otp-title">ยืนยันรหัส OTP</div><div class="helper-text">ส่งรหัสไปที่ ${text(otp.phone || "")} (โหมดทดสอบใช้ 123456)</div><div class="field-shell"><input class="field-input" data-field="otpCode" inputmode="numeric" maxlength="6" value="${text(state.form.otpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><div class="auth-otp-actions"><button class="secondary-btn" data-action="otp-resend" ${state.loading.otpSend ? "disabled" : ""}>${state.loading.otpSend ? "กำลังส่ง..." : "ส่งรหัสใหม่"}</button><button class="auth-submit" data-action="otp-verify" ${state.loading.otpVerify ? "disabled" : ""}>${state.loading.otpVerify ? "กำลังยืนยัน..." : "ยืนยัน OTP"}</button></div></div>`;
+  }
+  return `<div class="auth-otp-block"><div class="auth-otp-title">ยืนยันเบอร์ด้วย OTP</div><div class="helper-text">เว็บนี้ต้องยืนยันเบอร์ก่อนสมัคร</div><button class="auth-submit" data-action="otp-send" ${state.loading.otpSend ? "disabled" : ""}>${state.loading.otpSend ? "กำลังส่ง..." : "ส่งรหัส OTP"}</button></div>`;
+}
 function registerWizardHtml() {
   const body = state.registerStep === 1 ? registerStepOneHtml() : state.registerStep === 2 ? registerStepTwoHtml() : registerStepThreeHtml();
   const back = state.registerStep > 1 ? `<button class="secondary-btn" data-action="register-back">ย้อนกลับ</button>` : "";
+  const otpBlock = registerOtpBlockHtml();
+  // When OTP is required and not yet verified, the submit button acts as
+  // "send OTP" (handled in submitRegisterMember); label stays the same.
   const next = state.registerStep < 3 ? `<button class="auth-submit" data-action="register-next">ถัดไป</button>` : `<button class="${state.loading.register ? "disabled-btn" : "auth-submit"}" data-action="submit-register" ${state.loading.register ? "disabled" : ""}>${state.loading.register ? "กำลังสมัคร..." : "ยืนยันสมัครสมาชิก"}</button>`;
-  return `<div class="auth-wizard">${registerStepperHtml()}${body}<div class="auth-wizard-footer">${back}${next}</div></div>`;
+  return `<div class="auth-wizard">${registerStepperHtml()}${body}${otpBlock}<div class="auth-wizard-footer">${back}${next}</div></div>`;
 }
 function authModalHtml() {
   const tabs = authTabsHtml();
@@ -3227,6 +3329,9 @@ function handleAction(action, element) {
     "bonus-yes": () => { state.form.registerBonus = "รับโบนัส"; },
     "bonus-no": () => { state.form.registerBonus = "ไม่รับโบนัส"; },
     "submit-register": () => { state.errors.register = registerErrors(); if (Object.values(state.errors.register).some(Boolean)) { state.registerStep = Object.values(registerStepErrors(1)).some(Boolean) ? 1 : Object.values(registerStepErrors(2)).some(Boolean) ? 2 : 3; render(); return; } submitRegisterMember(); },
+    "otp-send": () => sendSignupOtp(),
+    "otp-resend": () => sendSignupOtp(),
+    "otp-verify": () => verifySignupOtp(),
     "deposit-tab": () => { state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; render(); },
     "withdraw-tab": () => { state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; render(); },
     "deposit-method": () => selectDepositMethod(element),
@@ -3468,6 +3573,7 @@ async function initApp() {
   }
   render();
   await checkApiHealth(true);
+  loadAuthConfig();
   if (state.loggedIn) loadMemberData(true);
   loadPromotions(true);
   loadCatalog(true);

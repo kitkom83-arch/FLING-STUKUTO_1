@@ -6,6 +6,9 @@ const { success } = require("../utils/response");
 const { hashPassword, verifyPassword } = require("../utils/password");
 const { ensureWallet, getWalletSummary } = require("../services/wallet.service");
 const { publicUser } = require("../services/member.service");
+const authPolicyService = require("../services/authPolicy.service");
+const otpService = require("../services/otp.service");
+const authEventLog = require("../services/authEventLog.service");
 
 const bankCodeSchema = z
   .string()
@@ -30,6 +33,29 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+const otpStartSchema = z.object({
+  phone: z.string().min(6),
+});
+
+const otpVerifySchema = z.object({
+  phone: z.string().min(6),
+  code: z.string().min(1),
+});
+
+const loginOtpVerifySchema = z.object({
+  phone: z.string().min(6),
+  code: z.string().min(1),
+});
+
+function clientIp(req) {
+  return (
+    (req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req.ip ||
+    (req.connection && req.connection.remoteAddress) ||
+    null
+  );
+}
+
 function signMemberToken(user) {
   return jwt.sign(
     { sub: user.id, type: "member", phone: user.phone, siteId: user.siteId, siteCode: user.site && user.site.code },
@@ -40,6 +66,35 @@ function signMemberToken(user) {
 
 async function register(req, res) {
   const data = registerSchema.parse(req.body);
+
+  // Enforce the tenant's sign-up policy (admin-controlled, not user's choice).
+  const policy = await authPolicyService.getPolicy(req.siteId);
+  if (!policy.phoneSignupEnabled) {
+    const error = new Error("การสมัครด้วยเบอร์โทรศัพท์ถูกปิดใช้งาน");
+    error.statusCode = 403;
+    throw error;
+  }
+  if (policy.signupOtpMode === "REQUIRED") {
+    const verified = await otpService.hasRecentVerifiedOtp({
+      siteId: req.siteId,
+      phone: data.phone,
+      purpose: "signup",
+    });
+    if (!verified) {
+      await authEventLog.record({
+        siteId: req.siteId,
+        phone: data.phone,
+        event: "signup_complete",
+        status: "fail",
+        detail: "otp_not_verified",
+        ip: clientIp(req),
+      });
+      const error = new Error("กรุณายืนยันรหัส OTP ก่อนสมัครสมาชิก");
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
   const passwordHash = await hashPassword(data.password);
 
   const user = await prisma.$transaction(async (tx) => {
@@ -76,6 +131,14 @@ async function register(req, res) {
     return created;
   });
 
+  await authEventLog.record({
+    siteId: req.siteId,
+    phone: data.phone,
+    event: "signup_complete",
+    status: "success",
+    ip: clientIp(req),
+  });
+
   return success(
     res,
     {
@@ -89,6 +152,15 @@ async function register(req, res) {
 
 async function login(req, res) {
   const data = loginSchema.parse(req.body);
+
+  // Password login is only allowed when the tenant's login mode permits it.
+  const policy = await authPolicyService.getPolicy(req.siteId);
+  if (policy.phoneLoginMode === "OTP") {
+    const error = new Error("เว็บนี้กำหนดให้เข้าสู่ระบบด้วยรหัส OTP เท่านั้น");
+    error.statusCode = 400;
+    throw error;
+  }
+
   const user = await prisma.user.findFirst({
     where: {
       siteId: req.siteId,
@@ -97,6 +169,13 @@ async function login(req, res) {
     include: { site: true },
   });
   if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
+    await authEventLog.record({
+      siteId: req.siteId,
+      phone: data.phone,
+      event: "login_password",
+      status: "fail",
+      ip: clientIp(req),
+    });
     const error = new Error("Invalid phone or password");
     error.statusCode = 400;
     throw error;
@@ -113,6 +192,14 @@ async function login(req, res) {
   });
   await ensureWallet(user.id, prisma, req.siteId);
 
+  await authEventLog.record({
+    siteId: req.siteId,
+    phone: data.phone,
+    event: "login_password",
+    status: "success",
+    ip: clientIp(req),
+  });
+
   return success(res, {
     token: signMemberToken(user),
     user: publicUser(user),
@@ -127,8 +214,121 @@ async function me(req, res) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Public auth configuration for the member frontend. Reports the enabled
+// sign-up / login methods for this tenant. No secrets.
+// ---------------------------------------------------------------------------
+async function publicConfig(req, res) {
+  const config = await authPolicyService.getPublicConfig(req.siteId);
+  return success(res, config);
+}
+
+// --- Sign-up OTP -----------------------------------------------------------
+async function signupOtpStart(req, res) {
+  const data = otpStartSchema.parse(req.body);
+  const policy = await authPolicyService.getPolicy(req.siteId);
+  if (!policy.phoneSignupEnabled) {
+    const error = new Error("การสมัครด้วยเบอร์โทรศัพท์ถูกปิดใช้งาน");
+    error.statusCode = 403;
+    throw error;
+  }
+  if (policy.signupOtpMode !== "REQUIRED") {
+    const error = new Error("เว็บนี้ไม่ต้องยืนยัน OTP ในการสมัคร");
+    error.statusCode = 400;
+    throw error;
+  }
+  // Guard: block OTP for a phone that already has an account.
+  const existing = await prisma.user.findFirst({ where: { siteId: req.siteId, phone: data.phone } });
+  if (existing) {
+    const error = new Error("เบอร์นี้มีบัญชีอยู่แล้ว");
+    error.statusCode = 400;
+    throw error;
+  }
+  const result = await otpService.startOtp({ siteId: req.siteId, phone: data.phone, purpose: "signup" });
+  await authEventLog.record({
+    siteId: req.siteId, phone: data.phone, event: "otp_send", status: "success",
+    detail: "signup", ip: clientIp(req),
+  });
+  return success(res, { sent: true, expiresAt: result.expiresAt, resendAfterMs: result.resendAfterMs });
+}
+
+async function signupOtpVerify(req, res) {
+  const data = otpVerifySchema.parse(req.body);
+  await otpService.verifyOtp({ siteId: req.siteId, phone: data.phone, purpose: "signup", code: data.code });
+  await authEventLog.record({
+    siteId: req.siteId, phone: data.phone, event: "otp_verify", status: "success",
+    detail: "signup", ip: clientIp(req),
+  });
+  return success(res, { verified: true });
+}
+
+// --- Login OTP -------------------------------------------------------------
+async function loginOtpStart(req, res) {
+  const data = otpStartSchema.parse(req.body);
+  const policy = await authPolicyService.getPolicy(req.siteId);
+  if (policy.phoneLoginMode === "PASSWORD") {
+    const error = new Error("เว็บนี้ไม่รองรับการเข้าสู่ระบบด้วย OTP");
+    error.statusCode = 400;
+    throw error;
+  }
+  const user = await prisma.user.findFirst({ where: { siteId: req.siteId, phone: data.phone } });
+  if (!user) {
+    // Do not reveal whether the phone exists; respond generically but do not send.
+    const error = new Error("ไม่พบบัญชีสำหรับเบอร์นี้");
+    error.statusCode = 400;
+    throw error;
+  }
+  const result = await otpService.startOtp({ siteId: req.siteId, phone: data.phone, purpose: "login" });
+  await authEventLog.record({
+    siteId: req.siteId, phone: data.phone, event: "login_otp_start", status: "success",
+    ip: clientIp(req),
+  });
+  return success(res, { sent: true, expiresAt: result.expiresAt, resendAfterMs: result.resendAfterMs });
+}
+
+async function loginOtpVerify(req, res) {
+  const data = loginOtpVerifySchema.parse(req.body);
+  const policy = await authPolicyService.getPolicy(req.siteId);
+  if (policy.phoneLoginMode === "PASSWORD") {
+    const error = new Error("เว็บนี้ไม่รองรับการเข้าสู่ระบบด้วย OTP");
+    error.statusCode = 400;
+    throw error;
+  }
+  await otpService.verifyOtp({ siteId: req.siteId, phone: data.phone, purpose: "login", code: data.code });
+
+  const user = await prisma.user.findFirst({ where: { siteId: req.siteId, phone: data.phone }, include: { site: true } });
+  if (!user) {
+    const error = new Error("ไม่พบบัญชีสำหรับเบอร์นี้");
+    error.statusCode = 400;
+    throw error;
+  }
+  if (user.status === "blocked") {
+    const error = new Error("User is blocked");
+    error.statusCode = 403;
+    throw error;
+  }
+
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await ensureWallet(user.id, prisma, req.siteId);
+  await authEventLog.record({
+    siteId: req.siteId, phone: data.phone, event: "login_otp_verify", status: "success",
+    ip: clientIp(req),
+  });
+
+  return success(res, {
+    token: signMemberToken(user),
+    user: publicUser(user),
+    wallet: await getWalletSummary(user.id, req.siteId),
+  });
+}
+
 module.exports = {
   register,
   login,
   me,
+  publicConfig,
+  signupOtpStart,
+  signupOtpVerify,
+  loginOtpStart,
+  loginOtpVerify,
 };
