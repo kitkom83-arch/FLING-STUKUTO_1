@@ -1,5 +1,7 @@
 const express = require("express");
 const authController = require("../controllers/auth.controller");
+const telegramAuthController = require("../controllers/telegramAuth.controller");
+const recoveryController = require("../controllers/recovery.controller");
 const { asyncHandler } = require("../middleware/errorHandler");
 
 const router = express.Router();
@@ -14,5 +16,13 @@ router.post("/phone/register/verify", asyncHandler(authController.signupOtpVerif
 // Phone login OTP (only used when phoneLoginMode = OTP or PASSWORD_OR_OTP).
 router.post("/phone/login/otp/start", asyncHandler(authController.loginOtpStart));
 router.post("/phone/login/otp/verify", asyncHandler(authController.loginOtpVerify));
+
+// Telegram Login Widget callback (verifies the signed payload with the bot
+// token, then logs in / creates the member).
+router.post("/telegram/verify", asyncHandler(telegramAuthController.verify));
+
+// Password recovery via Telegram (sends a reset link through the bot).
+router.post("/recovery/telegram/start", asyncHandler(recoveryController.startTelegram));
+router.post("/recovery/password/reset", asyncHandler(recoveryController.resetPassword));
 
 module.exports = router;

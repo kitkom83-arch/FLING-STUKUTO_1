@@ -58,6 +58,9 @@ model Site {
   authEventLogs       AuthEventLog[]
   authProviderConfigs AuthProviderConfig[]
   authProviderSecrets AuthProviderSecret[]
+  authIdentities      AuthIdentity[]
+  oauthStateChallenges OAuthStateChallenge[]
+  passwordRecoveryRequests PasswordRecoveryRequest[]
 
   @@map("sites")
 }
@@ -284,6 +287,67 @@ model AuthProviderSecret {
   @@map("auth_provider_secrets")
 }
 
+// Links a member to an external login identity (Telegram / Google / LINE).
+// One member can have several identities; a given provider subject maps to one
+// member per tenant.
+model AuthIdentity {
+  id              String   @id @default(cuid())
+  siteId          String   @map("site_id")
+  userId          String   @map("user_id")
+  provider        String // telegram | google | line
+  providerSubject String   @map("provider_subject") // stable id from provider (sub / userId)
+  providerEmail   String?  @map("provider_email")
+  displayName     String?  @map("display_name")
+  verifiedAt      DateTime? @map("verified_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  site            Site     @relation(fields: [siteId], references: [id])
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([siteId, provider, providerSubject])
+  @@index([siteId, userId])
+  @@map("auth_identities")
+}
+
+// Short-lived OAuth/OIDC state + nonce + PKCE verifier for the authorization
+// code flow. Consumed on callback to prevent CSRF / replay.
+model OAuthStateChallenge {
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  provider     String
+  state        String   @unique
+  nonce        String?
+  codeVerifier String?  @map("code_verifier")
+  redirectUri  String?  @map("redirect_uri")
+  expiresAt    DateTime @map("expires_at")
+  consumedAt   DateTime? @map("consumed_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+  site         Site     @relation(fields: [siteId], references: [id])
+
+  @@index([siteId, provider])
+  @@index([expiresAt])
+  @@map("oauth_state_challenges")
+}
+
+// Password recovery request (e.g. via Telegram bot link). Token is stored hashed
+// and single-use.
+model PasswordRecoveryRequest {
+  id         String   @id @default(cuid())
+  siteId     String   @map("site_id")
+  userId     String   @map("user_id")
+  channel    String   @default("telegram") // telegram | otp
+  tokenHash  String   @map("token_hash")
+  expiresAt  DateTime @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  site       Site     @relation(fields: [siteId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([siteId, userId])
+  @@index([expiresAt])
+  @@map("password_recovery_requests")
+}
+
 model User {
   id                   String                @id @default(cuid())
   siteId               String
@@ -319,6 +383,8 @@ model User {
   checkinRecords       CheckinRecord[]
   shopRedemptions      ShopRedemption[]
   boxOpenLogs          BoxOpenLog[]
+  authIdentities       AuthIdentity[]
+  passwordRecoveryRequests PasswordRecoveryRequest[]
 
   @@unique([siteId, phone])
   @@unique([siteId, username])
