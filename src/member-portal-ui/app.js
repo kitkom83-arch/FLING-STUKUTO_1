@@ -1530,9 +1530,7 @@ function requireProfile(feature) {
   const gates = state.profileGates || {};
   const gateOn = feature ? gates[feature] !== false : true;
   if (!gateOn) return true;
-  const u = state.currentUser || {};
-  const needs = u.needsProfile === true || memberNeedsProfile(u);
-  if (!needs) return true;
+  if (!memberNeedsProfile(state.member || {})) return true;
   state.completeProfile = { returnFeature: feature || "" };
   state.activeModal = "complete-profile";
   addToast("กรอกข้อมูลบัญชีก่อนใช้บริการนี้");
@@ -1541,11 +1539,16 @@ function requireProfile(feature) {
 }
 
 // After the member completes their profile, re-open whatever they were trying
-// to do (deposit modal, wheel, etc). Keeps the flow smooth.
+// to do (deposit modal, wheel, etc). We skip the gate here since the profile was
+// just completed (avoids a re-gate race if state.currentUser hasn't refreshed).
 function resumeAfterProfile(feature) {
   switch (feature) {
-    case "deposit": openDeposit("page"); break;
-    case "withdraw": requireLogin(() => { state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); }); break;
+    case "deposit":
+      requireLogin(() => { state.depositEntry = "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; setModal("deposit"); });
+      break;
+    case "withdraw":
+      requireLogin(() => { state.depositEntry = "page"; state.modalTabs.deposit = "withdraw"; state.modalTabs.depositView = "main"; setModal("deposit"); });
+      break;
     case "shop": setModal("shop"); break;
     // For freeCredit / wheel / checkin / coupon / launchGame the member can just
     // tap again; we don't auto-fire money/game actions to avoid surprises.
@@ -1553,14 +1556,15 @@ function resumeAfterProfile(feature) {
   }
 }
 
-// A member needs to complete their profile if their phone is a placeholder
-// (tg:<id>) or they have no approved bank account yet.
+// A member needs to complete their profile if the backend says so (needsProfile),
+// their phone is a placeholder (tg:/tg_<id>), or they have no bank account yet.
 function memberNeedsProfile(user) {
+  if (user && user.needsProfile === true) return true;
+  if (user && user.needsProfile === false) return false;
   const phone = String((user && user.phone) || "");
   if (!phone || phone.startsWith("tg:") || phone.startsWith("tg_")) return true;
-  const banks = (user && user.bankAccounts) || state.bankAccounts || [];
-  const hasApprovedBank = Array.isArray(banks) && banks.some((b) => (b.status || "").toLowerCase() === "approved" || !b.status);
-  return !hasApprovedBank;
+  const banks = state.bankAccounts || [];
+  return !(Array.isArray(banks) && banks.length > 0);
 }
 
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
