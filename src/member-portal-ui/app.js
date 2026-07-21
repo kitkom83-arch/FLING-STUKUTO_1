@@ -1560,7 +1560,15 @@ async function handleLineCallback() {
   try { window.history.replaceState({}, document.title, cleanUrl); } catch (_e) {}
 
   if (lineError) {
-    addToast("❌ ยกเลิกการเข้าสู่ระบบด้วย LINE");
+    // ACCESS_DENIED = user cancelled on the consent screen; other codes are
+    // real errors (INVALID_REQUEST/SERVER_ERROR/...). Show the LINE-provided
+    // description when present so the member knows what went wrong.
+    const desc = params.get("error_description");
+    if (lineError === "ACCESS_DENIED") {
+      addToast("❌ ยกเลิกการเข้าสู่ระบบด้วย LINE");
+    } else {
+      addToast("❌ เข้าสู่ระบบด้วย LINE ไม่สำเร็จ" + (desc ? " (" + desc + ")" : " (" + lineError + ")"));
+    }
     return false;
   }
   if (!code || !stateParam) return false;
