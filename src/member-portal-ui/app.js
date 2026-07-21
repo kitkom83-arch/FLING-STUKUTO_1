@@ -1172,8 +1172,19 @@ async function refreshWallet() {
   state.loading.walletRefresh = true;
   render();
   try {
+    // The ↻ button next to the balance is the member's manual "pull my credit
+    // back from the game" action. Settle first (safe/idempotent: returns 0 when
+    // nothing is parked in OroPlay), then load the fresh wallet. This is the
+    // ONLY place credit is pulled back — there is no auto-settle — so the game
+    // keeps the credit until the member taps this refresh button.
+    const returned = await autoSettleLiveCredit();
+    if (returned > 0) {
+      state.liveGame = null; // live session ended, clear the flag
+      addToast(`ดึงเครดิตกลับเข้ากระเป๋าแล้ว ฿${returned.toFixed(2)}`);
+    } else {
+      addToast("รีเฟรชกระเป๋าสำเร็จ");
+    }
     await loadWallet();
-    addToast("รีเฟรชกระเป๋าสำเร็จ");
   } catch (error) {
     state.apiMessage = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.apiMessage);
@@ -1417,7 +1428,7 @@ function homeV2SearchHtml(extraClass = "") {
 }
 function homeV2HeaderHtml() {
   if (state.loggedIn) {
-    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn" data-action="refresh-wallet" aria-label="refresh wallet" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}</div></header>`;
+    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}</div></header>`;
   }
   return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
@@ -2668,10 +2679,9 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
     if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
-      // Real OroPlay game: open in a new tab AND show the "playing" modal with a
-      // clear "ดึงเครดิตกลับ" button. Credit stays in the game until the member
-      // presses that button — nothing auto-settles, so the in-game balance is
-      // never yanked out mid-play.
+      // Real OroPlay game: open in a new tab. No modal — the member just plays.
+      // Credit stays in the game (nothing auto-settles). When they finish, they
+      // tap the ↻ button next to the balance to pull the remaining credit back.
       const gameName = element ? (element.getAttribute("data-name") || gameCode) : gameCode;
       const provider = element ? (element.getAttribute("data-provider-name") || vendorCode) : vendorCode;
       state.liveGame = {
@@ -2683,10 +2693,11 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
       };
       state.loading.launchGame = false;
       window.open(launchUrl, "_blank", "noopener");
-      setModal("playing-live");
+      addToast(`เปิดเกม ${gameName} 🎮 เล่นเสร็จกดปุ่ม ↻ ข้างยอดเงินเพื่อดึงเครดิตกลับ`);
       // Refresh wallet balance only (loadWallet no longer settles) so the debit
       // shows while the credit stays in the game.
       refreshWalletBalanceOnly().catch(() => {});
+      render();
       return;
     }
     // Local mock game (same tab).

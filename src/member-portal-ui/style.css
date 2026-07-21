@@ -5013,6 +5013,30 @@ body.home-v2-active::before {
   border-color: rgba(167, 217, 59, 0.28);
 }
 
+/* Highlight the refresh (↻) button while a live game is in progress so the
+   member knows to tap it to pull their credit back from the game. */
+.home-v2-icon-btn.live-active,
+.mini-refresh-btn.live-active,
+.wallet-refresh-btn.live-active {
+  color: #08131c;
+  background: linear-gradient(135deg, #f7d872 0%, #f4c04a 100%);
+  border-color: #f4c04a;
+  font-weight: 700;
+  animation: live-refresh-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes live-refresh-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(244, 192, 74, 0.55);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(244, 192, 74, 0);
+    transform: scale(1.08);
+  }
+}
+
 .home-v2-brand {
   display: inline-flex;
   align-items: center;
