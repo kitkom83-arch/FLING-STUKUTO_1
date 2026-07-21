@@ -52,9 +52,10 @@ function client() {
 // The token is long-lived; we refresh it after TOKEN_TTL_MS or on demand.
 let cachedToken = null;
 let cachedTokenAt = 0;
+let tokenInFlight = null; // dedupe concurrent token requests
 const TOKEN_TTL_MS = 20 * 60 * 1000; // 20 minutes
 
-async function createTokenWithRetry(attempts = 3) {
+async function createTokenWithRetry(attempts = 4) {
   let lastErr = null;
   for (let i = 0; i < attempts; i += 1) {
     try {
@@ -64,8 +65,10 @@ async function createTokenWithRetry(attempts = 3) {
     } catch (err) {
       lastErr = err;
     }
-    // brief backoff before retrying
-    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+    // OroPlay limits createtoken to 5 requests / 30s. Back off generously so a
+    // burst of launches/settles doesn't trip the rate limit and fail. Waits:
+    // 1.5s, 3s, 4.5s, 6s.
+    await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
   }
   throw lastErr || new Error("createToken failed");
 }
@@ -73,9 +76,22 @@ async function createTokenWithRetry(attempts = 3) {
 async function token(forceRefresh = false) {
   const fresh = cachedToken && Date.now() - cachedTokenAt < TOKEN_TTL_MS;
   if (fresh && !forceRefresh) return cachedToken;
-  cachedToken = await createTokenWithRetry();
-  cachedTokenAt = Date.now();
-  return cachedToken;
+  // Deduplicate concurrent token fetches: if a fetch is already running, every
+  // caller awaits the SAME promise instead of firing its own createtoken (which
+  // would burn the 5-per-30s rate limit and cause "No candidate endpoint for
+  // token" failures during a burst of game launches).
+  if (tokenInFlight) return tokenInFlight;
+  tokenInFlight = (async () => {
+    try {
+      const t = await createTokenWithRetry();
+      cachedToken = t;
+      cachedTokenAt = Date.now();
+      return t;
+    } finally {
+      tokenInFlight = null;
+    }
+  })();
+  return tokenInFlight;
 }
 
 // Invalidate the cached token (e.g. after an auth error) so the next call

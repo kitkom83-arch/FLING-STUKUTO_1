@@ -1094,53 +1094,24 @@ async function autoSettleLiveCredit() {
   }
 }
 
-// Called when the member returns to this tab (focus / visibility). If a live
-// game is active we wait a short moment first — this avoids settling during a
-// brief tab switch WHILE the game is still loading/playing (which would yank the
-// just-deposited credit out and show 0 in the game). If, after the delay, the
-// member is still here (document visible), we settle and refresh the wallet so
-// the balance reflects the real remaining credit from the game.
-let returnSettleTimer = null;
-const RETURN_SETTLE_DELAY_MS = 2500;
-function scheduleSettleOnReturn() {
-  if (!state.loggedIn || !state.liveGame || !state.liveGame.active) return;
-  if (returnSettleTimer) clearTimeout(returnSettleTimer);
-  returnSettleTimer = setTimeout(async () => {
-    returnSettleTimer = null;
-    // Only settle if the member is actually looking at this tab now (they came
-    // back to stay, not just a momentary switch back to the game).
-    if (document.visibilityState !== "visible") return;
-    if (!state.liveGame || !state.liveGame.active) return;
-    const returned = await autoSettleLiveCredit();
-    // Live session reconciled: clear the flag and refresh the wallet display.
-    state.liveGame = null;
-    await refreshWalletBalanceOnly().catch(() => {});
-    render();
-    if (returned > 0) addToast(`อัปเดตยอดจากเกมแล้ว ฿${returned.toFixed(2)}`);
-  }, RETURN_SETTLE_DELAY_MS);
-}
-
 async function loadWallet() {
   if (!state.loggedIn) return;
-  // Reconcile OroPlay credit back first so the shown balance is real — but ONLY
-  // when the member is NOT mid-play (state.liveGame.active). During active play
-  // the credit must stay in the game; the return handler settles it instead.
-  if (!(state.liveGame && state.liveGame.active)) {
-    await autoSettleLiveCredit();
-  }
+  // NOTE: settle is NEVER triggered automatically anymore. Auto-settle on
+  // tab focus/visibility was unreliable — the browser cannot tell "closed the
+  // game" from "briefly switched tabs", so it kept pulling the just-deposited
+  // credit out of OroPlay mid-play, leaving the game showing 0 / "insufficient".
+  // Credit is now returned ONLY when the member presses the explicit
+  // "ดึงเครดิตกลับ" button (settleLiveGameNow). So loadWallet just reads the
+  // wallet — during active play the game keeps the credit.
   const data = await apiGet("/wallet");
   syncMemberToMock({ wallet: data.wallet || data });
   await refreshTurnoverDisplay();
 }
 
-// Load and display the wallet balance WITHOUT running settle. Used right after
-// launching a live game so we can show the debited balance without pulling the
-// just-deposited credit back out of OroPlay.
+// Load and display the wallet balance. Kept as a distinct name for the launch
+// path; identical to loadWallet now that neither settles automatically.
 async function refreshWalletBalanceOnly() {
-  if (!state.loggedIn) return;
-  const data = await apiGet("/wallet");
-  syncMemberToMock({ wallet: data.wallet || data });
-  await refreshTurnoverDisplay();
+  return loadWallet();
 }
 
 async function refreshTurnoverDisplay() {
@@ -2499,10 +2470,10 @@ function playingLiveModalHtml() {
       <div class="pl-game-name">${text(g.name || "เกม")}</div>
       <div class="pl-game-prov">${text(g.provider || "")}</div>
       <div class="pl-transfer">เครดิตในเกม: <strong>฿${text(g.transferred || "0.00")}</strong></div>
-      <p class="pl-note">เกมเปิดในแท็บใหม่แล้ว เล่นได้เลย 🎉<br/>ยอดเครดิตจะ<strong>อัปเดตกลับกระเป๋าอัตโนมัติ</strong>เมื่อกลับมาหน้านี้</p>
+      <p class="pl-note">เกมเปิดในแท็บใหม่แล้ว เล่นได้เลย 🎉<br/>เมื่อเล่นเสร็จ ให้กด <strong>"ดึงเครดิตกลับ"</strong> เพื่อโอนยอดคงเหลือกลับเข้ากระเป๋า<br/><span style="color:#f4c85d">⚠️ อย่าปิดหน้านี้ระหว่างเล่น</span></p>
       <div class="pl-actions">
         <button class="pl-reopen" data-action="live-reopen">เปิดเกมอีกครั้ง</button>
-        <button class="pl-settle" data-action="live-settle" ${busy ? "disabled" : ""}>${busy ? "กำลังอัปเดตยอด..." : "✅ เล่นเสร็จแล้ว กลับหน้าหลัก"}</button>
+        <button class="pl-settle" data-action="live-settle" ${busy ? "disabled" : ""}>${busy ? "กำลังดึงเครดิต..." : "✅ เล่นเสร็จแล้ว · ดึงเครดิตกลับ"}</button>
       </div>
     </div>
   </div></div>`;
@@ -2697,23 +2668,25 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
     if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
-      // Real OroPlay game: open the game in a new tab. No modal — the member
-      // just plays. When they come back to this tab we auto-settle (after a
-      // short delay) so the wallet reflects what actually happened in the game
-      // (e.g. 2000 in, lost 100 -> wallet shows 1900). state.liveGameActive is
-      // the guard that (a) keeps auto-settle from firing while still playing and
-      // (b) tells the return handler there IS a live game to reconcile.
+      // Real OroPlay game: open in a new tab AND show the "playing" modal with a
+      // clear "ดึงเครดิตกลับ" button. Credit stays in the game until the member
+      // presses that button — nothing auto-settles, so the in-game balance is
+      // never yanked out mid-play.
       const gameName = element ? (element.getAttribute("data-name") || gameCode) : gameCode;
-      state.liveGame = { active: true, name: gameName, launchUrl };
+      const provider = element ? (element.getAttribute("data-provider-name") || vendorCode) : vendorCode;
+      state.liveGame = {
+        active: true,
+        name: gameName,
+        provider,
+        launchUrl,
+        transferred: data.transferred || "0.00",
+      };
       state.loading.launchGame = false;
       window.open(launchUrl, "_blank", "noopener");
-      addToast(`เปิดเกม ${gameName} แล้ว 🎮 เมื่อกลับมาหน้านี้ยอดจะอัปเดตให้อัตโนมัติ`);
-      // Refresh wallet balance ONLY (no settle) so the debit shows but the
-      // credit we just moved into OroPlay stays in the game. Using loadWallet()
-      // here would auto-settle and immediately pull the credit back out, so the
-      // game would open with 0 balance.
+      setModal("playing-live");
+      // Refresh wallet balance only (loadWallet no longer settles) so the debit
+      // shows while the credit stays in the game.
       refreshWalletBalanceOnly().catch(() => {});
-      render();
       return;
     }
     // Local mock game (same tab).
@@ -3493,20 +3466,17 @@ async function initApp() {
   loadFeaturedSections();
 }
 
-// When the member returns to this tab (came back from the game tab), settle any
-// live game credit after a short delay so the wallet reflects the real game
-// result. If no live game is active, just refresh the wallet balance.
+// When the member returns to this tab, just refresh the wallet display. We do
+// NOT auto-settle here anymore — pulling credit out of OroPlay on tab focus was
+// unreliable and stole the member's in-game credit. Settle happens only via the
+// explicit "ดึงเครดิตกลับ" button in the playing-live modal.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.loggedIn) {
-    if (state.liveGame && state.liveGame.active) scheduleSettleOnReturn();
-    else refreshWalletBalanceOnly().catch(() => {});
+    refreshWalletBalanceOnly().catch(() => {});
   }
 });
-// Same when the window regains focus (e.g. closed the game popup).
 window.addEventListener("focus", () => {
-  if (!state.loggedIn) return;
-  if (state.liveGame && state.liveGame.active) scheduleSettleOnReturn();
-  else refreshWalletBalanceOnly().catch(() => {});
+  if (state.loggedIn) refreshWalletBalanceOnly().catch(() => {});
 });
 
 initApp();
