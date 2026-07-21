@@ -13,7 +13,11 @@ const DEFAULT_ENDPOINTS = Object.freeze({
   launchGame: ["game/launch-url", "game/launch", "launch", "player/launch"],
   userBalance: ["user/balance", "player/balance", "balance/player", "balance"],
   bettingHistory: ["betting/history/by-date-v2", "betting/history/by-date", "betting/history", "history/betting", "player/history"],
-  withdrawAll: ["user/withdraw", "player/withdraw-all", "withdraw/all", "withdraw-all"],
+  // Per the OroPlay API (2.12 Withdraw All) the correct path is user/withdraw-all
+  // and it takes only { userCode }. The old first candidate "user/withdraw" is a
+  // DIFFERENT endpoint (2.11) that REQUIRES a balance amount, so it returned
+  // errorCode 400 for a withdraw-all body and stranded the player's credit.
+  withdrawAll: ["user/withdraw-all", "player/withdraw-all", "withdraw/all", "withdraw-all"],
 });
 
 class OroplayTransferError extends Error {
