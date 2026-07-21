@@ -1455,6 +1455,7 @@ function pollTelegramOtpStatus() {
 
 // Verify the OTP the member received in Telegram.
 async function verifyTelegramOtp() {
+  console.log("[tg-verify] called", { hasSession: !!state.telegramOtp, verifyBusy: state.loading.telegramVerify });
   const s = state.telegramOtp;
   if (!s) { addToast("เซสชันหาย กรุณาเริ่มใหม่"); return; }
   // Read the code from state, falling back to the live DOM input in case the
@@ -1464,10 +1465,12 @@ async function verifyTelegramOtp() {
     const el = document.querySelector('[data-field="telegramOtpCode"]');
     code = String((el && el.value) || "").trim();
   }
+  console.log("[tg-verify] code=", code, "sessionId=", s.sessionId);
   if (!code) { addToast("กรุณากรอกรหัส"); return; }
-  if (state.loading.telegramVerify) return; // dedicated flag so it can't get stuck
+  if (state.loading.telegramVerify) { console.log("[tg-verify] BLOCKED by telegramVerify flag"); return; }
   state.loading.telegramVerify = true;
   render();
+  console.log("[tg-verify] sending verify request...");
   try {
     const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: s.sessionId, code }, { auth: false });
     if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
