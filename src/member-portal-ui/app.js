@@ -1456,15 +1456,22 @@ function pollTelegramOtpStatus() {
 // Verify the OTP the member received in Telegram.
 async function verifyTelegramOtp() {
   const s = state.telegramOtp;
-  if (!s) return;
-  const code = String(state.form.telegramOtpCode || "").trim();
+  if (!s) { addToast("เซสชันหาย กรุณาเริ่มใหม่"); return; }
+  // Read the code from state, falling back to the live DOM input in case the
+  // input listener didn't sync state.form (e.g. autofill / paste on mobile).
+  let code = String(state.form.telegramOtpCode || "").trim();
+  if (!code) {
+    const el = document.querySelector('[data-field="telegramOtpCode"]');
+    code = String((el && el.value) || "").trim();
+  }
   if (!code) { addToast("กรุณากรอกรหัส"); return; }
-  if (state.loading.telegramLogin) return;
-  state.loading.telegramLogin = true;
+  if (state.loading.telegramVerify) return; // dedicated flag so it can't get stuck
+  state.loading.telegramVerify = true;
   render();
   try {
     const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: s.sessionId, code }, { auth: false });
     if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+    state.loading.telegramVerify = false;
     handleTelegramLoginSuccess(data);
   } catch (error) {
     const code2 = (error && error.errors && error.errors.code) || "";
@@ -1474,6 +1481,7 @@ async function verifyTelegramOtp() {
       state.telegramOtp = null;
       state.form.telegramOtpCode = "";
       try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
+      state.loading.telegramVerify = false;
       state.loading.telegramLogin = false;
       addToast("เซสชันหมดอายุ กำลังเริ่มใหม่...");
       render();
@@ -1482,7 +1490,7 @@ async function verifyTelegramOtp() {
     }
     addToast("❌ " + apiErrorMessage(error));
   }
-  state.loading.telegramLogin = false;
+  state.loading.telegramVerify = false;
   render();
 }
 
@@ -2874,11 +2882,12 @@ function newsModalHtml() { return notificationsModalHtml(); }
 function telegramOtpModalHtml() {
   const s = state.telegramOtp || {};
   const busy = state.loading.telegramLogin;
+  const verifyBusy = state.loading.telegramVerify;
   let body;
   if (s.phase === "expired") {
     body = `<div class="tg-otp-step"><p class="helper-text">เซสชันหมดอายุ กรุณาเริ่มใหม่</p><button class="auth-submit" data-action="telegram-login">เริ่มใหม่</button></div>`;
   } else if (s.phase === "code") {
-    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส 6 หลักที่บอทส่งให้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${busy ? "disabled" : ""} style="margin-top:10px">${busy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
+    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส 6 หลักที่บอทส่งให้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${verifyBusy ? "disabled" : ""} style="margin-top:10px">${verifyBusy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
   } else {
     body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) บอทจะส่งรหัสมาให้ นำมากรอกที่นี่</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
   }
