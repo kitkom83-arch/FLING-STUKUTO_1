@@ -15,6 +15,7 @@ const promotionAdminDryRunController = require("../controllers/promotionAdminDry
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
 const authPolicyAdminController = require("../controllers/authPolicyAdmin.controller");
+const authProviderAdminController = require("../controllers/authProviderAdmin.controller");
 const shopController = require("../controllers/shop.controller");
 const mysteryBoxController = require("../controllers/mysteryBox.controller");
 const wheelController = require("../controllers/wheel.controller");
@@ -234,6 +235,15 @@ router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.up
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));
+// Auth provider configuration (Telegram / Google / LINE / Twilio) - per-tenant,
+// secret encrypted at rest. Admin managed.
+router.get("/auth/providers", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authProviderAdminController.list));
+router.get("/auth/providers/:provider", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authProviderAdminController.getOne));
+router.put("/auth/providers/:provider", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authProviderAdminController.update));
+router.put("/auth/providers/:provider/secret", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authProviderAdminController.setSecret));
+router.post("/auth/providers/:provider/test", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authProviderAdminController.test));
+router.post("/auth/providers/:provider/activate", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authProviderAdminController.activate));
+router.post("/auth/providers/:provider/status", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authProviderAdminController.setStatus));
 // Shop admin CRUD
 router.get("/shop/items", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminList));
 router.post("/shop/items", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminCreate));

@@ -56,6 +56,8 @@ model Site {
   authPolicy          TenantAuthPolicy?
   otpChallenges       OtpChallenge[]
   authEventLogs       AuthEventLog[]
+  authProviderConfigs AuthProviderConfig[]
+  authProviderSecrets AuthProviderSecret[]
 
   @@map("sites")
 }
@@ -233,6 +235,53 @@ model AuthEventLog {
   @@index([siteId, event])
   @@index([siteId, createdAt])
   @@map("auth_event_logs")
+}
+
+// Per-tenant, per-provider auth provider configuration (Telegram / Google /
+// LINE / Twilio). Holds ONLY non-secret public config + lifecycle status. The
+// secret lives in AuthProviderSecret (encrypted, separate table).
+model AuthProviderConfig {
+  id               String    @id @default(cuid())
+  siteId           String    @map("site_id")
+  provider         String // telegram | google | line | twilio
+  environment      String    @default("test") // test | live
+  // DRAFT | CONFIGURED | TESTED | ACTIVE | ERROR | DISABLED
+  status           String    @default("DRAFT")
+  // Non-secret public config: botUsername, clientId, callbackUrl, allowedUrl...
+  publicConfigJson Json?     @map("public_config_json")
+  lastTestedAt     DateTime? @map("last_tested_at")
+  lastTestStatus   String?   @map("last_test_status") // PASS | FAIL
+  lastTestError    String?   @map("last_test_error")
+  activatedAt      DateTime? @map("activated_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  site             Site      @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, provider])
+  @@index([siteId])
+  @@map("auth_provider_configs")
+}
+
+// Encrypted secret material for a provider (Bot Token, Client Secret, ...).
+// AES-256-GCM: ciphertext + iv + authTag (all base64). NEVER returned to the
+// client — only masked status is exposed.
+model AuthProviderSecret {
+  id         String   @id @default(cuid())
+  siteId     String   @map("site_id")
+  provider   String
+  ciphertext String
+  iv         String
+  authTag    String   @map("auth_tag")
+  // last 4 chars of the plaintext, safe to show in the admin UI.
+  maskHint   String?  @map("mask_hint")
+  updatedBy  String?  @map("updated_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  site       Site     @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, provider])
+  @@index([siteId])
+  @@map("auth_provider_secrets")
 }
 
 model User {
