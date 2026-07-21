@@ -2050,13 +2050,14 @@ function registerStepperHtml() {
   return `<div class="auth-stepper">${steps.map(([index, label]) => `<div class="auth-step ${state.registerStep === Number(index) ? "active" : ""} ${state.registerStep > Number(index) ? "done" : ""}"><span>${text(index)}</span><strong>${text(label)}</strong></div>`).join("")}</div>`;
 }
 function registerMethodsHtml() {
+  const telegramReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.telegram);
   const methods = [
     ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
     ["line", "สมัครด้วย LINE", "เชื่อมต่อ LINE mock", "line"],
-    ["telegram", "สมัครด้วย Telegram", "เชื่อมต่อ Telegram mock", "telegram"],
+    ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"],
     ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
   ];
-  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}" data-action="register-method" data-method="${text(id)}">${authIcon(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
+  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${authIcon(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
 }
 function registerConnectBox(method, connected) {
   const label = method === "line" ? "LINE" : "Telegram";
@@ -3555,7 +3556,17 @@ function handleAction(action, element) {
     "demo-member-login": loginDemoMember,
     "submit-login": () => { state.errors.login = loginErrors(); if (Object.values(state.errors.login).some(Boolean)) { render(); return; } submitLogin(state.form.loginPhone.trim(), state.form.loginPassword); },
     "login-social": () => { const method = element.getAttribute("data-method") || "social"; completeDemoLogin(`เข้าสู่ระบบด้วย ${registerMethodLabel(method)} mock สำเร็จ`); },
-    "register-method": () => { state.registerMethod = element.getAttribute("data-method") || ""; state.registerStep = 2; state.errors.register = {}; render(); },
+    "register-method": () => {
+      const method = element.getAttribute("data-method") || "";
+      // Telegram (when the real provider is active) is a one-tap login/sign-up —
+      // no phone/password wizard. Launch the Telegram widget directly instead of
+      // walking through the mock register form (which would demand a phone).
+      if (method === "telegram" && state.authConfig && state.authConfig.providers && state.authConfig.providers.telegram) {
+        startTelegramLogin();
+        return;
+      }
+      state.registerMethod = method; state.registerStep = 2; state.errors.register = {}; render();
+    },
     "register-connect-line": () => { state.registerLineConnected = true; state.errors.register.line = ""; addToast("เชื่อมต่อ LINE mock แล้ว"); render(); },
     "register-connect-telegram": () => { state.registerTelegramConnected = true; state.errors.register.telegram = ""; addToast("เชื่อมต่อ Telegram mock แล้ว"); render(); },
     "register-back": () => { state.registerStep = Math.max(1, state.registerStep - 1); state.errors.register = {}; render(); },
