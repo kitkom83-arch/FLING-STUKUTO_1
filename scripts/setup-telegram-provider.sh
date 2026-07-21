@@ -57,11 +57,16 @@ curl -sS -k -X PUT "${BASE_URL}/api/admin/auth/providers/telegram" "${hdr[@]}" "
 # 3. Set the Bot Token (SECRET) — prompted, hidden input.
 echo "3) set Bot Token (input hidden, paste then Enter)..."
 read -rs -p "   Bot Token: " BOT_TOKEN; echo
-[ -n "${BOT_TOKEN}" ] || { echo "no token entered"; exit 1; }
+BOT_TOKEN="$(printf '%s' "${BOT_TOKEN}" | tr -d '[:space:]')"  # strip stray spaces/newlines
+if [ -z "${BOT_TOKEN}" ]; then echo "   ERROR: no token entered (input was empty). Re-run and paste the token."; exit 1; fi
+echo "   (token length: ${#BOT_TOKEN})"
+# Build the JSON body safely with python so special chars (:, /, etc.) can't
+# break it. The token is passed via env var, never on the command line.
+SECRET_BODY="$(BOT_TOKEN="${BOT_TOKEN}" python3 -c 'import json,os; print(json.dumps({"secret": os.environ["BOT_TOKEN"]}))')"
 curl -sS -k -X PUT "${BASE_URL}/api/admin/auth/providers/telegram/secret" "${hdr[@]}" "${auth[@]}" \
-  -d "{\"secret\":\"${BOT_TOKEN}\"}" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("   hasSecret:", d.get("data",{}).get("hasSecret"), "hint:", d.get("data",{}).get("secretHint"))'
-unset BOT_TOKEN
+  --data-binary "${SECRET_BODY}" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("   hasSecret:", d.get("data",{}).get("hasSecret"), "hint:", d.get("data",{}).get("secretHint"), d.get("message") or "")'
+unset BOT_TOKEN SECRET_BODY
 
 # 4. Connection test (must PASS before activate).
 echo "4) test connection..."
