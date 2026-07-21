@@ -937,7 +937,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -1378,8 +1378,13 @@ async function startTelegramLogin() {
   try {
     const data = await apiRequest("POST", "/auth/telegram/otp/start", { purpose: "login" }, { auth: false });
     state.telegramOtp = { sessionId: data.sessionId, botUrl: data.botUrl, phase: "start", code: "" };
+    // Persist so returning from the Telegram app (which may reload our tab)
+    // restores the OTP modal instead of dropping the member back to home.
+    try { localStorage.setItem("pg77_tg_otp", JSON.stringify(state.telegramOtp)); } catch (_e) {}
     setModal("telegram-otp");
-    // Open the bot so the user can press START.
+    // Open the bot so the user can press START. On mobile this switches to the
+    // Telegram app; when they come back our tab may have been reloaded — the
+    // persisted session above brings the modal back.
     window.open(data.botUrl, "_blank", "noopener");
     pollTelegramOtpStatus();
   } catch (error) {
@@ -1435,6 +1440,7 @@ async function handleTelegramLoginSuccess(data) {
   await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
   state.drawerOpen = false;
   state.telegramOtp = null;
+  try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
   if (userData && userData.needsProfile) {
     state.completeProfile = {};
     state.activeModal = "complete-profile";
@@ -3934,6 +3940,18 @@ async function initApp() {
     state.resetPassword = resetFromHash;
     render();
     return;
+  }
+  // Restore an in-progress Telegram OTP session (member came back from the
+  // Telegram app and our tab reloaded). Only if not already logged in.
+  if (!state.loggedIn) {
+    try {
+      const saved = JSON.parse(localStorage.getItem("pg77_tg_otp") || "null");
+      if (saved && saved.sessionId) {
+        state.telegramOtp = { ...saved, phase: saved.phase === "expired" ? "start" : (saved.phase || "start") };
+        state.activeModal = "telegram-otp";
+        setTimeout(() => pollTelegramOtpStatus(), 300);
+      }
+    } catch (_e) {}
   }
   // Restore an open lobby from the URL hash so a reload stays in the lobby.
   const lobbyFromHash = lobbyCategoryFromHash();

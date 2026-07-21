@@ -1704,11 +1704,17 @@ button:disabled {
 .modal-wrap {
   position: fixed;
   inset: 0;
-  z-index: 32;
+  z-index: 60; /* above the bottom nav (45) so modal buttons are tappable */
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 16px;
+}
+
+/* Hide the floating bottom nav while a modal is open so it can't cover the
+   modal's action buttons (e.g. the Telegram OTP confirm button). */
+body:has(.modal-wrap) .home-v2-bottom-nav {
+  display: none !important;
 }
 
 .modal-panel {
@@ -3137,9 +3143,10 @@ button:disabled {
 .toast-stack {
   position: fixed;
   left: 50%;
-  bottom: 96px;
+  top: 88px;
+  bottom: auto;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 80;
   width: min(calc(100% - 24px), 380px);
   flex-direction: column;
 }
@@ -3700,7 +3707,9 @@ button:disabled {
 }
 
 .toast-stack {
-  bottom: 132px;
+  bottom: auto;
+  top: 88px; /* show toasts near the top so they're clearly visible on mobile */
+  z-index: 80; /* above modals + bottom nav */
 }
 
 /* Responsive polish: explicit mobile/tablet/PC modes */
