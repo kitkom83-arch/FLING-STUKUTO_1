@@ -1076,34 +1076,58 @@ async function loadCurrentUser() {
 // the member never has to think about "moving credit". Safe & idempotent:
 // if there is nothing to settle the API returns 0.00 and nothing happens.
 let autoSettleInFlight = false;
+// Pull the member's remaining credit out of OroPlay back into the wallet. This
+// reflects what actually happened in the game (e.g. 2000 in, lost 100 -> 1900
+// back). Safe & idempotent: returns 0.00 when nothing is parked. Returns the
+// amount recovered (number).
 async function autoSettleLiveCredit() {
-  if (!state.loggedIn || autoSettleInFlight) return;
-  // CRITICAL: never auto-settle while the member is actively playing a live
-  // game. state.liveGame is set the moment a real game is launched and cleared
-  // only when the member presses "เล่นเสร็จแล้ว" (or settle recovers credit).
-  // Without this guard, simply switching back to this tab (focus/visibility)
-  // would withdraw the credit we JUST deposited into OroPlay, leaving the game
-  // screen showing 0. Settle must happen on explicit finish, not on tab focus.
-  if (state.liveGame) return;
+  if (!state.loggedIn || autoSettleInFlight) return 0;
   autoSettleInFlight = true;
   try {
     const data = await apiPost("/games/settle", {});
-    const returned = Number(data && data.returned) || 0;
-    // If we actually recovered credit, close any leftover playing modal.
-    if (returned > 0 && state.activeModal === "playing-live") {
-      state.liveGame = null;
-      closeModal();
-    }
+    return Number(data && data.returned) || 0;
   } catch (_error) {
     /* settle disabled (mock) or no live credit — ignore silently */
+    return 0;
   } finally {
     autoSettleInFlight = false;
   }
 }
+
+// Called when the member returns to this tab (focus / visibility). If a live
+// game is active we wait a short moment first — this avoids settling during a
+// brief tab switch WHILE the game is still loading/playing (which would yank the
+// just-deposited credit out and show 0 in the game). If, after the delay, the
+// member is still here (document visible), we settle and refresh the wallet so
+// the balance reflects the real remaining credit from the game.
+let returnSettleTimer = null;
+const RETURN_SETTLE_DELAY_MS = 2500;
+function scheduleSettleOnReturn() {
+  if (!state.loggedIn || !state.liveGame || !state.liveGame.active) return;
+  if (returnSettleTimer) clearTimeout(returnSettleTimer);
+  returnSettleTimer = setTimeout(async () => {
+    returnSettleTimer = null;
+    // Only settle if the member is actually looking at this tab now (they came
+    // back to stay, not just a momentary switch back to the game).
+    if (document.visibilityState !== "visible") return;
+    if (!state.liveGame || !state.liveGame.active) return;
+    const returned = await autoSettleLiveCredit();
+    // Live session reconciled: clear the flag and refresh the wallet display.
+    state.liveGame = null;
+    await refreshWalletBalanceOnly().catch(() => {});
+    render();
+    if (returned > 0) addToast(`อัปเดตยอดจากเกมแล้ว ฿${returned.toFixed(2)}`);
+  }, RETURN_SETTLE_DELAY_MS);
+}
+
 async function loadWallet() {
   if (!state.loggedIn) return;
-  // Always reconcile OroPlay credit back first so the shown balance is real.
-  await autoSettleLiveCredit();
+  // Reconcile OroPlay credit back first so the shown balance is real — but ONLY
+  // when the member is NOT mid-play (state.liveGame.active). During active play
+  // the credit must stay in the game; the return handler settles it instead.
+  if (!(state.liveGame && state.liveGame.active)) {
+    await autoSettleLiveCredit();
+  }
   const data = await apiGet("/wallet");
   syncMemberToMock({ wallet: data.wallet || data });
   await refreshTurnoverDisplay();
@@ -2673,24 +2697,23 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
     if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
-      // Real OroPlay game: open in a new tab AND show the "playing" modal so the
-      // member can pull their credit back (settle) when they finish playing.
+      // Real OroPlay game: open the game in a new tab. No modal — the member
+      // just plays. When they come back to this tab we auto-settle (after a
+      // short delay) so the wallet reflects what actually happened in the game
+      // (e.g. 2000 in, lost 100 -> wallet shows 1900). state.liveGameActive is
+      // the guard that (a) keeps auto-settle from firing while still playing and
+      // (b) tells the return handler there IS a live game to reconcile.
       const gameName = element ? (element.getAttribute("data-name") || gameCode) : gameCode;
-      const provider = element ? (element.getAttribute("data-provider-name") || vendorCode) : vendorCode;
-      state.liveGame = {
-        name: gameName,
-        provider,
-        launchUrl,
-        transferred: data.transferred || "0.00",
-      };
+      state.liveGame = { active: true, name: gameName, launchUrl };
       state.loading.launchGame = false;
       window.open(launchUrl, "_blank", "noopener");
-      setModal("playing-live");
+      addToast(`เปิดเกม ${gameName} แล้ว 🎮 เมื่อกลับมาหน้านี้ยอดจะอัปเดตให้อัตโนมัติ`);
       // Refresh wallet balance ONLY (no settle) so the debit shows but the
       // credit we just moved into OroPlay stays in the game. Using loadWallet()
       // here would auto-settle and immediately pull the credit back out, so the
       // game would open with 0 balance.
       refreshWalletBalanceOnly().catch(() => {});
+      render();
       return;
     }
     // Local mock game (same tab).
@@ -3470,16 +3493,20 @@ async function initApp() {
   loadFeaturedSections();
 }
 
-// When the member returns to this tab (came back from the game tab), silently
-// pull any credit still parked in OroPlay back into the wallet and refresh.
+// When the member returns to this tab (came back from the game tab), settle any
+// live game credit after a short delay so the wallet reflects the real game
+// result. If no live game is active, just refresh the wallet balance.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.loggedIn) {
-    loadWallet().catch(() => {});
+    if (state.liveGame && state.liveGame.active) scheduleSettleOnReturn();
+    else refreshWalletBalanceOnly().catch(() => {});
   }
 });
 // Same when the window regains focus (e.g. closed the game popup).
 window.addEventListener("focus", () => {
-  if (state.loggedIn) loadWallet().catch(() => {});
+  if (!state.loggedIn) return;
+  if (state.liveGame && state.liveGame.active) scheduleSettleOnReturn();
+  else refreshWalletBalanceOnly().catch(() => {});
 });
 
 initApp();
