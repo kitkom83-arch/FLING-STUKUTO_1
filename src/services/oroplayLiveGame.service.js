@@ -234,15 +234,36 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     tok = await token(true);
   }
 
-  // Read the current OroPlay balance first. If it fails on an auth issue, try
-  // once more with a freshly minted token before giving up.
-  let balanceResult = await client().getUserBalance(tok, player).catch(() => null);
-  if (balanceResult == null) {
-    clearToken();
-    tok = await token(true).catch(() => tok);
-    balanceResult = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
+  // Helper: read the OroPlay balance, refreshing the token once on failure.
+  async function readOroBalance() {
+    let r = await client().getUserBalance(tok, player).catch(() => null);
+    if (r == null) {
+      clearToken();
+      tok = await token(true).catch(() => tok);
+      r = await client().getUserBalance(tok, player).catch(() => ({ balance: "0.00" }));
+    }
+    return toDecimal(r.balance || "0.00");
   }
-  const oroBalance = toDecimal(balanceResult.balance || "0.00");
+
+  // Read the current OroPlay balance.
+  let oroBalance = await readOroBalance();
+
+  // IMPORTANT (fishing/real-time games): OroPlay may not have finalized the
+  // player's most recent shots/spins yet, so an immediate balance read can be
+  // HIGHER than the true remaining credit. If we withdrew now we'd hand back the
+  // un-deducted amount and the member's losses would never reflect in the
+  // wallet. So when there IS credit parked, wait briefly and re-read; use the
+  // settled (usually lower) balance. We take the SMALLER of the two reads to be
+  // safe — never over-credit the member.
+  if (oroBalance.gt(0)) {
+    const waitMs = Number(process.env.OROPLAY_SETTLE_FINALIZE_MS || 2500) || 2500;
+    await new Promise((r) => setTimeout(r, waitMs));
+    const settledBalance = await readOroBalance();
+    if (settledBalance.lt(oroBalance)) oroBalance = settledBalance;
+    console.log(
+      `[oroplay-live] settle finalize user=${playerCode} firstRead vs settled -> using ${oroBalance.toFixed(2)}`
+    );
+  }
 
   // Nothing parked in OroPlay -> nothing to settle. Skip turnover accrual too so
   // repeated auto-settle calls (on every wallet load) never double-count bets.
