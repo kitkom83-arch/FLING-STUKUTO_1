@@ -71,6 +71,28 @@ async function setPolicy(siteId, patch = {}) {
 // methods are available so the UI can render the right options. No secrets.
 async function getPublicConfig(siteId) {
   const p = await getPolicy(siteId);
+
+  // A social provider is member-facing only when BOTH the policy flag is on AND
+  // the provider config is ACTIVE (tested + credentials set). We resolve that
+  // here and expose the minimal non-secret bits the frontend needs (e.g. the
+  // Telegram bot username for the Login Widget). Loaded lazily to avoid a hard
+  // dependency cycle.
+  // eslint-disable-next-line global-require
+  const authProvider = require("./authProvider.service");
+  let telegram = false;
+  let telegramBotUsername = null;
+  if (p.telegramEnabled) {
+    try {
+      const cfg = await authProvider.getConfig(siteId, "telegram");
+      if (cfg.status === "ACTIVE") {
+        telegram = true;
+        telegramBotUsername = (cfg.publicConfig && cfg.publicConfig.botUsername) || null;
+      }
+    } catch (_e) {
+      /* provider not configured yet */
+    }
+  }
+
   return {
     phoneSignup: {
       enabled: p.phoneSignupEnabled,
@@ -82,8 +104,9 @@ async function getPublicConfig(siteId) {
     providers: {
       google: p.googleEnabled,
       line: p.lineEnabled,
-      telegram: p.telegramEnabled,
+      telegram,
     },
+    telegram: telegram ? { botUsername: telegramBotUsername } : null,
   };
 }
 

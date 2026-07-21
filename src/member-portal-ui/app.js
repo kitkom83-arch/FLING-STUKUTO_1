@@ -1279,6 +1279,102 @@ function signupOtpRequired() {
   return Boolean(state.authConfig && state.authConfig.phoneSignup && state.authConfig.phoneSignup.otpMode === "REQUIRED");
 }
 
+// --- Telegram login (Login Widget) ---------------------------------------
+// Telegram's widget calls a global callback with the signed auth payload. We
+// forward that payload to the backend which verifies the HMAC with the bot
+// token and returns a member session.
+window.onTelegramAuth = async function (tgUser) {
+  try {
+    const data = await apiRequest("POST", "/auth/telegram/verify", tgUser, { auth: false });
+    const token = extractAuthToken(data);
+    if (!token) throw new Error("API ไม่ได้ส่ง token กลับมา");
+    saveAuth(token);
+    state.loggedIn = true;
+    syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
+    await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+    state.drawerOpen = false;
+    state.activeModal = "";
+    addToast("เข้าสู่ระบบด้วย Telegram สำเร็จ");
+    render();
+  } catch (error) {
+    addToast(apiErrorMessage(error));
+  }
+};
+
+// Send a Telegram password-recovery link.
+async function sendRecoveryLink() {
+  const identifier = String(state.form.recoveryIdentifier || "").trim();
+  if (!identifier) { addToast("กรุณากรอกเบอร์หรือชื่อผู้ใช้"); return; }
+  if (state.loading.recovery) return;
+  state.loading.recovery = true;
+  render();
+  try {
+    await apiRequest("POST", "/auth/recovery/telegram/start", { identifier }, { auth: false });
+    state.recovery = { sent: true };
+  } catch (error) {
+    addToast(apiErrorMessage(error));
+  }
+  state.loading.recovery = false;
+  render();
+}
+
+// Submit a new password from the reset-password page (token+uid come from the URL).
+async function submitResetPassword() {
+  const rp = state.resetPassword || {};
+  const p1 = String(state.form.resetPassword1 || "");
+  const p2 = String(state.form.resetPassword2 || "");
+  if (p1.length < 6) { state.resetPassword = { ...rp, error: "รหัสผ่านต้องมีอย่างน้อย 6 ตัว" }; render(); return; }
+  if (p1 !== p2) { state.resetPassword = { ...rp, error: "รหัสผ่านไม่ตรงกัน" }; render(); return; }
+  if (state.loading.resetPassword) return;
+  state.loading.resetPassword = true;
+  state.resetPassword = { ...rp, error: "" };
+  render();
+  try {
+    await apiRequest("POST", "/auth/recovery/password/reset", { userId: rp.uid, token: rp.token, newPassword: p1 }, { auth: false });
+    state.resetPassword = { ...rp, done: true };
+    state.form.resetPassword1 = "";
+    state.form.resetPassword2 = "";
+  } catch (error) {
+    state.resetPassword = { ...rp, error: apiErrorMessage(error) };
+  }
+  state.loading.resetPassword = false;
+  render();
+}
+
+// Open the Telegram Login Widget in a popup. We inject the official widget
+// script into a small popup window that calls back to window.onTelegramAuth.
+function startTelegramLogin() {
+  const botUsername = state.authConfig && state.authConfig.telegram && state.authConfig.telegram.botUsername;
+  if (!botUsername) {
+    addToast("ยังไม่ได้ตั้งค่า Telegram");
+    return;
+  }
+  // Telegram widget requires the auth to originate from the site's domain. We
+  // render the official widget button into a container and let the member click
+  // it. Show it inside a lightweight modal.
+  state.telegramLogin = { botUsername };
+  setModal("telegram-login");
+}
+
+// Mount the official Telegram widget script into the modal container (called
+// after render when the telegram-login modal is open).
+function mountTelegramWidget() {
+  const container = document.getElementById("telegram-widget-container");
+  if (!container || container.dataset.mounted === "1") return;
+  const botUsername = state.telegramLogin && state.telegramLogin.botUsername;
+  if (!botUsername) return;
+  container.dataset.mounted = "1";
+  const s = document.createElement("script");
+  s.async = true;
+  s.src = "https://telegram.org/js/telegram-widget.js?22";
+  s.setAttribute("data-telegram-login", botUsername);
+  s.setAttribute("data-size", "large");
+  s.setAttribute("data-userpic", "true");
+  s.setAttribute("data-request-access", "write");
+  s.setAttribute("data-onauth", "onTelegramAuth(user)");
+  container.appendChild(s);
+}
+
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
 async function sendSignupOtp() {
   const phone = String(state.form.registerPhone || "").trim();
@@ -1874,7 +1970,14 @@ function authErrorSummary(errors) {
   return messages.length ? `<div class="auth-error-summary"><strong>ตรวจสอบข้อมูล</strong><span>${text(messages[0])}${messages.length > 1 ? ` และอีก ${messages.length - 1} รายการ` : ""}</span></div>` : "";
 }
 function authSocialButtonsHtml(prefix = "login-social") {
-  return `<div class="auth-social-row"><button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button><button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button><button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
+  const providers = (state.authConfig && state.authConfig.providers) || {};
+  // Telegram is a REAL login when the tenant has it enabled + active; otherwise
+  // it's shown as a mock like the others.
+  const telegramReal = Boolean(providers.telegram);
+  const telegramBtn = telegramReal
+    ? `<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`
+    : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button>`;
+  return `<div class="auth-social-row"><button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button>${telegramBtn}<button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
 }
 function registerStepperHtml() {
   const steps = [["1", "วิธีสมัคร"], ["2", "ข้อมูลบัญชี"], ["3", "ยืนยัน"]];
@@ -2571,6 +2674,49 @@ function notificationDetailModalHtml() {
 }
 function newsModalHtml() { return notificationsModalHtml(); }
 
+// Telegram Login Widget modal — the official widget button is mounted into the
+// container by mountTelegramWidget() after render.
+function telegramLoginModalHtml() {
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-login-modal" onclick="event.stopPropagation()">
+    <div class="modal-head"><h3>เข้าสู่ระบบด้วย Telegram</h3><button class="modal-close" data-action="close-modal">✕</button></div>
+    <div class="modal-body">
+      <p class="helper-text">กดปุ่มด้านล่างเพื่อยืนยันตัวตนผ่าน Telegram</p>
+      <div id="telegram-widget-container" class="telegram-widget-container"></div>
+      <p class="helper-text" style="margin-top:12px">ระบบจะเปิดหน้าต่าง Telegram เพื่อยืนยัน</p>
+    </div>
+  </div></div>`;
+}
+
+// Password recovery modal (Telegram): the member enters their phone/username and
+// we ask the backend to send a reset link through the bot.
+function recoveryModalHtml() {
+  const busy = state.loading.recovery;
+  const sent = state.recovery && state.recovery.sent;
+  const body = sent
+    ? `<div class="recovery-sent"><div class="recovery-icon">✅</div><div class="menu-title">ส่งลิงก์แล้ว</div><p class="helper-text">หากบัญชีนี้ผูก Telegram ไว้ เราได้ส่งลิงก์ตั้งรหัสผ่านใหม่ให้ทาง Telegram แล้ว</p></div>`
+    : `<p class="helper-text">กรอกเบอร์โทรศัพท์หรือชื่อผู้ใช้ ระบบจะส่งลิงก์กู้รหัสผ่านให้ทาง Telegram (ถ้าผูกไว้)</p>
+      <div class="field-shell"><input class="field-input" data-field="recoveryIdentifier" value="${text(state.form.recoveryIdentifier || "")}" placeholder="เบอร์โทรศัพท์ / ชื่อผู้ใช้"></div>
+      <button class="auth-submit" data-action="recovery-send" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังส่ง..." : "ส่งลิงก์กู้รหัสผ่าน"}</button>`;
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card recovery-modal" onclick="event.stopPropagation()">
+    <div class="modal-head"><h3>ลืมรหัสผ่าน</h3><button class="modal-close" data-action="close-modal">✕</button></div>
+    <div class="modal-body">${body}</div>
+  </div></div>`;
+}
+
+// Reset-password page (opened from the Telegram recovery link:
+// #/reset-password?token=...&uid=...). Renders full-screen over the app.
+function resetPasswordPageHtml() {
+  const rp = state.resetPassword || {};
+  if (rp.done) {
+    return `<div class="reset-page"><div class="reset-card"><div class="recovery-icon">✅</div><h2>ตั้งรหัสผ่านใหม่สำเร็จ</h2><p class="helper-text">คุณสามารถเข้าสู่ระบบด้วยรหัสผ่านใหม่ได้แล้ว</p><button class="auth-submit" data-action="reset-done">ไปหน้าเข้าสู่ระบบ</button></div></div>`;
+  }
+  const busy = state.loading.resetPassword;
+  return `<div class="reset-page"><div class="reset-card"><h2>ตั้งรหัสผ่านใหม่</h2>${rp.error ? `<div class="validation">${text(rp.error)}</div>` : ""}
+    <div class="field-shell"><input class="field-input" type="password" data-field="resetPassword1" value="${text(state.form.resetPassword1 || "")}" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)"></div>
+    <div class="field-shell" style="margin-top:8px"><input class="field-input" type="password" data-field="resetPassword2" value="${text(state.form.resetPassword2 || "")}" placeholder="ยืนยันรหัสผ่านใหม่"></div>
+    <button class="auth-submit" data-action="reset-submit" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังบันทึก..." : "บันทึกรหัสผ่านใหม่"}</button></div></div>`;
+}
+
 // "กำลังเล่นเกม" modal — shown after a real OroPlay game is opened in a new tab.
 // The member's credit was transferred INTO the game; this modal lets them pull
 // it back (settle) when they return, and keeps the running credit visible.
@@ -2622,6 +2768,8 @@ function activeModalHtml() {
   if (state.activeModal === "notifications") return notificationsModalHtml();
   if (state.activeModal === "notification-detail") return notificationDetailModalHtml();
   if (state.activeModal === "auth") return authModalHtml();
+  if (state.activeModal === "telegram-login") return telegramLoginModalHtml();
+  if (state.activeModal === "recovery") return recoveryModalHtml();
   if (state.activeModal === "deposit") return depositModalHtml();
   if (state.activeModal === "deposit-success") return depositSuccessModalHtml();
   if (state.activeModal === "deposit-ticket") return depositTicketModalHtml();
@@ -2667,7 +2815,23 @@ function playPageHtml() {
   const success = Boolean(state.playMessage);
   return `<div class="play-page"><div class="play-wrap"><div class="topbar-card"><div class="top-row"><button class="icon-btn" data-action="back-home">←</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">PG77</span></div><button class="icon-btn" data-action="open-contact">?</button></div></div><div class="play-panel"><div class="play-card">${brandLogoHtml("error-logo")}<div class="play-icon">${success ? "✓" : "!"}</div><h2>${success ? "Launch mock สำเร็จ" : "มีบางอย่างผิดพลาด ไม่สามารถเชื่อมต่อได้"}</h2><p>${text(state.playMessage || "เกมทั้งหมดในระบบนี้เป็น mock data และไม่มีการเชื่อมต่อออกเว็บจริง")}</p>${state.playUrl ? `<div class="helper-text">${text(state.playUrl)}</div>` : ""}<button class="auth-submit" data-action="back-home">กลับหน้าแรก</button></div></div></div></div>`;
 }
-function render() { const app = document.getElementById("app"); const overlayRoot = document.getElementById("overlay-root"); const inPlay = location.hash === "#/playgame"; document.body.classList.toggle("home-v2-active", isHomeV2() && !inPlay); app.innerHTML = inPlay ? playPageHtml() : (isHomeV2() ? homeV2PageHtml() : homePageHtml()); overlayRoot.innerHTML = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`; }
+function render() {
+  const app = document.getElementById("app");
+  const overlayRoot = document.getElementById("overlay-root");
+  // Full-screen reset-password page (from the Telegram recovery link).
+  if (state.resetPassword) {
+    document.body.classList.remove("home-v2-active");
+    app.innerHTML = resetPasswordPageHtml();
+    overlayRoot.innerHTML = `<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+    return;
+  }
+  const inPlay = location.hash === "#/playgame";
+  document.body.classList.toggle("home-v2-active", isHomeV2() && !inPlay);
+  app.innerHTML = inPlay ? playPageHtml() : (isHomeV2() ? homeV2PageHtml() : homePageHtml());
+  overlayRoot.innerHTML = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  // Mount the Telegram widget once its modal is on screen.
+  if (state.activeModal === "telegram-login") mountTelegramWidget();
+}
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
 function handleDrawerItem(item) {
   state.drawerOpen = false;
@@ -3317,7 +3481,11 @@ function handleAction(action, element) {
     "toggle-register-reveal": () => toggleAuthPasswordReveal("registerReveal", ["registerPassword", "registerConfirmPassword"], element),
     "toggle-login-remember": () => { state.form.loginRemember = !state.form.loginRemember; },
     "toggle-register-accepted": () => { state.form.registerAccepted = !state.form.registerAccepted; state.errors.register.accepted = ""; },
-    "forgot-password": () => addToast("เมนูนี้เป็น mock"),
+    "forgot-password": () => { state.recovery = {}; setModal("recovery"); },
+    "telegram-login": () => startTelegramLogin(),
+    "recovery-send": () => sendRecoveryLink(),
+    "reset-submit": () => submitResetPassword(),
+    "reset-done": () => { state.resetPassword = null; location.hash = ""; setModal("auth"); },
     "demo-member-login": loginDemoMember,
     "submit-login": () => { state.errors.login = loginErrors(); if (Object.values(state.errors.login).some(Boolean)) { render(); return; } submitLogin(state.form.loginPhone.trim(), state.form.loginPassword); },
     "login-social": () => { const method = element.getAttribute("data-method") || "social"; completeDemoLogin(`เข้าสู่ระบบด้วย ${registerMethodLabel(method)} mock สำเร็จ`); },
@@ -3563,7 +3731,26 @@ window.addEventListener("hashchange", () => {
   render();
 });
 window.addEventListener("resize", () => { if (isHomeV2() && !skipNonEssentialAutoRefresh()) render(); });
+// Parse a reset-password deep link: #/reset-password?token=...&uid=...
+function resetPasswordFromHash() {
+  const hash = String(location.hash || "");
+  if (!hash.startsWith("#/reset-password")) return null;
+  const q = hash.split("?")[1] || "";
+  const params = new URLSearchParams(q);
+  const token = params.get("token");
+  const uid = params.get("uid");
+  if (!token || !uid) return null;
+  return { token, uid };
+}
+
 async function initApp() {
+  // Telegram recovery deep link -> show the reset-password page.
+  const resetFromHash = resetPasswordFromHash();
+  if (resetFromHash) {
+    state.resetPassword = resetFromHash;
+    render();
+    return;
+  }
   // Restore an open lobby from the URL hash so a reload stays in the lobby.
   const lobbyFromHash = lobbyCategoryFromHash();
   if (lobbyFromHash) {
