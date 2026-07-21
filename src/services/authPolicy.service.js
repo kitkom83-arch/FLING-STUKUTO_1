@@ -93,6 +93,24 @@ async function getPublicConfig(siteId) {
     }
   }
 
+  // LINE is member-facing only when the policy flag is on AND the provider
+  // config is ACTIVE (channel credentials set + tested). We expose the public
+  // channelId so the frontend can render the login button; the Channel Secret
+  // stays server-side and is never returned.
+  let line = false;
+  let lineChannelId = null;
+  if (p.lineEnabled) {
+    try {
+      const cfg = await authProvider.getConfig(siteId, "line");
+      if (cfg.status === "ACTIVE") {
+        line = true;
+        lineChannelId = (cfg.publicConfig && cfg.publicConfig.channelId) || null;
+      }
+    } catch (_e) {
+      /* provider not configured yet */
+    }
+  }
+
   return {
     phoneSignup: {
       enabled: p.phoneSignupEnabled,
@@ -103,10 +121,11 @@ async function getPublicConfig(siteId) {
     },
     providers: {
       google: p.googleEnabled,
-      line: p.lineEnabled,
+      line,
       telegram,
     },
     telegram: telegram ? { botUsername: telegramBotUsername } : null,
+    lineConfig: line ? { channelId: lineChannelId } : null,
   };
 }
 

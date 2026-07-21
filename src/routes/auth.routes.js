@@ -1,6 +1,7 @@
 const express = require("express");
 const authController = require("../controllers/auth.controller");
 const telegramAuthController = require("../controllers/telegramAuth.controller");
+const lineAuthController = require("../controllers/lineAuth.controller");
 const recoveryController = require("../controllers/recovery.controller");
 const { asyncHandler } = require("../middleware/errorHandler");
 
@@ -31,5 +32,10 @@ router.post("/telegram/otp/verify", asyncHandler(telegramAuthController.otpVerif
 router.post("/recovery/telegram/start", asyncHandler(recoveryController.startTelegram));
 router.get("/recovery/telegram/status", asyncHandler(recoveryController.status));
 router.post("/recovery/telegram/verify", asyncHandler(recoveryController.verifyReset));
+
+// LINE Login (OAuth 2.0 / OIDC). start -> browser redirected to LINE -> LINE
+// redirects back to the frontend callback page -> frontend posts code+state here.
+router.post("/line/start", asyncHandler(lineAuthController.start));
+router.post("/line/callback", asyncHandler(lineAuthController.callback));
 
 module.exports = router;

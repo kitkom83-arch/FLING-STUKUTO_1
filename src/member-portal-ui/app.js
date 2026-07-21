@@ -1521,6 +1521,79 @@ async function handleTelegramLoginSuccess(data) {
   render();
 }
 
+// --- LINE login (OAuth 2.0 / OIDC) ---------------------------------------
+// Ask the backend for a LINE authorize URL (it stashes the CSRF state + nonce
+// server-side), then redirect the whole tab to LINE. LINE sends the member back
+// to our page with ?code&state, handled by handleLineCallback() on load.
+async function startLineLogin() {
+  if (state.loading.lineLogin) return;
+  state.loading.lineLogin = true; render();
+  try {
+    const data = await apiRequest("POST", "/auth/line/start", {}, { auth: false });
+    const url = data && (data.authorizeUrl || (data.data && data.data.authorizeUrl));
+    if (!url) throw new Error("no_authorize_url");
+    // Remember we started a LINE login so the callback can show a clean state.
+    try { localStorage.setItem("pg77_line_pending", "1"); } catch (_e) {}
+    window.location.assign(url); // full-page redirect to LINE
+  } catch (error) {
+    state.loading.lineLogin = false;
+    addToast("❌ " + (apiErrorMessage(error) || "เปิด LINE ไม่สำเร็จ"));
+    render();
+  }
+}
+
+// On page load, detect a LINE OAuth redirect (?code&state) and finish login.
+// Returns true when a callback was handled (so init can stop early).
+async function handleLineCallback() {
+  const params = new URLSearchParams(location.search || "");
+  const code = params.get("code");
+  const stateParam = params.get("state");
+  const lineError = params.get("error");
+  // Only treat this as a LINE callback if we actually started one.
+  let pending = false;
+  try { pending = localStorage.getItem("pg77_line_pending") === "1"; } catch (_e) {}
+  if (!pending || (!code && !lineError)) return false;
+  try { localStorage.removeItem("pg77_line_pending"); } catch (_e) {}
+
+  // Clean the OAuth params out of the URL so a reload doesn't re-trigger.
+  const cleanUrl = location.origin + location.pathname + (location.hash || "");
+  try { window.history.replaceState({}, document.title, cleanUrl); } catch (_e) {}
+
+  if (lineError) {
+    addToast("❌ ยกเลิกการเข้าสู่ระบบด้วย LINE");
+    return false;
+  }
+  if (!code || !stateParam) return false;
+
+  state.loading.lineLogin = true; render();
+  try {
+    const data = await apiRequest("POST", "/auth/line/callback", { code, state: stateParam }, { auth: false });
+    await handleLineLoginSuccess(data && (data.data || data));
+  } catch (error) {
+    addToast("❌ " + (apiErrorMessage(error) || "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ"));
+  }
+  state.loading.lineLogin = false;
+  render();
+  return true;
+}
+
+// Shared success handler for a LINE login. Same progressive-profiling behaviour
+// as Telegram: log straight into the lobby; ask for phone + bank only later when
+// the member uses a feature that needs it (via requireProfile()).
+async function handleLineLoginSuccess(data) {
+  const token = extractAuthToken(data);
+  if (!token) { addToast("API ไม่ได้ส่ง token กลับมา"); return; }
+  saveAuth(token);
+  state.loggedIn = true;
+  const userData = extractUserData(data);
+  syncMemberToMock({ user: userData, wallet: data.wallet || {} });
+  await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+  state.drawerOpen = false;
+  state.activeModal = "";
+  addToast("✅ เข้าสู่ระบบด้วย LINE สำเร็จ");
+  render();
+}
+
 // Gate for actions that need a completed profile (phone + approved bank account).
 // If the member hasn't completed it, open the complete-profile modal and return
 // false so the caller can stop. Returns true when the profile is ready.
@@ -2233,13 +2306,17 @@ function authErrorSummary(errors) {
 }
 function authSocialButtonsHtml(prefix = "login-social") {
   const providers = (state.authConfig && state.authConfig.providers) || {};
-  // Telegram is a REAL login when the tenant has it enabled + active; otherwise
-  // it's shown as a mock like the others.
+  // Telegram / LINE are REAL logins when the tenant has them enabled + active;
+  // otherwise they are shown as mocks like the others.
   const telegramReal = Boolean(providers.telegram);
+  const lineReal = Boolean(providers.line);
   const telegramBtn = telegramReal
     ? `<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`
     : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button>`;
-  return `<div class="auth-social-row"><button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button>${telegramBtn}<button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
+  const lineBtn = lineReal
+    ? `<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`
+    : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button>`;
+  return `<div class="auth-social-row">${lineBtn}${telegramBtn}<button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
 }
 function registerStepperHtml() {
   const steps = [["1", "วิธีสมัคร"], ["2", "ข้อมูลบัญชี"], ["3", "ยืนยัน"]];
@@ -2764,6 +2841,7 @@ async function loadMysteryBoxes() {
   } catch (_e) { /* ignore */ }
 }
 async function openRealBox(boxId) {
+  if (!requireProfile("box")) return;
   if (state.loading.box) return;
   state.loading.box = true; state.boxOpenResult = ""; render();
   try {
@@ -3794,6 +3872,7 @@ function handleAction(action, element) {
     "toggle-register-accepted": () => { state.form.registerAccepted = !state.form.registerAccepted; state.errors.register.accepted = ""; },
     "forgot-password": () => { state.recovery = {}; setModal("recovery"); },
     "telegram-login": () => startTelegramLogin(),
+    "line-login": () => startLineLogin(),
     "telegram-otp-verify": () => verifyTelegramOtp(),
     "complete-profile-submit": () => submitCompleteProfile(),
     "recovery-send": () => sendRecoveryLink(),
@@ -4089,6 +4168,11 @@ async function initApp() {
     state.resetPassword = resetFromHash;
     render();
     return;
+  }
+  // LINE OAuth redirect back to our page (?code&state) -> finish the login.
+  // If handled, it logs the member in; we still continue init to load the lobby.
+  if (!state.loggedIn) {
+    try { await handleLineCallback(); } catch (_e) { /* ignore */ }
   }
   // Restore an in-progress Telegram OTP session (member came back from the
   // Telegram app and our tab reloaded). Only if not already logged in.

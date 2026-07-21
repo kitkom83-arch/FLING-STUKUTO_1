@@ -1,0 +1,201 @@
+"use strict";
+
+const crypto = require("crypto");
+const prisma = require("../config/prisma");
+const { success, fail } = require("../utils/response");
+const { publicUser } = require("../services/member.service");
+const { getWalletSummary, ensureWallet } = require("../services/wallet.service");
+const { signMemberToken } = require("../services/session.service");
+const authProviderService = require("../services/authProvider.service");
+const identityService = require("../services/identity.service");
+const authEventLog = require("../services/authEventLog.service");
+const lineProvider = require("../auth/providers/line/LineAuthProvider");
+
+const PROVIDER = "line";
+
+// Short-lived in-memory store for OAuth `state` (CSRF) + PKCE verifier + nonce.
+// State is single-use and expires quickly, so an in-process map is sufficient
+// (matches the low-risk, short-lived nature of an OAuth handshake). For a
+// multi-instance deploy this can be swapped for a shared store later.
+const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const stateStore = new Map(); // state -> { siteId, nonce, codeVerifier, expiresAt }
+
+function putState(state, data) {
+  stateStore.set(state, { ...data, expiresAt: Date.now() + STATE_TTL_MS });
+}
+function takeState(state) {
+  const row = stateStore.get(state);
+  if (!row) return null;
+  stateStore.delete(state); // single use
+  if (Date.now() > row.expiresAt) return null;
+  return row;
+}
+// Opportunistic cleanup so the map does not grow unbounded.
+function sweepStates() {
+  const now = Date.now();
+  for (const [k, v] of stateStore.entries()) {
+    if (now > v.expiresAt) stateStore.delete(k);
+  }
+}
+
+function clientIp(req) {
+  return (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.ip || null;
+}
+
+// PKCE helpers (S256).
+function base64url(buf) {
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function makePkce() {
+  const verifier = base64url(crypto.randomBytes(32));
+  const challenge = base64url(crypto.createHash("sha256").update(verifier).digest());
+  return { verifier, challenge };
+}
+
+// Resolve the LINE provider's public config (channelId, callbackUrl, ...).
+async function lineConfig(siteId) {
+  const cfg = await authProviderService.getConfig(siteId, PROVIDER);
+  return cfg.publicConfig || {};
+}
+
+// Find an existing LINE-linked member, or create a lightweight account on first
+// login (no password; a synthetic phone placeholder so NOT-NULL holds). Mirrors
+// the Telegram flow so members are consistent across social providers.
+async function findOrCreateLineMember(siteId, subject, profile) {
+  let user = await identityService.findUserByIdentity(siteId, PROVIDER, subject);
+  let created = false;
+  if (!user) {
+    user = await prisma.$transaction(async (tx) => {
+      return tx.user.create({
+        data: {
+          siteId,
+          phone: `line:${subject}`,
+          username: `line_${String(subject).slice(0, 24)}`,
+          passwordHash: "line-oauth-no-password",
+          status: "active",
+          acceptTerms: true,
+          lastLoginAt: new Date(),
+          walletAccount: { create: { siteId, balance: "0.00", currency: "THB" } },
+        },
+        include: { site: true, walletAccount: true },
+      });
+    });
+    created = true;
+  }
+  await identityService.linkIdentity(siteId, user.id, PROVIDER, {
+    providerSubject: subject,
+    providerEmail: (profile && profile.email) || null,
+    displayName: (profile && profile.displayName) || null,
+  });
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await ensureWallet(user.id, prisma, siteId);
+  return { user, created };
+}
+
+// 1) Start: build the LINE authorize URL for the member to be redirected to.
+//    Returns { authorizeUrl, state }. The frontend redirects the browser there.
+async function start(req, res) {
+  const siteId = req.siteId;
+
+  const active = await authProviderService.isActive(siteId, PROVIDER);
+  if (!active) {
+    return fail(res, "การเข้าสู่ระบบด้วย LINE ยังไม่เปิดใช้งาน", 400);
+  }
+
+  const pub = await lineConfig(siteId);
+  if (!pub.channelId || !pub.callbackUrl) {
+    return fail(res, "ผู้ให้บริการ LINE ยังตั้งค่าไม่ครบ", 400);
+  }
+
+  sweepStates();
+  const state = base64url(crypto.randomBytes(24));
+  const nonce = base64url(crypto.randomBytes(16));
+  const usePkce = pub.usePkce !== false; // default on
+  const pkce = usePkce ? makePkce() : null;
+  putState(state, { siteId, nonce, codeVerifier: pkce ? pkce.verifier : null });
+
+  const scopes = pub.requestEmail ? ["profile", "openid", "email"] : ["profile", "openid"];
+  const authorizeUrl = lineProvider.buildAuthorizeUrl({
+    channelId: pub.channelId,
+    redirectUri: pub.callbackUrl,
+    state,
+    nonce,
+    scopes,
+    codeChallenge: pkce ? pkce.challenge : undefined,
+  });
+
+  await authEventLog.record({ siteId, event: "line_login_start", status: "success", provider: PROVIDER, ip: clientIp(req) });
+  return success(res, { authorizeUrl, state });
+}
+
+// 2) Callback: exchange the code for tokens, verify the id_token, then log the
+//    member in (creating/linking the account). Returns our member session token.
+//    The frontend calls this with the `code` + `state` it received from LINE.
+async function callback(req, res) {
+  const siteId = req.siteId;
+
+  const active = await authProviderService.isActive(siteId, PROVIDER);
+  if (!active) {
+    return fail(res, "การเข้าสู่ระบบด้วย LINE ยังไม่เปิดใช้งาน", 400);
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const code = body.code;
+  const state = body.state;
+  if (!code || !state) {
+    return fail(res, "ข้อมูลการยืนยันไม่ครบ", 400, { reason: "missing_code_or_state" });
+  }
+
+  const saved = takeState(state);
+  if (!saved || saved.siteId !== siteId) {
+    await authEventLog.record({ siteId, event: "line_login", status: "fail", provider: PROVIDER, detail: "bad_state", ip: clientIp(req) });
+    return fail(res, "เซสชันหมดอายุ กรุณาลองใหม่", 400, { reason: "bad_state" });
+  }
+
+  const pub = await lineConfig(siteId);
+  const channelSecret = await authProviderService.getSecret(siteId, PROVIDER);
+  if (!pub.channelId || !channelSecret) {
+    return fail(res, "ผู้ให้บริการ LINE ยังไม่ได้ตั้งค่า", 400);
+  }
+
+  let tokenResponse;
+  try {
+    tokenResponse = await lineProvider.exchangeCodeForToken({
+      code,
+      redirectUri: pub.callbackUrl,
+      channelId: pub.channelId,
+      channelSecret,
+      codeVerifier: saved.codeVerifier || undefined,
+    });
+  } catch (err) {
+    await authEventLog.record({ siteId, event: "line_login", status: "fail", provider: PROVIDER, detail: "token_exchange", ip: clientIp(req) });
+    return fail(res, "แลกโทเคน LINE ไม่สำเร็จ", 400, { reason: err.message });
+  }
+
+  const verified = lineProvider.verifyIdToken(tokenResponse.id_token, {
+    channelId: pub.channelId,
+    channelSecret,
+    expectedNonce: saved.nonce,
+  });
+  if (!verified.ok) {
+    await authEventLog.record({ siteId, event: "line_login", status: "fail", provider: PROVIDER, detail: verified.reason, ip: clientIp(req) });
+    return fail(res, "ยืนยัน LINE ไม่สำเร็จ", 400, { reason: verified.reason });
+  }
+
+  const { user, created } = await findOrCreateLineMember(siteId, verified.subject, verified.profile);
+  const fullUser = await prisma.user.findUnique({ where: { id: user.id }, include: { site: true } });
+
+  await authEventLog.record({
+    siteId, event: "line_login", status: "success", provider: PROVIDER,
+    detail: created ? "created" : "linked", ip: clientIp(req),
+  });
+
+  return success(res, {
+    token: signMemberToken(fullUser),
+    user: publicUser(fullUser),
+    wallet: await getWalletSummary(fullUser.id, siteId),
+    created,
+  });
+}
+
+module.exports = { start, callback };

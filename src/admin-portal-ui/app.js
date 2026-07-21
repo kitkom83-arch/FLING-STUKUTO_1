@@ -10189,3 +10189,258 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1200);
 })();
 
+/* =====================================================================
+ * wireRealLineProvider()
+ * Real "เข้าสู่ระบบด้วย LINE" (LINE Login OAuth) settings panel. Injected
+ * into the settings-website page so each site owner can configure their own
+ * LINE Login channel WITHOUT touching code. Saves to the encrypted per-tenant
+ * provider store via /admin/auth/providers/line. Lifecycle:
+ *   กรอก Channel ID + Callback URL + บันทึก  -> CONFIGURED
+ *   บันทึก Channel Secret                     -> secret stored (masked)
+ *   กดทดสอบ (ตรวจครบ)                          -> TESTED
+ *   กดเปิดใช้งาน                               -> ACTIVE (ปุ่ม LINE โผล่หน้าสมาชิก)
+ * The Channel Secret is write-only: never returned, only a masked hint shows.
+ * ===================================================================== */
+(function wireRealLineProvider(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded: false,
+    config: null,      // { status, publicConfig, hasSecret, secretHint, lastTestStatus, lastTestError, activatedAt }
+    form: { channelId: "", callbackUrl: "", requestEmail: false, usePkce: true },
+    secretInput: "",
+    busy: false,
+    message: "",
+  };
+
+  var STATUS_LABEL = {
+    DRAFT: "ยังไม่ตั้งค่า", CONFIGURED: "ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED: "ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE: "เปิดใช้งานอยู่ ✓",
+    ERROR: "มีข้อผิดพลาด", DISABLED: "ปิดใช้งาน",
+  };
+
+  function suggestedCallback(){
+    // Default callback = current origin + /member (the member portal receives ?code&state).
+    try { return location.origin + "/member"; } catch (_e) { return ""; }
+  }
+
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var pub = (cfg && cfg.publicConfig) || {};
+    state.form.channelId = pub.channelId != null ? String(pub.channelId) : "";
+    state.form.callbackUrl = pub.callbackUrl != null ? String(pub.callbackUrl) : suggestedCallback();
+    state.form.requestEmail = Boolean(pub.requestEmail);
+    state.form.usePkce = pub.usePkce !== false;
+  }
+
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/line", { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) { applyConfig(payload.data); }
+    } catch (_e) { /* keep defaults */ }
+  }
+
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+
+  async function saveConfig(){
+    if (state.busy) return;
+    if (!state.form.channelId.trim() || !state.form.callbackUrl.trim()) {
+      state.message = "กรุณากรอก Channel ID และ Callback URL"; renderPanel(); return;
+    }
+    state.busy = true; state.message = "กำลังบันทึกการตั้งค่า..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/line", {
+      publicConfig: {
+        channelId: state.form.channelId.trim(),
+        callbackUrl: state.form.callbackUrl.trim(),
+        requestEmail: Boolean(state.form.requestEmail),
+        usePkce: Boolean(state.form.usePkce),
+      },
+      reason: "save LINE login settings from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกการตั้งค่าสำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก Channel Secret"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก Channel Secret..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/line/secret", {
+      secret: state.secretInput.trim(),
+      reason: "set LINE channel secret from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก Channel Secret สำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/line/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && (r.payload.message || (r.payload.errors && r.payload.errors.reason))) || (state.config && state.config.lastTestError) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/line/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งาน LINE Login สำเร็จ ✓ (ปุ่มโผล่หน้าสมาชิกแล้ว)"; }
+    else { state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/line/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งาน LINE Login แล้ว"; }
+    else { state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = state.form.channelId.trim() && state.form.callbackUrl.trim() && hasSecret;
+    var canActivate = s === "TESTED";
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>💚 เข้าสู่ระบบด้วย LINE (LINE Login)</h3>'
+      + '<div class="meta">ตั้งค่า LINE Login ของเว็บคุณเอง — เอาค่าจาก LINE Developers Console. สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Channel ID</span>'
+      + '<input class="search-input" data-lineprov="channelId" value="' + esc(state.form.channelId) + '" placeholder="เช่น 2001234567" /></label>'
+      + '<label class="lineprov-field"><span>Callback URL <small>(ต้องตรงกับใน LINE Console เป๊ะ)</small></span>'
+      + '<input class="search-input" data-lineprov="callbackUrl" value="' + esc(state.form.callbackUrl) + '" placeholder="https://โดเมนของคุณ/member" /></label>'
+      + '<label class="lineprov-check"><input type="checkbox" data-lineprov-check="requestEmail" ' + (state.form.requestEmail ? "checked" : "") + ' /> ขอ email (ต้องขออนุมัติใน LINE Console)</label>'
+      + '<label class="lineprov-check"><input type="checkbox" data-lineprov-check="usePkce" ' + (state.form.usePkce ? "checked" : "") + ' /> ใช้ PKCE (แนะนำเปิด)</label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-lineprov-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Channel Secret ' + (hasSecret ? '<small>(ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") + ' — กรอกใหม่เพื่อเปลี่ยน)</small>' : '<small>(ยังไม่ได้ตั้ง)</small>') + '</span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-lineprov="secret" value="' + esc(state.secretInput) + '" placeholder="วาง Channel Secret ที่นี่" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-lineprov-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก Channel Secret</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-lineprov-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบการตั้งค่า</button>'
+      + '<button class="btn btn-green" data-lineprov-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-danger" data-lineprov-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">ขั้นตอน: 1) กรอก Channel ID + Callback URL → บันทึก · 2) บันทึก Channel Secret · 3) ทดสอบ · 4) เปิดใช้งาน · ปุ่ม "เข้าสู่ระบบด้วย LINE" จะโผล่ที่หน้าสมาชิกอัตโนมัติ</div>'
+      + '</section>';
+  }
+
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website")
+      || location.hash.indexOf("settings-website") >= 0;
+  }
+
+  function mountPoint(){
+    return document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+  }
+
+  function renderPanel(){
+    var existing = document.getElementById("lineprov-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing) {
+      existing = document.createElement("div");
+      existing.id = "lineprov-panel";
+      host.appendChild(existing);
+    }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) {
+      if (!token()) return;
+      await loadConfig();
+      state.loaded = true;
+    }
+    renderPanel();
+  }
+
+  // Delegated events.
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-lineprov-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-lineprov-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-lineprov-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-lineprov-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-lineprov-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-lineprov]");
+    if (f){
+      var key = f.getAttribute("data-lineprov");
+      if (key === "secret") state.secretInput = f.value || "";
+      else state.form[key] = f.value || "";
+    }
+  });
+  document.addEventListener("change", function(event){
+    var c = event.target.closest && event.target.closest("[data-lineprov-check]");
+    if (c){ state.form[c.getAttribute("data-lineprov-check")] = Boolean(c.checked); }
+  });
+
+  // Inject a small stylesheet once.
+  (function injectCss(){
+    if (document.getElementById("lineprov-css")) return;
+    var css = ""
+      + ".lineprov-panel h3{display:flex;align-items:center;gap:8px}"
+      + ".lineprov-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;margin-left:6px}"
+      + ".lineprov-on{background:#0f7b3d;color:#fff}.lineprov-test{background:#0b64d1;color:#fff}"
+      + ".lineprov-off{background:#555;color:#fff}.lineprov-err{background:#b3261e;color:#fff}"
+      + ".lineprov-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}"
+      + ".lineprov-field{display:flex;flex-direction:column;gap:4px;font-size:13px}"
+      + ".lineprov-field span small{color:#8a94a6;font-weight:400}"
+      + ".lineprov-check{display:flex;align-items:center;gap:6px;font-size:13px;align-self:end}"
+      + ".lineprov-actions{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}"
+      + ".lineprov-lifecycle{align-items:center}"
+      + ".lineprov-hr{border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0}"
+      + ".lineprov-msg{margin-top:10px;padding:8px 12px;background:rgba(11,100,209,.12);border:1px solid rgba(11,100,209,.35);border-radius:8px;font-size:13px}"
+      + ".lineprov-help{margin-top:12px;font-size:12px;color:#8a94a6;line-height:1.6}"
+      + ".btn-danger{background:#b3261e;color:#fff}";
+    var el = document.createElement("style");
+    el.id = "lineprov-css";
+    el.textContent = css;
+    document.head.appendChild(el);
+  })();
+
+  setTimeout(ensureLoaded, 1300);
+})();
+

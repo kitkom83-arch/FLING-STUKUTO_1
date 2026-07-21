@@ -18,6 +18,7 @@ const DEFAULTS = {
       wheel: true,        // กงล้อเสี่ยงโชค
       launchGame: true,   // เข้าเกมจริง
       shop: true,         // ร้านค้า / แลกของ
+      box: true,          // กล่องสุ่ม / Mystery Box
       deposit: true,      // ฝากเงิน
       withdraw: true,     // ถอนเงิน
       checkin: true,      // เช็คอิน / กิจกรรมแจกแต้ม

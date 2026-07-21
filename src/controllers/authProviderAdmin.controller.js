@@ -80,6 +80,9 @@ async function test(req, res) {
     if (provider === "telegram") {
       if (!pub.botUsername || !pub.clientId || !pub.callbackUrl) { pass = false; error = "ต้องกรอก botUsername, clientId, callbackUrl"; }
       else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Bot Token / Client Secret"; }
+    } else if (provider === "line") {
+      if (!pub.channelId || !pub.callbackUrl) { pass = false; error = "ต้องกรอก Channel ID และ Callback URL"; }
+      else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Channel Secret"; }
     } else if (!Object.keys(pub).length) {
       pass = false; error = "ยังไม่ได้กรอกค่าตั้ง";
     }
