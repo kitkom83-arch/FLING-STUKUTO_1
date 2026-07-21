@@ -937,7 +937,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -1328,6 +1328,8 @@ async function submitCompleteProfile() {
 }
 
 // Send a Telegram password-recovery link.
+let recoveryPollTimer = null;
+// Start Telegram-OTP recovery: open the bot, poll until the code is sent.
 async function sendRecoveryLink() {
   const identifier = String(state.form.recoveryIdentifier || "").trim();
   if (!identifier) { addToast("กรุณากรอกเบอร์หรือชื่อผู้ใช้"); return; }
@@ -1335,10 +1337,53 @@ async function sendRecoveryLink() {
   state.loading.recovery = true;
   render();
   try {
-    await apiRequest("POST", "/auth/recovery/telegram/start", { identifier }, { auth: false });
-    state.recovery = { sent: true };
+    const data = await apiRequest("POST", "/auth/recovery/telegram/start", { identifier }, { auth: false });
+    state.recovery = { sessionId: data.sessionId, botUrl: data.botUrl, phase: "start" };
+    window.open(data.botUrl, "_blank", "noopener");
+    pollRecoveryStatus();
   } catch (error) {
-    addToast(apiErrorMessage(error));
+    addToast("❌ " + apiErrorMessage(error));
+  }
+  state.loading.recovery = false;
+  render();
+}
+
+function pollRecoveryStatus() {
+  if (recoveryPollTimer) clearInterval(recoveryPollTimer);
+  recoveryPollTimer = setInterval(async () => {
+    const r = state.recovery;
+    if (!r || !r.sessionId || state.activeModal !== "recovery") { clearInterval(recoveryPollTimer); return; }
+    try {
+      const st = await apiRequest("GET", `/auth/recovery/telegram/status?sessionId=${encodeURIComponent(r.sessionId)}`, null, { auth: false });
+      if (st.expired) { state.recovery = { ...r, phase: "expired" }; clearInterval(recoveryPollTimer); render(); return; }
+      if (st.codeSent && r.phase !== "code") { state.recovery = { ...r, phase: "code" }; render(); }
+    } catch (_e) {}
+  }, 2000);
+}
+
+// Verify recovery OTP + set the new password.
+async function submitRecoveryReset() {
+  const r = state.recovery;
+  if (!r || !r.sessionId) return;
+  const code = String(state.form.recoveryCode || "").trim();
+  const p1 = String(state.form.recoveryNewPass1 || "");
+  const p2 = String(state.form.recoveryNewPass2 || "");
+  if (!code) { addToast("กรุณากรอกรหัส OTP"); return; }
+  if (p1.length < 6) { addToast("รหัสผ่านใหม่อย่างน้อย 6 ตัว"); return; }
+  if (p1 !== p2) { addToast("รหัสผ่านไม่ตรงกัน"); return; }
+  if (state.loading.recovery) return;
+  state.loading.recovery = true;
+  render();
+  try {
+    await apiRequest("POST", "/auth/recovery/telegram/verify", { sessionId: r.sessionId, code, newPassword: p1 }, { auth: false });
+    if (recoveryPollTimer) clearInterval(recoveryPollTimer);
+    state.recovery = { done: true };
+    state.form.recoveryCode = "";
+    state.form.recoveryNewPass1 = "";
+    state.form.recoveryNewPass2 = "";
+    addToast("✅ ตั้งรหัสผ่านใหม่สำเร็จ");
+  } catch (error) {
+    addToast("❌ " + apiErrorMessage(error));
   }
   state.loading.recovery = false;
   render();
@@ -2849,16 +2894,31 @@ function completeProfileModalHtml() {
   </div></div>`;
 }
 
-// Password recovery modal (Telegram): the member enters their phone/username and
-// we ask the backend to send a reset link through the bot.
+// Password recovery modal (Telegram OTP). 3 phases:
+//  start: enter phone/username -> open bot
+//  code:  bot sent OTP -> enter OTP + new password
+//  done:  reset complete
 function recoveryModalHtml() {
+  const r = state.recovery || {};
   const busy = state.loading.recovery;
-  const sent = state.recovery && state.recovery.sent;
-  const body = sent
-    ? `<div class="recovery-sent"><div class="recovery-icon">✅</div><div class="menu-title">ส่งลิงก์แล้ว</div><p class="helper-text">หากบัญชีนี้ผูก Telegram ไว้ เราได้ส่งลิงก์ตั้งรหัสผ่านใหม่ให้ทาง Telegram แล้ว</p></div>`
-    : `<p class="helper-text">กรอกเบอร์โทรศัพท์หรือชื่อผู้ใช้ ระบบจะส่งลิงก์กู้รหัสผ่านให้ทาง Telegram (ถ้าผูกไว้)</p>
+  let body;
+  if (r.done) {
+    body = `<div class="recovery-sent"><div class="recovery-icon">✅</div><div class="menu-title">ตั้งรหัสผ่านใหม่สำเร็จ</div><p class="helper-text">เข้าสู่ระบบด้วยรหัสผ่านใหม่ได้เลย</p><button class="auth-submit" data-action="close-modal" style="margin-top:12px">เข้าสู่ระบบ</button></div>`;
+  } else if (r.phase === "expired") {
+    body = `<p class="helper-text">เซสชันหมดอายุ กรุณาเริ่มใหม่</p><button class="auth-submit" data-action="recovery-send" style="margin-top:12px">เริ่มใหม่</button>`;
+  } else if (r.phase === "code") {
+    body = `<div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส OTP + ตั้งรหัสผ่านใหม่</p>
+      <div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="recoveryCode" value="${text(state.form.recoveryCode || "")}" placeholder="รหัส OTP 6 หลัก"></div>
+      <div class="field-shell" style="margin-top:8px"><input class="field-input" type="password" data-field="recoveryNewPass1" value="${text(state.form.recoveryNewPass1 || "")}" placeholder="รหัสผ่านใหม่ (6+ ตัว)"></div>
+      <div class="field-shell" style="margin-top:8px"><input class="field-input" type="password" data-field="recoveryNewPass2" value="${text(state.form.recoveryNewPass2 || "")}" placeholder="ยืนยันรหัสผ่านใหม่"></div>
+      <button class="auth-submit" data-action="recovery-reset" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังบันทึก..." : "ตั้งรหัสผ่านใหม่"}</button>`;
+  } else if (r.phase === "start") {
+    body = `<p class="helper-text">1) กด START ในบอทที่เปิดขึ้น<br/>2) บอทจะส่ง OTP มาให้<br/>3) นำมากรอกที่นี่</p><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div><a class="auth-submit tg-open-btn" href="${text(r.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram อีกครั้ง</a>`;
+  } else {
+    body = `<p class="helper-text">กรอกเบอร์โทรศัพท์หรือชื่อผู้ใช้ ระบบจะส่ง OTP กู้รหัสผ่านทาง Telegram (บัญชีต้องผูก Telegram ไว้)</p>
       <div class="field-shell"><input class="field-input" data-field="recoveryIdentifier" value="${text(state.form.recoveryIdentifier || "")}" placeholder="เบอร์โทรศัพท์ / ชื่อผู้ใช้"></div>
-      <button class="auth-submit" data-action="recovery-send" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังส่ง..." : "ส่งลิงก์กู้รหัสผ่าน"}</button>`;
+      <button class="auth-submit" data-action="recovery-send" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังเริ่ม..." : "กู้รหัสผ่านผ่าน Telegram"}</button>`;
+  }
   return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card recovery-modal" onclick="event.stopPropagation()">
     <div class="modal-head"><h3>ลืมรหัสผ่าน</h3><button class="modal-close" data-action="close-modal">✕</button></div>
     <div class="modal-body">${body}</div>
@@ -3649,6 +3709,7 @@ function handleAction(action, element) {
     "telegram-otp-verify": () => verifyTelegramOtp(),
     "complete-profile-submit": () => submitCompleteProfile(),
     "recovery-send": () => sendRecoveryLink(),
+    "recovery-reset": () => submitRecoveryReset(),
     "reset-submit": () => submitResetPassword(),
     "reset-done": () => { state.resetPassword = null; location.hash = ""; setModal("auth"); },
     "demo-member-login": loginDemoMember,
@@ -3827,7 +3888,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
 const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
-const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2"]);
+const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2"]);
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;

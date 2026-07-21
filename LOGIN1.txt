@@ -1,0 +1,645 @@
+# โครงสร้างระบบสมัครสมาชิกที่ต่อเข้ากับ PG77-real-core
+
+โครงนี้รองรับ **ระบบให้เช่าหลายเว็บไซต์** แต่ละเว็บเปิด–ปิด OTP, Google, LINE และ Telegram จากหลังบ้านของตัวเองได้
+
+```text
+เว็บไซต์สมาชิก
+      │
+      ▼
+Authentication Gateway
+      │
+      ├── ตรวจ Domain / Site Code
+      ├── หา Tenant
+      ├── โหลดนโยบายสมัครสมาชิก
+      └── เลือก Provider ที่ Tenant เปิดใช้งาน
+              │
+              ├── Phone / Password
+              ├── OTP Provider
+              ├── Google
+              ├── LINE
+              └── Telegram
+                      │
+                      ▼
+              Member Identity Service
+                      │
+              ├── สร้างสมาชิก
+              ├── ผูกช่องทาง Login
+              ├── Complete Profile
+              └── สร้าง Session
+```
+
+---
+
+# 1. ส่วนหลักที่ต้องต่อเพิ่มในระบบ
+
+```text
+PG77-real-core
+│
+├── Tenant Resolver
+├── Authentication Policy
+├── Provider Configuration
+├── Provider Adapters
+├── Member Identity
+├── Session Management
+├── Profile Completion
+├── Password Recovery
+├── Usage / Audit Logs
+└── Admin Authentication Settings
+```
+
+## หน้าที่แต่ละส่วน
+
+| ส่วน                   | หน้าที่                                                       |
+| ---------------------- | ------------------------------------------------------------- |
+| Tenant Resolver        | ตรวจว่า Request มาจากเว็บลูกค้ารายใด                          |
+| Authentication Policy  | บอกว่า Tenant นี้เปิด OTP, Google, LINE หรือ Telegram หรือไม่ |
+| Provider Configuration | เก็บค่าตั้งของ Provider ราย Tenant                            |
+| Provider Adapter       | เชื่อม Twilio, Google, LINE, Telegram                         |
+| Member Identity        | ผูกสมาชิกหนึ่งคนกับหลายวิธี Login                             |
+| Session Management     | สร้างและยกเลิก Session                                        |
+| Profile Completion     | รับชื่อ บัญชีธนาคาร เบอร์ และข้อมูลที่เหลือ                   |
+| Password Recovery      | กู้รหัสผ่านผ่าน OTP หรือ Telegram                             |
+| Usage / Audit          | เก็บการใช้งานและเหตุการณ์ด้านความปลอดภัย                      |
+| Admin Settings         | หน้าหลังบ้านสำหรับตั้งค่าและทดสอบ                             |
+
+---
+
+# 2. โครงสร้างแยกตาม Tenant
+
+```text
+Tenant A
+├── Domain: site-a.com
+├── OTP สมัครสมาชิก: REQUIRED
+├── OTP Provider: Twilio
+├── Google: ACTIVE
+├── LINE: DISABLED
+└── Telegram: ACTIVE
+
+Tenant B
+├── Domain: site-b.com
+├── OTP สมัครสมาชิก: DISABLED
+├── Login: Phone + Password
+├── Google: DISABLED
+├── LINE: ACTIVE
+└── Telegram: DISABLED
+```
+
+ทุกตารางที่เกี่ยวข้องต้องมี:
+
+```text
+tenant_id
+```
+
+ห้ามใช้ค่าตั้ง Provider ร่วมกันโดยไม่แยก Tenant
+
+---
+
+# 3. โครงสร้างการตั้งค่า OTP
+
+OTP เป็นค่าที่ **เจ้าของเว็บกำหนดจากหลังบ้าน** ไม่ใช่ตัวเลือกของสมาชิก
+
+```text
+phone_signup_enabled = true
+
+signup_otp_mode:
+- REQUIRED
+- DISABLED
+
+phone_login_mode:
+- PASSWORD
+- OTP
+- PASSWORD_OR_OTP
+```
+
+ตัวอย่างการทำงาน:
+
+```text
+signup_otp_mode = REQUIRED
+
+กรอกเบอร์
+→ ตั้งรหัสผ่าน
+→ ส่ง OTP
+→ ตรวจ OTP
+→ สร้างสมาชิก
+```
+
+```text
+signup_otp_mode = DISABLED
+
+กรอกเบอร์
+→ ตั้งรหัสผ่าน
+→ สร้างสมาชิก
+```
+
+Twilio Verify แยกการทำงานเป็นการเริ่มส่ง Verification และการตรวจ Verification Code จึงควรซ่อนการทำงานทั้งสองส่วนไว้หลัง Adapter ของระบบเรา ส่วน Verification Service ใช้รวมค่าตั้งร่วม เช่น ความยาวรหัสและชื่อบริการครับ ([Twilio][1])
+
+---
+
+# 4. โครง Provider Adapter
+
+ระบบหลักไม่ควรเขียนโค้ดติดกับ Twilio, LINE หรือ Provider ใดโดยตรง
+
+## OTP Adapter
+
+```text
+OtpProviderAdapter
+├── testConnection(config)
+├── sendVerification(phone, purpose)
+├── checkVerification(phone, code)
+├── getUsage()
+└── normalizeError(error)
+```
+
+Implementations:
+
+```text
+LocalMockOtpProvider
+TwilioVerifyProvider
+CustomHttpOtpProvider
+ThaiSmsOtpProvider
+```
+
+## Social Login Adapter
+
+```text
+OAuthProviderAdapter
+├── buildAuthorizationUrl()
+├── exchangeAuthorizationCode()
+├── verifyIdentity()
+├── normalizeProfile()
+├── testConnection()
+└── normalizeError()
+```
+
+Implementations:
+
+```text
+GoogleIdentityProvider
+LineLoginProvider
+TelegramOidcProvider
+```
+
+Google ส่ง ID Token ให้ระบบนำมาตรวจฝั่ง Backend และต้องใช้ Client ID ในการตรวจ audience ของ Token ครับ ([Google for Developers][2])
+
+LINE ส่ง `authorization code` และ `state` กลับมายัง Callback URL ที่ลงทะเบียนไว้ จึงต้องมี Callback Controller และ State Store ในระบบครับ ([LINE Developers][3])
+
+Telegram Login ใช้มาตรฐาน OpenID Connect พร้อม Authorization Code Flow และรองรับ PKCE จึงสามารถต่อผ่าน Telegram OIDC Adapter ได้ครับ ([Telegram Core][4])
+
+---
+
+# 5. โครงสร้าง Request Runtime
+
+## สมาชิกเปิดหน้าสมัคร
+
+```text
+GET /api/public/auth/config
+Host: site-a.com
+```
+
+ระบบทำงาน:
+
+```text
+1. Tenant Resolver อ่าน Domain
+2. พบ tenant_id
+3. โหลด tenant_auth_policy
+4. โหลดเฉพาะ Provider ที่ ACTIVE
+5. ส่ง Public Configuration กลับหน้าบ้าน
+```
+
+Response ตัวอย่าง:
+
+```json
+{
+  "phoneSignup": {
+    "enabled": true,
+    "otpMode": "REQUIRED"
+  },
+  "providers": {
+    "google": true,
+    "line": false,
+    "telegram": true
+  }
+}
+```
+
+ห้ามส่ง Secret หรือ Provider Token กลับ Frontend
+
+---
+
+# 6. Flow สมัครด้วยโทรศัพท์
+
+```text
+Member UI
+   │
+   ▼
+POST /api/auth/phone/register/start
+   │
+   ├── โหลด OTP Policy
+   │
+   ├── REQUIRED → เรียก OtpProvider
+   │
+   └── DISABLED → สร้าง Registration Challenge
+   ▼
+POST /api/auth/phone/register/complete
+   │
+   ├── ตรวจ OTP เมื่อ REQUIRED
+   ├── ตรวจเบอร์ซ้ำ
+   ├── Hash รหัสผ่าน
+   ├── สร้าง User
+   ├── สร้าง PHONE Identity
+   └── ไป Complete Profile
+```
+
+---
+
+# 7. Flow Google
+
+```text
+Member UI
+   │
+   ├── กด Sign in with Google
+   ▼
+Google Identity Services
+   │
+   └── ส่ง Google ID Token
+   ▼
+POST /api/auth/google/verify
+   │
+   ├── หา Tenant
+   ├── โหลด Google Client ID ของ Tenant
+   ├── ตรวจ ID Token ฝั่ง Backend
+   ├── อ่าน Google sub
+   ├── หา Identity เดิม
+   ├── สร้างสมาชิกเมื่อยังไม่มี
+   └── สร้าง Session
+```
+
+Google ระบุให้ตรวจ ID Token ที่ Server และใช้ค่า `sub` เป็นตัวระบุบัญชี Google แทนการใช้ Email เป็น Primary Identity ครับ ([Google for Developers][2])
+
+---
+
+# 8. Flow LINE
+
+```text
+GET /api/auth/line/start
+   │
+   ├── หา Tenant
+   ├── โหลด Channel ID
+   ├── สร้าง state + nonce + PKCE
+   └── Redirect ไป LINE
+              │
+              ▼
+GET /api/auth/line/callback
+   │
+   ├── ตรวจ state
+   ├── แลก Authorization Code
+   ├── ตรวจ ID Token
+   ├── อ่าน LINE User ID
+   ├── สร้างหรือค้นหา Identity
+   └── สร้าง Session
+```
+
+LINE รองรับ PKCE เพิ่มเติมจาก Login Flow ปกติ จึงควรมี PKCE Store กลางที่ผูกกับ Tenant และ Session ชั่วคราวครับ ([LINE Developers][5])
+
+---
+
+# 9. Flow Telegram Login
+
+```text
+GET /api/auth/telegram/start
+   │
+   ├── หา Tenant
+   ├── โหลด Telegram OIDC Config
+   ├── สร้าง state + nonce + PKCE
+   └── Redirect ไป Telegram
+              │
+              ▼
+GET /api/auth/telegram/callback
+   │
+   ├── ตรวจ state
+   ├── แลก Authorization Code
+   ├── ตรวจ ID Token
+   ├── อ่าน Telegram subject
+   ├── สร้างหรือค้นหา Identity
+   └── สร้าง Session
+```
+
+---
+
+# 10. Flow กู้รหัสผ่านผ่าน Telegram
+
+```text
+POST /api/auth/recovery/telegram/start
+   │
+   ├── ค้นหาบัญชี
+   ├── ตรวจว่าผูก Telegram แล้ว
+   ├── สร้าง Recovery Token
+   └── ส่งข้อความผ่าน Telegram Bot
+              │
+              ▼
+GET /auth/recovery/telegram/confirm
+   │
+   ├── ตรวจ Recovery Token
+   └── เปิดหน้าตั้งรหัสผ่านใหม่
+              │
+              ▼
+POST /api/auth/recovery/password/reset
+   │
+   ├── เปลี่ยน Password Hash
+   ├── ใช้ Token แล้วปิดทันที
+   ├── ยกเลิก Session เดิม
+   └── บันทึก Audit Log
+```
+
+---
+
+# 11. โครงสร้างฐานข้อมูล
+
+```text
+tenants
+tenant_domains
+tenant_auth_policies
+auth_provider_configs
+auth_provider_secrets
+provider_connection_tests
+
+users
+user_profiles
+user_contacts
+password_credentials
+auth_identities
+auth_sessions
+
+otp_challenges
+oauth_state_challenges
+password_recovery_requests
+
+auth_usage_logs
+auth_event_logs
+admin_audit_logs
+```
+
+## ตารางสำคัญ
+
+### `tenant_auth_policies`
+
+```text
+tenant_id
+phone_signup_enabled
+signup_otp_mode
+phone_login_mode
+google_enabled
+line_enabled
+telegram_enabled
+telegram_recovery_enabled
+profile_completion_required
+updated_at
+```
+
+### `auth_provider_configs`
+
+```text
+id
+tenant_id
+provider
+environment
+status
+public_config_json
+secret_reference
+last_tested_at
+last_test_status
+activated_at
+```
+
+สถานะ:
+
+```text
+DRAFT
+CONFIGURED
+TESTED
+ACTIVE
+ERROR
+DISABLED
+```
+
+### `auth_identities`
+
+```text
+id
+tenant_id
+user_id
+provider
+provider_subject
+provider_email
+verified_at
+created_at
+```
+
+Unique Constraint:
+
+```text
+UNIQUE (
+  tenant_id,
+  provider,
+  provider_subject
+)
+```
+
+---
+
+# 12. โครง API
+
+## Public Configuration
+
+```text
+GET /api/public/auth/config
+```
+
+## Phone
+
+```text
+POST /api/auth/phone/register/start
+POST /api/auth/phone/register/complete
+POST /api/auth/phone/login/password
+POST /api/auth/phone/login/otp/start
+POST /api/auth/phone/login/otp/verify
+```
+
+## Google
+
+```text
+POST /api/auth/google/verify
+```
+
+## LINE
+
+```text
+GET /api/auth/line/start
+GET /api/auth/line/callback
+```
+
+## Telegram
+
+```text
+GET /api/auth/telegram/start
+GET /api/auth/telegram/callback
+```
+
+## Recovery
+
+```text
+POST /api/auth/recovery/telegram/start
+GET  /api/auth/recovery/telegram/confirm
+POST /api/auth/recovery/password/reset
+```
+
+## Member
+
+```text
+GET /api/member/profile
+PUT /api/member/profile
+POST /api/member/auth-identities/link
+DELETE /api/member/auth-identities/:provider
+```
+
+---
+
+# 13. โครงหลังบ้านที่ต่อเข้าระบบ
+
+```text
+Admin Portal
+└── ตั้งค่า
+    └── ระบบสมัครสมาชิก
+        ├── Auth Policy
+        ├── OTP Provider
+        ├── Google
+        ├── LINE
+        ├── Telegram
+        ├── Recovery
+        ├── Connection Tests
+        ├── Usage
+        └── Audit Log
+```
+
+เมื่อแอดมินกดบันทึก:
+
+```text
+Admin UI
+   │
+   ▼
+Admin Auth Config API
+   │
+   ├── ตรวจ Permission
+   ├── Validate Config
+   ├── เข้ารหัส Secret
+   ├── บันทึก Config
+   ├── เขียน Audit Log
+   └── ล้าง Config Cache
+```
+
+เมื่อกด `ทดสอบ`:
+
+```text
+Admin UI
+   │
+   ▼
+POST /api/admin/auth/providers/:provider/test
+   │
+   ├── โหลด Config
+   ├── ถอดรหัสเฉพาะใน Memory
+   ├── เรียก Provider Adapter
+   ├── ล้าง Secret จาก Error
+   └── บันทึกผลทดสอบ
+```
+
+เมื่อกด `เปิดใช้งาน`:
+
+```text
+อนุญาตเฉพาะเมื่อ:
+
+status = TESTED
+last_test_status = PASS
+required_fields = COMPLETE
+domain_callback = VERIFIED
+```
+
+---
+
+# 14. โครงไฟล์แนะนำ
+
+```text
+src/
+├── auth/
+│   ├── controllers/
+│   │   ├── phoneAuth.controller.js
+│   │   ├── googleAuth.controller.js
+│   │   ├── lineAuth.controller.js
+│   │   ├── telegramAuth.controller.js
+│   │   └── recovery.controller.js
+│   │
+│   ├── services/
+│   │   ├── authPolicy.service.js
+│   │   ├── identity.service.js
+│   │   ├── registration.service.js
+│   │   ├── session.service.js
+│   │   └── recovery.service.js
+│   │
+│   ├── providers/
+│   │   ├── otp/
+│   │   │   ├── OtpProviderAdapter.js
+│   │   │   ├── LocalMockOtpProvider.js
+│   │   │   └── TwilioVerifyProvider.js
+│   │   │
+│   │   ├── google/
+│   │   │   └── GoogleIdentityProvider.js
+│   │   ├── line/
+│   │   │   └── LineLoginProvider.js
+│   │   └── telegram/
+│   │       ├── TelegramOidcProvider.js
+│   │       └── TelegramBotRecoveryProvider.js
+│   │
+│   ├── repositories/
+│   ├── validators/
+│   ├── middleware/
+│   └── routes/
+│
+├── tenant/
+│   ├── tenantResolver.js
+│   ├── tenantConfig.service.js
+│   └── tenantConfigCache.js
+│
+├── admin-auth-config/
+│   ├── controllers/
+│   ├── services/
+│   ├── routes/
+│   └── ui/
+│
+└── security/
+    ├── secretStore.service.js
+    ├── oauthState.service.js
+    ├── rateLimit.service.js
+    └── sanitizedLogger.js
+```
+
+# โครงที่ต้องสร้างก่อน
+
+```text
+Tenant Resolver
+→ Auth Policy
+→ Provider Configuration
+→ Secret Store
+→ Phone Auth
+→ OTP Adapter
+→ Member Identity
+→ Session
+→ Admin Settings
+→ Provider Test
+```
+
+หลังฐานนี้ทำงานจริงแล้ว จึงเสียบ Google, LINE และ Telegram เข้า Adapter ของตัวเองได้โดยไม่ต้องรื้อระบบสมาชิกใหม่ครับ
+
+[1]: https://www.twilio.com/docs/verify/api/verification?utm_source=chatgpt.com "Verifications"
+[2]: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token?utm_source=chatgpt.com "Verify the Google ID token on your server side | Web guides"
+[3]: https://developers.line.biz/en/docs/line-login/integrate-line-login/?utm_source=chatgpt.com "Integrating LINE Login with your web app"
+[4]: https://core.telegram.org/widgets/login?utm_source=chatgpt.com "Log In With Telegram"
+[5]: https://developers.line.biz/en/docs/line-login/integrate-pkce/?utm_source=chatgpt.com "PKCE support for LINE Login - LINE Developers"

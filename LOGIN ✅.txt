@@ -1,0 +1,791 @@
+เข้าใจตรงกันแล้วครับพี่ ✅
+
+## แก้กติกาหลัก
+
+**ผู้ใช้ไม่ใช่คนเลือกว่าจะรับ OTP หรือไม่รับ**
+
+หลังบ้านของแต่ละเว็บเป็นผู้กำหนด:
+
+```text
+สมัครด้วยเบอร์โทรศัพท์
+├─ OTP = เปิด
+│  └─ เบอร์ + รหัสผ่าน + ยืนยัน OTP
+└─ OTP = ปิด
+   └─ เบอร์ + รหัสผ่าน
+```
+
+ส่วน **การเข้าสู่ระบบ** ตั้งแยกได้อีก:
+
+```text
+- เบอร์ + รหัสผ่าน
+- เบอร์ + OTP
+- เปิดใช้ทั้งสองแบบ
+```
+
+---
+
+# ภาพรวมระบบใหม่: ระบบให้เช่าแบบ Multi-Tenant
+
+ให้คิดว่า PG77 เป็น **ระบบแม่** และลูกค้าแต่ละรายเป็น **Tenant หรือเว็บไซต์ลูกค้า**
+
+```text
+PG77 Platform
+├─ เว็บไซต์ลูกค้า A
+│  ├─ OTP ของลูกค้า A
+│  ├─ LINE ของลูกค้า A
+│  ├─ Telegram ของลูกค้า A
+│  └─ Google ของลูกค้า A
+│
+├─ เว็บไซต์ลูกค้า B
+│  ├─ OTP ของลูกค้า B
+│  ├─ LINE ของลูกค้า B
+│  ├─ Telegram ของลูกค้า B
+│  └─ Google ของลูกค้า B
+│
+└─ เว็บไซต์ลูกค้า C
+   └─ ตั้งค่าแยกทั้งหมด
+```
+
+ข้อมูลสมาชิก, ค่า API, ค่าใช้จ่าย OTP, Callback และประวัติ Login ต้องแยกตาม `tenant_id` ห้ามปนกัน
+
+---
+
+# แบบที่ผมแนะนำให้สร้าง
+
+ระบบแบ่งเป็น 2 ส่วนใหญ่
+
+## 1. Control Panel — หลังบ้านตั้งค่าระบบ
+
+ใช้สำหรับลูกค้าเจ้าของเว็บตั้งค่า:
+
+* วิธีสมัครสมาชิก
+* เปิดหรือปิด OTP
+* เลือกผู้ให้บริการ OTP
+* ใส่ API credentials
+* ตั้งค่า Google
+* ตั้งค่า LINE
+* ตั้งค่า Telegram
+* ตั้งค่า Reset Password
+* ทดสอบการเชื่อมต่อ
+* เปิดใช้งานจริง
+* ดูยอดใช้งานและค่าใช้จ่าย
+* ดู Error และ Audit Log
+
+## 2. Authentication Runtime — ระบบที่สมาชิกใช้งานจริง
+
+เมื่อสมาชิกเปิดเว็บไซต์ ระบบทำงานตามนี้:
+
+```text
+1. ตรวจว่าเข้าจากเว็บไซต์ลูกค้ารายไหน
+2. โหลดการตั้งค่าของ Tenant นั้น
+3. แสดงเฉพาะวิธีสมัครที่เปิดไว้
+4. ใช้ API credentials ของ Tenant นั้น
+5. บันทึกสมาชิกลง Tenant นั้น
+6. บันทึก Login / OTP / Error แยก Tenant
+```
+
+---
+
+# เมนูหลังบ้านที่ต้องเพิ่ม
+
+```text
+การตั้งค่า
+└─ ระบบสมาชิกและการเข้าสู่ระบบ
+   ├─ ภาพรวม
+   ├─ วิธีสมัครสมาชิก
+   ├─ เบอร์โทรศัพท์และ OTP
+   ├─ Google Login
+   ├─ LINE Login
+   ├─ Telegram Login
+   ├─ กู้คืนรหัสผ่าน
+   ├─ Domain และ Callback URL
+   ├─ ความปลอดภัย
+   ├─ จำนวนการใช้งาน/ค่าใช้จ่าย
+   └─ ประวัติการเปลี่ยนแปลง
+```
+
+---
+
+# 1. หลังบ้าน: วิธีสมัครสมาชิก
+
+หน้าหลักควรมีสวิตช์แบบนี้:
+
+| ช่องทาง                  | เปิด/ปิด | สถานะการเชื่อมต่อ |
+| ------------------------ | -------: | ----------------- |
+| สมัครด้วยเบอร์โทรศัพท์   |     เปิด | พร้อมใช้          |
+| สมัครด้วย Google         |     เปิด | เชื่อมต่อแล้ว     |
+| สมัครด้วย LINE           |      ปิด | ยังไม่ได้ตั้งค่า  |
+| สมัครด้วย Telegram       |     เปิด | เชื่อมต่อแล้ว     |
+| สมัครด้วย Email/Password |      ปิด | ไม่ใช้งาน         |
+
+ระบบหน้าบ้านแสดงเฉพาะรายการที่เปิดและผ่านการทดสอบแล้ว
+
+---
+
+# 2. เบอร์โทรศัพท์และ OTP
+
+## การตั้งค่าที่ต้องมี
+
+```text
+เปิดสมัครด้วยเบอร์โทรศัพท์: เปิด/ปิด
+
+การยืนยันเบอร์ขณะสมัคร:
+- บังคับยืนยัน OTP
+- ไม่ใช้ OTP
+
+วิธีเข้าสู่ระบบ:
+- เบอร์ + รหัสผ่าน
+- เบอร์ + OTP
+- เปิดทั้งสองแบบ
+
+ผู้ให้บริการ OTP:
+- Local Mock
+- Twilio Verify
+- ผู้ให้บริการไทย
+- Custom HTTP API
+
+สภาพแวดล้อม:
+- Test
+- Live
+```
+
+## ตั้งค่า OTP ตามเหตุการณ์
+
+อย่ามีสวิตช์ OTP ตัวเดียวครอบทุกอย่าง ให้แยกดังนี้:
+
+```text
+สมัครสมาชิก                เปิด/ปิด
+เข้าสู่ระบบด้วย OTP         เปิด/ปิด
+ลืมรหัสผ่าน                เปิด/ปิด
+เปลี่ยนเบอร์โทรศัพท์        เปิด/ปิด
+เปลี่ยนบัญชีธนาคาร          เปิด/ปิด
+ยืนยันรายการสำคัญ           เปิด/ปิด
+```
+
+ตัวอย่าง:
+
+```text
+สมัครสมาชิก: ปิด OTP
+เข้าสู่ระบบ: ใช้รหัสผ่าน
+ลืมรหัสผ่าน: เปิด OTP
+เปลี่ยนบัญชีธนาคาร: บังคับ OTP
+```
+
+แบบนี้ยืดหยุ่นกว่าและปลอดภัยกว่า
+
+---
+
+# Twilio Verify: ค่าใช้จ่ายและการตั้งค่า
+
+Twilio Verify ปัจจุบันคิดค่าบริการพื้นฐาน **$0.05 ต่อการยืนยันสำเร็จ** บวกค่าช่องทาง SMS ส่วนหน้า SMS ประเทศไทยแสดงราคาส่งออก **$0.0305 ต่อข้อความหนึ่ง segment** ดังนั้นการยืนยันสำเร็จที่ใช้ SMS ไทยหนึ่งข้อความ ประเมินจากราคาหน้าเว็บปัจจุบันอยู่ที่ประมาณ **$0.0805** ก่อนค่าผู้ให้บริการเครือข่ายหรือค่าธรรมเนียมเพิ่มเติม การกดส่งซ้ำทำให้มีค่า SMS เพิ่ม และข้อความภาษาไทยอาจแบ่งเป็นหลาย segment ได้ ราคาสามารถเปลี่ยนแปลงได้ครับ ([Twilio][1])
+
+## ช่องตั้งค่า Twilio หลังบ้าน
+
+```text
+รูปแบบบัญชี:
+- ใช้บัญชีของเจ้าของระบบ
+- ใช้บัญชี Twilio ของลูกค้าเอง
+
+Account SID
+API Key SID
+API Key Secret
+Verify Service SID
+
+ประเทศหลัก: Thailand
+ภาษา OTP: Thai / English
+อายุ OTP
+เวลารอก่อนส่งใหม่
+จำนวนครั้งสูงสุด
+```
+
+สำหรับ Production ควรใช้ API Key แทนการใช้ Account Auth Token โดยตรง เพราะ Twilio ระบุว่า API Key เป็นวิธีที่แนะนำและสามารถยกเลิกสิทธิ์ได้ Twilio ยังรองรับ Restricted API Key สำหรับจำกัดสิทธิ์เฉพาะบริการ Verify ได้ด้วยครับ ([Twilio][2])
+
+## รูปแบบขายให้ลูกค้า 2 แบบ
+
+### แบบ A — ลูกค้านำบัญชีมาเอง หรือ BYOK
+
+```text
+ลูกค้าสมัคร Twilio เอง
+ลูกค้าเติมเงินเอง
+ลูกค้าใส่ API Key ในหลังบ้าน
+ค่า SMS ตัดบัญชีลูกค้าโดยตรง
+```
+
+**แนะนำให้เริ่มจากแบบนี้ก่อน** เพราะเราไม่ต้องรับความเสี่ยงเรื่องค่า SMS ของลูกค้า
+
+### แบบ B — เราจัดการ Twilio ให้
+
+```text
+เราใช้บัญชี Twilio หลัก
+สร้าง Subaccount แยกลูกค้า
+ระบบบันทึก Usage แยกรายเว็บ
+เราเรียกเก็บค่าบริการจากลูกค้า
+```
+
+Twilio ระบุว่า Subaccount อยู่ภายใต้บัญชีหลัก แต่มี Usage และ Resources แยกของตัวเอง จึงเหมาะสำหรับแยกการใช้งานรายลูกค้าได้ครับ ([Twilio Help Center][3])
+
+แบบ B ทำภายหลังเมื่อระบบ Billing พร้อมแล้ว
+
+---
+
+# 3. Google Login
+
+## สิ่งที่ลูกค้าต้องทำ
+
+ลูกค้าต้องสร้าง Google OAuth Client ใน Google Cloud Console และกำหนด:
+
+```text
+Authorized JavaScript Origin
+Authorized Redirect URI
+OAuth branding
+Client ID
+```
+
+Google กำหนดให้มี OAuth Client ID ก่อนใช้ Sign in with Google และต้องลงทะเบียน Origin/Redirect URI ของเว็บไซต์ ส่วน Backend ต้องตรวจ ID Token และใช้ค่า `sub` เป็นตัวระบุผู้ใช้ Google ไม่ใช่ใช้ Email เป็นรหัสหลักครับ ([Google for Developers][4])
+
+## ช่องตั้งค่า Google หลังบ้าน
+
+```text
+สถานะ: เปิด/ปิด
+Environment: Test / Live
+Google Client ID
+Client Secret: ใช้เมื่อเลือก Authorization Code Flow
+Authorized Origin
+Callback URL
+เปิด One Tap: เปิด/ปิด
+แสดงปุ่ม Google: เปิด/ปิด
+```
+
+## วิธีที่แนะนำสำหรับรุ่นแรก
+
+ใช้ Google Identity Services แบบรับ ID Token:
+
+```text
+1. สมาชิกเลือก Google
+2. Google ส่ง ID Token
+3. Backend ตรวจลายเซ็น, aud, iss และ exp
+4. ใช้ Google sub ผูกสมาชิก
+5. ไปกรอกข้อมูลส่วนตัวที่เหลือ
+```
+
+รุ่นนี้ตั้งค่าง่ายและลดการเก็บ Secret ที่ไม่จำเป็น
+
+---
+
+# 4. LINE Login
+
+LINE Login สำหรับเว็บใช้ OAuth 2.0 Authorization Code และ OpenID Connect ลูกค้าต้องสร้าง LINE Login Channel และลงทะเบียน Callback URL ใน LINE Developers Console ระบบต้องตรวจ `state` และควรใช้ `nonce` หรือ PKCE เพื่อป้องกันคำขอปลอมครับ ([LINE Developers][5])
+
+## ช่องตั้งค่า LINE หลังบ้าน
+
+```text
+สถานะ: เปิด/ปิด
+Environment: Developing / Published
+Channel ID
+Channel Secret
+Callback URL
+ขอข้อมูล Profile: เปิด
+ขอ Email: เปิด/ปิด
+ใช้ PKCE: บังคับเปิด
+เชื่อม LINE Official Account: เปิด/ปิด
+```
+
+การขอ Email จาก LINE ต้องยื่นขอสิทธิ์ใน LINE Developers Console ก่อน ไม่ใช่เปิดสวิตช์หลังบ้านแล้วใช้งานได้ทันทีครับ ([LINE Developers][5])
+
+## Flow หลังเชื่อม
+
+```text
+กดสมัครด้วย LINE
+→ Redirect ไป LINE
+→ กลับ Callback
+→ Backend ตรวจ state และ ID Token
+→ ค้นหา LINE user ID
+→ สร้างสมาชิกหรือเข้าสู่ระบบ
+→ กรอกข้อมูลที่เหลือ
+```
+
+LINE Login กับ LINE Messaging API เป็นคนละส่วน ถ้าจะใช้ LINE ส่งข้อความกู้คืนรหัสผ่าน ต้องตั้ง Messaging API และ LINE Official Account เพิ่มต่างหากครับ ([LINE Developers][6])
+
+---
+
+# 5. Telegram Login และกู้รหัสผ่าน
+
+Telegram รุ่นปัจจุบันรองรับ Login ผ่าน OpenID Connect, Authorization Code Flow และ PKCE โดยต้องสร้าง Bot, ลงทะเบียน Allowed URLs ผ่าน BotFather และตรวจ ID Token ฝั่ง Backendครับ ([Telegram Core][7])
+
+## ช่องตั้งค่า Telegram หลังบ้าน
+
+```text
+สถานะ Login: เปิด/ปิด
+สถานะ Password Recovery: เปิด/ปิด
+
+Bot Username
+Bot Token
+OIDC Client ID
+OIDC Client Secret
+Allowed URL
+Callback URL
+
+ขอเบอร์โทรศัพท์: เปิด/ปิด
+ขอสิทธิ์ส่งข้อความตรง: เปิด/ปิด
+```
+
+## แยกหน้าที่ชัดเจน
+
+```text
+Telegram Login
+ใช้ Client ID + Client Secret + OIDC
+
+Telegram ส่งข้อความกู้รหัสผ่าน
+ใช้ Bot Token + Telegram Bot API
+```
+
+สามารถใช้ Bot ตัวเดียวกันได้ แต่ระบบต้องเก็บการตั้งค่าแยกเป็นสองส่วน
+
+---
+
+# สิ่งที่ระบบหลังบ้านต้องช่วยลูกค้า
+
+ผู้เช่าระบบไม่ควรต้องรู้เทคนิคมาก ให้ทำเป็น **Setup Wizard**
+
+## ขั้นที่ 1 — เลือกช่องทาง
+
+```text
+☑ เบอร์โทรศัพท์
+☑ Google
+☑ LINE
+☑ Telegram
+```
+
+## ขั้นที่ 2 — ระบบบอกสิ่งที่ต้องเตรียม
+
+ตัวอย่าง LINE:
+
+```text
+สิ่งที่ต้องเตรียม:
+1. LINE Developers Account
+2. LINE Login Channel
+3. Channel ID
+4. Channel Secret
+
+นำ Callback URL นี้ไปใส่:
+https://auth.example.com/callback/line
+```
+
+มีปุ่ม:
+
+```text
+[ คัดลอก Callback URL ]
+[ เปิดหน้า LINE Developers ]
+```
+
+## ขั้นที่ 3 — กรอก Credential
+
+```text
+Channel ID
+Channel Secret
+```
+
+## ขั้นที่ 4 — ทดสอบการเชื่อมต่อ
+
+```text
+[ ทดสอบการตั้งค่า ]
+```
+
+ผลลัพธ์:
+
+```text
+✅ Credential ถูกต้อง
+✅ Callback URL ถูกต้อง
+✅ ID Token ตรวจสอบได้
+✅ พร้อมทดสอบ Login
+```
+
+## ขั้นที่ 5 — ทดลองด้วยบัญชีจริง
+
+```text
+[ ทดลองเข้าสู่ระบบด้วย LINE ]
+```
+
+## ขั้นที่ 6 — เปิดใช้งาน
+
+ปุ่ม `เปิดใช้งาน` กดได้ต่อเมื่อ:
+
+```text
+- Credential ครบ
+- Connection test ผ่าน
+- Callback test ผ่าน
+- Test Login ผ่าน
+```
+
+---
+
+# สิ่งที่ทำอัตโนมัติไม่ได้ทั้งหมด
+
+ลูกค้ายังต้องสร้างข้อมูลบางส่วนในเว็บไซต์ผู้ให้บริการเอง:
+
+| Provider | สิ่งที่ต้องทำในเว็บผู้ให้บริการ        |
+| -------- | -------------------------------------- |
+| Twilio   | สร้างบัญชี, API Key และ Verify Service |
+| Google   | สร้าง OAuth Client และเพิ่ม Domain     |
+| LINE     | สร้าง Channel และเพิ่ม Callback URL    |
+| Telegram | สร้าง Bot และกำหนด Allowed URLs        |
+
+Google, LINE และ Telegram บังคับให้ลงทะเบียน Domain, Origin, Callback หรือ Allowed URL ใน Console ของผู้ให้บริการ ระบบของเราช่วยสร้าง URL, อธิบายขั้นตอน, ตรวจค่า และทดสอบได้ แต่ข้ามขั้นตอนเหล่านี้ไม่ได้ครับ ([Telegram Core][7])
+
+---
+
+# หน้าสถานะการเชื่อมต่อ
+
+หลังบ้านควรแสดงแบบนี้:
+
+| Provider       | สถานะ              | ทดสอบล่าสุด  | ใช้งาน |
+| -------------- | ------------------ | ------------ | -----: |
+| Phone Password | พร้อมใช้           | วันนี้ 10:00 |   เปิด |
+| Twilio Verify  | เชื่อมต่อแล้ว      | วันนี้ 10:03 |   เปิด |
+| Google         | เชื่อมต่อแล้ว      | วันนี้ 10:05 |   เปิด |
+| LINE           | Callback ไม่ตรง    | วันนี้ 10:08 |    ปิด |
+| Telegram       | ยังไม่มี Bot Token | —            |    ปิด |
+
+แต่ละรายการมีปุ่ม:
+
+```text
+ตั้งค่า
+ทดสอบ
+ทดลอง Login
+ดู Error
+ปิดใช้งาน
+เปลี่ยน Credential
+```
+
+---
+
+# หน้ารายงาน OTP และ Login
+
+## OTP Usage
+
+```text
+จำนวน OTP ที่ส่ง
+ยืนยันสำเร็จ
+กรอกรหัสผิด
+หมดอายุ
+ส่งซ้ำ
+ถูก Rate Limit
+ค่าใช้จ่ายโดยประมาณ
+แยกตาม Tenant
+แยกตาม Provider
+แยกตามวัน
+```
+
+## Login Report
+
+```text
+Google สำเร็จ/ล้มเหลว
+LINE สำเร็จ/ล้มเหลว
+Telegram สำเร็จ/ล้มเหลว
+Phone Password สำเร็จ/ล้มเหลว
+บัญชีถูกล็อก
+IP ที่ยิงผิดปกติ
+Provider Error
+```
+
+ห้ามเก็บ OTP จริง, Password, Token หรือ Secret ใน Log
+
+---
+
+# การเก็บ Secret ที่ถูกต้อง
+
+ค่าพวกนี้เป็น Secret:
+
+```text
+Twilio API Secret
+LINE Channel Secret
+Telegram Bot Token
+Telegram Client Secret
+Google Client Secret
+```
+
+กฎของหลังบ้าน:
+
+```text
+- เข้ารหัสก่อนเก็บ
+- หลังบันทึกแสดงแค่ ••••••1234
+- ห้ามมีปุ่มดู Secret เดิม
+- เปลี่ยนได้ด้วยการกรอกค่าใหม่
+- ห้ามแสดงใน Log
+- ห้ามส่งกลับ Frontend
+- บันทึกว่าใครแก้และแก้เมื่อใด
+```
+
+Twilio เองแสดง API Key Secret เฉพาะตอนสร้างครั้งแรกและแนะนำให้เก็บไว้ในสถานที่ปลอดภัยครับ ([Twilio][8])
+
+---
+
+# โครงฐานข้อมูลหลัก
+
+```text
+tenants
+- id
+- name
+- site_code
+- status
+
+tenant_domains
+- tenant_id
+- domain
+- is_primary
+- verified_at
+
+tenant_auth_policies
+- tenant_id
+- phone_signup_enabled
+- phone_otp_policy
+- phone_login_mode
+- google_enabled
+- line_enabled
+- telegram_enabled
+- profile_completion_required
+
+auth_provider_configs
+- tenant_id
+- provider
+- environment
+- status
+- public_config_json
+- secret_reference
+- last_tested_at
+- last_test_status
+
+auth_identities
+- tenant_id
+- user_id
+- provider
+- provider_subject
+- verified_at
+
+provider_connection_tests
+- tenant_id
+- provider
+- result
+- sanitized_error
+- tested_at
+
+auth_usage_logs
+- tenant_id
+- provider
+- event
+- status
+- units
+- estimated_cost
+- created_at
+
+auth_audit_logs
+- tenant_id
+- admin_user_id
+- action
+- provider
+- result
+- created_at
+```
+
+---
+
+# สิทธิ์หลังบ้าน
+
+## Platform Super Admin
+
+```text
+- สร้าง Tenant
+- กำหนดว่าลูกค้าใช้ Provider ใดได้
+- กำหนดค่าความปลอดภัยขั้นต่ำ
+- ดูสถานะทุก Tenant
+- ระงับ Provider
+```
+
+## Tenant Owner
+
+```text
+- ใส่ API Credential ของตัวเอง
+- เปิด/ปิดช่องทางสมัคร
+- ทดสอบการเชื่อมต่อ
+- ดู Usage และ Cost
+```
+
+## Tenant Support
+
+```text
+- ดูสถานะ
+- ดู Error แบบปิดบังข้อมูล
+- ห้ามดูหรือเปลี่ยน Secret
+```
+
+---
+
+# ค่าที่ลูกค้าปรับไม่ได้
+
+ถึงจะเป็นระบบให้เช่า แต่ห้ามให้ลูกค้าปิดระบบรักษาความปลอดภัยเหล่านี้:
+
+```text
+- การตรวจ Token Signature
+- state / nonce / PKCE
+- Secret encryption
+- Audit log
+- ป้องกันสมาชิกซ้ำ
+- Rate limit ขั้นต่ำ
+- Session security
+- การล้างข้อมูลสำคัญออกจาก Log
+```
+
+ลูกค้าปรับได้เฉพาะนโยบายและ Provider ไม่ใช่ปิด Security Core
+
+---
+
+# แผนสร้างจริงใหม่
+
+## Phase 1 — Multi-Tenant Authentication Core
+
+```text
+- tenants
+- tenant domains/site code
+- tenant auth policies
+- provider config
+- encrypted secret storage
+- admin permission
+- audit log
+```
+
+**ผลที่ต้องได้:** เว็บไซต์แต่ละรายมีค่าตั้งแยกกันจริง
+
+## Phase 2 — Phone + Password + OTP Policy
+
+```text
+- เปิด/ปิดการสมัครด้วยเบอร์
+- OTP REQUIRED / DISABLED
+- Login Password / OTP / Both
+- Local OTP Provider
+- Twilio Provider Adapter
+- Usage log
+- Rate limit
+```
+
+**ผลที่ต้องได้:** หลังบ้านเปิด/ปิด OTP แล้วหน้าสมัครเปลี่ยนตามจริง
+
+## Phase 3 — Provider Setup Wizard
+
+```text
+- ฟอร์ม Credential
+- Callback URL generator
+- Test connection
+- Test Login
+- เปิดใช้เมื่อ Test ผ่าน
+- Error แบบอ่านง่าย
+```
+
+## Phase 4 — Google Login
+
+```text
+- ตั้งค่า Client ID ราย Tenant
+- Verify ID Token
+- Create/link identity
+- Complete Profile
+- Login E2E
+```
+
+## Phase 5 — LINE Login
+
+```text
+- Channel ID/Secret ราย Tenant
+- Callback
+- state/nonce/PKCE
+- ID Token verification
+- Test Login
+```
+
+## Phase 6 — Telegram Login และ Recovery
+
+```text
+- Telegram OIDC
+- Bot Token
+- Allowed URL
+- Login
+- ผูก Telegram กับสมาชิก
+- ส่ง Recovery Link
+- Reset Password
+- ยกเลิก Session เก่า
+```
+
+## Phase 7 — Billing และ Monitoring
+
+```text
+- Usage ต่อ Tenant
+- OTP cost estimate
+- Monthly report
+- Budget limit
+- แจ้งเตือนยอดสูง
+- ปิด OTP อัตโนมัติเมื่อเกินวงเงินตามนโยบาย
+```
+
+## Phase 8 — Production Readiness
+
+```text
+- Security test
+- Provider failure test
+- Credential rotation
+- Backup/restore
+- Monitoring
+- Closed beta
+- Rollback switch
+```
+
+---
+
+# แบบที่ควรใช้สำหรับรุ่นแรก
+
+```text
+External Provider Credentials:
+ลูกค้านำบัญชีของตัวเองมาเชื่อมก่อน
+
+OTP:
+รองรับ Local Mock + Twilio BYOK
+
+Google:
+Client ID แยกราย Tenant
+
+LINE:
+Channel แยกราย Tenant
+
+Telegram:
+Bot และ OIDC Client แยกราย Tenant
+
+Callback:
+ใช้ Auth Gateway กลาง แต่ระบุ Tenant ด้วย signed state
+
+การเปิดใช้:
+เปิดได้เมื่อ Connection Test และ Test Login ผ่าน
+```
+
+# ลำดับทำงานถัดไป
+
+เริ่มสร้าง **Phase 1 + Phase 2 เป็น P0 real usable slice** ก่อน:
+
+```text
+1. สร้าง Multi-Tenant Auth Config จริง
+2. สร้างหลังบ้านเปิด/ปิดช่องทางสมัครจริง
+3. ทำ Phone + Password
+4. ทำ OTP REQUIRED / DISABLED
+5. ทำ Local OTP ให้ทดสอบได้
+6. ทำ Twilio Adapter พร้อมช่องใส่ Credential
+7. ทำ Test Connection
+8. ทำ Usage/Audit Log
+9. ทำ Playwright ทดสอบทั้ง OTP เปิดและปิด
+```
+
+เมื่อส่วนนี้ผ่าน เราจะได้ฐานจริงสำหรับเสียบ Google, LINE และ Telegram โดยไม่ต้องรื้อระบบใหม่ครับ
+
+[1]: https://www.twilio.com/en-us/verify/pricing "Verify Pricing | Twilio"
+[2]: https://www.twilio.com/docs/iam/api-keys?utm_source=chatgpt.com "API keys overview"
+[3]: https://help.twilio.com/articles/223136587-What-is-a-subaccount-?utm_source=chatgpt.com "What is a Subaccount? - Twilio Help Center"
+[4]: https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid "Setup  |  Web guides  |  Google for Developers"
+[5]: https://developers.line.biz/en/docs/line-login/integrate-line-login/ "Integrating LINE Login with your web app | LINE Developers"
+[6]: https://developers.line.biz/en/?utm_source=chatgpt.com "LINE Developers"
+[7]: https://core.telegram.org/bots/webapps "Telegram Mini Apps"
+[8]: https://www.twilio.com/docs/iam/api-keys/key-resource-v2010?utm_source=chatgpt.com "REST API: Key Resource v2010"

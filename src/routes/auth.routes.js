@@ -27,8 +27,9 @@ router.post("/telegram/otp/start", asyncHandler(telegramAuthController.otpStart)
 router.get("/telegram/otp/status", asyncHandler(telegramAuthController.otpStatus));
 router.post("/telegram/otp/verify", asyncHandler(telegramAuthController.otpVerify));
 
-// Password recovery via Telegram (sends a reset link through the bot).
+// Password recovery via Telegram OTP (bot deep-link -> OTP -> set new password).
 router.post("/recovery/telegram/start", asyncHandler(recoveryController.startTelegram));
-router.post("/recovery/password/reset", asyncHandler(recoveryController.resetPassword));
+router.get("/recovery/telegram/status", asyncHandler(recoveryController.status));
+router.post("/recovery/telegram/verify", asyncHandler(recoveryController.verifyReset));
 
 module.exports = router;

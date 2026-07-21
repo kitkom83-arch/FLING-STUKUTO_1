@@ -37,18 +37,23 @@ async function botUsername(siteId) {
 }
 
 // 1) Create a start session and return the deep-link URL for the member to open.
-async function createStartSession({ siteId, purpose = "login" }) {
+// For recovery, pass expectUserId so verify can confirm the Telegram chat that
+// pressed START actually belongs to that user (the one resetting their password).
+async function createStartSession({ siteId, purpose = "login", expectUserId = null }) {
   const active = await authProviderService.isActive(siteId, "telegram");
   if (!active) throw new TelegramOtpError("Telegram ยังไม่เปิดใช้งาน", 400, "provider_inactive");
   const uname = await botUsername(siteId);
   if (!uname) throw new TelegramOtpError("ยังไม่ได้ตั้งค่าบอท", 400, "no_bot");
 
+  const validPurpose = ["signup", "login", "recovery"].includes(purpose) ? purpose : "login";
   const startToken = genStartToken();
   const session = await prisma.telegramLinkSession.create({
     data: {
       siteId,
-      purpose: purpose === "signup" ? "signup" : "login",
+      purpose: validPurpose,
       startToken,
+      // Reuse displayName column to carry the target userId for recovery.
+      displayName: validPurpose === "recovery" && expectUserId ? `uid:${expectUserId}` : null,
       expiresAt: new Date(Date.now() + SESSION_TTL_MS),
     },
   });
@@ -68,23 +73,43 @@ async function handleStartUpdate({ startToken, chatId, username, displayName }) 
   if (session.consumedAt) return { ok: false, reason: "consumed" };
   if (new Date(session.expiresAt).getTime() < Date.now()) return { ok: false, reason: "expired" };
 
+  // For a RECOVERY session, the chat that pressed START must be the SAME
+  // Telegram account linked to the user resetting their password. Otherwise a
+  // stranger could press START and hijack the reset. The target userId is in
+  // displayName as "uid:<id>" — keep it intact.
+  const isRecovery = session.purpose === "recovery";
+  const expectUserId = String(session.displayName || "").startsWith("uid:")
+    ? String(session.displayName).slice(4)
+    : null;
+  if (isRecovery && expectUserId) {
+    const identity = await prisma.authIdentity.findFirst({
+      where: { siteId: session.siteId, userId: expectUserId, provider: "telegram" },
+    });
+    if (!identity || String(identity.providerSubject) !== String(chatId)) {
+      // Wrong Telegram account — do NOT send a code. Silently ignore.
+      return { ok: false, reason: "chat_mismatch" };
+    }
+  }
+
   const code = genCode();
   await prisma.telegramLinkSession.update({
     where: { id: session.id },
     data: {
       chatId: String(chatId),
       username: username || null,
-      displayName: displayName || null,
+      // Preserve the recovery uid marker; only set a display name for non-recovery.
+      displayName: isRecovery ? session.displayName : (displayName || null),
       codeHash: hashCode(session.id, code),
       linkedAt: new Date(),
     },
   });
 
   const botToken = await authProviderService.getSecret(session.siteId, "telegram");
+  const purposeText = isRecovery ? "รีเซ็ตรหัสผ่าน" : "เข้าสู่ระบบ";
   await sendMessage({
     botToken,
     chatId,
-    text: `🔐 รหัสยืนยันของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บเพื่อเข้าสู่ระบบ (หมดอายุใน 10 นาที)`,
+    text: `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บ (หมดอายุใน 10 นาที)`,
   }).catch(() => ({ ok: false }));
 
   return { ok: true };
@@ -122,7 +147,8 @@ async function verifyOtp({ siteId, sessionId, code }) {
   }
 
   await prisma.telegramLinkSession.update({ where: { id: s.id }, data: { consumedAt: new Date() } });
-  return { chatId: s.chatId, username: s.username, displayName: s.displayName, purpose: s.purpose };
+  const expectUserId = String(s.displayName || "").startsWith("uid:") ? String(s.displayName).slice(4) : null;
+  return { chatId: s.chatId, username: s.username, purpose: s.purpose, expectUserId };
 }
 
 module.exports = {
