@@ -2587,6 +2587,34 @@ button:disabled {
   background: rgba(20, 40, 60, 0.7);
 }
 
+/* Invalid field: red border + subtle shake so the member sees exactly what's
+   wrong when registration is rejected. */
+.field-invalid.field-shell,
+.field-invalid.select-shell,
+.field-invalid .field-shell,
+.field-invalid input,
+.field-invalid select {
+  border-color: #ff5b6a !important;
+  box-shadow: 0 0 0 2px rgba(255, 91, 106, 0.25) !important;
+  animation: field-shake 0.3s ease;
+}
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+.validation {
+  color: #ff7b86;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* Give the register wizard room to scroll a focused field above the on-screen
+   keyboard on mobile. */
+.auth-register-panel .auth-wizard {
+  padding-bottom: 40vh;
+}
+
 /* Telegram widget + recovery + reset-password. */
 .telegram-widget-container {
   display: flex;

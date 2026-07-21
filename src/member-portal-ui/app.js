@@ -851,7 +851,9 @@ function currentGames() { const query = state.search.trim().toLowerCase(); retur
 function nowText() { const now = new Date(); const pad = (value) => String(value).padStart(2, "0"); return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`; }
 function transactionRef(prefix) { return `${prefix}-${Date.now().toString().slice(-6)}`; }
 function decimalTransferAmount(value) { const amount = Number(value || "0"); return Number.isFinite(amount) && amount > 0 ? (amount + 0.23).toFixed(2) : "0.00"; }
-function fieldError(map, key) { return map[key] ? '<div class="validation">กรุณากรอกข้อมูล</div>' : ""; }
+function fieldError(map, key) { const v = map && map[key]; if (!v) return ""; const msg = typeof v === "string" ? v : "กรุณากรอกข้อมูล"; return `<div class="validation">${text(msg)}</div>`; }
+// Class added to a field wrapper when it has an error (turns the input red).
+function fieldInvalidClass(map, key) { return map && map[key] ? " field-invalid" : ""; }
 function validationText(message) { return message ? `<div class="validation">${text(message)}</div>` : ""; }
 function resultCardHtml(title, rows, options = {}) {
   const tone = options.tone || "success";
@@ -1284,6 +1286,9 @@ function signupOtpRequired() {
 // forward that payload to the backend which verifies the HMAC with the bot
 // token and returns a member session.
 window.onTelegramAuth = async function (tgUser) {
+  addToast("กำลังยืนยัน Telegram...");
+  state.loading.telegramLogin = true;
+  render();
   try {
     const data = await apiRequest("POST", "/auth/telegram/verify", tgUser, { auth: false });
     const token = extractAuthToken(data);
@@ -1294,11 +1299,13 @@ window.onTelegramAuth = async function (tgUser) {
     await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
     state.drawerOpen = false;
     state.activeModal = "";
-    addToast("เข้าสู่ระบบด้วย Telegram สำเร็จ");
-    render();
+    state.telegramLogin = null;
+    addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
   } catch (error) {
-    addToast(apiErrorMessage(error));
+    addToast("❌ " + apiErrorMessage(error));
   }
+  state.loading.telegramLogin = false;
+  render();
 };
 
 // Send a Telegram password-recovery link.
@@ -1473,10 +1480,69 @@ async function submitRegisterMember() {
     addToast("สมัครสมาชิกสำเร็จ");
     render();
   } catch (error) {
-    state.errors.register = { api: apiErrorMessage(error) };
+    // Map backend validation errors to the exact fields so they turn red.
+    const mapped = mapRegisterServerErrors(error);
+    state.errors.register = { ...mapped, api: apiErrorMessage(error) };
+    // Jump the wizard to the earliest step that has an error so the member sees
+    // the highlighted field.
+    if (Object.keys(registerStepErrorsFrom(mapped, 1)).length) state.registerStep = 1;
+    else if (Object.keys(registerStepErrorsFrom(mapped, 2)).length) state.registerStep = 2;
+    else if (Object.keys(registerStepErrorsFrom(mapped, 3)).length) state.registerStep = 3;
+    addToast(apiErrorMessage(error) || "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบช่องที่เป็นสีแดง");
     state.loading.register = false;
     render();
   }
+}
+
+// Backend field name (snake_case zod) -> frontend register field key.
+const REGISTER_FIELD_MAP = {
+  phone: "phone",
+  password: "password",
+  bank_code: "bank",
+  bank_account_number: "account",
+  bank_account_name: "name",
+  referral_source: "source",
+  accept_terms: "accepted",
+  username: "email",
+};
+
+// Extract per-field messages from a backend validation error (zod flatten:
+// errors.fieldErrors) and translate to our field keys.
+function mapRegisterServerErrors(error) {
+  const out = {};
+  const fe = error && error.errors && error.errors.fieldErrors;
+  if (fe && typeof fe === "object") {
+    for (const [serverKey, msgs] of Object.entries(fe)) {
+      const key = REGISTER_FIELD_MAP[serverKey] || serverKey;
+      const msg = Array.isArray(msgs) ? msgs[0] : msgs;
+      if (msg) out[key] = translateFieldError(serverKey, String(msg));
+    }
+  }
+  return out;
+}
+
+function translateFieldError(serverKey, msg) {
+  const m = msg.toLowerCase();
+  if (serverKey === "phone") return "เบอร์โทรศัพท์ไม่ถูกต้อง";
+  if (serverKey === "password") return m.includes("6") ? "รหัสผ่านอย่างน้อย 6 ตัว" : "รหัสผ่านไม่ถูกต้อง";
+  if (serverKey === "bank_code") return "กรุณาเลือกธนาคาร";
+  if (serverKey === "bank_account_number") return "เลขบัญชีไม่ถูกต้อง";
+  if (serverKey === "bank_account_name") return "กรุณากรอกชื่อบัญชี";
+  if (serverKey === "accept_terms") return "กรุณายอมรับเงื่อนไข";
+  return msg;
+}
+
+// Which of the given error keys belong to a wizard step.
+function registerStepErrorsFrom(errors, step) {
+  const byStep = {
+    1: ["method"],
+    2: ["phone", "email", "password", "confirmPassword", "line", "telegram"],
+    3: ["bank", "account", "name", "source", "accepted"],
+  };
+  const keys = byStep[step] || [];
+  const out = {};
+  for (const k of keys) if (errors[k]) out[k] = errors[k];
+  return out;
 }
 function logoutMember() {
   clearAuth();
@@ -1959,9 +2025,9 @@ function authIcon(name) {
   };
   return `<span class="auth-icon auth-icon-${text(name)}" aria-hidden="true">${icons[name] || icons.phone}</span>`;
 }
-function registerField(label, key, value, error) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
+function registerField(label, key, value, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function registerPasswordField(key = "registerPassword", label = "รหัสผ่าน", error = state.errors.register.password) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell field-input-wrap"><input id="${text(id)}" class="field-input" type="${state.form.registerReveal ? "text" : "password"}" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"><button class="field-toggle" type="button" data-action="toggle-register-reveal">${state.form.registerReveal ? "ซ่อน" : "แสดง"}</button></div>${validationText(error)}</div>`; }
-function selectField(label, key, value, options, error) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
+function selectField(label, key, value, options, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell${inv}"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function amountInputField(label, key, value) { return `<div><label class="field-label">${text(label)}</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"><span class="input-suffix">บาท</span></div></div>`; }
 function amountButtons(field) { const values = field === "qrAmount" ? depositData().qrQuickAmounts : depositData().quickAmounts; return `<div class="amount-grid">${values.map((item) => `<button class="amount-btn ${state.form[field] === item ? "active" : ""}" data-action="amount-pick" data-field-key="${field}" data-value="${item}">${Number(item).toLocaleString("en-US")}</button>`).join("")}</div>`; }
 function depositAmountBlock(field, label, error) { return `${amountInputField(label, field, state.form[field])}${error ? `<div class="validation">${text(error)}</div>` : ""}${amountButtons(field)}`; }
@@ -3704,6 +3770,21 @@ document.addEventListener("input", (event) => {
   const value = updateFieldFromEvent(target, key);
   if (key === "musicType") addToast(`เปลี่ยนเพลงเป็น ${value}`);
   if (!authFieldKeys.has(key)) render();
+});
+
+// When an input/select gains focus (mobile keyboard opens), scroll it into
+// view so the on-screen keyboard doesn't cover it. Runs a moment later so the
+// keyboard has started to open first.
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!target || !(target.matches && target.matches("input, select, textarea"))) return;
+  setTimeout(() => {
+    try {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (_e) {
+      /* older browsers */
+    }
+  }, 250);
 });
 document.addEventListener("change", (event) => {
   const target = event.target;
