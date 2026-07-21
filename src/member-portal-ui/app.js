@@ -1455,7 +1455,6 @@ function pollTelegramOtpStatus() {
 
 // Verify the OTP the member received in Telegram.
 async function verifyTelegramOtp() {
-  console.log("[tg-verify] called", { hasSession: !!state.telegramOtp, verifyBusy: state.loading.telegramVerify });
   const s = state.telegramOtp;
   if (!s) { addToast("เซสชันหาย กรุณาเริ่มใหม่"); return; }
   // Read the code from state, falling back to the live DOM input in case the
@@ -1465,12 +1464,10 @@ async function verifyTelegramOtp() {
     const el = document.querySelector('[data-field="telegramOtpCode"]');
     code = String((el && el.value) || "").trim();
   }
-  console.log("[tg-verify] code=", code, "sessionId=", s.sessionId);
   if (!code) { addToast("กรุณากรอกรหัส"); return; }
-  if (state.loading.telegramVerify) { console.log("[tg-verify] BLOCKED by telegramVerify flag"); return; }
+  if (state.loading.telegramVerify) return; // dedicated flag so it can't get stuck
   state.loading.telegramVerify = true;
   render();
-  console.log("[tg-verify] sending verify request...");
   try {
     const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: s.sessionId, code }, { auth: false });
     if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
@@ -2894,7 +2891,7 @@ function telegramOtpModalHtml() {
   } else {
     body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) บอทจะส่งรหัสมาให้ นำมากรอกที่นี่</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
   }
-  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-otp-modal" onclick="event.stopPropagation()">
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-otp-modal">
     <div class="modal-head"><h3>เข้าสู่ระบบด้วย Telegram</h3><button class="modal-close" data-action="close-modal">✕</button></div>
     <div class="modal-body">${body}</div>
   </div></div>`;
@@ -2944,7 +2941,7 @@ function recoveryModalHtml() {
       <div class="field-shell"><input class="field-input" data-field="recoveryIdentifier" value="${text(state.form.recoveryIdentifier || "")}" placeholder="เบอร์โทรศัพท์ / ชื่อผู้ใช้"></div>
       <button class="auth-submit" data-action="recovery-send" ${busy ? "disabled" : ""} style="margin-top:12px">${busy ? "กำลังเริ่ม..." : "กู้รหัสผ่านผ่าน Telegram"}</button>`;
   }
-  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card recovery-modal" onclick="event.stopPropagation()">
+  return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card recovery-modal">
     <div class="modal-head"><h3>ลืมรหัสผ่าน</h3><button class="modal-close" data-action="close-modal">✕</button></div>
     <div class="modal-body">${body}</div>
   </div></div>`;
