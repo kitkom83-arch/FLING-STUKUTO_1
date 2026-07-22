@@ -2108,6 +2108,8 @@ async function loadDepositConfig() {
     const payload = await res.json().catch(() => ({}));
     if (res.ok && payload.success && payload.data) {
       state.slipAutoEnabled = Boolean(payload.data.slipAuto);
+      state.truemoneyEnabled = Boolean(payload.data.truemoney);
+      state.truemoneyMobile = payload.data.truemoneyMobile || null;
     }
   } catch (_e) { /* default: manual */ }
 }
@@ -2463,7 +2465,42 @@ function depositQrFormHtml() {
 }
 
 function walletUnavailableFormHtml() {
+  // When TrueMoney auto-deposit is active, show a real "declare transfer" form:
+  // the member transfers to our wallet number, enters the exact amount, and the
+  // backend reconciles the incoming transfer and auto-credits.
+  if (state.truemoneyEnabled) {
+    const amount = state.form.walletAmount || "";
+    const canSubmit = amount.trim() && Number(amount) > 0 && !state.loading.truemoneyDeposit;
+    const walletNo = state.truemoneyMobile || "-";
+    return `${depositPromoField()}
+      <div class="notice-alert">โอนเข้า TrueMoney Wallet เบอร์ <strong>${text(walletNo)}</strong> แล้วกรอกยอดที่โอนให้ตรงเป๊ะ ระบบจะตรวจและเข้าเครดิตอัตโนมัติ</div>
+      <div><label class="field-label">จำนวนเงินที่โอน (บาท) *</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="walletAmount" value="${text(amount)}" placeholder="0.00"><span class="input-suffix">บาท</span></div></div>
+      <button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-truemoney-deposit" ${canSubmit ? "" : "disabled"}>${state.loading.truemoneyDeposit ? "กำลังตรวจสอบ..." : "แจ้งฝาก TrueMoney"}</button>
+      <div class="helper-text">ถ้าเงินยังไม่เข้าระบบจะพักไว้และตรวจซ้ำอัตโนมัติ</div>`;
+  }
   return `${depositPromoField()}<div class="notice-alert danger">ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้</div><button class="line-btn" data-action="line-bot-toast">ไลน์บอทแจ้งเตือน</button><button class="link-btn" data-action="mock-toast">ฟีเจอร์นี้เป็น mock</button><button class="link-btn" data-action="rules-toast">อ่านกฎกติกา</button>`;
+}
+// Submit a TrueMoney deposit declaration -> backend reconciles + auto-credits.
+async function submitTrueMoneyDeposit() {
+  if (!requireProfile("deposit")) return;
+  const amount = Number(state.form.walletAmount || "0");
+  if (!Number.isFinite(amount) || amount <= 0) { addToast("กรุณากรอกจำนวนเงิน"); return; }
+  if (state.loading.truemoneyDeposit) return;
+  state.loading.truemoneyDeposit = true; render();
+  try {
+    const data = await apiPost("/deposits/truemoney", { amount });
+    const credited = data && data.credited;
+    const item = { ref: (data.deposit && data.deposit.transactionId) || transactionRef("WALLET"), title: credited ? "ฝาก TrueMoney สำเร็จ เข้าเครดิตอัตโนมัติ" : "แจ้งฝากแล้ว กำลังตรวจสอบ", datetime: nowText(), channel: "TrueMoney Wallet", customerAccount: "-", targetAccount: state.truemoneyMobile || "-", amount, status: (data.deposit && data.deposit.status) || (credited ? "auto_approved" : "checking"), message: credited ? "เข้าเครดิตอัตโนมัติแล้ว" : "รอเงินเข้า / ระบบตรวจซ้ำ" };
+    state.lastDepositTicket = item;
+    state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
+    state.activeModal = "deposit-ticket";
+    if (credited && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+    await loadDeposits(true);
+    addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "แจ้งฝากแล้ว ระบบกำลังตรวจสอบเงินเข้า");
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "แจ้งฝากไม่สำเร็จ");
+  }
+  state.loading.truemoneyDeposit = false; render();
 }
 
 function giftFormHtml() {
@@ -4000,6 +4037,7 @@ function handleAction(action, element) {
     "submit-gift": submitGiftDeposit,
     "upload-slip": () => { state.form.slipUploaded = true; state.errors.slip.file = ""; render(); },
     "submit-slip": submitSlipDeposit,
+    "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "submit-confirm": submitConfirmDeposit,
     "line-bot-toast": () => addToast("เปิดไลน์บอทแจ้งเตือนแบบ mock"),
     "rules-toast": () => addToast("เปิดกฎกติกาแบบ mock"),

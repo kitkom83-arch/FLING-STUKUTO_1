@@ -9,8 +9,10 @@ const secretStore = require("../security/secretStore.service");
 
 // Auth/login providers + external service providers that also use per-tenant
 // encrypted credentials. easyslip/slipok are PAYMENT slip-verification providers
-// (deposit auto-approval); they reuse the same generic config+secret storage.
-const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok"];
+// (deposit auto-approval); truemoney is a TrueMoney Wallet (TMNOne) provider
+// for reconciling incoming wallet transfers. All reuse the same generic
+// config+secret storage.
+const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok", "truemoney"];
 const STATUSES = ["DRAFT", "CONFIGURED", "TESTED", "ACTIVE", "ERROR", "DISABLED"];
 
 // Which public (non-secret) fields each provider accepts. Anything not listed is
@@ -25,6 +27,10 @@ const PUBLIC_FIELDS = {
   // maxSlipAgeMinutes = reject slips older than this. Secret = API key/token.
   easyslip: ["apiBaseUrl", "receiverAccounts", "maxSlipAgeMinutes"],
   slipok: ["apiBaseUrl", "branchId", "receiverAccounts", "maxSlipAgeMinutes"],
+  // TrueMoney Wallet (TMNOne). Non-secret: keyId, mobile number, tmn_id,
+  // device_id, login_token (a device binding token — not a password), plus a
+  // match window. The 6-digit PIN is the SECRET (stored encrypted).
+  truemoney: ["keyId", "mobile", "tmnId", "deviceId", "loginToken", "matchWindowMinutes"],
 };
 
 // Required public fields + whether a secret is required before activation.
@@ -35,6 +41,7 @@ const ACTIVATION_REQUIREMENTS = {
   twilio: { fields: ["accountSid", "verifyServiceSid"], needsSecret: true },
   easyslip: { fields: [], needsSecret: true }, // only the API key is strictly required
   slipok: { fields: ["branchId"], needsSecret: true },
+  truemoney: { fields: ["keyId", "mobile", "tmnId", "loginToken"], needsSecret: true }, // PIN is the secret
 };
 
 function assertProvider(provider) {

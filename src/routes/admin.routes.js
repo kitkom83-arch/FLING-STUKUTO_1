@@ -10,6 +10,7 @@ const gameCatalogController = require("../controllers/gameCatalog.controller");
 const bankAccountController = require("../controllers/bankAccount.controller");
 const bankMockController = require("../controllers/bankMock.controller");
 const depositController = require("../controllers/deposit.controller");
+const truemoneyController = require("../controllers/truemoneyDeposit.controller");
 const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
@@ -212,6 +213,10 @@ router.post("/slip-ocr/mock/verify", protectedSite, can("bank.view"), asyncHandl
 router.get("/deposits", protectedSite, can("deposits.view"), asyncHandler(depositController.listAdmin));
 router.post("/deposits/:id/approve", protectedSite, can("deposits.approve"), asyncHandler(depositController.approve));
 router.post("/deposits/:id/reject", protectedSite, can("deposits.approve"), asyncHandler(depositController.reject));
+// TrueMoney reconciliation: batch reconcile pending deposits; mock-ingest a
+// fake incoming transfer (mock mode only) for end-to-end testing.
+router.post("/deposits/truemoney/reconcile-all", protectedSite, can("deposits.approve"), asyncHandler(truemoneyController.reconcileAll));
+router.post("/deposits/truemoney/mock-ingest", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(truemoneyController.mockIngest));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
 router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.approve));

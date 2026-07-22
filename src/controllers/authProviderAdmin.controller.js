@@ -89,6 +89,9 @@ async function test(req, res) {
     } else if (provider === "slipok") {
       if (!pub.branchId) { pass = false; error = "ต้องกรอก Branch ID"; }
       else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า SlipOK API Key"; }
+    } else if (provider === "truemoney") {
+      if (!pub.keyId || !pub.mobile || !pub.tmnId || !pub.loginToken) { pass = false; error = "ต้องกรอก Key ID, เบอร์ Wallet, tmn_id, login_token"; }
+      else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า PIN 6 หลัก"; }
     } else if (!Object.keys(pub).length) {
       pass = false; error = "ยังไม่ได้กรอกค่าตั้ง";
     }

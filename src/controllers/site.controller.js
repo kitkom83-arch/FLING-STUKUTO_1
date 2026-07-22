@@ -155,7 +155,16 @@ async function depositConfig(req, res) {
       if (await authProviderService.isActive(req.siteId, provider)) { slipAuto = true; break; }
     } catch (_e) { /* not configured */ }
   }
-  return success(res, { slipAuto });
+  let truemoney = false;
+  let truemoneyMobile = null;
+  try {
+    if (await authProviderService.isActive(req.siteId, "truemoney")) {
+      truemoney = true;
+      const cfg = await authProviderService.getConfig(req.siteId, "truemoney");
+      truemoneyMobile = (cfg.publicConfig && cfg.publicConfig.mobile) || null;
+    }
+  } catch (_e) { /* not configured */ }
+  return success(res, { slipAuto, truemoney, truemoneyMobile });
 }
 
 async function profileGates(req, res) {

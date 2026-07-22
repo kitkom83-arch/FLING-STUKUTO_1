@@ -62,6 +62,11 @@ const env = {
     apiBaseUrl: optionalEnv("SLIP_OCR_API_BASE_URL"),
     apiKey: optionalEnv("SLIP_OCR_API_KEY"),
   },
+  truemoney: {
+    // mock (default) | live. Live requires the vendored TMNOne lib + axios and
+    // a real per-tenant PIN configured via the admin panel.
+    mode: modeEnv("TRUEMONEY_MODE"),
+  },
 };
 
 env.gameProviderMode = env.gameProvider.mode;

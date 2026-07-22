@@ -10645,3 +10645,193 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1400);
 })();
 
+/* =====================================================================
+ * wireRealTrueMoneyProvider()
+ * Real "ฝากอัตโนมัติ – TrueMoney Wallet (TMNOne)" settings panel. Injected
+ * into the settings-website page. Saves to the encrypted per-tenant provider
+ * store via /admin/auth/providers/truemoney. The 6-digit PIN is the SECRET
+ * (write-only, masked). When ACTIVE, member TrueMoney transfers are reconciled
+ * and auto-credited. Includes a "reconcile now" button.
+ * ===================================================================== */
+(function wireRealTrueMoneyProvider(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  var PROVIDER = "truemoney";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded: false, config: null,
+    form: { keyId:"", mobile:"", tmnId:"", deviceId:"", loginToken:"", matchWindowMinutes:"" },
+    secretInput: "", busy: false, message: "",
+  };
+  var STATUS_LABEL = {
+    DRAFT:"ยังไม่ตั้งค่า", CONFIGURED:"ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED:"ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE:"เปิดใช้งานอยู่ ✓",
+    ERROR:"มีข้อผิดพลาด", DISABLED:"ปิดใช้งาน",
+  };
+
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var p = (cfg && cfg.publicConfig) || {};
+    state.form.keyId = p.keyId || "";
+    state.form.mobile = p.mobile || "";
+    state.form.tmnId = p.tmnId || "";
+    state.form.deviceId = p.deviceId || "";
+    state.form.loginToken = p.loginToken || "";
+    state.form.matchWindowMinutes = p.matchWindowMinutes != null ? String(p.matchWindowMinutes) : "";
+  }
+
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/" + PROVIDER, { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) applyConfig(payload.data);
+    } catch (_e) {}
+  }
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+
+  async function saveConfig(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; renderPanel();
+    var pub = {
+      keyId: state.form.keyId.trim(), mobile: state.form.mobile.trim(), tmnId: state.form.tmnId.trim(),
+      deviceId: state.form.deviceId.trim(), loginToken: state.form.loginToken.trim(),
+      matchWindowMinutes: state.form.matchWindowMinutes.trim() ? Number(state.form.matchWindowMinutes) : 120,
+    };
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER, { publicConfig: pub, reason: "save truemoney settings" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกสำเร็จ ✓"; }
+    else state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก PIN 6 หลัก"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก PIN..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER + "/secret", { secret: state.secretInput.trim(), reason: "set truemoney pin" });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก PIN สำเร็จ ✓"; }
+    else state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งานสำเร็จ ✓ (เงินเข้า TrueMoney จะจับคู่อัตโนมัติ)"; }
+    else state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งานแล้ว"; }
+    else state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function reconcileNow(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังจับคู่รายการ..."; renderPanel();
+    var r = await call("POST", "/admin/deposits/truemoney/reconcile-all");
+    if (r.ok) { var d = r.payload.data; state.message = "จับคู่เสร็จ: ทั้งหมด " + d.total + " เข้าเครดิต " + d.credited + " พักไว้ " + d.held; }
+    else state.message = "จับคู่ไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = state.form.keyId.trim() && state.form.mobile.trim() && state.form.tmnId.trim() && state.form.loginToken.trim() && hasSecret;
+    var canActivate = s === "TESTED";
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>💙 ฝากอัตโนมัติ – TrueMoney Wallet (TMNOne)</h3>'
+      + '<div class="meta">เงินเข้า Wallet → ระบบจับคู่ยอด+เวลากับรายการฝาก → เข้าเครดิตอัตโนมัติ. สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Key ID (TMNOne)</span><input class="search-input" data-tmnprov="keyId" value="' + esc(state.form.keyId) + '" placeholder="x1234" /></label>'
+      + '<label class="lineprov-field"><span>เบอร์ Wallet</span><input class="search-input" data-tmnprov="mobile" value="' + esc(state.form.mobile) + '" placeholder="0800000000" /></label>'
+      + '<label class="lineprov-field"><span>tmn_id</span><input class="search-input" data-tmnprov="tmnId" value="' + esc(state.form.tmnId) + '" placeholder="tmn.12345678" /></label>'
+      + '<label class="lineprov-field"><span>device_id</span><input class="search-input" data-tmnprov="deviceId" value="' + esc(state.form.deviceId) + '" placeholder="(เว้นว่าง = auto)" /></label>'
+      + '<label class="lineprov-field" style="grid-column:1/-1"><span>login_token</span><input class="search-input" data-tmnprov="loginToken" value="' + esc(state.form.loginToken) + '" placeholder="L-xxxx-xxxx-xxxx" /></label>'
+      + '<label class="lineprov-field"><span>ช่วงจับคู่ (นาที)</span><input class="search-input" type="number" data-tmnprov="matchWindowMinutes" value="' + esc(state.form.matchWindowMinutes) + '" placeholder="120" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-tmnprov-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid"><label class="lineprov-field" style="grid-column:1/-1"><span>PIN 6 หลัก ' + (hasSecret ? '<small>(ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") + ')</small>' : '<small>(ยังไม่ได้ตั้ง)</small>') + '</span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-tmnprov="secret" value="' + esc(state.secretInput) + '" placeholder="PIN 6 หลัก" /></label></div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-tmnprov-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก PIN</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-tmnprov-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบ</button>'
+      + '<button class="btn btn-green" data-tmnprov-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-ghost" data-tmnprov-reconcile ' + (state.busy ? "disabled" : "") + '>🔄 จับคู่รายการเดี๋ยวนี้</button>' : "")
+      + (isActive ? '<button class="btn btn-danger" data-tmnprov-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">login_token / tmn_id / device_id มาจากขั้นตอน "เพิ่มเบอร์ Wallet" ในระบบ TMNOne. ปิดใช้งาน = ฝาก TrueMoney จะรอแอดมินอนุมัติเอง.</div>'
+      + '</section>';
+  }
+
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website") || location.hash.indexOf("settings-website") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function renderPanel(){
+    var existing = document.getElementById("tmnprov-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "tmnprov-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
+    renderPanel();
+  }
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-tmnprov-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-tmnprov-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-tmnprov-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-tmnprov-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-tmnprov-reconcile]")) { reconcileNow(); return; }
+    if (t.closest && t.closest("[data-tmnprov-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-tmnprov]");
+    if (f){ var key = f.getAttribute("data-tmnprov"); if (key === "secret") state.secretInput = f.value || ""; else state.form[key] = f.value || ""; }
+  });
+
+  setTimeout(ensureLoaded, 1500);
+})();
+
