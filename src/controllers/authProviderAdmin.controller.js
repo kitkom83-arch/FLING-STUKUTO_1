@@ -94,6 +94,8 @@ async function test(req, res) {
       else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า PIN 6 หลัก"; }
     } else if (provider === "truemoney_webhook") {
       if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Webhook Secret"; }
+    } else if (provider === "omise") {
+      if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Omise Secret Key"; }
     } else if (!Object.keys(pub).length) {
       pass = false; error = "ยังไม่ได้กรอกค่าตั้ง";
     }

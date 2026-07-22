@@ -174,7 +174,17 @@ async function depositConfig(req, res) {
       truemoneyWebhookMobile = (cfg.publicConfig && cfg.publicConfig.mobile) || null;
     }
   } catch (_e) { /* not configured */ }
-  return success(res, { slipAuto, truemoney, truemoneyMobile, truemoneyWebhook, truemoneyWebhookMobile });
+  // Omise PromptPay QR gateway.
+  let omise = false;
+  let omisePublicKey = null;
+  try {
+    if (await authProviderService.isActive(req.siteId, "omise")) {
+      omise = true;
+      const cfg = await authProviderService.getConfig(req.siteId, "omise");
+      omisePublicKey = (cfg.publicConfig && cfg.publicConfig.publicKey) || null;
+    }
+  } catch (_e) { /* not configured */ }
+  return success(res, { slipAuto, truemoney, truemoneyMobile, truemoneyWebhook, truemoneyWebhookMobile, omise, omisePublicKey });
 }
 
 async function profileGates(req, res) {

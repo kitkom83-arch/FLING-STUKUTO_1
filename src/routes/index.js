@@ -37,6 +37,9 @@ router.post("/auth/telegram/webhook", asyncHandler(telegramAuthController.webhoo
 // BEFORE siteResolver. URL given to TrueMoney: /api/webhooks/truemoney/:siteCode
 const truemoneyWebhookController = require("../controllers/truemoneyWebhook.controller");
 router.post("/webhooks/truemoney/:siteCode", asyncHandler(truemoneyWebhookController.receive));
+// Omise (Opn) posts charge events here (no X-Site-Code; site is in the path).
+const omiseDepositController = require("../controllers/omiseDeposit.controller");
+router.post("/webhooks/omise/:siteCode", asyncHandler(omiseDepositController.webhook));
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));

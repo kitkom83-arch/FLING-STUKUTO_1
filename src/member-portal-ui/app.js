@@ -2114,6 +2114,8 @@ async function loadDepositConfig() {
       state.truemoneyWebhookEnabled = Boolean(payload.data.truemoneyWebhook);
       state.truemoneyGiftEnabled = Boolean(payload.data.truemoneyWebhook);
       state.truemoneyWebhookMobile = payload.data.truemoneyWebhookMobile || null;
+      state.omiseEnabled = Boolean(payload.data.omise);
+      state.omisePublicKey = payload.data.omisePublicKey || null;
     }
   } catch (_e) { /* default: manual */ }
 }
@@ -2464,8 +2466,56 @@ function qrHistoryHtml() {
 
 function depositQrFormHtml() {
   const amount = Number(state.form.qrAmount || "0");
+  // Real PromptPay QR via Omise when active: just enter an amount -> generate QR.
+  if (state.omiseEnabled) {
+    const okAmount = Number.isFinite(amount) && amount >= 20 && amount <= 150000;
+    const canSubmit = okAmount && !state.loading.omiseCharge;
+    const qr = state.omiseCharge;
+    const qrBlock = qr && qr.qrImageUri
+      ? `<div class="notice-alert">สแกน QR ด้วยแอปธนาคารเพื่อจ่าย ฿${money(qr.amount)} — เมื่อจ่ายแล้วเครดิตเข้าอัตโนมัติ</div>
+         <div class="qr-omise-box" style="text-align:center;padding:12px">${qr.qrImageUri.startsWith("mock://") ? `<div class="empty-box">QR (mock) · charge ${text(qr.chargeId).slice(0, 16)}</div>` : `<img src="${text(qr.qrImageUri)}" alt="PromptPay QR" style="max-width:240px;width:100%" />`}</div>
+         <button class="secondary-btn" data-action="omise-poll" data-deposit="${text(qr.depositId)}"${state.loading.omisePoll ? " disabled" : ""}>${state.loading.omisePoll ? "กำลังตรวจสอบ..." : "ตรวจสอบการชำระเงิน"}</button>`
+      : "";
+    return `${depositPromoField()}<div class="notice-alert">ฝากผ่าน PromptPay QR (Omise) — ขั้นต่ำ ฿20 สูงสุด ฿150,000</div>${amountInputField("จำนวนเงิน", "qrAmount", state.form.qrAmount)}${amountButtons("qrAmount")}${state.errors.qr ? `<div class="validation">${text(state.errors.qr)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="omise-create-qr" ${canSubmit ? "" : "disabled"}>${state.loading.omiseCharge ? "กำลังสร้าง QR..." : "สร้าง QR PromptPay"}</button>${qrBlock}${qrHistoryHtml()}`;
+  }
   const canSubmit = state.form.qrPayment && state.form.qrAccount && Number.isFinite(amount) && amount > 0 && !state.loading.depositSubmit;
   return `${depositPromoField()}${selectField("เลือก Payment", "qrPayment", state.form.qrPayment, depositData().paymentOptions, false)}${selectField("เลือกบัญชี", "qrAccount", state.form.qrAccount, ["BIO"], false)}${amountInputField("จำนวนเงิน", "qrAmount", state.form.qrAmount)}${amountButtons("qrAmount")}${state.errors.qr ? `<div class="validation">${text(state.errors.qr)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-qr" ${canSubmit ? "" : "disabled"}>ไปยัง PAYMENT เพื่อสแกน</button>${qrHistoryHtml()}`;
+}
+// Create an Omise PromptPay charge and show its QR.
+async function submitOmisePromptPay() {
+  if (!requireProfile("deposit")) return;
+  const amount = Number(state.form.qrAmount || "0");
+  if (!Number.isFinite(amount) || amount < 20 || amount > 150000) { state.errors.qr = "จำนวนเงิน ฿20 - ฿150,000"; render(); return; }
+  if (state.loading.omiseCharge) return;
+  state.loading.omiseCharge = true; state.errors.qr = ""; render();
+  try {
+    const data = await apiPost("/deposits/omise/promptpay", { amount });
+    state.omiseCharge = { chargeId: data.chargeId, qrImageUri: data.qrImageUri, depositId: data.deposit && data.deposit.id, amount };
+    addToast("สร้าง QR สำเร็จ สแกนเพื่อชำระเงิน");
+  } catch (error) {
+    state.errors.qr = apiErrorMessage(error) || "สร้าง QR ไม่สำเร็จ";
+    addToast(state.errors.qr);
+  }
+  state.loading.omiseCharge = false; render();
+}
+// Poll a pending Omise charge (fallback if the webhook is delayed).
+async function pollOmiseCharge(depositId) {
+  if (state.loading.omisePoll) return;
+  state.loading.omisePoll = true; render();
+  try {
+    const data = await apiPost("/deposits/omise/poll", { deposit_id: depositId });
+    if (data.credited) {
+      if (data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+      state.omiseCharge = null; state.form.qrAmount = "";
+      await loadDeposits(true);
+      addToast(`ชำระเงินสำเร็จ เข้าเครดิตแล้ว 🎉`);
+    } else {
+      addToast(data.reason === "still_pending" ? "ยังไม่ได้รับการชำระเงิน" : "สถานะ: " + (data.status || "รอตรวจสอบ"));
+    }
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "ตรวจสอบไม่สำเร็จ");
+  }
+  state.loading.omisePoll = false; render();
 }
 
 function walletUnavailableFormHtml() {
@@ -4065,6 +4115,8 @@ function handleAction(action, element) {
     "upload-slip": () => { state.form.slipUploaded = true; state.errors.slip.file = ""; render(); },
     "submit-slip": submitSlipDeposit,
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
+    "omise-create-qr": submitOmisePromptPay,
+    "omise-poll": () => pollOmiseCharge(element.getAttribute("data-deposit")),
     "submit-confirm": submitConfirmDeposit,
     "line-bot-toast": () => addToast("เปิดไลน์บอทแจ้งเตือนแบบ mock"),
     "rules-toast": () => addToast("เปิดกฎกติกาแบบ mock"),

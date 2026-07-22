@@ -12,7 +12,7 @@ const secretStore = require("../security/secretStore.service");
 // (deposit auto-approval); truemoney is a TrueMoney Wallet (TMNOne) provider
 // for reconciling incoming wallet transfers. All reuse the same generic
 // config+secret storage.
-const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok", "truemoney", "truemoney_webhook"];
+const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok", "truemoney", "truemoney_webhook", "omise"];
 const STATUSES = ["DRAFT", "CONFIGURED", "TESTED", "ACTIVE", "ERROR", "DISABLED"];
 
 // Which public (non-secret) fields each provider accepts. Anything not listed is
@@ -36,6 +36,9 @@ const PUBLIC_FIELDS = {
   // balanceApiUrl + balanceToken (optional, for balance checks), matchWindow,
   // eventTypes (allowlist). The SECRET = the JWT webhook signing secret.
   truemoney_webhook: ["mobile", "balanceApiUrl", "balanceToken", "matchWindowMinutes", "eventTypes"],
+  // Omise / Opn Payments (PromptPay QR gateway). Non-secret: publicKey (client
+  // source creation), qrExpiryMinutes. SECRET = the Omise SECRET key (skey_...).
+  omise: ["publicKey", "qrExpiryMinutes"],
 };
 
 // Required public fields + whether a secret is required before activation.
@@ -48,6 +51,7 @@ const ACTIVATION_REQUIREMENTS = {
   slipok: { fields: ["branchId"], needsSecret: true },
   truemoney: { fields: ["keyId", "mobile", "tmnId", "loginToken"], needsSecret: true }, // PIN is the secret
   truemoney_webhook: { fields: [], needsSecret: true }, // only the JWT webhook secret is required
+  omise: { fields: [], needsSecret: true }, // only the Omise secret key is strictly required
 };
 
 function assertProvider(provider) {

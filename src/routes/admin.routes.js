@@ -11,6 +11,7 @@ const bankAccountController = require("../controllers/bankAccount.controller");
 const bankMockController = require("../controllers/bankMock.controller");
 const depositController = require("../controllers/deposit.controller");
 const truemoneyController = require("../controllers/truemoneyDeposit.controller");
+const omiseDepositController = require("../controllers/omiseDeposit.controller");
 const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
@@ -217,6 +218,7 @@ router.post("/deposits/:id/reject", protectedSite, can("deposits.approve"), asyn
 // fake incoming transfer (mock mode only) for end-to-end testing.
 router.post("/deposits/truemoney/reconcile-all", protectedSite, can("deposits.approve"), asyncHandler(truemoneyController.reconcileAll));
 router.post("/deposits/truemoney/mock-ingest", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(truemoneyController.mockIngest));
+router.post("/deposits/omise/mock-mark", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(omiseDepositController.mockMarkCharge));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
 router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.approve));

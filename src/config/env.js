@@ -67,6 +67,10 @@ const env = {
     // a real per-tenant PIN configured via the admin panel.
     mode: modeEnv("TRUEMONEY_MODE"),
   },
+  omise: {
+    // mock (default) | live. Live hits api.omise.co with the per-tenant secret key.
+    mode: modeEnv("OMISE_MODE"),
+  },
 };
 
 env.gameProviderMode = env.gameProvider.mode;
