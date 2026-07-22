@@ -164,7 +164,17 @@ async function depositConfig(req, res) {
       truemoneyMobile = (cfg.publicConfig && cfg.publicConfig.mobile) || null;
     }
   } catch (_e) { /* not configured */ }
-  return success(res, { slipAuto, truemoney, truemoneyMobile });
+  // TrueMoney Webhook API (real-time incoming transfers).
+  let truemoneyWebhook = false;
+  let truemoneyWebhookMobile = null;
+  try {
+    if (await authProviderService.isActive(req.siteId, "truemoney_webhook")) {
+      truemoneyWebhook = true;
+      const cfg = await authProviderService.getConfig(req.siteId, "truemoney_webhook");
+      truemoneyWebhookMobile = (cfg.publicConfig && cfg.publicConfig.mobile) || null;
+    }
+  } catch (_e) { /* not configured */ }
+  return success(res, { slipAuto, truemoney, truemoneyMobile, truemoneyWebhook, truemoneyWebhookMobile });
 }
 
 async function profileGates(req, res) {

@@ -10835,3 +10835,171 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1500);
 })();
 
+/* =====================================================================
+ * wireRealTrueMoneyWebhook()
+ * Real "ฝากอัตโนมัติ – TrueMoney Webhook + ซองของขวัญ" settings panel.
+ * TrueMoney pushes signed JWT transfer events to our webhook URL. The panel
+ * shows the webhook URL to paste into TrueMoney, plus the wallet number, the
+ * JWT signing secret (write-only), and the match window. The SAME provider
+ * also powers gift-voucher redeem (ซองของขวัญ). Saves to
+ * /admin/auth/providers/truemoney_webhook.
+ * ===================================================================== */
+(function wireRealTrueMoneyWebhook(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  var PROVIDER = "truemoney_webhook";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded:false, config:null,
+    form:{ mobile:"", matchWindowMinutes:"" },
+    secretInput:"", busy:false, message:"",
+  };
+  var STATUS_LABEL = {
+    DRAFT:"ยังไม่ตั้งค่า", CONFIGURED:"ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED:"ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE:"เปิดใช้งานอยู่ ✓",
+    ERROR:"มีข้อผิดพลาด", DISABLED:"ปิดใช้งาน",
+  };
+
+  function webhookUrl(){
+    try { return location.origin + "/api/webhooks/truemoney/PG77"; } catch (_e) { return "/api/webhooks/truemoney/PG77"; }
+  }
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var p = (cfg && cfg.publicConfig) || {};
+    state.form.mobile = p.mobile || "";
+    state.form.matchWindowMinutes = p.matchWindowMinutes != null ? String(p.matchWindowMinutes) : "";
+  }
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/" + PROVIDER, { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) applyConfig(payload.data);
+    } catch (_e) {}
+  }
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+  async function saveConfig(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; renderPanel();
+    var pub = { mobile: state.form.mobile.trim(), matchWindowMinutes: state.form.matchWindowMinutes.trim() ? Number(state.form.matchWindowMinutes) : 120 };
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER, { publicConfig: pub, reason: "save tmn webhook settings" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกสำเร็จ ✓"; }
+    else state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก Webhook Secret"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก Secret..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER + "/secret", { secret: state.secretInput.trim(), reason: "set tmn webhook secret" });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก Secret สำเร็จ ✓"; }
+    else state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งานสำเร็จ ✓ (เงินเข้า+ซองของขวัญจะเข้าเครดิตอัตโนมัติ)"; }
+    else state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งานแล้ว"; }
+    else state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || "");
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = hasSecret;
+    var canActivate = s === "TESTED";
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>🧧 ฝากอัตโนมัติ – TrueMoney Webhook + ซองของขวัญ</h3>'
+      + '<div class="meta">เงินเข้า Wallet/รับซองของขวัญ → เข้าเครดิตอัตโนมัติแบบ real-time. สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-msg" style="background:rgba(15,123,61,.12);border-color:rgba(15,123,61,.35)">Webhook URL (วางในระบบ TrueMoney/TMNOne datasender): <strong>' + esc(webhookUrl()) + '</strong></div>'
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>เบอร์ Wallet (บัญชีรับเงิน)</span><input class="search-input" data-tmnwh="mobile" value="' + esc(state.form.mobile) + '" placeholder="0800000000" /></label>'
+      + '<label class="lineprov-field"><span>ช่วงจับคู่ (นาที)</span><input class="search-input" type="number" data-tmnwh="matchWindowMinutes" value="' + esc(state.form.matchWindowMinutes) + '" placeholder="120" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-tmnwh-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid"><label class="lineprov-field" style="grid-column:1/-1"><span>Webhook Secret (JWT signing secret) ' + (hasSecret ? '<small>(ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") + ')</small>' : '<small>(ยังไม่ได้ตั้ง)</small>') + '</span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-tmnwh="secret" value="' + esc(state.secretInput) + '" placeholder="วาง Webhook Secret ที่นี่" /></label></div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-tmnwh-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก Secret</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-tmnwh-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบ</button>'
+      + '<button class="btn btn-green" data-tmnwh-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-danger" data-tmnwh-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">เมื่อเปิดใช้งาน: (1) เงินโอน/เติม/พร้อมเพย์เข้า Wallet จะจับคู่รายการฝากอัตโนมัติ (2) ปุ่ม "ซองของขวัญ" หน้าสมาชิกจะ redeem ซองเข้าเครดิตจริง.</div>'
+      + '</section>';
+  }
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website") || location.hash.indexOf("settings-website") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function renderPanel(){
+    var existing = document.getElementById("tmnwh-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "tmnwh-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
+    renderPanel();
+  }
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-tmnwh-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-tmnwh-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-tmnwh-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-tmnwh-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-tmnwh-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-tmnwh]");
+    if (f){ var key = f.getAttribute("data-tmnwh"); if (key === "secret") state.secretInput = f.value || ""; else state.form[key] = f.value || ""; }
+  });
+  setTimeout(ensureLoaded, 1600);
+})();
+

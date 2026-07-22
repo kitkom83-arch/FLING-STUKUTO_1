@@ -12,7 +12,7 @@ const secretStore = require("../security/secretStore.service");
 // (deposit auto-approval); truemoney is a TrueMoney Wallet (TMNOne) provider
 // for reconciling incoming wallet transfers. All reuse the same generic
 // config+secret storage.
-const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok", "truemoney"];
+const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok", "truemoney", "truemoney_webhook"];
 const STATUSES = ["DRAFT", "CONFIGURED", "TESTED", "ACTIVE", "ERROR", "DISABLED"];
 
 // Which public (non-secret) fields each provider accepts. Anything not listed is
@@ -31,6 +31,11 @@ const PUBLIC_FIELDS = {
   // device_id, login_token (a device binding token — not a password), plus a
   // match window. The 6-digit PIN is the SECRET (stored encrypted).
   truemoney: ["keyId", "mobile", "tmnId", "deviceId", "loginToken", "matchWindowMinutes"],
+  // TrueMoney Webhook API (truemoneyservices.com). TrueMoney pushes a signed JWT
+  // per incoming transfer to our webhook URL. Non-secret: mobile (our wallet),
+  // balanceApiUrl + balanceToken (optional, for balance checks), matchWindow,
+  // eventTypes (allowlist). The SECRET = the JWT webhook signing secret.
+  truemoney_webhook: ["mobile", "balanceApiUrl", "balanceToken", "matchWindowMinutes", "eventTypes"],
 };
 
 // Required public fields + whether a secret is required before activation.
@@ -42,6 +47,7 @@ const ACTIVATION_REQUIREMENTS = {
   easyslip: { fields: [], needsSecret: true }, // only the API key is strictly required
   slipok: { fields: ["branchId"], needsSecret: true },
   truemoney: { fields: ["keyId", "mobile", "tmnId", "loginToken"], needsSecret: true }, // PIN is the secret
+  truemoney_webhook: { fields: [], needsSecret: true }, // only the JWT webhook secret is required
 };
 
 function assertProvider(provider) {

@@ -59,6 +59,7 @@ model Site {
   authProviderConfigs AuthProviderConfig[]
   authProviderSecrets AuthProviderSecret[]
   authIdentities      AuthIdentity[]
+  walletIncomingTransfers WalletIncomingTransfer[]
   oauthStateChallenges OAuthStateChallenge[]
   passwordRecoveryRequests PasswordRecoveryRequest[]
   telegramLinkSessions TelegramLinkSession[]
@@ -239,6 +240,34 @@ model AuthEventLog {
   @@index([siteId, event])
   @@index([siteId, createdAt])
   @@map("auth_event_logs")
+}
+
+// Incoming wallet transfers received via a provider webhook (e.g. TrueMoney
+// Webhook API). Each transfer is stored once (idempotent on provider+ref) and
+// matched to at most one deposit. Unmatched transfers stay here so a later
+// deposit declaration can still be reconciled.
+model WalletIncomingTransfer {
+  id           String    @id @default(cuid())
+  siteId       String    @map("site_id")
+  provider     String // truemoney_webhook | ...
+  providerRef  String    @map("provider_ref") // transaction_id from the provider
+  eventType    String?   @map("event_type") // P2P | MONEY_LINK | DIRECT_TOPUP | PROMPTPAY_IN
+  amount       Decimal   @db.Decimal(18, 2) // THB (converted from satang)
+  senderMobile String?   @map("sender_mobile")
+  senderName   String?   @map("sender_name")
+  channel      String?
+  message      String?
+  receivedAt   DateTime? @map("received_at")
+  matched      Boolean   @default(false)
+  depositId    String?   @map("deposit_id")
+  rawPayload   Json?     @map("raw_payload")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  site         Site      @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, provider, providerRef])
+  @@index([siteId, provider, matched])
+  @@index([siteId, amount, matched])
+  @@map("wallet_incoming_transfers")
 }
 
 // Per-tenant, per-provider auth provider configuration (Telegram / Google /

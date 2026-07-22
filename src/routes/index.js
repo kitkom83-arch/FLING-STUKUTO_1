@@ -32,6 +32,11 @@ router.use("/oroplay-demo", oroplayDemoRoutes);
 // resolves the site from the start-token session, so mount it BEFORE siteResolver.
 const telegramAuthController = require("../controllers/telegramAuth.controller");
 router.post("/auth/telegram/webhook", asyncHandler(telegramAuthController.webhook));
+// TrueMoney Webhook API posts signed transfer events here. No X-Site-Code
+// header (TrueMoney calls it directly); the site is in the URL path. Mount
+// BEFORE siteResolver. URL given to TrueMoney: /api/webhooks/truemoney/:siteCode
+const truemoneyWebhookController = require("../controllers/truemoneyWebhook.controller");
+router.post("/webhooks/truemoney/:siteCode", asyncHandler(truemoneyWebhookController.receive));
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));

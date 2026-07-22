@@ -2110,6 +2110,10 @@ async function loadDepositConfig() {
       state.slipAutoEnabled = Boolean(payload.data.slipAuto);
       state.truemoneyEnabled = Boolean(payload.data.truemoney);
       state.truemoneyMobile = payload.data.truemoneyMobile || null;
+      // The webhook provider powers both real-time transfers AND gift redeem.
+      state.truemoneyWebhookEnabled = Boolean(payload.data.truemoneyWebhook);
+      state.truemoneyGiftEnabled = Boolean(payload.data.truemoneyWebhook);
+      state.truemoneyWebhookMobile = payload.data.truemoneyWebhookMobile || null;
     }
   } catch (_e) { /* default: manual */ }
 }
@@ -3557,10 +3561,33 @@ function checkGiftLink() {
   render();
 }
 
-function submitGiftDeposit() {
+async function submitGiftDeposit() {
   const link = state.form.giftCode.trim();
   state.errors.gift = link ? "" : "กรุณากรอกซองของขวัญ";
   if (state.errors.gift) { render(); return; }
+  // Real redeem when TrueMoney gift is active: the voucher amount is decided by
+  // the provider (we credit exactly what was redeemed), so no amount input.
+  if (state.truemoneyGiftEnabled) {
+    if (!requireProfile("deposit")) return;
+    if (state.loading.giftRedeem) return;
+    state.loading.giftRedeem = true; render();
+    try {
+      const data = await apiPost("/deposits/truemoney-gift", { voucher: link });
+      const amount = Number(data.amount || 0);
+      const item = { ref: (data.deposit && data.deposit.transactionId) || "GIFT", datetime: nowText(), channel: "True Wallet Gift", amount, status: "สำเร็จ" };
+      state.lastGiftDeposit = item;
+      state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
+      if (data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+      state.form.giftCode = "";
+      state.activeModal = "gift-success";
+      addToast(`รับซองสำเร็จ ได้ ฿${money(amount)} 🎁`);
+    } catch (error) {
+      state.errors.gift = apiErrorMessage(error) || "รับซองไม่สำเร็จ";
+      addToast(state.errors.gift);
+    }
+    state.loading.giftRedeem = false; render();
+    return;
+  }
   const amount = state.giftCheckResult ? state.giftCheckResult.amount : 100;
   const item = { ref: "GIFT-20260507-001", datetime: nowText(), channel: "True Wallet Gift", amount, status: "สำเร็จ mock" };
   state.lastGiftDeposit = item;

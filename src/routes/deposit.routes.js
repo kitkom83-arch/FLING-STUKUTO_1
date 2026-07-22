@@ -2,6 +2,7 @@ const express = require("express");
 const auth = require("../middleware/auth");
 const depositController = require("../controllers/deposit.controller");
 const truemoneyController = require("../controllers/truemoneyDeposit.controller");
+const truemoneyWebhookController = require("../controllers/truemoneyWebhook.controller");
 const { asyncHandler } = require("../middleware/errorHandler");
 
 const router = express.Router();
@@ -16,5 +17,10 @@ router.post("/deposits/slip/verify", auth, asyncHandler(depositController.slipVe
 // TrueMoney Wallet auto-deposit: declare a transfer + reconcile, or retry.
 router.post("/deposits/truemoney", auth, asyncHandler(truemoneyController.declare));
 router.post("/deposits/truemoney/reconcile", auth, asyncHandler(truemoneyController.reconcile));
+
+// TrueMoney Webhook auto-deposit: member declares a transfer (webhook may match).
+router.post("/deposits/truemoney-webhook", auth, asyncHandler(truemoneyWebhookController.declare));
+// TrueMoney gift voucher (ซองของขวัญ): member redeems a gift link -> auto-credit.
+router.post("/deposits/truemoney-gift", auth, asyncHandler(truemoneyWebhookController.redeemGift));
 
 module.exports = router;
