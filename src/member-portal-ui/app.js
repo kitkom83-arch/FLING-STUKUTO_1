@@ -2332,9 +2332,10 @@ function registerStepperHtml() {
 }
 function registerMethodsHtml() {
   const telegramReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.telegram);
+  const lineReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.line);
   const methods = [
     ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
-    ["line", "สมัครด้วย LINE", "เชื่อมต่อ LINE mock", "line"],
+    ["line", "สมัครด้วย LINE", lineReal ? "กดครั้งเดียว เข้าผ่าน LINE" : "เชื่อมต่อ LINE mock", "line"],
     ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"],
     ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
   ];
@@ -3899,9 +3900,20 @@ function handleAction(action, element) {
         startTelegramLogin();
         return;
       }
+      // LINE (when the real provider is active) is a one-tap sign-up/login too:
+      // the LINE OAuth redirect creates the account on first return, then the
+      // member completes their profile (bank) later via progressive profiling.
+      if (method === "line" && state.authConfig && state.authConfig.providers && state.authConfig.providers.line) {
+        startLineLogin();
+        return;
+      }
       state.registerMethod = method; state.registerStep = 2; state.errors.register = {}; render();
     },
-    "register-connect-line": () => { state.registerLineConnected = true; state.errors.register.line = ""; addToast("เชื่อมต่อ LINE mock แล้ว"); render(); },
+    "register-connect-line": () => {
+      // Real LINE login when active; otherwise keep the mock connect for the demo.
+      if (state.authConfig && state.authConfig.providers && state.authConfig.providers.line) { startLineLogin(); return; }
+      state.registerLineConnected = true; state.errors.register.line = ""; addToast("เชื่อมต่อ LINE mock แล้ว"); render();
+    },
     "register-connect-telegram": () => { state.registerTelegramConnected = true; state.errors.register.telegram = ""; addToast("เชื่อมต่อ Telegram mock แล้ว"); render(); },
     "register-back": () => { state.registerStep = Math.max(1, state.registerStep - 1); state.errors.register = {}; render(); },
     "register-next": () => { const errors = registerStepErrors(state.registerStep); state.errors.register = errors; if (Object.values(errors).some(Boolean)) { render(); return; } state.registerStep = Math.min(3, state.registerStep + 1); state.errors.register = {}; render(); },
