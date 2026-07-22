@@ -10330,7 +10330,7 @@ function requireAdminLogin(){
     var s = (cfg && cfg.status) || "DRAFT";
     var hasSecret = cfg && cfg.hasSecret;
     var canTest = state.form.channelId.trim() && state.form.callbackUrl.trim() && hasSecret;
-    var canActivate = s === "TESTED";
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
     var isActive = s === "ACTIVE";
     return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
       + '<div class="section-head"><div><h3>💚 เข้าสู่ระบบด้วย LINE (LINE Login)</h3>'
@@ -10571,7 +10571,7 @@ function requireAdminLogin(){
     var s = (cfg && cfg.status) || "DRAFT";
     var hasSecret = cfg && cfg.hasSecret;
     var canTest = hasSecret;
-    var canActivate = s === "TESTED";
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
     var isActive = s === "ACTIVE";
     return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
       + '<div class="section-head"><div><h3>🧾 ฝากอัตโนมัติ – ตรวจสลิป (EasySlip)</h3>'
@@ -10602,15 +10602,15 @@ function requireAdminLogin(){
       + '</section>';
   }
 
-  function isSettingsWebsitePage(){
-    return (typeof appState !== "undefined" && appState.currentPage === "settings-website")
-      || location.hash.indexOf("settings-website") >= 0;
+  function isBankPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0;
   }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
 
   function renderPanel(){
     var existing = document.getElementById("slipprov-panel");
-    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    if (!isBankPage()) { if (existing) existing.remove(); return; }
     var host = mountPoint();
     if (!host) return;
     if (!existing) { existing = document.createElement("div"); existing.id = "slipprov-panel"; host.appendChild(existing); }
@@ -10618,7 +10618,7 @@ function requireAdminLogin(){
   }
 
   async function ensureLoaded(){
-    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!isBankPage()) { renderPanel(); return; }
     if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
   }
@@ -10630,7 +10630,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-slipprov-test]")) { testConn(); return; }
     if (t.closest && t.closest("[data-slipprov-activate]")) { activate(); return; }
     if (t.closest && t.closest("[data-slipprov-disable]")) { disable(); return; }
-    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    var nav = t.closest && t.closest('[data-page="bank"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
   document.addEventListener("input", function(event){
@@ -10770,7 +10770,7 @@ function requireAdminLogin(){
     var s = (cfg && cfg.status) || "DRAFT";
     var hasSecret = cfg && cfg.hasSecret;
     var canTest = state.form.keyId.trim() && state.form.mobile.trim() && state.form.tmnId.trim() && state.form.loginToken.trim() && hasSecret;
-    var canActivate = s === "TESTED";
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
     var isActive = s === "ACTIVE";
     return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
       + '<div class="section-head"><div><h3>💙 ฝากอัตโนมัติ – TrueMoney Wallet (TMNOne)</h3>'
@@ -10800,19 +10800,19 @@ function requireAdminLogin(){
       + '</section>';
   }
 
-  function isSettingsWebsitePage(){
-    return (typeof appState !== "undefined" && appState.currentPage === "settings-website") || location.hash.indexOf("settings-website") >= 0;
+  function isBankPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0;
   }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function renderPanel(){
     var existing = document.getElementById("tmnprov-panel");
-    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    if (!isBankPage()) { if (existing) existing.remove(); return; }
     var host = mountPoint(); if (!host) return;
     if (!existing) { existing = document.createElement("div"); existing.id = "tmnprov-panel"; host.appendChild(existing); }
     existing.innerHTML = panelHtml();
   }
   async function ensureLoaded(){
-    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!isBankPage()) { renderPanel(); return; }
     if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
   }
@@ -10824,7 +10824,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-tmnprov-activate]")) { activate(); return; }
     if (t.closest && t.closest("[data-tmnprov-reconcile]")) { reconcileNow(); return; }
     if (t.closest && t.closest("[data-tmnprov-disable]")) { disable(); return; }
-    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    var nav = t.closest && t.closest('[data-page="bank"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
   document.addEventListener("input", function(event){
@@ -10945,7 +10945,7 @@ function requireAdminLogin(){
     var s = (cfg && cfg.status) || "DRAFT";
     var hasSecret = cfg && cfg.hasSecret;
     var canTest = hasSecret;
-    var canActivate = s === "TESTED";
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
     var isActive = s === "ACTIVE";
     return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
       + '<div class="section-head"><div><h3>🧧 ฝากอัตโนมัติ – TrueMoney Webhook + ซองของขวัญ</h3>'
@@ -10970,19 +10970,19 @@ function requireAdminLogin(){
       + '<div class="lineprov-help">เมื่อเปิดใช้งาน: (1) เงินโอน/เติม/พร้อมเพย์เข้า Wallet จะจับคู่รายการฝากอัตโนมัติ (2) ปุ่ม "ซองของขวัญ" หน้าสมาชิกจะ redeem ซองเข้าเครดิตจริง.</div>'
       + '</section>';
   }
-  function isSettingsWebsitePage(){
-    return (typeof appState !== "undefined" && appState.currentPage === "settings-website") || location.hash.indexOf("settings-website") >= 0;
+  function isBankPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0;
   }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function renderPanel(){
     var existing = document.getElementById("tmnwh-panel");
-    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    if (!isBankPage()) { if (existing) existing.remove(); return; }
     var host = mountPoint(); if (!host) return;
     if (!existing) { existing = document.createElement("div"); existing.id = "tmnwh-panel"; host.appendChild(existing); }
     existing.innerHTML = panelHtml();
   }
   async function ensureLoaded(){
-    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!isBankPage()) { renderPanel(); return; }
     if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
   }
@@ -10993,7 +10993,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-tmnwh-test]")) { testConn(); return; }
     if (t.closest && t.closest("[data-tmnwh-activate]")) { activate(); return; }
     if (t.closest && t.closest("[data-tmnwh-disable]")) { disable(); return; }
-    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    var nav = t.closest && t.closest('[data-page="bank"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
   document.addEventListener("input", function(event){
@@ -11108,7 +11108,7 @@ function requireAdminLogin(){
     var s = (cfg && cfg.status) || "DRAFT";
     var hasSecret = cfg && cfg.hasSecret;
     var canTest = hasSecret;
-    var canActivate = s === "TESTED";
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
     var isActive = s === "ACTIVE";
     return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
       + '<div class="section-head"><div><h3>💠 ฝากอัตโนมัติ – PromptPay QR (Omise/Opn)</h3>'
@@ -11133,19 +11133,19 @@ function requireAdminLogin(){
       + '<div class="lineprov-help">PromptPay ผ่าน Omise: ฿20 - ฿150,000 ต่อรายการ. อย่าลืมตั้ง Webhook URL ด้านบนใน Omise Dashboard เพื่อรับ charge.complete.</div>'
       + '</section>';
   }
-  function isSettingsWebsitePage(){
-    return (typeof appState !== "undefined" && appState.currentPage === "settings-website") || location.hash.indexOf("settings-website") >= 0;
+  function isBankPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0;
   }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function renderPanel(){
     var existing = document.getElementById("omise-panel");
-    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    if (!isBankPage()) { if (existing) existing.remove(); return; }
     var host = mountPoint(); if (!host) return;
     if (!existing) { existing = document.createElement("div"); existing.id = "omise-panel"; host.appendChild(existing); }
     existing.innerHTML = panelHtml();
   }
   async function ensureLoaded(){
-    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!isBankPage()) { renderPanel(); return; }
     if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
   }
@@ -11156,7 +11156,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-omise-test]")) { testConn(); return; }
     if (t.closest && t.closest("[data-omise-activate]")) { activate(); return; }
     if (t.closest && t.closest("[data-omise-disable]")) { disable(); return; }
-    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    var nav = t.closest && t.closest('[data-page="bank"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
   document.addEventListener("input", function(event){
