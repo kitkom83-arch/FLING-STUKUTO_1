@@ -10444,3 +10444,204 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1300);
 })();
 
+/* =====================================================================
+ * wireRealSlipProvider()
+ * Real "ฝากอัตโนมัติ (ตรวจสลิป)" settings panel for EasySlip. Injected into
+ * the settings-website page so each site owner configures their own EasySlip
+ * API key WITHOUT touching code. Saves to the encrypted per-tenant provider
+ * store via /admin/auth/providers/easyslip. Lifecycle: กรอกค่า -> บันทึก ->
+ * บันทึก API Key -> ทดสอบ -> เปิดใช้งาน. When ACTIVE, member slip uploads are
+ * auto-verified and credited. The API key is write-only (masked hint only).
+ * ===================================================================== */
+(function wireRealSlipProvider(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  var PROVIDER = "easyslip";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded: false,
+    config: null,
+    form: { apiBaseUrl: "", receiverAccounts: "", maxSlipAgeMinutes: "" },
+    secretInput: "",
+    busy: false,
+    message: "",
+  };
+  var STATUS_LABEL = {
+    DRAFT: "ยังไม่ตั้งค่า", CONFIGURED: "ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED: "ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE: "เปิดใช้งานอยู่ ✓",
+    ERROR: "มีข้อผิดพลาด", DISABLED: "ปิดใช้งาน",
+  };
+
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var pub = (cfg && cfg.publicConfig) || {};
+    state.form.apiBaseUrl = pub.apiBaseUrl != null ? String(pub.apiBaseUrl) : "";
+    state.form.receiverAccounts = Array.isArray(pub.receiverAccounts) ? pub.receiverAccounts.join(", ") : (pub.receiverAccounts || "");
+    state.form.maxSlipAgeMinutes = pub.maxSlipAgeMinutes != null ? String(pub.maxSlipAgeMinutes) : "";
+  }
+
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/" + PROVIDER, { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) applyConfig(payload.data);
+    } catch (_e) { /* keep defaults */ }
+  }
+
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+
+  function parseAccounts(str){
+    return String(str || "").split(/[,\n]/).map(function(s){ return s.trim(); }).filter(Boolean);
+  }
+
+  async function saveConfig(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึกการตั้งค่า..."; renderPanel();
+    var pub = {
+      apiBaseUrl: state.form.apiBaseUrl.trim(),
+      receiverAccounts: parseAccounts(state.form.receiverAccounts),
+      maxSlipAgeMinutes: state.form.maxSlipAgeMinutes.trim() ? Number(state.form.maxSlipAgeMinutes) : 0,
+    };
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER, { publicConfig: pub, reason: "save EasySlip settings from backoffice" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกการตั้งค่าสำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก API Key"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก API Key..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER + "/secret", { secret: state.secretInput.trim(), reason: "set EasySlip api key" });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก API Key สำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && r.payload.message) || (state.config && state.config.lastTestError) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งานฝากอัตโนมัติสำเร็จ ✓ (สลิปสมาชิกจะตรวจอัตโนมัติ)"; }
+    else { state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งานฝากอัตโนมัติแล้ว (กลับไปตรวจสลิปแบบ manual)"; }
+    else { state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = hasSecret;
+    var canActivate = s === "TESTED";
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>🧾 ฝากอัตโนมัติ – ตรวจสลิป (EasySlip)</h3>'
+      + '<div class="meta">สมาชิกแนบสลิป → ระบบตรวจกับ EasySlip → เข้าเครดิตอัตโนมัติถ้าผ่านทุกเงื่อนไข. สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>API Base URL <small>(เว้นว่าง = ใช้ค่าเริ่มต้นของ EasySlip)</small></span>'
+      + '<input class="search-input" data-slipprov="apiBaseUrl" value="' + esc(state.form.apiBaseUrl) + '" placeholder="https://developer.easyslip.com" /></label>'
+      + '<label class="lineprov-field"><span>สลิปเก่าเกิน (นาที) <small>(0 = ไม่จำกัด)</small></span>'
+      + '<input class="search-input" type="number" data-slipprov="maxSlipAgeMinutes" value="' + esc(state.form.maxSlipAgeMinutes) + '" placeholder="เช่น 60" /></label>'
+      + '<label class="lineprov-field" style="grid-column:1/-1"><span>บัญชีรับเงินของเรา (allowlist) <small>(คั่นด้วย , — สลิปต้องโอนเข้าบัญชีเหล่านี้)</small></span>'
+      + '<input class="search-input" data-slipprov="receiverAccounts" value="' + esc(state.form.receiverAccounts) + '" placeholder="1234567890, 9876543210" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-slipprov-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field" style="grid-column:1/-1"><span>EasySlip API Key ' + (hasSecret ? '<small>(ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") + ' — กรอกใหม่เพื่อเปลี่ยน)</small>' : '<small>(ยังไม่ได้ตั้ง)</small>') + '</span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-slipprov="secret" value="' + esc(state.secretInput) + '" placeholder="วาง EasySlip API Key ที่นี่" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-slipprov-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก API Key</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-slipprov-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบ</button>'
+      + '<button class="btn btn-green" data-slipprov-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-danger" data-slipprov-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">ปิดใช้งาน = สลิปจะไม่ตรวจอัตโนมัติ (แอดมินอนุมัติเองเหมือนเดิม). เปิดใช้งาน = ระบบตรวจ+เข้าเครดิตทันทีเมื่อสลิปถูกต้อง, ถ้าไม่ผ่านจะพักไว้ให้ตรวจ (ไม่เข้าเครดิต).</div>'
+      + '</section>';
+  }
+
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website")
+      || location.hash.indexOf("settings-website") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function renderPanel(){
+    var existing = document.getElementById("slipprov-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "slipprov-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
+    renderPanel();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-slipprov-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-slipprov-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-slipprov-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-slipprov-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-slipprov-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-slipprov]");
+    if (f){
+      var key = f.getAttribute("data-slipprov");
+      if (key === "secret") state.secretInput = f.value || "";
+      else state.form[key] = f.value || "";
+    }
+  });
+
+  setTimeout(ensureLoaded, 1400);
+})();
+

@@ -1,6 +1,26 @@
 const { z } = require("zod");
 const { success } = require("../utils/response");
 const depositService = require("../services/deposit.service");
+const slipDepositService = require("../services/slipDeposit.service");
+
+// Slip auto-deposit: create a deposit + verify its slip in one call, OR verify
+// a slip against an existing pending deposit. One of payload/image/url required.
+const slipInputSchema = z.object({
+  payload: z.string().optional(), // QR string on the slip
+  image: z.string().optional(),   // base64 image
+  url: z.string().url().optional(),
+}).refine((v) => v.payload || v.image || v.url, { message: "ต้องแนบสลิป (payload/image/url)" });
+
+const slipCreateSchema = z.object({
+  amount: z.union([z.string(), z.number()]),
+  bank_account_id: z.string().optional(),
+  slip: slipInputSchema,
+});
+
+const slipVerifySchema = z.object({
+  deposit_id: z.string().min(1),
+  slip: slipInputSchema,
+});
 
 const createSchema = z.object({
   amount: z.union([z.string(), z.number()]),
@@ -55,10 +75,38 @@ async function reject(req, res) {
   );
 }
 
+// Member: create a deposit and immediately verify the attached slip. Auto-
+// credits on success; holds for manual review (no credit) on any guard failure.
+async function slipCreateAndVerify(req, res) {
+  const data = slipCreateSchema.parse(req.body);
+  const result = await slipDepositService.createAndVerify({
+    userId: req.user.id,
+    siteId: req.siteId,
+    amount: data.amount,
+    bankAccountId: data.bank_account_id || null,
+    slip: data.slip,
+  });
+  return success(res, result, result.credited ? 201 : 202);
+}
+
+// Member: verify a slip against an existing pending deposit.
+async function slipVerifyExisting(req, res) {
+  const data = slipVerifySchema.parse(req.body);
+  const result = await slipDepositService.verifyAndCredit({
+    depositId: data.deposit_id,
+    userId: req.user.id,
+    siteId: req.siteId,
+    slip: data.slip,
+  });
+  return success(res, result, result.credited ? 200 : 202);
+}
+
 module.exports = {
   create,
   listMine,
   listAdmin,
   approve,
   reject,
+  slipCreateAndVerify,
+  slipVerifyExisting,
 };

@@ -2100,6 +2100,17 @@ async function loadProfileGates() {
     }
   } catch (_e) { /* default: all gates on */ }
 }
+// Load whether slip auto-verify (EasySlip) is active, so the slip form can
+// auto-credit instead of always waiting for admin approval.
+async function loadDepositConfig() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/deposit-config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data) {
+      state.slipAutoEnabled = Boolean(payload.data.slipAuto);
+    }
+  } catch (_e) { /* default: manual */ }
+}
 function homeV2BottomSectionsHtml() {
   return `<div class="home-v2-bottom-sections">${homeV2ProviderShowcaseHtml()}${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
 }
@@ -3457,19 +3468,48 @@ async function submitSlipDeposit() {
   state.loading.depositSubmit = true;
   render();
   try {
-    const created = await createDepositRequest("ฝากแนบสลิป", amount, `member-demo: slip_upload_mock; from=${state.form.slipOwnBank}; to=${state.form.slipTargetBank}`);
-    const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
-    state.lastDepositTicket = item;
-    state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
-    state.activeModal = "deposit-ticket";
-    await loadDeposits(true);
-    addToast("รายการฝากรอแอดมินอนุมัติ");
+    // When slip auto-verify (EasySlip) is active, submit the slip to the
+    // auto-deposit endpoint: it verifies and credits instantly if valid, or
+    // holds for review (no credit) if any guard fails. Otherwise fall back to
+    // the manual "wait for admin" flow.
+    if (state.slipAutoEnabled) {
+      const slip = buildSlipPayload();
+      const data = await apiPost("/deposits/slip", { amount, slip });
+      const credited = data && data.credited;
+      const statusText = credited ? "เข้าเครดิตอัตโนมัติแล้ว" : "รอตรวจสอบ (ระบบพักไว้)";
+      const item = { ref: (data.deposit && data.deposit.transactionId) || transactionRef("SLIP"), title: credited ? "ฝากสำเร็จ เข้าเครดิตอัตโนมัติ" : "ส่งสลิปแล้ว กำลังตรวจสอบ", datetime: nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: (data.deposit && data.deposit.status) || (credited ? "auto_approved" : "checking"), message: statusText };
+      state.lastDepositTicket = item;
+      state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
+      state.activeModal = "deposit-ticket";
+      if (credited && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+      await loadDeposits(true);
+      addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "ส่งสลิปแล้ว ระบบกำลังตรวจสอบ");
+    } else {
+      const created = await createDepositRequest("ฝากแนบสลิป", amount, `member-demo: slip_upload_mock; from=${state.form.slipOwnBank}; to=${state.form.slipTargetBank}`);
+      const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
+      state.lastDepositTicket = item;
+      state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
+      state.activeModal = "deposit-ticket";
+      await loadDeposits(true);
+      addToast("รายการฝากรอแอดมินอนุมัติ");
+    }
   } catch (error) {
     state.errors.slip.amount = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.slip.amount);
   }
   state.loading.depositSubmit = false;
   render();
+}
+
+// Build the slip payload sent to the auto-deposit endpoint. When a real slip
+// file/QR is captured we send { image } or { payload }; for the current mock
+// upload we derive a stable payload from the form so the same "slip" is
+// consistent (mock returns a stable ref -> duplicate guard testable).
+function buildSlipPayload() {
+  if (state.form.slipImageBase64) return { image: state.form.slipImageBase64 };
+  if (state.form.slipQrPayload) return { payload: state.form.slipQrPayload };
+  // Fallback for the mock upload button: a stable synthetic payload per form.
+  return { payload: `SLIPFORM-${state.form.slipOwnBank || "own"}-${state.form.slipTargetBank || "to"}-${state.form.slipAmount || "0"}` };
 }
 
 function checkGiftLink() {
@@ -4221,6 +4261,7 @@ async function initApp() {
   loadCatalog(true);
   loadHelpLinks();
   loadProfileGates();
+  loadDepositConfig();
   // Not silent: re-render the home once the admin-picked featured sections load
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();

@@ -83,6 +83,12 @@ async function test(req, res) {
     } else if (provider === "line") {
       if (!pub.channelId || !pub.callbackUrl) { pass = false; error = "ต้องกรอก Channel ID และ Callback URL"; }
       else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Channel Secret"; }
+    } else if (provider === "easyslip") {
+      // Slip verification only needs the API key; apiBaseUrl/receiverAccounts are optional.
+      if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า EasySlip API Key"; }
+    } else if (provider === "slipok") {
+      if (!pub.branchId) { pass = false; error = "ต้องกรอก Branch ID"; }
+      else if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า SlipOK API Key"; }
     } else if (!Object.keys(pub).length) {
       pass = false; error = "ยังไม่ได้กรอกค่าตั้ง";
     }

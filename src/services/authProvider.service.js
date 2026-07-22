@@ -7,7 +7,10 @@ const secretStore = require("../security/secretStore.service");
 // config + encrypted secrets + lifecycle status. Secrets are NEVER returned in
 // plaintext to callers — only a masked hint and a "hasSecret" flag.
 
-const PROVIDERS = ["telegram", "google", "line", "twilio"];
+// Auth/login providers + external service providers that also use per-tenant
+// encrypted credentials. easyslip/slipok are PAYMENT slip-verification providers
+// (deposit auto-approval); they reuse the same generic config+secret storage.
+const PROVIDERS = ["telegram", "google", "line", "twilio", "easyslip", "slipok"];
 const STATUSES = ["DRAFT", "CONFIGURED", "TESTED", "ACTIVE", "ERROR", "DISABLED"];
 
 // Which public (non-secret) fields each provider accepts. Anything not listed is
@@ -17,6 +20,11 @@ const PUBLIC_FIELDS = {
   google: ["clientId", "authorizedOrigin", "callbackUrl", "oneTap", "showButton"],
   line: ["channelId", "callbackUrl", "requestEmail", "usePkce"],
   twilio: ["accountSid", "apiKeySid", "verifyServiceSid", "country", "language"],
+  // Slip verification (deposit): apiBaseUrl optional (adapter has a default),
+  // receiverAccounts = allowlist of our own bank accounts the slip must pay to,
+  // maxSlipAgeMinutes = reject slips older than this. Secret = API key/token.
+  easyslip: ["apiBaseUrl", "receiverAccounts", "maxSlipAgeMinutes"],
+  slipok: ["apiBaseUrl", "branchId", "receiverAccounts", "maxSlipAgeMinutes"],
 };
 
 // Required public fields + whether a secret is required before activation.
@@ -25,6 +33,8 @@ const ACTIVATION_REQUIREMENTS = {
   google: { fields: ["clientId"], needsSecret: false },
   line: { fields: ["channelId", "callbackUrl"], needsSecret: true },
   twilio: { fields: ["accountSid", "verifyServiceSid"], needsSecret: true },
+  easyslip: { fields: [], needsSecret: true }, // only the API key is strictly required
+  slipok: { fields: ["branchId"], needsSecret: true },
 };
 
 function assertProvider(provider) {

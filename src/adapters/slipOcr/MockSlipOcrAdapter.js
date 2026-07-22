@@ -18,7 +18,15 @@ class MockSlipOcrAdapter extends SlipOcrAdapter {
   }
 
   async verifySlip(payload = {}) {
-    if (payload.invalid === true || payload.result === "fail") {
+    // Fail triggers for testing: explicit flags, or a payload/image/url that
+    // literally says "fail" (base64 or plain) so the fail-closed path is testable.
+    const saysFail = (v) => {
+      const s = String(v || "");
+      if (/fail/i.test(s)) return true;
+      try { return /fail/i.test(Buffer.from(s, "base64").toString("utf8")); } catch (_e) { return false; }
+    };
+    if (payload.invalid === true || payload.result === "fail" ||
+        saysFail(payload.payload) || saysFail(payload.image) || saysFail(payload.url)) {
       return {
         ok: false,
         source: "mock",
@@ -30,15 +38,30 @@ class MockSlipOcrAdapter extends SlipOcrAdapter {
       };
     }
 
+    // Echo the caller-provided fields so business guards (amount/receiver/ref
+    // duplicate) can be exercised realistically in mock mode. When no reference
+    // is supplied we DERIVE a STABLE ref from the slip content (payload/image/
+    // url) so the SAME slip always yields the SAME ref -> the duplicate guard is
+    // testable, mirroring how a real provider returns the slip's transRef.
+    let reference = payload.reference;
+    if (!reference) {
+      const content = String(payload.payload || payload.image || payload.url || "");
+      if (content) {
+        const hash = require("crypto").createHash("sha256").update(content).digest("hex").slice(0, 16).toUpperCase();
+        reference = `MOCK-SLIP-${hash}`;
+      } else {
+        reference = `MOCK-SLIP-${Date.now()}`;
+      }
+    }
     return {
       ok: true,
       source: "mock",
       mode: "mock",
-      bank: "MOCK_BANK",
-      account: "000-xxx-1001",
+      bank: payload.bank || "MOCK_BANK",
+      account: payload.account || payload.expectedReceiver || "000-xxx-1001",
       amount: String(payload.amount || "100.00"),
-      date: "2026-05-08T10:15:00.000Z",
-      reference: payload.reference || "MOCK-SLIP-0001",
+      date: payload.date || new Date().toISOString(),
+      reference,
     };
   }
 

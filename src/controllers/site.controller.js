@@ -1,6 +1,7 @@
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const activityConfig = require("../services/activityConfig.service");
+const authProviderService = require("../services/authProvider.service");
 
 // Only allow http/https URLs to prevent javascript: and data: injection.
 function safeUrl(value) {
@@ -145,6 +146,18 @@ async function config(req, res) {
 
 // Public progressive-profiling gates. Tells the member frontend which features
 // require a completed profile (phone + bank) before use. Admin-editable.
+// Public deposit config: tells the member frontend whether slip auto-verify is
+// active (so the slip form can auto-credit instead of waiting for admin).
+async function depositConfig(req, res) {
+  let slipAuto = false;
+  for (const provider of ["easyslip", "slipok"]) {
+    try {
+      if (await authProviderService.isActive(req.siteId, provider)) { slipAuto = true; break; }
+    } catch (_e) { /* not configured */ }
+  }
+  return success(res, { slipAuto });
+}
+
 async function profileGates(req, res) {
   const cfg = await activityConfig.get(req.siteId, "profile_gates");
   const value = cfg && cfg.value ? cfg.value : {};
@@ -161,4 +174,5 @@ module.exports = {
   helpLinks,
   featuredSections,
   profileGates,
+  depositConfig,
 };
