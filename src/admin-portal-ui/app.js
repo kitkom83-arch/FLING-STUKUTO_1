@@ -16148,3 +16148,88 @@ function requireAdminLogin(){
   setInterval(function(){ try{ if (isPage() && !document.getElementById("syssettings-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1200);
   setTimeout(ensureLoaded, 2900);
 })();
+
+/* =====================================================================
+ * cleanMockPages()
+ * Global cleanup so operators only ever see the REAL panels, never the
+ * confusing leftover mock UI. Two jobs:
+ *  1) HIDE MOCK: for every page that already has a working real wireRealXxx
+ *     panel, replace its old mock renderer with an empty .page-grid so only
+ *     the injected real panel shows. (Same trick settings-website/system use.)
+ *  2) HIDE MENU: remove the 4 pure-mock pages that require external APIs
+ *     (payment gateway / LINE Messaging API) from the nav — they can't be
+ *     made real without third-party credentials, so we drop them to avoid
+ *     dead menu items.
+ * ===================================================================== */
+(function cleanMockPages(){
+  "use strict";
+  // Pages whose mock body should be blanked (real panel injects on top).
+  var HIDE_MOCK = [
+    // reports (all 8 have real panels)
+    "report-system", "report-promo-bonus", "report-profit-loss", "report-new-members",
+    "report-online-members", "report-referrals", "report-vip-members", "report-wheel",
+    // members
+    "members-blocked",
+    // ledger
+    "ledger-pending", "ledger-summary", "ledger-credit-management", "ledger-add-deposit",
+    "ledger-expenses", "ledger-review-withdraw",
+    // bank (real provider panels stack; blank the mock statement tables)
+    "bank-deposit-statement", "bank-withdraw-statement", "bank-manage-accounts", "bank-sms-statement",
+    // services (all 11 have real panels)
+    "service-referral", "service-ranking", "service-checkin", "service-wheel", "service-sms",
+    "service-rewards", "service-coupon", "service-article", "service-shop", "service-lootbox",
+    "service-tournament",
+    // settings (real panels)
+    "settings-web-alert", "settings-games", "settings-promo", "settings-register",
+    "settings-loss", "settings-commission",
+  ];
+  // Pure-mock pages needing external APIs -> remove from nav entirely.
+  var HIDE_MENU = ["ledger-auto-transfer", "ledger-payment", "settings-line", "settings-line-alert"];
+
+  function blankMockRenderers(){
+    try {
+      if (typeof pageRenderers === "undefined" || !pageRenderers) return;
+      HIDE_MOCK.forEach(function(id){
+        if (pageRenderers[id] && !pageRenderers[id].__blanked) {
+          var fn = function(){ return '<div class="page-grid"></div>'; };
+          fn.__blanked = true;
+          pageRenderers[id] = fn;
+        }
+      });
+    } catch (_e) { /* ignore */ }
+  }
+
+  // Remove HIDE_MENU items from the nav model (navItems / navConfig array) so
+  // they don't render as menu buttons. The array holds groups with children.
+  function pruneNav(model){
+    if (!Array.isArray(model)) return;
+    model.forEach(function(group){
+      if (group && Array.isArray(group.children)) {
+        group.children = group.children.filter(function(c){ return HIDE_MENU.indexOf(c.id) < 0; });
+      }
+    });
+  }
+  function pruneNavMenus(){
+    try {
+      // menuConfig is the nav model in this file (const array of groups w/ children).
+      // const only blocks reassignment; mutating the array in place is fine.
+      if (typeof menuConfig !== "undefined" && Array.isArray(menuConfig)) pruneNav(menuConfig);
+    } catch (_e) { /* not defined */ }
+    // Also hide any already-rendered menu buttons for those pages.
+    try {
+      HIDE_MENU.forEach(function(id){
+        document.querySelectorAll('[data-page="' + id + '"]').forEach(function(el){
+          var li = el.closest("li") || el;
+          if (li && li.style) li.style.display = "none";
+        });
+      });
+    } catch (_e) { /* ignore */ }
+  }
+
+  blankMockRenderers();
+  pruneNavMenus();
+  // Re-apply periodically: the nav/menus can re-render, and some code may
+  // reinstate the mock renderer. Cheap idempotent guard.
+  setInterval(function(){ blankMockRenderers(); pruneNavMenus(); }, 1500);
+  document.addEventListener("DOMContentLoaded", function(){ blankMockRenderers(); pruneNavMenus(); });
+})();
