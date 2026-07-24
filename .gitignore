@@ -13,3 +13,12 @@ playwright/.auth/
 # Vendor API reference docs (keep local only, do not commit)
 API document_latest*.pdf
 __oroplay_api_text.txt
+
+# Backups — contain secrets (.env, DB dumps). NEVER commit.
+backups/
+pg77-backups/
+*.tar.gz
+*.dump
+*.sql
+!prisma/migrations/**/*.sql
+logs_dev.txt
