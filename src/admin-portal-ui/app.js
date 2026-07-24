@@ -13866,3 +13866,237 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3300);
 })();
+
+
+/* =====================================================================
+ * wireRealBankSms()
+ * Real "Bank SMS Auto-Deposit" admin panel. Injected into the ธนาคาร (bank)
+ * page. Manages enrolled Android devices, bank accounts (bound to devices),
+ * and views parsed SMS events with manual review. Backend: /admin/bank-sms/*.
+ * ===================================================================== */
+(function wireRealBankSms(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  var ACC_STATUS = [["ACTIVE","ใช้งานจริง"],["SHADOW","ทดสอบ (ไม่เข้าเครดิต)"],["PENDING","รอตรวจ"],["RETIRED","ปิด"]];
+
+  var state = { loaded:false, busy:false, msg:"", devices:[], accounts:[], events:null, tab:"accounts", newAccount:null, enrolledSecret:null };
+
+  function rowsOf(payload){ var d = (payload && payload.data != null) ? payload.data : payload; return (d && d.rows) || []; }
+
+  async function load(){
+    if (!token()){ state.msg = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      state.devices = rowsOf(await (await fetch(apiBase()+"/admin/bank-sms/devices", { headers: headers() })).json());
+      state.accounts = rowsOf(await (await fetch(apiBase()+"/admin/bank-sms/accounts", { headers: headers() })).json());
+      var ejson = await (await fetch(apiBase()+"/admin/bank-sms/events?limit=50", { headers: headers() })).json();
+      state.events = (ejson && ejson.data) ? ejson.data : ejson;
+      state.loaded = true; state.msg = "";
+    }catch(e){ state.msg = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function enrollDevice(){
+    if (!token() || state.busy) return;
+    var name = (typeof window !== "undefined" && window.prompt) ? window.prompt("ตั้งชื่ออุปกรณ์ (เช่น มือถือหน้าร้าน)", "Android-1") : "Android-1";
+    if (!name) return;
+    state.busy = true; state.msg = "กำลังลงทะเบียนอุปกรณ์..."; render();
+    try{
+      // enroll uses the public device endpoint (needs X-Site-Code only, unsigned)
+      var r = await fetch(apiBase()+"/bank-sms/devices/enroll", { method:"POST", headers: { "Content-Type":"application/json", "X-Site-Code":"PG77" }, body: JSON.stringify({ deviceName: name, appVersion: "admin" }) });
+      var json = await r.json().catch(function(){ return null; });
+      if (!r.ok) throw new Error((json && (json.message||json.error)) || ("HTTP "+r.status));
+      var d = (json && json.data) ? json.data : json;
+      state.enrolledSecret = { deviceId: d.deviceId, secret: d.secret };
+      state.msg = "ลงทะเบียนอุปกรณ์สำเร็จ — คัดลอก Secret ไปตั้งค่าในแอป (แสดงครั้งเดียว)"; await load(); return;
+    }catch(e){ state.msg = "ลงทะเบียนไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function setDeviceStatus(id, status){
+    if (!token() || state.busy) return;
+    state.busy = true; render();
+    try{
+      var r = await fetch(apiBase()+"/admin/bank-sms/devices/"+encodeURIComponent(id)+"/status", { method:"PATCH", headers: headers(), body: JSON.stringify({ status: status }) });
+      if (!r.ok){ var j = await r.json().catch(function(){return null;}); throw new Error((j&&(j.message||j.error))||("HTTP "+r.status)); }
+      state.msg = "อัปเดตสถานะอุปกรณ์แล้ว"; await load(); return;
+    }catch(e){ state.msg = "ไม่สำเร็จ: " + String(e && e.message || e); state.busy=false; render(); }
+  }
+
+  async function saveAccount(){
+    if (!token() || state.busy || !state.newAccount) return;
+    var f = state.newAccount;
+    state.busy = true; state.msg = "กำลังบันทึกบัญชี..."; render();
+    try{
+      var body = { bankCode: f.bankCode, accountAlias: f.accountAlias, accountLast4: f.accountLast4, allowedSender: f.allowedSender, deviceId: f.deviceId || null, status: f.status };
+      var r = await fetch(apiBase()+"/admin/bank-sms/accounts", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await r.json().catch(function(){ return null; });
+      if (!r.ok) throw new Error((json && (json.message||json.error)) || ("HTTP "+r.status));
+      state.newAccount = null; state.msg = "เพิ่มบัญชีสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.msg = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function updateAccountStatus(id, status){
+    if (!token() || state.busy) return;
+    state.busy = true; render();
+    try{
+      var r = await fetch(apiBase()+"/admin/bank-sms/accounts/"+encodeURIComponent(id), { method:"PUT", headers: headers(), body: JSON.stringify({ status: status }) });
+      if (!r.ok){ var j = await r.json().catch(function(){return null;}); throw new Error((j&&(j.message||j.error))||("HTTP "+r.status)); }
+      state.msg = "อัปเดตบัญชีแล้ว"; await load(); return;
+    }catch(e){ state.msg = "ไม่สำเร็จ: " + String(e && e.message || e); state.busy=false; render(); }
+  }
+
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
+  }
+
+  function devicesHtml(){
+    var rows = state.devices || [];
+    var body = rows.length ? rows.map(function(d){
+      var chip = d.status === "ACTIVE" ? '<span style="color:#4ade80">ACTIVE</span>' : (d.status === "REVOKED" ? '<span style="color:#f87171">REVOKED</span>' : '<span style="color:#aab">'+esc(d.status)+'</span>');
+      var hb = d.lastHeartbeat ? String(d.lastHeartbeat).slice(0,19).replace("T"," ") : "-";
+      var btn = d.status === "ACTIVE"
+        ? '<button class="btn btn-danger btn-small" data-bsms-dev="'+esc(d.id)+':REVOKED">ปิด</button>'
+        : '<button class="btn btn-green btn-small" data-bsms-dev="'+esc(d.id)+':ACTIVE">เปิดใช้</button>';
+      return '<tr><td style="padding:6px">'+esc(d.name)+'</td><td style="padding:6px">'+chip+'</td><td style="padding:6px"><small>'+esc(hb)+'</small></td><td style="padding:6px"><small>'+esc(String(d.id).slice(-8))+'</small></td><td style="padding:6px">'+btn+'</td></tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีอุปกรณ์</td></tr>';
+    var secretBox = state.enrolledSecret
+      ? '<div class="bo-warning-note" style="margin:8px 0"><strong>อุปกรณ์ใหม่:</strong> deviceId=<code>'+esc(state.enrolledSecret.deviceId)+'</code><br/>secret=<code style="word-break:break-all">'+esc(state.enrolledSecret.secret)+'</code><br/>คัดลอกไปตั้งค่าในแอป Android (แสดงครั้งเดียว) <button class="btn btn-ghost btn-small" data-bsms-clearsecret>ปิด</button></div>'
+      : "";
+    return secretBox
+      + '<div style="margin-bottom:8px"><button class="btn btn-green btn-small" data-bsms-enroll '+(state.busy?"disabled":"")+'>+ ลงทะเบียนอุปกรณ์</button></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่ออุปกรณ์','สถานะ','heartbeat','id','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">'+h+'</th>'; }).join("")
+      + '</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+
+  function accountEditorHtml(){
+    var f = state.newAccount;
+    var devOpts = [["","— ไม่ผูกอุปกรณ์ —"]].concat((state.devices||[]).map(function(d){ return [d.id, d.name]; }));
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><h4 style="margin:0 0 10px">+ เพิ่มบัญชีธนาคาร</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร</span>'+sel(f.bankCode,[["KBANK","KBANK"],["SCB","SCB"]],'data-bsms-f="bankCode"')+'</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เลขท้าย 4 หลัก</span><input class="search-input" data-bsms-f="accountLast4" value="'+esc(f.accountLast4)+'" maxlength="4" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบัญชี (แสดงในระบบ)</span><input class="search-input" style="width:100%" data-bsms-f="accountAlias" value="'+esc(f.accountAlias)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เบอร์ผู้ส่ง SMS ที่อนุญาต</span><input class="search-input" data-bsms-f="allowedSender" value="'+esc(f.allowedSender)+'" placeholder="เช่น 92219" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">อุปกรณ์ที่ผูก</span>'+sel(f.deviceId,devOpts,'data-bsms-f="deviceId"')+'</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะ</span>'+sel(f.status,ACC_STATUS,'data-bsms-f="status"')+'</label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bsms-acc-save '+(state.busy?"disabled":"")+'>💾 บันทึก</button><button class="btn btn-ghost" data-bsms-acc-cancel '+(state.busy?"disabled":"")+'>ยกเลิก</button></div>'
+      + '<div class="lineprov-help" style="margin-top:6px">SHADOW = ทดสอบ (parse แต่ไม่เข้าเครดิต) · ACTIVE = จับคู่+เข้าเครดิตอัตโนมัติ</div></div>';
+  }
+
+  function accountsHtml(){
+    var rows = state.accounts || [];
+    var body = rows.length ? rows.map(function(a){
+      var chip = a.status === "ACTIVE" ? '<span style="color:#4ade80">ACTIVE</span>' : '<span style="color:#aab">'+esc(a.status)+'</span>';
+      var toggle = a.status === "ACTIVE"
+        ? '<button class="btn btn-ghost btn-small" data-bsms-acc="'+esc(a.id)+':SHADOW">ปิด (test)</button>'
+        : '<button class="btn btn-green btn-small" data-bsms-acc="'+esc(a.id)+':ACTIVE">เปิดใช้จริง</button>';
+      return '<tr><td style="padding:6px">'+esc(a.bankCode)+'</td><td style="padding:6px">'+esc(a.accountAlias)+'</td><td style="padding:6px">x'+esc(a.accountLast4)+'</td><td style="padding:6px">'+esc(a.deviceName||"-")+'</td><td style="padding:6px">'+chip+'</td><td style="padding:6px">'+toggle+'</td></tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีบัญชี</td></tr>';
+    return (state.newAccount ? accountEditorHtml() : '<div style="margin-bottom:8px"><button class="btn btn-green btn-small" data-bsms-acc-new '+(state.busy?"disabled":"")+'>+ เพิ่มบัญชี</button></div>')
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ธนาคาร','ชื่อบัญชี','เลขท้าย','อุปกรณ์','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">'+h+'</th>'; }).join("")
+      + '</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+
+  function eventsHtml(){
+    var d = state.events || {}; var rows = d.rows || []; var s = d.summary || {};
+    var STL = { MATCHED:"#4ade80", NO_MATCH:"#aab", AMBIGUOUS:"#fbbf24", SPOOF:"#f87171", PENDING:"#60a5fa" };
+    var body = rows.length ? rows.map(function(e){
+      return '<tr><td style="padding:6px"><small>'+esc(String(e.createdAt||"").slice(0,19).replace("T"," "))+'</small></td>'
+        + '<td style="padding:6px">'+esc(e.bankCode)+' x'+esc(e.accountLast4||"----")+'</td>'
+        + '<td style="padding:6px;text-align:right">'+(e.amount!=null?esc(String(e.amount)):"-")+'</td>'
+        + '<td style="padding:6px"><span style="color:'+(STL[e.status]||"#aab")+'">'+esc(e.status)+'</span></td>'
+        + '<td style="padding:6px"><small>'+esc(e.sender||"-")+'</small></td></tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มี SMS event</td></tr>';
+    return '<div style="display:flex;gap:14px;margin:8px 0;color:#8a94a6;font-size:12px;flex-wrap:wrap">'
+      + '<span>ทั้งหมด: <strong style="color:#e6eaf2">'+(s.total||0)+'</strong></span>'
+      + '<span>จับคู่แล้ว: <strong style="color:#4ade80">'+(s.MATCHED||0)+'</strong></span>'
+      + '<span>ไม่พบคู่: <strong style="color:#aab">'+(s.NO_MATCH||0)+'</strong></span>'
+      + '<span>กำกวม: <strong style="color:#fbbf24">'+(s.AMBIGUOUS||0)+'</strong></span>'
+      + '<span>น่าสงสัย: <strong style="color:#f87171">'+(s.SPOOF||0)+'</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['เวลา','บัญชี','ยอด','สถานะ','ผู้ส่ง'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">'+h+'</th>'; }).join("")
+      + '</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+
+  function tabBtn(id, label){
+    var active = state.tab === id;
+    return '<button class="btn btn-small '+(active?"btn-blue":"btn-ghost")+'" data-bsms-tab="'+id+'">'+esc(label)+'</button>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📲 ฝากผ่าน SMS ธนาคาร (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบฝากผ่าน SMS</div></section>';
+    }
+    var inner = state.tab === "devices" ? devicesHtml() : (state.tab === "events" ? eventsHtml() : accountsHtml());
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📲 ฝากผ่าน SMS ธนาคาร (KBANK / SCB)</h3><div class="meta">มือถือ Android อ่าน SMS เงินเข้า -> จับคู่ฝากอัตโนมัติ -> เข้าเครดิต</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-bsms-refresh '+(state.busy?"disabled":"")+'>รีเฟรช</button></div>'
+      + (state.msg ? '<div class="bo-warning-note" style="margin-bottom:10px">'+esc(state.msg)+'</div>' : "")
+      + '<div style="display:flex;gap:8px;margin-bottom:12px">'+tabBtn("accounts","บัญชีธนาคาร")+tabBtn("devices","อุปกรณ์")+tabBtn("events","SMS ล่าสุด")+'</div>'
+      + inner
+      + '</section>';
+  }
+
+  function isBankPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("banksms-panel");
+    if (!isBankPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "banksms-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isBankPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-bsms-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-bsms-enroll]")){ enrollDevice(); return; }
+    if (t.closest && t.closest("[data-bsms-clearsecret]")){ state.enrolledSecret = null; render(); return; }
+    if (t.closest && t.closest("[data-bsms-acc-new]")){ state.newAccount = { bankCode:"KBANK", accountLast4:"", accountAlias:"", allowedSender:"", deviceId:"", status:"SHADOW" }; render(); return; }
+    if (t.closest && t.closest("[data-bsms-acc-cancel]")){ state.newAccount = null; render(); return; }
+    if (t.closest && t.closest("[data-bsms-acc-save]")){ saveAccount(); return; }
+    var tb = t.closest && t.closest("[data-bsms-tab]");
+    if (tb){ state.tab = tb.getAttribute("data-bsms-tab"); render(); return; }
+    var dv = t.closest && t.closest("[data-bsms-dev]");
+    if (dv){ var p = dv.getAttribute("data-bsms-dev").split(":"); setDeviceStatus(p[0], p[1]); return; }
+    var ac = t.closest && t.closest("[data-bsms-acc]");
+    if (ac){ var q = ac.getAttribute("data-bsms-acc").split(":"); updateAccountStatus(q[0], q[1]); return; }
+    var nav = t.closest && t.closest('[data-page="bank"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-bsms-f]");
+    if (f && state.newAccount){ state.newAccount[f.getAttribute("data-bsms-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-bsms-f]");
+    if (f && state.newAccount){ state.newAccount[f.getAttribute("data-bsms-f")] = f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3400);
+})();
