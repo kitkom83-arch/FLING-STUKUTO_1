@@ -30,6 +30,8 @@ const adminHubUiDir = path.join(__dirname, "admin-hub-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
+// APK / app downloads (e.g. the Bank SMS collector app). Drop the .apk here.
+const downloadsDir = path.join(__dirname, "..", "downloads");
 
 function corsOrigin(origin, callback) {
   if (!origin && env.nodeEnv === "development") return callback(null, true);
@@ -192,6 +194,41 @@ staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
 staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
 staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
+// Bank SMS collector app download. Serves the APK (if present) with the correct
+// mime type + attachment header so the phone downloads it directly. Also a small
+// info endpoint the admin panel calls to know if the APK is available + its size.
+const APK_FILENAME = "pg77-bank-sms.apk";
+app.get("/downloads/bank-sms/info", (_req, res) => {
+  const apkPath = path.join(downloadsDir, APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.json({ success: true, data: { available: false, filename: APK_FILENAME } });
+    }
+    return res.json({
+      success: true,
+      data: {
+        available: true,
+        filename: APK_FILENAME,
+        sizeBytes: stat.size,
+        sizeMB: Math.round((stat.size / (1024 * 1024)) * 10) / 10,
+        updatedAt: stat.mtime,
+        url: "/downloads/bank-sms/app.apk",
+      },
+    });
+  });
+});
+app.get("/downloads/bank-sms/app.apk", (_req, res) => {
+  const apkPath = path.join(downloadsDir, APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.status(404).json({ success: false, message: "ยังไม่มีไฟล์แอป (APK) — กรุณาอัปโหลดที่โฟลเดอร์ downloads/" });
+    }
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", `attachment; filename="${APK_FILENAME}"`);
+    return res.sendFile(apkPath);
+  });
+});
+
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.

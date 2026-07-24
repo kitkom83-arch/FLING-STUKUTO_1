@@ -13888,7 +13888,7 @@ function requireAdminLogin(){
 
   var ACC_STATUS = [["ACTIVE","ใช้งานจริง"],["SHADOW","ทดสอบ (ไม่เข้าเครดิต)"],["PENDING","รอตรวจ"],["RETIRED","ปิด"]];
 
-  var state = { loaded:false, busy:false, msg:"", devices:[], accounts:[], events:null, tab:"accounts", newAccount:null, enrolledSecret:null };
+  var state = { loaded:false, busy:false, msg:"", devices:[], accounts:[], events:null, tab:"accounts", newAccount:null, enrolledSecret:null, apk:null };
 
   function rowsOf(payload){ var d = (payload && payload.data != null) ? payload.data : payload; return (d && d.rows) || []; }
 
@@ -13900,6 +13900,10 @@ function requireAdminLogin(){
       state.accounts = rowsOf(await (await fetch(apiBase()+"/admin/bank-sms/accounts", { headers: headers() })).json());
       var ejson = await (await fetch(apiBase()+"/admin/bank-sms/events?limit=50", { headers: headers() })).json();
       state.events = (ejson && ejson.data) ? ejson.data : ejson;
+      try {
+        var ajson = await (await fetch(apiBase()+"/downloads/bank-sms/info")).json();
+        state.apk = (ajson && ajson.data) ? ajson.data : null;
+      } catch (_e) { state.apk = null; }
       state.loaded = true; state.msg = "";
     }catch(e){ state.msg = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -14038,16 +14042,53 @@ function requireAdminLogin(){
     return '<button class="btn btn-small '+(active?"btn-blue":"btn-ghost")+'" data-bsms-tab="'+id+'">'+esc(label)+'</button>';
   }
 
+  function installHtml(){
+    var apk = state.apk;
+    var available = apk && apk.available;
+    var dlUrl = (apiBase() || "") + "/downloads/bank-sms/app.apk";
+    var sizeTxt = available && apk.sizeMB ? (" (" + apk.sizeMB + " MB)") : "";
+    var btn = available
+      ? '<a class="btn btn-green" href="'+esc(dlUrl)+'" download style="text-decoration:none">⬇️ ดาวน์โหลดแอป (APK)'+esc(sizeTxt)+'</a>'
+      : '<button class="btn btn-ghost" disabled>ยังไม่มีไฟล์แอป (APK)</button>';
+    var note = available
+      ? '<div class="lineprov-help" style="margin-top:6px">อัปเดตล่าสุด: '+esc(String(apk.updatedAt||"").slice(0,19).replace("T"," "))+'</div>'
+      : '<div class="bo-warning-note" style="margin-top:8px">ยังไม่ได้อัปโหลดไฟล์ APK — วางไฟล์ <code>pg77-bank-sms.apk</code> ที่โฟลเดอร์ <code>downloads/</code> บนเซิร์ฟเวอร์ แล้วกดรีเฟรช</div>';
+    // A shareable QR/link so staff can open on the phone directly.
+    var qr = available ? '<div style="margin-top:12px"><div style="color:#8a94a6;font-size:12px;margin-bottom:6px">หรือสแกน QR เพื่อเปิดลิงก์ดาวน์โหลดบนมือถือ:</div><img alt="qr" style="width:150px;height:150px;background:#fff;border-radius:8px;padding:6px" src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data='+encodeURIComponent(dlUrl)+'" /></div>' : "";
+    var steps = [
+      "ดาวน์โหลดไฟล์ APK ลงมือถือ Android (เครื่องที่รับ SMS ธนาคาร)",
+      "เปิดไฟล์ที่ดาวน์โหลด → อนุญาต \"ติดตั้งจากแหล่งที่ไม่รู้จัก\" (Install unknown apps) ให้เบราว์เซอร์/ไฟล์แมเนเจอร์",
+      "ติดตั้งแอปให้เสร็จ แล้วเปิดแอป",
+      "แอปจะขอสิทธิ์อ่าน SMS (RECEIVE_SMS / READ_SMS) และขอตั้งเป็นแอป SMS หลัก — กดอนุญาตทั้งหมด",
+      "ในแอปกด \"ลงทะเบียนอุปกรณ์\" → นำ deviceId + Secret ไปผูกในแท็บ \"อุปกรณ์\" ที่หน้านี้ (หรือแอป enroll อัตโนมัติ)",
+      "ผูกบัญชีธนาคารกับอุปกรณ์ในแท็บ \"บัญชีธนาคาร\" แล้วตั้งสถานะเป็น ACTIVE",
+      "ปิด Battery Optimization ให้แอป (Settings → Battery) เพื่อให้แอปทำงานเบื้องหลังตลอด",
+      "ทดสอบ: ให้เงินเข้าบัญชีจริงจำนวนเล็กน้อย → แอปจะส่ง SMS event → ดูผลในแท็บ \"SMS ล่าสุด\""
+    ];
+    return '<div class="panel panel-soft panel-body">'
+      + '<h4 style="margin:0 0 6px">📥 ติดตั้งแอปเก็บ SMS บนมือถือ</h4>'
+      + '<div class="lineprov-help">แอปนี้ติดตั้งบนมือถือ Android ที่รับ SMS แจ้งเงินเข้าของธนาคาร (KBANK/SCB) เพื่อส่งข้อมูลเข้าระบบแบบเข้ารหัส (HMAC) — ระบบจะจับคู่กับรายการฝากอัตโนมัติ</div>'
+      + '<div class="lineprov-actions" style="margin-top:10px">'+btn+' <button class="btn btn-ghost" data-bsms-refresh>รีเฟรชสถานะไฟล์</button></div>'
+      + note + qr
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:14px 0" />'
+      + '<h4 style="margin:0 0 6px">📋 วิธีติดตั้ง (ทำตามทีละขั้น)</h4>'
+      + '<ol style="margin:0;padding-left:20px;line-height:1.9;color:#cfd6e4;font-size:13px">'
+      + steps.map(function(s){ return '<li>'+esc(s)+'</li>'; }).join("")
+      + '</ol>'
+      + '<div class="bo-warning-note" style="margin-top:12px">⚠️ ความปลอดภัย: เก็บ SMS เฉพาะข้อความเงินเข้าจากเบอร์ธนาคารที่กำหนด (whitelist) เท่านั้น · ไม่เก็บ SMS ฉบับเต็ม (ตัดข้อมูลส่วนบุคคลออก) · ข้อมูลส่งแบบเข้ารหัส HTTPS + ลายเซ็น HMAC ต่ออุปกรณ์</div>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📲 ฝากผ่าน SMS ธนาคาร (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบฝากผ่าน SMS</div></section>';
     }
-    var inner = state.tab === "devices" ? devicesHtml() : (state.tab === "events" ? eventsHtml() : accountsHtml());
+    var inner = state.tab === "devices" ? devicesHtml() : (state.tab === "events" ? eventsHtml() : (state.tab === "install" ? installHtml() : accountsHtml()));
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>📲 ฝากผ่าน SMS ธนาคาร (KBANK / SCB)</h3><div class="meta">มือถือ Android อ่าน SMS เงินเข้า -> จับคู่ฝากอัตโนมัติ -> เข้าเครดิต</div></div>'
       + '<button class="btn btn-ghost btn-small" data-bsms-refresh '+(state.busy?"disabled":"")+'>รีเฟรช</button></div>'
       + (state.msg ? '<div class="bo-warning-note" style="margin-bottom:10px">'+esc(state.msg)+'</div>' : "")
-      + '<div style="display:flex;gap:8px;margin-bottom:12px">'+tabBtn("accounts","บัญชีธนาคาร")+tabBtn("devices","อุปกรณ์")+tabBtn("events","SMS ล่าสุด")+'</div>'
+      + '<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">'+tabBtn("accounts","บัญชีธนาคาร")+tabBtn("devices","อุปกรณ์")+tabBtn("events","SMS ล่าสุด")+tabBtn("install","📥 ติดตั้งแอป")+'</div>'
       + inner
       + '</section>';
   }

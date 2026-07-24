@@ -22,3 +22,6 @@ pg77-backups/
 *.sql
 !prisma/migrations/**/*.sql
 logs_dev.txt
+
+# App binaries (APK) - deploy to VPS downloads/ manually, don't commit
+downloads/*.apk
