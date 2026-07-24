@@ -3,7 +3,7 @@ const { success, fail } = require("../utils/response");
 const activityConfigService = require("../services/activityConfig.service");
 const { logAdminAction } = require("../services/adminLog.service");
 
-const ALLOWED_KEYS = ["checkin", "free_credit", "ranking", "point_rewards", "help_links", "featured_sections", "referral"];
+const ALLOWED_KEYS = ["checkin", "free_credit", "ranking", "point_rewards", "help_links", "featured_sections", "referral", "loss_rebate"];
 
 const updateSchema = z.object({
   enabled: z.boolean().optional(),

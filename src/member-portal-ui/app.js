@@ -2704,7 +2704,19 @@ function promotionDetailModalHtml() {
 }
 
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }
-function rebatesModalHtml() { const tab = state.modalTabs.rebate; const body = tab === "lossback" ? `<div class="modal-block field-stack"><div class="empty-box">ประเภทข้อมูลเคสไม่ถูกต้อง</div><div class="menu-title">ตารางประวัติการรับยอดเสีย</div><div class="empty-box">ไม่มีข้อมูล</div><div class="table-list">${mock.rebates.lossbackItems.map((item) => `<div class="table-row"><div><div class="menu-title">${text(item.game)}</div><div class="helper-text">${text(item.reward)}</div></div><button class="secondary-btn" data-action="mock-toast">รับ</button></div>`).join("")}</div></div>` : `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">คอมมิชชั่นทั้งหมด</div><div class="menu-desc">${money(mock.rebates.commissionSummary.total)}</div></div><div class="stat-card"><div class="menu-title">วันนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.today)}</div></div><div class="stat-card"><div class="menu-title">เดือนนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.month)}</div></div></div><div class="inline-actions"><button class="secondary-btn" data-action="commission-credit">ถอนเข้าเครดิต</button><button class="primary-btn" data-action="commission-cash">ถอนเป็นเงินสด</button></div><div class="table-list">${mock.rebates.commissionGames.map((item) => `<button class="table-row table-button" data-action="open-commission-detail" data-id="${text(item.id)}"><div class="menu-title">${text(item.name)}</div><div class="helper-text">${text(item.detail)}</div></button>`).join("")}</div><div class="empty-box">ไม่พบประวัติการรับคอมมิชชั่น</div></div>`; return modalShell(tab === "lossback" ? "คืนยอดเสีย" : "คอมมิชชั่น", `${rebatesTabsHtml()}${body}`); }
+function lossbackRealBody() {
+  const r = state.rebate;
+  if (!r) return `<div class="modal-block field-stack"><div class="empty-box">กำลังโหลดข้อมูลคืนยอดเสีย…</div></div>`;
+  const periodLabel = { daily: "วันนี้", weekly: "สัปดาห์นี้", monthly: "เดือนนี้" }[r.periodType] || "รอบนี้";
+  const busy = Boolean(state.loading && state.loading.rebate);
+  let action = "";
+  if (r.claimed) action = `<div class="helper-text">✅ รับคืนยอดเสียรอบนี้แล้ว: ${money(r.claimedAmount)} ${r.bonusType === "point" ? "แต้ม" : "บาท"}</div>`;
+  else if (r.eligible) action = `<button class="primary-btn" data-action="claim-rebate" ${busy ? "disabled" : ""}>${busy ? "กำลังรับ…" : `รับคืน ${money(r.rebate)} ${r.bonusType === "point" ? "แต้ม" : "บาท"}`}</button>`;
+  else action = `<div class="helper-text">ยอดเสียสุทธิ${periodLabel} ${money(r.loss)} บาท — ยังไม่ถึงขั้นต่ำ ${money(r.minLoss)} บาท</div>`;
+  const rules = r.rules ? `<div class="helper-text" style="white-space:pre-line">${text(r.rules)}</div>` : "";
+  return `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">ยอดเสียสุทธิ${periodLabel}</div><div class="menu-desc">${money(r.loss)} บาท</div></div><div class="stat-card"><div class="menu-title">คืนให้ ${money(r.rebatePercent)}%</div><div class="menu-desc">${money(r.rebate)} ${r.bonusType === "point" ? "แต้ม" : "บาท"}</div></div></div><div class="inline-actions">${action}</div>${rules}</div>`;
+}
+function rebatesModalHtml() { const tab = state.modalTabs.rebate; const body = tab === "lossback" ? lossbackRealBody() : `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">คอมมิชชั่นทั้งหมด</div><div class="menu-desc">${money(mock.rebates.commissionSummary.total)}</div></div><div class="stat-card"><div class="menu-title">วันนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.today)}</div></div><div class="stat-card"><div class="menu-title">เดือนนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.month)}</div></div></div><div class="inline-actions"><button class="secondary-btn" data-action="commission-credit">ถอนเข้าเครดิต</button><button class="primary-btn" data-action="commission-cash">ถอนเป็นเงินสด</button></div><div class="table-list">${mock.rebates.commissionGames.map((item) => `<button class="table-row table-button" data-action="open-commission-detail" data-id="${text(item.id)}"><div class="menu-title">${text(item.name)}</div><div class="helper-text">${text(item.detail)}</div></button>`).join("")}</div><div class="empty-box">ไม่พบประวัติการรับคอมมิชชั่น</div></div>`; return modalShell(tab === "lossback" ? "คืนยอดเสีย" : "คอมมิชชั่น", `${rebatesTabsHtml()}${body}`); }
 function commissionDetailModalHtml() { const detail = mock.rebates.commissionGames.find((item) => item.id === state.commissionDetailId) || mock.rebates.commissionGames[0]; return modalShell("รายละเอียดคอมมิชชั่น", `<div class="modal-block field-stack"><div class="menu-title">${text(detail.name)}</div><div class="helper-text">${text(detail.detail)}</div><div class="table-list"><div class="table-row"><strong>รูปแบบการคำนวณ:</strong> mock detail</div><div class="table-row"><strong>สถานะ:</strong> ไม่มีข้อมูล</div></div></div>`, { backAction: "back-rebates" }); }
 
 function revenueCardButton(label) { const map = { "ยอดเล่น": "turnover", "ยอดเสีย": "loss", "ยอดฝาก": "deposit", "รับเครดิตฟรี": "freebies", "สมาชิกแนะนำ": "members" }; const target = map[label] || "deposit"; return `<button class="menu-card" data-action="open-revenue-detail" data-target="${text(target)}"><div class="menu-title">${text(label)}</div><div class="menu-desc">ดูรายละเอียด mock</div></button>`; }
@@ -3064,6 +3076,29 @@ async function loadReferral() {
     if (data) { state.referral = data; render(); }
   } catch (_e) { /* keep mock */ }
 }
+async function loadRebate() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/rebate/status");
+    if (data) { state.rebate = data; render(); }
+  } catch (_e) { /* keep mock */ }
+}
+async function claimRebate() {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนรับคืนยอดเสีย"); return; }
+  if (state.loading && state.loading.rebate) return;
+  if (!state.loading) state.loading = {};
+  state.loading.rebate = true; render();
+  try {
+    const data = await apiPost("/member/rebate/claim", {});
+    addToast(`รับคืนยอดเสีย ${money(data.rebate)} ${data.bonusType === "point" ? "แต้ม" : "บาท"} สำเร็จ`);
+    await Promise.all([loadRebate(), loadWallet().catch(() => {})]);
+  } catch (e) {
+    addToast(text((e && e.message) || "รับคืนยอดเสียไม่สำเร็จ"));
+  } finally {
+    if (state.loading) state.loading.rebate = false;
+    render();
+  }
+}
 // Read a referral code from the URL (?ref=REFXXXX). Persist it so it survives
 // navigation until the member registers, then it links them to the referrer.
 function referralCodeFromUrl() {
@@ -3376,7 +3411,7 @@ function handleDrawerItem(item) {
   if (item === "ข้อมูลโปรไฟล์") { requireLoginModal("profile", () => loadMemberData(true)); return; }
   if (item === "ประวัติการใช้งาน") { requireLoginModal("history", () => { loadDeposits(); loadWithdrawals(); loadGameHistory(); }); return; }
   if (item === "โปรโมชั่น") { requireLoginModal("promotions", () => loadPromotions()); return; }
-  if (item === "รับยอดเสีย") { requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }); return; }
+  if (item === "รับยอดเสีย") { requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); loadRebate(); }); return; }
   if (item === "สร้างรายได้") { requireLogin(() => { state.revenueView = "main"; setModal("revenue"); loadReferral(); }); return; }
   if (item === "รับเครดิตฟรี") { requireLoginModal("freebies", () => loadFreeCreditStatus()); return; }
   if (item === "กรอกโค้ด") { requireLoginModal("coupon"); return; }
@@ -3403,7 +3438,7 @@ function openWalletTarget(item) {
   if (item === "wheel") { state.activeModal = "wheel"; render(); return; }
   if (item === "ranking") { state.activeModal = "ranking"; render(); loadRankingBoard(); return; }
   if (item === "income") { state.revenueView = "main"; state.activeModal = "revenue"; render(); loadReferral(); return; }
-  if (item === "cashback") { state.modalTabs.rebate = "lossback"; state.activeModal = "rebates"; render(); return; }
+  if (item === "cashback") { state.modalTabs.rebate = "lossback"; state.activeModal = "rebates"; render(); loadRebate(); return; }
   if (item === "checkin") { state.activeModal = "checkin"; render(); loadCheckinStatus(); return; }
   if (item === "bonusTracker") { state.activeModal = "bonus-tracker"; render(); return; }
   if (item === "shop") { state.activeModal = "shop"; render(); return; }
@@ -4029,7 +4064,7 @@ function handleAction(action, element) {
     "open-settings": () => setModal("settings"),
     "open-profile": () => requireLoginModal("profile", () => loadMemberData(true)),
     "open-promotions": () => requireLoginModal("promotions", () => loadPromotions()),
-    "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }),
+    "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); loadRebate(); }),
     "open-revenue": () => requireLogin(() => { state.revenueView = "main"; setModal("revenue"); loadReferral(); }),
     "open-deposit-page": () => openDeposit("page"),
     "open-deposit-bottom": () => openDeposit("page"),
@@ -4184,7 +4219,8 @@ function handleAction(action, element) {
     "submit-coupon": submitCouponCode,
     "open-promotion-detail": () => { state.promotionDetailId = element.getAttribute("data-id") || ""; setModal("promotion-detail"); },
     "back-promotions": () => setModal("promotions"),
-    "rebate-lossback": () => { state.modalTabs.rebate = "lossback"; render(); },
+    "rebate-lossback": () => { state.modalTabs.rebate = "lossback"; render(); loadRebate(); },
+    "claim-rebate": () => claimRebate(),
     "rebate-commission": () => { state.modalTabs.rebate = "commission"; render(); },
     "open-commission-detail": () => { state.commissionDetailId = element.getAttribute("data-id") || ""; setModal("commission-detail"); },
     "back-rebates": () => setModal("rebates"),

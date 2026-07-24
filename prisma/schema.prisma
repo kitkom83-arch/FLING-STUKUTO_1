@@ -65,6 +65,7 @@ model Site {
   passwordRecoveryRequests  PasswordRecoveryRequest[]
   telegramLinkSessions      TelegramLinkSession[]
   referrals                 Referral[]
+  rebateClaims              RebateClaim[]
 
   @@map("sites")
 }
@@ -470,11 +471,35 @@ model User {
   passwordRecoveryRequests  PasswordRecoveryRequest[]
   referralsMade             Referral[]                @relation("Referrer")
   referralReceived          Referral?                 @relation("Referred")
+  rebateClaims              RebateClaim[]
 
   @@unique([siteId, phone])
   @@unique([siteId, username])
   @@index([siteId])
   @@map("users")
+}
+
+// Loss rebate (คืนยอดเสีย) claim. A member claims a rebate = rebatePercent of
+// their NET LOSS over a period (daily/weekly/monthly). One claim per member per
+// period key (periodKey), enforced by the unique index -> idempotent.
+model RebateClaim {
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  userId       String   @map("user_id")
+  periodType   String   @map("period_type") // daily | weekly | monthly
+  periodKey    String   @map("period_key")  // e.g. 2026-07-24 | 2026-W30 | 2026-07
+  lossAmount   Decimal  @default(0.00) @db.Decimal(18, 2) @map("loss_amount")
+  rebatePercent Decimal @default(0.00) @db.Decimal(9, 4) @map("rebate_percent")
+  rebateAmount Decimal  @default(0.00) @db.Decimal(18, 2) @map("rebate_amount")
+  bonusType    String   @default("credit") @map("bonus_type") // credit | point
+  status       String   @default("claimed") // claimed
+  createdAt    DateTime @default(now()) @map("created_at")
+  site         Site     @relation(fields: [siteId], references: [id])
+  user         User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, periodType, periodKey])
+  @@index([siteId])
+  @@map("rebate_claims")
 }
 
 // Affiliate / referral link. A referred user belongs to at most one referrer

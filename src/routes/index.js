@@ -17,6 +17,7 @@ const freeCreditRoutes = require("./freeCredit.routes");
 const pointRewardsRoutes = require("./pointRewards.routes");
 const shopRoutes = require("./shop.routes");
 const referralRoutes = require("./referral.routes");
+const rebateRoutes = require("./rebate.routes");
 const oroplayDemoRoutes = require("./oroplayDemo.routes");
 const adminRoutes = require("./admin.routes");
 const siteResolver = require("../middleware/siteResolver");
@@ -66,6 +67,7 @@ router.use(freeCreditRoutes);
 router.use(pointRewardsRoutes);
 router.use(shopRoutes);
 router.use(referralRoutes);
+router.use(rebateRoutes);
 router.use("/admin", adminRoutes);
 
 module.exports = router;

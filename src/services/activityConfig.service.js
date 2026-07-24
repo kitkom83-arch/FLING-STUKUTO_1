@@ -54,6 +54,21 @@ const DEFAULTS = {
     amount: 5, // THB per day
     dailyLimit: 1,
   },
+  // Loss rebate (คืนยอดเสีย). Members claim back rebatePercent of their NET LOSS
+  // over a period (daily/weekly/monthly). minLoss = minimum net loss to qualify;
+  // maxRebate = cap per claim (0 = uncapped). One claim per member per period.
+  // Admin-editable from the "ตั้งค่ายอดเสีย" page.
+  loss_rebate: {
+    enabled: true,
+    name: "คืนยอดเสีย",
+    periodType: "daily", // daily | weekly | monthly
+    rebatePercent: 5, // % of net loss returned
+    minLoss: 100, // minimum net loss (THB) to be eligible
+    maxRebate: 0, // 0 = no cap
+    bonusType: "credit", // credit | point
+    rules:
+      "💸 คืนยอดเสียอัตโนมัติ!\nยอดเสียสุทธิในแต่ละวันขั้นต่ำ 100 บาท รับคืน 5%\nกดรับได้วันละ 1 ครั้ง เข้าเครดิตทันที",
+  },
   // Affiliate / referral. When a referred member makes a qualifying deposit
   // (>= minDeposit), the referrer receives `bonusAmount` as credit or points,
   // once per referred member. maxPerReferrer caps how many rewards one referrer
