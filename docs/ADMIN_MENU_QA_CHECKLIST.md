@@ -62,24 +62,24 @@
 |---|---|---|---|
 | รายการฝาก | `ledger-deposits` | 🟢 REAL | `/admin/deposits` + stats + approve/reject/reconcile |
 | รายการถอน | `ledger-withdraw` | 🟢 REAL | `/admin/withdrawals` + approve/reject/mark-paid |
-| ธุรกรรมตกค้าง | `ledger-pending` | 🔴 MOCK | — |
+| ธุรกรรมตกค้าง | `ledger-pending` | � PARTIAL | `#pendingtx-panel` → pending deposits+withdrawals + approve/reject |
 | สรุปยอดเงินในบัญชี | `ledger-summary` | 🟡 PARTIAL | `#ledgersum-panel` → `/admin/reports/summary`+deposits+withdrawals |
 | จัดการเครดิต | `ledger-credit-management` | � PARTIAL | `#creditmgmt-panel` → search + `/admin/members/:id/credit\|points` |
 | เพิ่มรายการฝาก | `ledger-add-deposit` | 🔴 MOCK | — |
 | รายจ่าย | `ledger-expenses` | 🟡 PARTIAL | `#expenses-panel` → `/admin/expenses` (CRUD) |
 | รายการโยกเงินอัตโนมัติ | `ledger-auto-transfer` | 🔴 MOCK | — |
-| ตรวจรายการถอน | `ledger-review-withdraw` | 🔴 MOCK | (ตัวจริงอยู่ที่ "รายการถอน") |
+| ตรวจรายการถอน | `ledger-review-withdraw` | � PARTIAL | `#reviewwd-panel` → pending+approved withdraw + approve/reject/mark-paid |
 | Payment | `ledger-payment` | 🔴 MOCK | — |
 
 - [ ] รายการเดินบัญชี > รายการฝาก — เห็นฝากจริง + อนุมัติ/ปฏิเสธ/จับคู่ได้
 - [ ] รายการเดินบัญชี > รายการถอน — เห็นถอนจริง + อนุมัติ/ปฏิเสธ/จ่ายแล้ว
-- [ ] รายการเดินบัญชี > ธุรกรรมตกค้าง — (mock)
+- [ ] รายการเดินบัญชี > ธุรกรรมตกค้าง — เห็น panel "⏳ ธุรกรรมตกค้าง" ฝาก/ถอนค้าง + อนุมัติ/ปฏิเสธได้จริง
 - [ ] รายการเดินบัญชี > สรุปยอดเงินในบัญชี — เห็นการ์ด "💰 สรุปยอดจริง" (จริง)
 - [ ] รายการเดินบัญชี > จัดการเครดิต — ค้นหาสมาชิก + เพิ่ม/ลบ เครดิต+แต้ม ได้จริง (panel "💳 จัดการเครดิต/แต้ม")
 - [ ] รายการเดินบัญชี > เพิ่มรายการฝาก — (mock)
 - [ ] รายการเดินบัญชี > รายจ่าย — บันทึก/ลบรายจ่าย + รวมยอด ได้จริง
 - [ ] รายการเดินบัญชี > รายการโยกเงินอัตโนมัติ — (mock)
-- [ ] รายการเดินบัญชี > ตรวจรายการถอน — (mock)
+- [ ] รายการเดินบัญชี > ตรวจรายการถอน — เห็น panel "🔎 ตรวจรายการถอน" อนุมัติ/ปฏิเสธ/จ่ายแล้ว + บัญชีปลายทาง
 - [ ] รายการเดินบัญชี > Payment — (mock)
 
 ---
