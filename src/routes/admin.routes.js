@@ -242,6 +242,8 @@ router.put("/promotions/:id/status", protectedSite, canAny(["settings.promotion.
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
 router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+// Affiliate / referral list (config edited via activity-configs "referral").
+router.get("/referrals", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listReferrals));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));

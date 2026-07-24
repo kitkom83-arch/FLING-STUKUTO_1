@@ -1725,6 +1725,7 @@ async function submitRegisterMember() {
     bank_account_number: state.form.registerAccount.trim(),
     bank_account_name: state.form.registerName.trim(),
     referral_source: state.form.registerSource.trim(),
+    referral_code: referralCodeFromUrl(),
     accept_bonus: state.form.registerBonus !== "ไม่รับโบนัส",
     accept_terms: Boolean(state.form.registerAccepted)
   };
@@ -2710,9 +2711,28 @@ function revenueCardButton(label) { const map = { "ยอดเล่น": "turn
 function revenueSharePopupHtml() { return `<div class="share-popup"><div class="share-popup-head"><div class="menu-title">แชร์ลิงก์แนะนำเพื่อน</div><button class="icon-btn" data-action="close-share-popup">✕</button></div><div class="share-grid-box">${mock.revenue.shareOptions.map((item) => `<button class="secondary-btn" data-action="share-option" data-label="${text(item)}">${text(item)}</button>`).join("")}</div></div>`; }
 function revenueMetricTabsHtml() { const tab = state.modalTabs.revenueMetric; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "overview" ? "active" : ""}" data-action="revenue-metric-overview">ภาพรวม</button><button class="auth-toggle ${tab === "income" ? "active" : ""}" data-action="revenue-metric-income">รายได้</button><button class="auth-toggle ${tab === "withdraw" ? "active" : ""}" data-action="revenue-metric-withdraw">ถอนรายได้</button></div>`; }
 function revenueMetricModalHtml() { const labelMap = { deposit: "ยอดฝาก", loss: "ยอดเสีย", turnover: "ยอดเล่น" }; const current = labelMap[state.revenueMetricType] || "ยอดฝาก"; let content = ""; if (state.modalTabs.revenueMetric === "overview") content = `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">ยอดรวมทั้งหมด</div><div class="menu-desc">${money(0)}</div></div><div class="stat-card"><div class="menu-title">รายได้วันนี้</div><div class="menu-desc">${money(0)}</div></div><div class="stat-card"><div class="menu-title">รายได้ทั้งหมด</div><div class="menu-desc">${money(0)}</div></div><div class="stat-card"><div class="menu-title">สมาชิกเครือข่าย ชั้น 1 / 2</div><div class="menu-desc">${mock.revenue.network.level1} / ${mock.revenue.network.level2}</div></div></div>`; if (state.modalTabs.revenueMetric === "income") content = `<div class="field-stack"><div class="date-filter">ช่วงวันที่ mock: 01/04/2026 - 30/04/2026</div><div class="empty-box">ไม่พบข้อมูล</div></div>`; if (state.modalTabs.revenueMetric === "withdraw") content = `<div class="field-stack"><div class="date-filter">ช่วงวันที่ mock: 01/04/2026 - 30/04/2026</div><div class="empty-box">ไม่พบข้อมูล</div></div>`; return modalShell(current, `${revenueMetricTabsHtml()}<div class="modal-block field-stack">${content}</div>`, { backAction: "back-revenue" }); }
-function revenueMembersModalHtml() { return modalShell("แนะนำเพื่อน", `<div class="modal-block field-stack"><div class="table-shell"><div class="table-header-row"><div class="table-header-cell">วันที่/เวลา</div><div class="table-header-cell">ยูสเซอร์</div><div class="table-header-cell">ระดับชั้น</div></div><div class="empty-box">ไม่พบข้อมูล</div></div></div>`, { backAction: "back-revenue" }); }
+function revenueMembersModalHtml() {
+  const r = state.referral;
+  const statusLabel = { pending: "รอเงื่อนไข", qualified: "ครบเงื่อนไข", rewarded: "ได้โบนัสแล้ว" };
+  const rows = (r && r.invited) || [];
+  const bodyRows = rows.length
+    ? rows.map((it) => `<div class="table-header-row"><div class="table-header-cell">${text(String(it.joinedAt || "").slice(0, 10))}</div><div class="table-header-cell">${text(it.name)}</div><div class="table-header-cell">${text(statusLabel[it.status] || it.status)}</div></div>`).join("")
+    : `<div class="empty-box">ยังไม่มีเพื่อนที่แนะนำ</div>`;
+  return modalShell("แนะนำเพื่อน", `<div class="modal-block field-stack"><div class="table-shell"><div class="table-header-row"><div class="table-header-cell">วันที่</div><div class="table-header-cell">ยูสเซอร์</div><div class="table-header-cell">สถานะ</div></div>${bodyRows}</div></div>`, { backAction: "back-revenue" });
+}
 function revenueFreebiesModalHtml() { return modalShell("รับเครดิตฟรี", `<div class="modal-block field-stack"><div class="table-shell"><div class="table-header-row"><div class="table-header-cell">ยูสเซอร์</div><div class="table-header-cell">ชั้นที่ชวน</div><div class="table-header-cell">ยอดฝาก</div><div class="table-header-cell">ชั้นที่ 1</div><div class="table-header-cell">ชั้นที่ 2</div></div><div class="empty-box">ไม่พบข้อมูล</div></div></div>`, { backAction: "back-revenue" }); }
-function revenueModalHtml() { return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div><div class="referral-hero"><div class="qr-mock-box">QR MOCK</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(mock.revenue.link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div></div></div><div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้จากการแนะนำเพื่อน</div><div class="menu-desc">${money(mock.revenue.totals.income)}</div></div></div>${amountInputField("จำนวนเงินที่ต้องการถอน", "revenueWithdrawAmount", state.form.revenueWithdrawAmount)}<div class="inline-actions"><button class="secondary-btn" data-action="revenue-bank">ถอนเข้าบัญชี</button><button class="primary-btn" data-action="revenue-credit">ถอนเข้าเครดิต</button></div><div class="helper-text">ขั้นต่ำ ${money(mock.revenue.totals.minBank)} / สูงสุด ${money(mock.revenue.totals.maxBank)} บาท</div><div class="menu-grid">${mock.revenue.cards.map(revenueCardButton).join("")}</div>${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`); }
+function revenueModalHtml() {
+  const r = state.referral;
+  const link = r ? r.link : mock.revenue.link;
+  const earned = r ? Number(r.summary.totalEarned) : mock.revenue.totals.income;
+  const bonusLabel = r ? `รับ ${money(r.bonusAmount)} ${r.bonusType === "point" ? "แต้ม" : "บาท"} ต่อเพื่อน 1 คน (เพื่อนต้องฝากขั้นต่ำ ${money(r.minDeposit)} บาท)` : "";
+  const codeRow = r ? `<div class="helper-text" style="margin-top:6px">โค้ดแนะนำของคุณ: <strong>${text(r.code)}</strong></div>` : "";
+  const statRow = r
+    ? `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้แนะนำเพื่อน</div><div class="menu-desc">${money(earned)} บาท</div></div><div class="stat-card"><div class="menu-title">ชวนแล้ว</div><div class="menu-desc">${r.summary.invited} คน</div></div><div class="stat-card"><div class="menu-title">ได้โบนัสแล้ว</div><div class="menu-desc">${r.summary.rewarded} คน</div></div></div>`
+    : `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้จากการแนะนำเพื่อน</div><div class="menu-desc">${money(earned)}</div></div></div>`;
+  const rulesRow = r && r.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:8px">${text(r.rules)}</div>` : "";
+  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
+}
 
 function shopTabsHtml() {
   const tabs = [["rewards", "แลกรางวัล"], ["credit", "แลกเครดิต"], ["cash", "แลกเงินสด"], ["history", "ประวัติการแลก"]];
@@ -3037,6 +3057,23 @@ async function loadCheckinStatus() {
     if (data) { state.checkinStatus = data; render(); }
   } catch (_e) { /* keep mock */ }
 }
+async function loadReferral() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/referral");
+    if (data) { state.referral = data; render(); }
+  } catch (_e) { /* keep mock */ }
+}
+// Read a referral code from the URL (?ref=REFXXXX). Persist it so it survives
+// navigation until the member registers, then it links them to the referrer.
+function referralCodeFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const fromUrl = params.get("ref") || "";
+    if (fromUrl) { try { localStorage.setItem("pg77_ref_code", fromUrl); } catch (_e) {} return fromUrl; }
+    return localStorage.getItem("pg77_ref_code") || "";
+  } catch (_e) { return ""; }
+}
 async function doCheckinReal() {
   if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนเช็คอิน"); return; }
   if (!requireProfile("checkin")) return;
@@ -3340,7 +3377,7 @@ function handleDrawerItem(item) {
   if (item === "ประวัติการใช้งาน") { requireLoginModal("history", () => { loadDeposits(); loadWithdrawals(); loadGameHistory(); }); return; }
   if (item === "โปรโมชั่น") { requireLoginModal("promotions", () => loadPromotions()); return; }
   if (item === "รับยอดเสีย") { requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }); return; }
-  if (item === "สร้างรายได้") { requireLogin(() => { state.revenueView = "main"; setModal("revenue"); }); return; }
+  if (item === "สร้างรายได้") { requireLogin(() => { state.revenueView = "main"; setModal("revenue"); loadReferral(); }); return; }
   if (item === "รับเครดิตฟรี") { requireLoginModal("freebies", () => loadFreeCreditStatus()); return; }
   if (item === "กรอกโค้ด") { requireLoginModal("coupon"); return; }
   if (item === "กล่องสุ่ม") { requireLoginModal("random-box", () => loadMysteryBoxes()); return; }
@@ -3365,7 +3402,7 @@ function openWalletTarget(item) {
   if (item === "randomBox") { state.activeModal = "random-box"; render(); return; }
   if (item === "wheel") { state.activeModal = "wheel"; render(); return; }
   if (item === "ranking") { state.activeModal = "ranking"; render(); loadRankingBoard(); return; }
-  if (item === "income") { state.revenueView = "main"; state.activeModal = "revenue"; render(); return; }
+  if (item === "income") { state.revenueView = "main"; state.activeModal = "revenue"; render(); loadReferral(); return; }
   if (item === "cashback") { state.modalTabs.rebate = "lossback"; state.activeModal = "rebates"; render(); return; }
   if (item === "checkin") { state.activeModal = "checkin"; render(); loadCheckinStatus(); return; }
   if (item === "bonusTracker") { state.activeModal = "bonus-tracker"; render(); return; }
@@ -3993,7 +4030,7 @@ function handleAction(action, element) {
     "open-profile": () => requireLoginModal("profile", () => loadMemberData(true)),
     "open-promotions": () => requireLoginModal("promotions", () => loadPromotions()),
     "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); }),
-    "open-revenue": () => requireLogin(() => { state.revenueView = "main"; setModal("revenue"); }),
+    "open-revenue": () => requireLogin(() => { state.revenueView = "main"; setModal("revenue"); loadReferral(); }),
     "open-deposit-page": () => openDeposit("page"),
     "open-deposit-bottom": () => openDeposit("page"),
     "line-toast": () => addToast("เปิด LINE mock"),
@@ -4172,7 +4209,11 @@ function handleAction(action, element) {
     "checkin-future": () => addToast("กิจกรรมยังไม่ถึงวันที่กำหนด"),
     "checkin-denied": () => addToast("ยังไม่ผ่านเงื่อนไขรับรางวัล"),
     "level-up": () => addToast("ยังไม่ผ่านเงื่อนไขอัพเลเวล"),
-    "copy-link": () => addToast("คัดลอกลิงก์แล้ว"),
+    "copy-link": () => {
+      const link = (state.referral && state.referral.link) || (mock.revenue && mock.revenue.link) || "";
+      try { if (navigator.clipboard && link) navigator.clipboard.writeText(link); } catch (_e) {}
+      addToast("คัดลอกลิงก์แล้ว");
+    },
     "open-share-popup": () => { state.sharePopupOpen = true; render(); },
     "close-share-popup": () => { state.sharePopupOpen = false; render(); },
     "share-option": () => addToast(`แชร์ผ่าน ${element.getAttribute("data-label") || "SMS"} แบบ mock`),

@@ -24,6 +24,7 @@ const registerSchema = z.object({
   bank_account_number: z.string().min(1),
   bank_account_name: z.string().min(1),
   referral_source: z.string().optional().nullable(),
+  referral_code: z.string().optional().nullable(),
   accept_bonus: z.boolean().default(false),
   accept_terms: z.literal(true),
 });
@@ -128,6 +129,23 @@ async function register(req, res) {
       },
       include: { bankAccounts: true, walletAccount: true },
     });
+
+    // Link this new member to a referrer if a valid referral code was supplied.
+    // Fail-soft: an invalid/absent code must never block registration.
+    if (data.referral_code) {
+      try {
+        const referralService = require("../services/referral.service");
+        await referralService.registerReferral({
+          siteId: req.siteId,
+          referredUserId: created.id,
+          code: data.referral_code,
+          tx,
+        });
+      } catch (_e) {
+        /* ignore referral linking errors */
+      }
+    }
+
     return created;
   });
 

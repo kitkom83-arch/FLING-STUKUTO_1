@@ -8,62 +8,63 @@ datasource db {
 }
 
 model Site {
-  id                  String                   @id @default(cuid())
-  code                String                   @unique
-  name                String
-  brandName           String
-  status              String                   @default("active")
-  defaultLanguage     String                   @default("th")
-  currency            String                   @default("THB")
-  timezone            String                   @default("Asia/Bangkok")
-  createdAt           DateTime                 @default(now())
-  updatedAt           DateTime                 @updatedAt
-  domains             SiteDomain[]
-  setting             SiteSetting?
-  theme               SiteTheme?
-  bankAccounts        SiteBankAccount[]
-  paymentConfigs      SitePaymentConfig[]
-  gameProviderConfigs SiteGameProviderConfig[]
-  adminAccesses       AdminSiteAccess[]
-  users               User[]
-  userBankAccounts    UserBankAccount[]
-  walletAccounts      WalletAccount[]
-  walletLedgers       WalletLedger[]
-  deposits            DepositTransaction[]
-  withdrawals         WithdrawTransaction[]
-  promotions          Promotion[]
-  promotionClaims     PromotionClaim[]
-  turnoverRequirements TurnoverRequirement[]
-  pointLedgers        PointLedger[]
-  gameSessions        GameSession[]
-  gameBalances        GameBalance[]
-  gameTransfers       GameTransfer[]
-  gameBetHistoryMocks GameBetHistoryMock[]
-  adminLogs           AdminLog[]
-  wheelCampaigns      WheelCampaign[]
-  wheelSpins          WheelSpin[]
-  memberRewards       MemberReward[]
-  codeCampaigns       CodeCampaign[]
-  codeCenterCodes     CodeCenterCode[]
-  codeRedeemLogs      CodeRedeemLog[]
+  id                        String                    @id @default(cuid())
+  code                      String                    @unique
+  name                      String
+  brandName                 String
+  status                    String                    @default("active")
+  defaultLanguage           String                    @default("th")
+  currency                  String                    @default("THB")
+  timezone                  String                    @default("Asia/Bangkok")
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+  domains                   SiteDomain[]
+  setting                   SiteSetting?
+  theme                     SiteTheme?
+  bankAccounts              SiteBankAccount[]
+  paymentConfigs            SitePaymentConfig[]
+  gameProviderConfigs       SiteGameProviderConfig[]
+  adminAccesses             AdminSiteAccess[]
+  users                     User[]
+  userBankAccounts          UserBankAccount[]
+  walletAccounts            WalletAccount[]
+  walletLedgers             WalletLedger[]
+  deposits                  DepositTransaction[]
+  withdrawals               WithdrawTransaction[]
+  promotions                Promotion[]
+  promotionClaims           PromotionClaim[]
+  turnoverRequirements      TurnoverRequirement[]
+  pointLedgers              PointLedger[]
+  gameSessions              GameSession[]
+  gameBalances              GameBalance[]
+  gameTransfers             GameTransfer[]
+  gameBetHistoryMocks       GameBetHistoryMock[]
+  adminLogs                 AdminLog[]
+  wheelCampaigns            WheelCampaign[]
+  wheelSpins                WheelSpin[]
+  memberRewards             MemberReward[]
+  codeCampaigns             CodeCampaign[]
+  codeCenterCodes           CodeCenterCode[]
+  codeRedeemLogs            CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
-  checkinRecords      CheckinRecord[]
-  activityConfigs     ActivityConfig[]
-  shopItems           ShopItem[]
-  shopRedemptions     ShopRedemption[]
-  mysteryBoxes        MysteryBox[]
-  boxOpenLogs         BoxOpenLog[]
-  authPolicy          TenantAuthPolicy?
-  otpChallenges       OtpChallenge[]
-  authEventLogs       AuthEventLog[]
-  systemAuditLogs     SystemAuditLog[]
-  authProviderConfigs AuthProviderConfig[]
-  authProviderSecrets AuthProviderSecret[]
-  authIdentities      AuthIdentity[]
-  walletIncomingTransfers WalletIncomingTransfer[]
-  oauthStateChallenges OAuthStateChallenge[]
-  passwordRecoveryRequests PasswordRecoveryRequest[]
-  telegramLinkSessions TelegramLinkSession[]
+  checkinRecords            CheckinRecord[]
+  activityConfigs           ActivityConfig[]
+  shopItems                 ShopItem[]
+  shopRedemptions           ShopRedemption[]
+  mysteryBoxes              MysteryBox[]
+  boxOpenLogs               BoxOpenLog[]
+  authPolicy                TenantAuthPolicy?
+  otpChallenges             OtpChallenge[]
+  authEventLogs             AuthEventLog[]
+  systemAuditLogs           SystemAuditLog[]
+  authProviderConfigs       AuthProviderConfig[]
+  authProviderSecrets       AuthProviderSecret[]
+  authIdentities            AuthIdentity[]
+  walletIncomingTransfers   WalletIncomingTransfer[]
+  oauthStateChallenges      OAuthStateChallenge[]
+  passwordRecoveryRequests  PasswordRecoveryRequest[]
+  telegramLinkSessions      TelegramLinkSession[]
+  referrals                 Referral[]
 
   @@map("sites")
 }
@@ -182,24 +183,24 @@ model SiteGameProviderConfig {
 // log in. Admin-editable; the member frontend reads a sanitized subset via
 // GET /api/public/auth/config. One row per site (auto-seeded with defaults).
 model TenantAuthPolicy {
-  id                  String   @id @default(cuid())
-  siteId              String   @unique @map("site_id")
-  phoneSignupEnabled  Boolean  @default(true) @map("phone_signup_enabled")
+  id                        String   @id @default(cuid())
+  siteId                    String   @unique @map("site_id")
+  phoneSignupEnabled        Boolean  @default(true) @map("phone_signup_enabled")
   // REQUIRED = OTP must be verified to sign up. DISABLED = no OTP on signup.
-  signupOtpMode       String   @default("DISABLED") @map("signup_otp_mode")
+  signupOtpMode             String   @default("DISABLED") @map("signup_otp_mode")
   // PASSWORD | OTP | PASSWORD_OR_OTP
-  phoneLoginMode      String   @default("PASSWORD") @map("phone_login_mode")
-  otpProvider         String   @default("local_mock") @map("otp_provider")
-  otpEnvironment      String   @default("test") @map("otp_environment")
+  phoneLoginMode            String   @default("PASSWORD") @map("phone_login_mode")
+  otpProvider               String   @default("local_mock") @map("otp_provider")
+  otpEnvironment            String   @default("test") @map("otp_environment")
   // Social providers are P0-disabled; kept here so the public config can report them.
-  googleEnabled       Boolean  @default(false) @map("google_enabled")
-  lineEnabled         Boolean  @default(false) @map("line_enabled")
-  telegramEnabled     Boolean  @default(false) @map("telegram_enabled")
-  profileCompletionRequired Boolean @default(false) @map("profile_completion_required")
-  metadata            Json?
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
-  site                Site     @relation(fields: [siteId], references: [id])
+  googleEnabled             Boolean  @default(false) @map("google_enabled")
+  lineEnabled               Boolean  @default(false) @map("line_enabled")
+  telegramEnabled           Boolean  @default(false) @map("telegram_enabled")
+  profileCompletionRequired Boolean  @default(false) @map("profile_completion_required")
+  metadata                  Json?
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+  site                      Site     @relation(fields: [siteId], references: [id])
 
   @@map("tenant_auth_policies")
 }
@@ -210,7 +211,7 @@ model OtpChallenge {
   id          String    @id @default(cuid())
   siteId      String    @map("site_id")
   phone       String
-  purpose     String    // signup | login
+  purpose     String // signup | login
   codeHash    String    @map("code_hash")
   expiresAt   DateTime  @map("expires_at")
   attempts    Int       @default(0)
@@ -230,8 +231,8 @@ model AuthEventLog {
   id        String   @id @default(cuid())
   siteId    String   @map("site_id")
   phone     String?
-  event     String   // signup_start | signup_complete | login_password | login_otp_start | login_otp_verify | otp_send | otp_verify
-  status    String   // success | fail | rate_limited | expired | invalid
+  event     String // signup_start | signup_complete | login_password | login_otp_start | login_otp_verify | otp_send | otp_verify
+  status    String // success | fail | rate_limited | expired | invalid
   provider  String   @default("local") // local | twilio | google | line | telegram
   ip        String?
   detail    String?
@@ -348,18 +349,18 @@ model AuthProviderSecret {
 // One member can have several identities; a given provider subject maps to one
 // member per tenant.
 model AuthIdentity {
-  id              String   @id @default(cuid())
-  siteId          String   @map("site_id")
-  userId          String   @map("user_id")
+  id              String    @id @default(cuid())
+  siteId          String    @map("site_id")
+  userId          String    @map("user_id")
   provider        String // telegram | google | line
-  providerSubject String   @map("provider_subject") // stable id from provider (sub / userId)
-  providerEmail   String?  @map("provider_email")
-  displayName     String?  @map("display_name")
+  providerSubject String    @map("provider_subject") // stable id from provider (sub / userId)
+  providerEmail   String?   @map("provider_email")
+  displayName     String?   @map("display_name")
   verifiedAt      DateTime? @map("verified_at")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  site            Site     @relation(fields: [siteId], references: [id])
-  user            User     @relation(fields: [userId], references: [id])
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  site            Site      @relation(fields: [siteId], references: [id])
+  user            User      @relation(fields: [userId], references: [id])
 
   @@unique([siteId, provider, providerSubject])
   @@index([siteId, userId])
@@ -369,17 +370,17 @@ model AuthIdentity {
 // Short-lived OAuth/OIDC state + nonce + PKCE verifier for the authorization
 // code flow. Consumed on callback to prevent CSRF / replay.
 model OAuthStateChallenge {
-  id           String   @id @default(cuid())
-  siteId       String   @map("site_id")
+  id           String    @id @default(cuid())
+  siteId       String    @map("site_id")
   provider     String
-  state        String   @unique
+  state        String    @unique
   nonce        String?
-  codeVerifier String?  @map("code_verifier")
-  redirectUri  String?  @map("redirect_uri")
-  expiresAt    DateTime @map("expires_at")
+  codeVerifier String?   @map("code_verifier")
+  redirectUri  String?   @map("redirect_uri")
+  expiresAt    DateTime  @map("expires_at")
   consumedAt   DateTime? @map("consumed_at")
-  createdAt    DateTime @default(now()) @map("created_at")
-  site         Site     @relation(fields: [siteId], references: [id])
+  createdAt    DateTime  @default(now()) @map("created_at")
+  site         Site      @relation(fields: [siteId], references: [id])
 
   @@index([siteId, provider])
   @@index([expiresAt])
@@ -389,16 +390,16 @@ model OAuthStateChallenge {
 // Password recovery request (e.g. via Telegram bot link). Token is stored hashed
 // and single-use.
 model PasswordRecoveryRequest {
-  id         String   @id @default(cuid())
-  siteId     String   @map("site_id")
-  userId     String   @map("user_id")
-  channel    String   @default("telegram") // telegram | otp
-  tokenHash  String   @map("token_hash")
-  expiresAt  DateTime @map("expires_at")
+  id         String    @id @default(cuid())
+  siteId     String    @map("site_id")
+  userId     String    @map("user_id")
+  channel    String    @default("telegram") // telegram | otp
+  tokenHash  String    @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
   consumedAt DateTime? @map("consumed_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  site       Site     @relation(fields: [siteId], references: [id])
-  user       User     @relation(fields: [userId], references: [id])
+  createdAt  DateTime  @default(now()) @map("created_at")
+  site       Site      @relation(fields: [siteId], references: [id])
+  user       User      @relation(fields: [userId], references: [id])
 
   @@index([siteId, userId])
   @@index([expiresAt])
@@ -410,20 +411,20 @@ model PasswordRecoveryRequest {
 // webhook matches the token, stores chatId, and an OTP code (hashed) is sent to
 // the chat -> member enters the code -> verified -> login/signup.
 model TelegramLinkSession {
-  id         String    @id @default(cuid())
-  siteId     String    @map("site_id")
-  purpose    String    @default("login") // login | signup
-  startToken String    @unique @map("start_token")
-  chatId     String?   @map("chat_id")
-  username   String?   // telegram @username, for display
-  displayName String?  @map("display_name")
-  codeHash   String?   @map("code_hash")
-  attempts   Int       @default(0)
-  expiresAt  DateTime  @map("expires_at")
-  linkedAt   DateTime? @map("linked_at")   // when START received + code sent
-  consumedAt DateTime? @map("consumed_at") // when OTP verified
-  createdAt  DateTime  @default(now()) @map("created_at")
-  site       Site      @relation(fields: [siteId], references: [id])
+  id          String    @id @default(cuid())
+  siteId      String    @map("site_id")
+  purpose     String    @default("login") // login | signup
+  startToken  String    @unique @map("start_token")
+  chatId      String?   @map("chat_id")
+  username    String? // telegram @username, for display
+  displayName String?   @map("display_name")
+  codeHash    String?   @map("code_hash")
+  attempts    Int       @default(0)
+  expiresAt   DateTime  @map("expires_at")
+  linkedAt    DateTime? @map("linked_at") // when START received + code sent
+  consumedAt  DateTime? @map("consumed_at") // when OTP verified
+  createdAt   DateTime  @default(now()) @map("created_at")
+  site        Site      @relation(fields: [siteId], references: [id])
 
   @@index([siteId])
   @@index([expiresAt])
@@ -431,42 +432,44 @@ model TelegramLinkSession {
 }
 
 model User {
-  id                   String                @id @default(cuid())
-  siteId               String
-  username             String?
-  phone                String
-  passwordHash         String
-  referralSource       String?
-  acceptBonus          Boolean               @default(false)
-  acceptTerms          Boolean               @default(false)
-  status               String                @default("active")
-  rank                 String?
-  points               Decimal               @default(0.00) @db.Decimal(18, 2)
-  lastLoginAt          DateTime?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  site                 Site                  @relation(fields: [siteId], references: [id])
-  bankAccounts         UserBankAccount[]
-  walletAccount        WalletAccount?
-  walletLedgers        WalletLedger[]
-  deposits             DepositTransaction[]
-  withdrawals          WithdrawTransaction[]
-  promotionClaims      PromotionClaim[]
-  turnoverRequirements TurnoverRequirement[]
-  pointLedgers         PointLedger[]
-  gameSessions         GameSession[]
-  gameBalances         GameBalance[]
-  gameTransfers        GameTransfer[]
-  gameBetHistoryMocks  GameBetHistoryMock[]
-  wheelSpins           WheelSpin[]
-  memberRewards        MemberReward[]
-  codeRedeemLogs       CodeRedeemLog[]
+  id                        String                    @id @default(cuid())
+  siteId                    String
+  username                  String?
+  phone                     String
+  passwordHash              String
+  referralSource            String?
+  acceptBonus               Boolean                   @default(false)
+  acceptTerms               Boolean                   @default(false)
+  status                    String                    @default("active")
+  rank                      String?
+  points                    Decimal                   @default(0.00) @db.Decimal(18, 2)
+  lastLoginAt               DateTime?
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+  site                      Site                      @relation(fields: [siteId], references: [id])
+  bankAccounts              UserBankAccount[]
+  walletAccount             WalletAccount?
+  walletLedgers             WalletLedger[]
+  deposits                  DepositTransaction[]
+  withdrawals               WithdrawTransaction[]
+  promotionClaims           PromotionClaim[]
+  turnoverRequirements      TurnoverRequirement[]
+  pointLedgers              PointLedger[]
+  gameSessions              GameSession[]
+  gameBalances              GameBalance[]
+  gameTransfers             GameTransfer[]
+  gameBetHistoryMocks       GameBetHistoryMock[]
+  wheelSpins                WheelSpin[]
+  memberRewards             MemberReward[]
+  codeRedeemLogs            CodeRedeemLog[]
   memberRewardWalletEntries MemberRewardWalletEntry[]
-  checkinRecords       CheckinRecord[]
-  shopRedemptions      ShopRedemption[]
-  boxOpenLogs          BoxOpenLog[]
-  authIdentities       AuthIdentity[]
-  passwordRecoveryRequests PasswordRecoveryRequest[]
+  checkinRecords            CheckinRecord[]
+  shopRedemptions           ShopRedemption[]
+  boxOpenLogs               BoxOpenLog[]
+  authIdentities            AuthIdentity[]
+  passwordRecoveryRequests  PasswordRecoveryRequest[]
+  referralsMade             Referral[]                @relation("Referrer")
+  referralReceived          Referral?                 @relation("Referred")
 
   @@unique([siteId, phone])
   @@unique([siteId, username])
@@ -474,17 +477,41 @@ model User {
   @@map("users")
 }
 
+// Affiliate / referral link. A referred user belongs to at most one referrer
+// (unique referredId). Bonus is paid to the referrer when the referred user
+// makes a qualifying deposit (>= minDeposit in the referral config), once.
+model Referral {
+  id          String    @id @default(cuid())
+  siteId      String    @map("site_id")
+  referrerId  String    @map("referrer_id")
+  referredId  String    @unique @map("referred_id")
+  status      String    @default("pending") // pending | qualified | rewarded
+  bonusAmount Decimal   @default(0.00) @map("bonus_amount") @db.Decimal(18, 2)
+  bonusType   String    @default("credit") @map("bonus_type") // credit | point
+  rewardedAt  DateTime? @map("rewarded_at")
+  qualifiedAt DateTime? @map("qualified_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  site        Site      @relation(fields: [siteId], references: [id])
+  referrer    User      @relation("Referrer", fields: [referrerId], references: [id])
+  referred    User      @relation("Referred", fields: [referredId], references: [id])
+
+  @@index([siteId])
+  @@index([referrerId])
+  @@map("referrals")
+}
+
 model CheckinRecord {
-  id         String   @id @default(cuid())
-  siteId     String   @map("site_id")
-  userId     String   @map("user_id")
-  checkinDate String  @map("checkin_date") // YYYY-MM-DD (site timezone)
-  dayIndex   Int      @map("day_index")    // 1..7 streak position
-  rewardType String   @default("point") @map("reward_type")
-  rewardAmount Decimal @default(0.00) @db.Decimal(18, 2) @map("reward_amount")
-  createdAt  DateTime @default(now()) @map("created_at")
-  site       Site     @relation(fields: [siteId], references: [id])
-  user       User     @relation(fields: [userId], references: [id])
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  userId       String   @map("user_id")
+  checkinDate  String   @map("checkin_date") // YYYY-MM-DD (site timezone)
+  dayIndex     Int      @map("day_index") // 1..7 streak position
+  rewardType   String   @default("point") @map("reward_type")
+  rewardAmount Decimal  @default(0.00) @map("reward_amount") @db.Decimal(18, 2)
+  createdAt    DateTime @default(now()) @map("created_at")
+  site         Site     @relation(fields: [siteId], references: [id])
+  user         User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, checkinDate])
   @@index([siteId])
@@ -512,19 +539,19 @@ model ActivityConfig {
 
 // Shop catalog item redeemable with points.
 model ShopItem {
-  id          String   @id @default(cuid())
-  siteId      String   @map("site_id")
+  id          String           @id @default(cuid())
+  siteId      String           @map("site_id")
   name        String
   description String?
-  pricePoints Int      @map("price_points")
-  rewardType  String   @default("credit") @map("reward_type") // credit | diamond | item
-  rewardValue Decimal  @default(0.00) @db.Decimal(18, 2) @map("reward_value")
-  stock       Int      @default(-1) // -1 = unlimited
-  status      String   @default("active")
-  sortOrder   Int      @default(0) @map("sort_order")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  site        Site     @relation(fields: [siteId], references: [id])
+  pricePoints Int              @map("price_points")
+  rewardType  String           @default("credit") @map("reward_type") // credit | diamond | item
+  rewardValue Decimal          @default(0.00) @map("reward_value") @db.Decimal(18, 2)
+  stock       Int              @default(-1) // -1 = unlimited
+  status      String           @default("active")
+  sortOrder   Int              @default(0) @map("sort_order")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  site        Site             @relation(fields: [siteId], references: [id])
   redemptions ShopRedemption[]
 
   @@index([siteId])
@@ -538,7 +565,7 @@ model ShopRedemption {
   shopItemId  String   @map("shop_item_id")
   pricePoints Int      @map("price_points")
   rewardType  String   @map("reward_type")
-  rewardValue Decimal  @db.Decimal(18, 2) @map("reward_value")
+  rewardValue Decimal  @map("reward_value") @db.Decimal(18, 2)
   status      String   @default("fulfilled")
   createdAt   DateTime @default(now()) @map("created_at")
   site        Site     @relation(fields: [siteId], references: [id])
@@ -552,16 +579,16 @@ model ShopRedemption {
 
 // Mystery box definition + prize pool (JSON) and open logs.
 model MysteryBox {
-  id          String   @id @default(cuid())
-  siteId      String   @map("site_id")
+  id          String       @id @default(cuid())
+  siteId      String       @map("site_id")
   name        String
-  pricePoints Int      @map("price_points")
-  prizes      Json     // [{ label, rewardType, rewardValue, weight }]
-  status      String   @default("active")
-  sortOrder   Int      @default(0) @map("sort_order")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  site        Site     @relation(fields: [siteId], references: [id])
+  pricePoints Int          @map("price_points")
+  prizes      Json // [{ label, rewardType, rewardValue, weight }]
+  status      String       @default("active")
+  sortOrder   Int          @default(0) @map("sort_order")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  site        Site         @relation(fields: [siteId], references: [id])
   openLogs    BoxOpenLog[]
 
   @@index([siteId])
@@ -569,17 +596,17 @@ model MysteryBox {
 }
 
 model BoxOpenLog {
-  id          String   @id @default(cuid())
-  siteId      String   @map("site_id")
-  userId      String   @map("user_id")
-  boxId       String   @map("box_id")
-  pricePoints Int      @map("price_points")
-  prizeLabel  String   @map("prize_label")
-  rewardType  String   @map("reward_type")
-  rewardValue Decimal  @db.Decimal(18, 2) @map("reward_value")
-  createdAt   DateTime @default(now()) @map("created_at")
-  site        Site     @relation(fields: [siteId], references: [id])
-  user        User     @relation(fields: [userId], references: [id])
+  id          String     @id @default(cuid())
+  siteId      String     @map("site_id")
+  userId      String     @map("user_id")
+  boxId       String     @map("box_id")
+  pricePoints Int        @map("price_points")
+  prizeLabel  String     @map("prize_label")
+  rewardType  String     @map("reward_type")
+  rewardValue Decimal    @map("reward_value") @db.Decimal(18, 2)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  site        Site       @relation(fields: [siteId], references: [id])
+  user        User       @relation(fields: [userId], references: [id])
   box         MysteryBox @relation(fields: [boxId], references: [id])
 
   @@index([siteId])
@@ -679,22 +706,22 @@ model WalletAccount {
 }
 
 model WalletLedger {
-  id              String   @id @default(cuid())
-  siteId          String   @map("site_id")
-  transactionId   String   @unique @map("transaction_id")
-  userId          String   @map("user_id")
-  type            String
-  amount          Decimal  @db.Decimal(18, 2)
-  balanceBefore   Decimal  @map("before_balance") @db.Decimal(18, 2)
-  balanceAfter    Decimal  @map("after_balance") @db.Decimal(18, 2)
-  referenceType   String   @map("reference_type")
-  referenceId     String   @map("reference_id")
-  createdByType   String   @map("created_by_type")
-  createdById     String?  @map("created_by_id")
-  note            String?
-  createdAt       DateTime @default(now()) @map("created_at")
-  site            Site     @relation(fields: [siteId], references: [id])
-  user            User     @relation(fields: [userId], references: [id])
+  id            String   @id @default(cuid())
+  siteId        String   @map("site_id")
+  transactionId String   @unique @map("transaction_id")
+  userId        String   @map("user_id")
+  type          String
+  amount        Decimal  @db.Decimal(18, 2)
+  balanceBefore Decimal  @map("before_balance") @db.Decimal(18, 2)
+  balanceAfter  Decimal  @map("after_balance") @db.Decimal(18, 2)
+  referenceType String   @map("reference_type")
+  referenceId   String   @map("reference_id")
+  createdByType String   @map("created_by_type")
+  createdById   String?  @map("created_by_id")
+  note          String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  site          Site     @relation(fields: [siteId], references: [id])
+  user          User     @relation(fields: [userId], references: [id])
 
   @@index([siteId])
   @@index([userId])
@@ -704,26 +731,26 @@ model WalletLedger {
 }
 
 model DepositTransaction {
-  id             String           @id @default(cuid())
-  siteId         String           @map("site_id")
-  transactionId  String           @unique @map("transaction_id")
-  userId         String           @map("user_id")
-  amount         Decimal          @db.Decimal(18, 2)
-  channel        String
-  bankAccountId  String?          @map("bank_account_id")
-  promotionId    String?          @map("promotion_id")
-  slipFileUrl    String?          @map("slip_file_url")
-  note           String?
-  status         String           @default("pending")
-  rejectReason   String?          @map("reject_reason")
-  approvedById   String?          @map("approved_by_id")
-  approvedAt     DateTime?        @map("approved_at")
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
-  site           Site             @relation(fields: [siteId], references: [id])
-  user           User             @relation(fields: [userId], references: [id])
-  bankAccount    UserBankAccount? @relation(fields: [bankAccountId], references: [id])
-  promotion      Promotion?       @relation(fields: [promotionId], references: [id])
+  id            String           @id @default(cuid())
+  siteId        String           @map("site_id")
+  transactionId String           @unique @map("transaction_id")
+  userId        String           @map("user_id")
+  amount        Decimal          @db.Decimal(18, 2)
+  channel       String
+  bankAccountId String?          @map("bank_account_id")
+  promotionId   String?          @map("promotion_id")
+  slipFileUrl   String?          @map("slip_file_url")
+  note          String?
+  status        String           @default("pending")
+  rejectReason  String?          @map("reject_reason")
+  approvedById  String?          @map("approved_by_id")
+  approvedAt    DateTime?        @map("approved_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  site          Site             @relation(fields: [siteId], references: [id])
+  user          User             @relation(fields: [userId], references: [id])
+  bankAccount   UserBankAccount? @relation(fields: [bankAccountId], references: [id])
+  promotion     Promotion?       @relation(fields: [promotionId], references: [id])
 
   @@index([siteId])
   @@index([userId])
@@ -783,22 +810,22 @@ model Promotion {
 }
 
 model PromotionClaim {
-  id            String     @id @default(cuid())
+  id            String                @id @default(cuid())
   siteId        String
   userId        String
   promotionId   String
-  bonusAmount   Decimal    @default(0.00) @db.Decimal(18, 2)
-  status        String     @default("claimed")
-  createdAt     DateTime   @default(now())
-  site          Site       @relation(fields: [siteId], references: [id])
-  user          User       @relation(fields: [userId], references: [id])
-  promotion     Promotion  @relation(fields: [promotionId], references: [id])
+  bonusAmount   Decimal               @default(0.00) @db.Decimal(18, 2)
+  status        String                @default("claimed")
+  createdAt     DateTime              @default(now())
+  site          Site                  @relation(fields: [siteId], references: [id])
+  user          User                  @relation(fields: [userId], references: [id])
+  promotion     Promotion             @relation(fields: [promotionId], references: [id])
   turnoverRules TurnoverRequirement[]
 
+  @@unique([userId, promotionId], map: "promotion_claims_userId_promotionId_key")
   @@index([siteId])
   @@index([userId])
   @@index([promotionId])
-  @@unique([userId, promotionId], map: "promotion_claims_userId_promotionId_key")
   @@map("promotion_claims")
 }
 
@@ -977,22 +1004,22 @@ model WheelCampaign {
 }
 
 model WheelReward {
-  id                String         @id
-  campaignId        String         @map("campaign_id")
+  id                String        @id
+  campaignId        String        @map("campaign_id")
   label             String
-  rewardType        String         @map("reward_type")
-  rewardValue       Decimal        @default(0.00) @map("reward_value") @db.Decimal(18, 2)
-  displayValue      String         @map("display_value")
-  probabilityWeight Int            @default(0) @map("probability_weight")
-  stockLimit        Int?           @map("stock_limit")
-  stockUsed         Int            @default(0) @map("stock_used")
-  segmentColor      String         @map("segment_color")
-  imageUrl          String?        @map("image_url")
-  sortOrder         Int            @map("sort_order")
-  status            String         @default("active")
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
-  campaign          WheelCampaign  @relation(fields: [campaignId], references: [id])
+  rewardType        String        @map("reward_type")
+  rewardValue       Decimal       @default(0.00) @map("reward_value") @db.Decimal(18, 2)
+  displayValue      String        @map("display_value")
+  probabilityWeight Int           @default(0) @map("probability_weight")
+  stockLimit        Int?          @map("stock_limit")
+  stockUsed         Int           @default(0) @map("stock_used")
+  segmentColor      String        @map("segment_color")
+  imageUrl          String?       @map("image_url")
+  sortOrder         Int           @map("sort_order")
+  status            String        @default("active")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  campaign          WheelCampaign @relation(fields: [campaignId], references: [id])
   spins             WheelSpin[]
 
   @@unique([campaignId, sortOrder])
@@ -1002,22 +1029,22 @@ model WheelReward {
 }
 
 model WheelSpin {
-  id              String         @id @default(cuid())
-  siteId          String         @map("site_id")
-  memberId        String         @map("member_id")
-  campaignId      String         @map("campaign_id")
-  rewardId        String         @map("reward_id")
-  prizeIndex      Int            @map("prize_index")
-  spinCostType    String         @map("spin_cost_type")
-  spinCostAmount  Decimal        @default(0.00) @map("spin_cost_amount") @db.Decimal(18, 2)
-  resultSnapshot  Json           @map("result_snapshot")
-  ipAddressMasked String?        @map("ip_address_masked")
-  userAgentHash   String?        @map("user_agent_hash")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  site            Site           @relation(fields: [siteId], references: [id])
-  member          User           @relation(fields: [memberId], references: [id])
-  campaign        WheelCampaign  @relation(fields: [campaignId], references: [id])
-  reward          WheelReward    @relation(fields: [rewardId], references: [id])
+  id              String        @id @default(cuid())
+  siteId          String        @map("site_id")
+  memberId        String        @map("member_id")
+  campaignId      String        @map("campaign_id")
+  rewardId        String        @map("reward_id")
+  prizeIndex      Int           @map("prize_index")
+  spinCostType    String        @map("spin_cost_type")
+  spinCostAmount  Decimal       @default(0.00) @map("spin_cost_amount") @db.Decimal(18, 2)
+  resultSnapshot  Json          @map("result_snapshot")
+  ipAddressMasked String?       @map("ip_address_masked")
+  userAgentHash   String?       @map("user_agent_hash")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  site            Site          @relation(fields: [siteId], references: [id])
+  member          User          @relation(fields: [memberId], references: [id])
+  campaign        WheelCampaign @relation(fields: [campaignId], references: [id])
+  reward          WheelReward   @relation(fields: [rewardId], references: [id])
   memberReward    MemberReward?
 
   @@index([siteId])
@@ -1029,22 +1056,22 @@ model WheelSpin {
 }
 
 model MemberReward {
-  id          String     @id @default(cuid())
-  siteId      String     @map("site_id")
-  memberId    String     @map("member_id")
+  id          String    @id @default(cuid())
+  siteId      String    @map("site_id")
+  memberId    String    @map("member_id")
   source      String
-  sourceId    String     @unique @map("source_id")
-  rewardType  String     @map("reward_type")
-  rewardValue Decimal    @default(0.00) @map("reward_value") @db.Decimal(18, 2)
+  sourceId    String    @unique @map("source_id")
+  rewardType  String    @map("reward_type")
+  rewardValue Decimal   @default(0.00) @map("reward_value") @db.Decimal(18, 2)
   label       String
-  status      String     @default("pending")
-  claimedAt   DateTime?  @map("claimed_at")
-  expiresAt   DateTime?  @map("expires_at")
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
-  site        Site       @relation(fields: [siteId], references: [id])
-  member      User       @relation(fields: [memberId], references: [id])
-  spin        WheelSpin  @relation(fields: [sourceId], references: [id])
+  status      String    @default("pending")
+  claimedAt   DateTime? @map("claimed_at")
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  site        Site      @relation(fields: [siteId], references: [id])
+  member      User      @relation(fields: [memberId], references: [id])
+  spin        WheelSpin @relation(fields: [sourceId], references: [id])
 
   @@index([siteId])
   @@index([memberId])
@@ -1103,23 +1130,23 @@ model CodeCenterCode {
 }
 
 model CodeRedeemLog {
-  id              String                   @id @default(cuid())
-  siteId          String                   @map("site_id")
-  campaignId      String                   @map("campaign_id")
-  codeId          String                   @map("code_id")
-  code            String
-  memberId        String                   @map("member_id")
-  status          String
-  result          String
-  rewardType      String                   @map("reward_type")
-  rewardPayload   Json?                    @map("reward_payload")
-  rewardEntryId   String?                  @map("reward_entry_id")
-  createdAt       DateTime                 @default(now()) @map("created_at")
-  site            Site                     @relation(fields: [siteId], references: [id])
-  campaign        CodeCampaign             @relation(fields: [campaignId], references: [id])
-  codeRow         CodeCenterCode           @relation(fields: [codeId], references: [id])
-  member          User                     @relation(fields: [memberId], references: [id])
-  rewardEntry     MemberRewardWalletEntry? @relation(fields: [rewardEntryId], references: [id])
+  id            String                   @id @default(cuid())
+  siteId        String                   @map("site_id")
+  campaignId    String                   @map("campaign_id")
+  codeId        String                   @map("code_id")
+  code          String
+  memberId      String                   @map("member_id")
+  status        String
+  result        String
+  rewardType    String                   @map("reward_type")
+  rewardPayload Json?                    @map("reward_payload")
+  rewardEntryId String?                  @map("reward_entry_id")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  site          Site                     @relation(fields: [siteId], references: [id])
+  campaign      CodeCampaign             @relation(fields: [campaignId], references: [id])
+  codeRow       CodeCenterCode           @relation(fields: [codeId], references: [id])
+  member        User                     @relation(fields: [memberId], references: [id])
+  rewardEntry   MemberRewardWalletEntry? @relation(fields: [rewardEntryId], references: [id])
 
   @@unique([codeId, memberId])
   @@index([siteId])
@@ -1130,21 +1157,21 @@ model CodeRedeemLog {
 }
 
 model MemberRewardWalletEntry {
-  id           String          @id @default(cuid())
-  siteId       String          @map("site_id")
-  memberId     String          @map("member_id")
-  rewardType   String          @map("reward_type")
-  status       String          @default("available")
-  amount       Decimal         @default(0.00) @db.Decimal(18, 2)
-  label        String
-  payload      Json?
-  sourceType   String          @map("source_type")
-  sourceId     String          @map("source_id")
-  createdAt    DateTime        @default(now()) @map("created_at")
-  updatedAt    DateTime        @updatedAt @map("updated_at")
-  site         Site            @relation(fields: [siteId], references: [id])
-  member       User            @relation(fields: [memberId], references: [id])
-  redeemLogs   CodeRedeemLog[]
+  id         String          @id @default(cuid())
+  siteId     String          @map("site_id")
+  memberId   String          @map("member_id")
+  rewardType String          @map("reward_type")
+  status     String          @default("available")
+  amount     Decimal         @default(0.00) @db.Decimal(18, 2)
+  label      String
+  payload    Json?
+  sourceType String          @map("source_type")
+  sourceId   String          @map("source_id")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  site       Site            @relation(fields: [siteId], references: [id])
+  member     User            @relation(fields: [memberId], references: [id])
+  redeemLogs CodeRedeemLog[]
 
   @@unique([siteId, sourceType, sourceId])
   @@index([siteId])

@@ -54,6 +54,20 @@ const DEFAULTS = {
     amount: 5, // THB per day
     dailyLimit: 1,
   },
+  // Affiliate / referral. When a referred member makes a qualifying deposit
+  // (>= minDeposit), the referrer receives `bonusAmount` as credit or points,
+  // once per referred member. maxPerReferrer caps how many rewards one referrer
+  // can earn (0 = unlimited). Admin-editable from the "ระบบแนะนำเพื่อน" page.
+  referral: {
+    enabled: true,
+    name: "ระบบแนะนำเพื่อน",
+    bonusType: "credit", // credit | point
+    bonusAmount: 50, // reward to referrer when referred member qualifies
+    minDeposit: 100, // referred member must deposit >= this to trigger
+    maxPerReferrer: 0, // 0 = unlimited rewarded referrals per referrer
+    rules:
+      "📣 ชวนเพื่อนมาสมัคร รับโบนัสทันที!\nเพื่อนสมัครผ่านลิงก์ของคุณ และฝากเงินขั้นต่ำ 100 บาท\nคุณจะได้รับเครดิตฟรี 50 บาท ต่อเพื่อน 1 คน",
+  },
   // VIP tier system. Members are placed into a tier based on lifetime/monthly
   // deposit, turnover (play) and loss thresholds. Highest matched tier wins.
   ranking: {

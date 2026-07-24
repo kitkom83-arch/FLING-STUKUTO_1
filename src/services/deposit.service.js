@@ -127,6 +127,22 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       promoResult = null;
     }
 
+    // Reward the referrer if this deposit qualifies the referred member.
+    // Lazy require + fail-soft so referral never blocks a deposit approval.
+    let referralResult = null;
+    try {
+      const referralService = require("./referral.service");
+      referralResult = await referralService.awardOnQualifyingDeposit({
+        tx,
+        siteId: before.siteId,
+        referredUserId: before.userId,
+        depositAmount: before.amount,
+        req,
+      });
+    } catch (_e) {
+      referralResult = null;
+    }
+
     await logAdminAction({
       tx,
       admin,
@@ -134,12 +150,12 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       targetType: "deposit",
       targetId: id,
       before,
-      after: { deposit: after, ledger: movement.ledger, promotion: promoResult },
+      after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult },
       req,
       siteId: before.siteId,
     });
 
-    return { deposit: after, wallet: movement.wallet, ledger: movement.ledger, promotion: promoResult };
+    return { deposit: after, wallet: movement.wallet, ledger: movement.ledger, promotion: promoResult, referral: referralResult };
   });
 }
 

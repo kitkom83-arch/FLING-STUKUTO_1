@@ -1,0 +1,251 @@
+"use strict";
+
+const prisma = require("../config/prisma");
+const activityConfig = require("./activityConfig.service");
+const { toDecimal } = require("../utils/money");
+
+// Affiliate / referral system.
+// - Every member has a stable referral CODE derived from their user id.
+// - A new member can register with a referrer's code (once, immutable).
+// - When the referred member makes a qualifying deposit (>= minDeposit), the
+//   referrer is rewarded `bonusAmount` (credit or point), once per referred
+//   member, subject to maxPerReferrer. Everything is idempotent + atomic.
+
+const CODE_PREFIX = "REF";
+
+function referralCodeFor(userId) {
+  // Deterministic short code from the cuid tail (uppercased). Stable per user.
+  const tail = String(userId || "").replace(/[^a-zA-Z0-9]/g, "").slice(-8).toUpperCase();
+  return `${CODE_PREFIX}${tail}`;
+}
+
+async function getConfig(siteId) {
+  const row = await activityConfig.get(siteId, "referral");
+  const v = row.value || {};
+  return {
+    enabled: row.enabled !== false,
+    bonusType: v.bonusType === "point" ? "point" : "credit",
+    bonusAmount: Number(v.bonusAmount || 0),
+    minDeposit: Number(v.minDeposit || 0),
+    maxPerReferrer: Number(v.maxPerReferrer || 0),
+    rules: v.rules || "",
+    name: v.name || "ระบบแนะนำเพื่อน",
+  };
+}
+
+async function findUserByReferralCode(siteId, code) {
+  const clean = String(code || "").trim().toUpperCase();
+  if (!clean.startsWith(CODE_PREFIX)) return null;
+  const tail = clean.slice(CODE_PREFIX.length).toLowerCase();
+  if (!tail) return null;
+  // Match users whose id ends with the tail (cuid). Fetch candidates by suffix.
+  const users = await prisma.user.findMany({
+    where: { siteId },
+    select: { id: true },
+  });
+  const match = users.find((u) => referralCodeFor(u.id) === clean);
+  return match ? match.id : null;
+}
+
+// Called during registration when a new member supplies a referrer's code.
+// Creates a pending Referral row linking referrer -> referred. Idempotent:
+// a referred member can only be linked once, and cannot refer themselves.
+async function registerReferral({ siteId, referredUserId, code, tx = prisma }) {
+  const cfg = await getConfig(siteId);
+  if (!cfg.enabled) return null;
+  const referrerId = await findUserByReferralCode(siteId, code);
+  if (!referrerId) return null;
+  if (referrerId === referredUserId) return null;
+
+  const existing = await tx.referral.findUnique({ where: { referredId: referredUserId } });
+  if (existing) return existing;
+
+  return tx.referral.create({
+    data: {
+      siteId,
+      referrerId,
+      referredId: referredUserId,
+      status: "pending",
+      bonusType: cfg.bonusType,
+      bonusAmount: toDecimal(cfg.bonusAmount).toFixed(2),
+    },
+  });
+}
+
+// Hook called when a deposit is approved for the referred member. If the
+// deposit meets the config minDeposit and the referral is still pending, the
+// referrer is rewarded once. Runs inside the deposit approval transaction.
+async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmount, req = null }) {
+  const cfg = await getConfig(siteId);
+  if (!cfg.enabled || cfg.bonusAmount <= 0) return null;
+
+  const referral = await tx.referral.findUnique({ where: { referredId: referredUserId } });
+  if (!referral || referral.status === "rewarded") return null;
+
+  if (toDecimal(depositAmount).lt(toDecimal(cfg.minDeposit))) return null;
+
+  // Enforce maxPerReferrer cap (0 = unlimited).
+  if (cfg.maxPerReferrer > 0) {
+    const rewardedCount = await tx.referral.count({
+      where: { siteId, referrerId: referral.referrerId, status: "rewarded" },
+    });
+    if (rewardedCount >= cfg.maxPerReferrer) {
+      await tx.referral.update({
+        where: { id: referral.id },
+        data: { status: "qualified", qualifiedAt: new Date() },
+      });
+      return { rewarded: false, reason: "max_per_referrer_reached" };
+    }
+  }
+
+  // Pay the referrer.
+  if (cfg.bonusType === "point") {
+    // Add points directly inside the current transaction (point.service opens
+    // its own tx and requires an admin actor, so we can't reuse it here).
+    const referrer = await tx.user.findUnique({ where: { id: referral.referrerId } });
+    if (referrer) {
+      const before = toDecimal(referrer.points);
+      const delta = toDecimal(cfg.bonusAmount);
+      const after = before.plus(delta);
+      await tx.user.update({ where: { id: referral.referrerId }, data: { points: after } });
+      await tx.pointLedger.create({
+        data: {
+          userId: referral.referrerId,
+          siteId,
+          before,
+          amount: delta,
+          after,
+          reason: "referral_bonus",
+          referenceType: "referral",
+          referenceId: referral.id,
+          createdByType: "system",
+          createdById: null,
+        },
+      });
+    }
+  } else {
+    const walletService = require("./wallet.service");
+    await walletService.createWalletMovement({
+      tx,
+      userId: referral.referrerId,
+      siteId,
+      type: "commission",
+      amount: cfg.bonusAmount,
+      referenceType: "referral",
+      referenceId: referral.id,
+      createdByType: "system",
+      createdById: null,
+      note: `Referral bonus (referred ${referredUserId})`,
+    });
+  }
+
+  return tx.referral.update({
+    where: { id: referral.id },
+    data: {
+      status: "rewarded",
+      qualifiedAt: referral.qualifiedAt || new Date(),
+      rewardedAt: new Date(),
+      bonusType: cfg.bonusType,
+      bonusAmount: toDecimal(cfg.bonusAmount).toFixed(2),
+    },
+  });
+}
+
+function maskName(user) {
+  if (!user) return "-";
+  const base = user.username || user.phone || user.id || "";
+  const s = String(base);
+  if (s.length <= 4) return s;
+  return s.slice(0, 3) + "***" + s.slice(-2);
+}
+
+// Member-facing: my referral code/link, my invited members, total earned.
+async function getMyReferral({ siteId, userId, baseUrl = "" }) {
+  const cfg = await getConfig(siteId);
+  const code = referralCodeFor(userId);
+  const referrals = await prisma.referral.findMany({
+    where: { siteId, referrerId: userId },
+    include: { referred: { select: { id: true, username: true, phone: true, createdAt: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  const rewarded = referrals.filter((r) => r.status === "rewarded");
+  const totalEarned = rewarded.reduce((sum, r) => sum.plus(toDecimal(r.bonusAmount)), toDecimal(0));
+  return {
+    enabled: cfg.enabled,
+    name: cfg.name,
+    code,
+    link: baseUrl ? `${baseUrl}/member?ref=${code}` : `?ref=${code}`,
+    bonusType: cfg.bonusType,
+    bonusAmount: cfg.bonusAmount,
+    minDeposit: cfg.minDeposit,
+    rules: cfg.rules,
+    summary: {
+      invited: referrals.length,
+      rewarded: rewarded.length,
+      pending: referrals.filter((r) => r.status !== "rewarded").length,
+      totalEarned: totalEarned.toFixed(2),
+    },
+    invited: referrals.map((r) => ({
+      name: maskName(r.referred),
+      status: r.status,
+      bonusAmount: toDecimal(r.bonusAmount).toFixed(2),
+      bonusType: r.bonusType,
+      joinedAt: r.referred ? r.referred.createdAt : r.createdAt,
+      rewardedAt: r.rewardedAt,
+    })),
+  };
+}
+
+// Admin-facing: list all referrals with referrer + referred info + summary.
+async function listAdminReferrals({ siteId, query = {} }) {
+  const take = Math.min(Number(query.limit || 100), 200);
+  const where = { siteId };
+  if (query.status) where.status = String(query.status);
+  const [rows, counts] = await Promise.all([
+    prisma.referral.findMany({
+      where,
+      include: {
+        referrer: { select: { id: true, username: true, phone: true } },
+        referred: { select: { id: true, username: true, phone: true, createdAt: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take,
+    }),
+    prisma.referral.groupBy({ by: ["status"], where: { siteId }, _count: true }),
+  ]);
+  const byStatus = {};
+  let totalPaid = toDecimal(0);
+  for (const c of counts) byStatus[c.status] = c._count;
+  for (const r of rows) if (r.status === "rewarded") totalPaid = totalPaid.plus(toDecimal(r.bonusAmount));
+  return {
+    summary: {
+      total: rows.length,
+      pending: byStatus.pending || 0,
+      qualified: byStatus.qualified || 0,
+      rewarded: byStatus.rewarded || 0,
+      totalPaid: totalPaid.toFixed(2),
+    },
+    rows: rows.map((r) => ({
+      id: r.id,
+      referrer: { username: r.referrer && r.referrer.username, phone: r.referrer && r.referrer.phone },
+      referred: { username: r.referred && r.referred.username, phone: r.referred && r.referred.phone },
+      status: r.status,
+      bonusType: r.bonusType,
+      bonusAmount: toDecimal(r.bonusAmount).toFixed(2),
+      createdAt: r.createdAt,
+      qualifiedAt: r.qualifiedAt,
+      rewardedAt: r.rewardedAt,
+    })),
+  };
+}
+
+module.exports = {
+  referralCodeFor,
+  findUserByReferralCode,
+  getConfig,
+  registerReferral,
+  awardOnQualifyingDeposit,
+  getMyReferral,
+  listAdminReferrals,
+};

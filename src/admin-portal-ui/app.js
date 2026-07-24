@@ -12739,3 +12739,174 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2700);
 })();
+
+
+/* =====================================================================
+ * wireRealReferralConfig()
+ * Real "ระบบแนะนำเพื่อน" (service-referral) admin panel. Edits the referral
+ * config via /admin/activity-configs/referral (bonusType/bonusAmount/
+ * minDeposit/maxPerReferrer/rules/enabled) and lists all referrals from
+ * /admin/referrals with summary. Injected at top of the service-referral
+ * page (#referral-real-panel).
+ * ===================================================================== */
+(function wireRealReferralConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var BONUS_TYPES = [["credit","เครดิต"],["point","แต้ม/เพชร"]];
+  var STATUS_LABEL = { pending:"รอเงื่อนไข", qualified:"ครบเงื่อนไข", rewarded:"จ่ายแล้ว" };
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null };
+
+  function applyConfig(row){
+    var v = (row && row.value) || {};
+    state.enabled = row ? row.enabled !== false : true;
+    state.form = {
+      bonusType: v.bonusType === "point" ? "point" : "credit",
+      bonusAmount: v.bonusAmount != null ? String(v.bonusAmount) : "50",
+      minDeposit: v.minDeposit != null ? String(v.minDeposit) : "100",
+      maxPerReferrer: v.maxPerReferrer != null ? String(v.maxPerReferrer) : "0",
+      rules: v.rules || ""
+    };
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var cRes = await fetch(apiBase() + "/admin/activity-configs/referral", { headers: headers() });
+      var cJson = await cRes.json().catch(function(){ return null; });
+      if (!cRes.ok) throw new Error((cJson && (cJson.message || cJson.error)) || ("HTTP " + cRes.status));
+      applyConfig(cJson && cJson.data ? cJson.data : cJson);
+      var lRes = await fetch(apiBase() + "/admin/referrals?limit=100", { headers: headers() });
+      var lJson = await lRes.json().catch(function(){ return null; });
+      state.list = (lJson && lJson.data) ? lJson.data : lJson;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        enabled: state.enabled,
+        value: {
+          bonusType: state.form.bonusType,
+          bonusAmount: Number(state.form.bonusAmount || 0),
+          minDeposit: Number(state.form.minDeposit || 0),
+          maxPerReferrer: Number(state.form.maxPerReferrer || 0),
+          rules: state.form.rules
+        }
+      };
+      var res = await fetch(apiBase() + "/admin/activity-configs/referral", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      applyConfig(json && json.data ? json.data : json);
+      state.message = "บันทึกการตั้งค่าแนะนำเพื่อนสำเร็จ ✓";
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select>';
+  }
+  function inp(value, attr){ return '<input class="search-input" style="max-width:140px" type="number" value="' + esc(value) + '" ' + attr + ' ' + (state.busy?"disabled":"") + ' />'; }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
+    var body = rows.length ? rows.map(function(r){
+      var who = function(u){ return (u && (u.username || u.phone)) || "-"; };
+      return '<tr>'
+        + '<td style="padding:6px">' + esc(who(r.referrer)) + '</td>'
+        + '<td style="padding:6px">' + esc(who(r.referred)) + '</td>'
+        + '<td style="padding:6px">' + esc(STATUS_LABEL[r.status] || r.status) + '</td>'
+        + '<td style="padding:6px;text-align:right">' + money(r.bonusAmount) + '</td>'
+        + '<td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,10)) + '</small></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีการแนะนำเพื่อน</td></tr>';
+    return '<div style="display:flex;gap:16px;margin:8px 0;color:#8a94a6;font-size:12px;flex-wrap:wrap">'
+      + '<span>ทั้งหมด: <strong style="color:#e6eaf2">' + (s.total||0) + '</strong></span>'
+      + '<span>รอเงื่อนไข: <strong style="color:#fbbf24">' + (s.pending||0) + '</strong></span>'
+      + '<span>จ่ายแล้ว: <strong style="color:#4ade80">' + (s.rewarded||0) + '</strong></span>'
+      + '<span>จ่ายรวม: <strong style="color:#4ade80">฿' + money(s.totalPaid) + '</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ผู้แนะนำ','เพื่อนที่ถูกแนะนำ','สถานะ','โบนัส','วันที่'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
+    }
+    var f = state.form;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">ตั้งค่าโบนัส + ดูรายการจริง · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-referral-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-referral-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทโบนัส</span>' + sel(f.bonusType, BONUS_TYPES, 'data-referral-f="bonusType"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
+      + '</div>'
+      + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
+      + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
+      + '</section>';
+  }
+
+  function isReferralPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-referral" || location.hash.indexOf("service-referral") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("referral-real-panel");
+    if (!isReferralPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "referral-real-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isReferralPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-referral-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-referral-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-referral-toggle]")){ state.enabled = !state.enabled; render(); return; }
+    var nav = t.closest && t.closest('[data-page="service-referral"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-referral-f]");
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-referral-f]");
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2800);
+})();
