@@ -386,6 +386,12 @@ async function logs(req, res) {
   return success(res, await listAdminLogs({ ...req.query, siteId: req.siteId }));
 }
 
+// System/security audit trail (auto-deposit credits, rate-limit blocks, etc.)
+async function systemLogs(req, res) {
+  const { listSystemAuditLogs } = require("../services/systemAudit.service");
+  return success(res, await listSystemAuditLogs(req.query, req.siteId));
+}
+
 module.exports = {
   login,
   me,
@@ -404,4 +410,5 @@ module.exports = {
   reportWalletLedger,
   listPromotionConfigs,
   logs,
+  systemLogs,
 };

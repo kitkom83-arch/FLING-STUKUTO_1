@@ -90,6 +90,14 @@ async function creditMatched(deposit, transfer) {
     });
     let promotion = null;
     try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updated); } catch (_e) { promotion = null; }
+    try {
+      await require("./systemAudit.service").logSystemEvent({
+        tx, siteId: updated.siteId, userId: updated.userId,
+        category: "deposit", action: "auto_credit", status: "success", channel: "truemoney",
+        referenceType: "deposit", referenceId: updated.id, amount: updated.amount,
+        metadata: { transactionId: updated.transactionId, ref: transfer.reference, from: transfer.senderMobile || null, bonus: promotion && promotion.bonusAmount },
+      });
+    } catch (_e) { /* noop */ }
     return { deposit: updated, credited: true, status: "auto_approved", wallet: movement.wallet, ledger: movement.ledger, transfer, promotion };
   });
 }

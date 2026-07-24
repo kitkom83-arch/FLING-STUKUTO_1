@@ -151,6 +151,7 @@ router.delete(
   asyncHandler(adminPermissionController.deleteWorkScheduleOverride)
 );
 router.get("/logs", protectedSite, can("reports.view"), asyncHandler(adminController.logs));
+router.get("/system-logs", protectedSite, can("reports.view"), asyncHandler(adminController.systemLogs));
 router.get("/audit-logs", protectedSite, canAuditLogs, asyncHandler(adminAuditController.auditLogs));
 router.get("/audit-logs/summary", protectedSite, canAuditLogs, asyncHandler(adminAuditController.auditLogsSummary));
 router.get("/security-events", protectedSite, can("admin.security.view"), asyncHandler(adminAuditController.securityEvents));

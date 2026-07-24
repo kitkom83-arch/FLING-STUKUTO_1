@@ -168,6 +168,14 @@ async function creditFromTransfer(siteId, deposit, transfer) {
     });
     let promotion = null;
     try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updatedDep); } catch (_e) { promotion = null; }
+    try {
+      await require("./systemAudit.service").logSystemEvent({
+        tx, siteId: updatedDep.siteId, userId: updatedDep.userId,
+        category: "deposit", action: "auto_credit", status: "success", channel: "truemoney_webhook",
+        referenceType: "deposit", referenceId: updatedDep.id, amount: updatedDep.amount,
+        metadata: { transactionId: updatedDep.transactionId, ref: transfer.providerRef, from: transfer.senderMobile || null, bonus: promotion && promotion.bonusAmount },
+      });
+    } catch (_e) { /* noop */ }
     return { matched: true, credited: true, depositId: fresh.id, wallet: movement.wallet, ledger: movement.ledger, promotion };
   });
 }
@@ -265,6 +273,14 @@ async function redeemVoucher({ userId, siteId, voucherInput }) {
         rawPayload: { source: result.source, voucherHash: hash },
       },
     });
+    try {
+      await require("./systemAudit.service").logSystemEvent({
+        tx, siteId, userId,
+        category: "deposit", action: "auto_credit", status: "success", channel: "truemoney_gift",
+        referenceType: "deposit", referenceId: deposit.id, amount: amount.toFixed(2),
+        metadata: { transactionId: deposit.transactionId, voucher: hash.slice(0, 8), source: result.source },
+      });
+    } catch (_e) { /* noop */ }
     return { deposit, credited: true, status: "auto_approved", amount: amount.toFixed(2), wallet: movement.wallet, ledger: movement.ledger, source: result.source };
   });
 }

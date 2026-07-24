@@ -116,6 +116,14 @@ async function verifyAndCredit(siteId, chargeId) {
     });
     let promotion = null;
     try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updated); } catch (_e) { promotion = null; }
+    try {
+      await require("./systemAudit.service").logSystemEvent({
+        tx, siteId: updated.siteId, userId: updated.userId,
+        category: "deposit", action: "auto_credit", status: "success", channel: "omise_promptpay",
+        referenceType: "deposit", referenceId: updated.id, amount: updated.amount,
+        metadata: { transactionId: updated.transactionId, charge: chargeId, bonus: promotion && promotion.bonusAmount },
+      });
+    } catch (_e) { /* noop */ }
     return { ok: true, matched: true, credited: true, status: "auto_approved", deposit: updated, wallet: movement.wallet, ledger: movement.ledger, promotion };
   });
 }

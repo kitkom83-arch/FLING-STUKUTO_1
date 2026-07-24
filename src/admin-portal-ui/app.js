@@ -11359,3 +11359,106 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1800);
 })();
 
+/* =====================================================================
+ * wireSystemAuditPanel()
+ * Injects a "System / Security audit" panel at the top of the Admin Logs page.
+ * Surfaces the SystemAuditLog trail (auto-deposit credits + rate-limit blocks
+ * that have no admin actor) via GET /admin/system-logs, with category filter.
+ * ===================================================================== */
+(function wireSystemAuditPanel(){
+  "use strict";
+  function token(){ return sessionStorage.getItem("pg77_admin_token") || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = { rows:[], filter:"", loaded:false };
+  var CAT_LABEL = { deposit:"ฝาก", withdraw:"ถอน", security:"ความปลอดภัย", webhook:"เว็บฮุก", promotion:"โปรโมชั่น" };
+  var ACT_LABEL = { auto_credit:"เข้าเครดิตอัตโนมัติ", rate_limited:"จำกัดคำขอ (บล็อค)", reconcile:"ตรวจซ้ำ", bonus_granted:"ให้โบนัส" };
+
+  async function load(){
+    try {
+      var url = "/admin/system-logs?limit=80" + (state.filter ? "&category=" + encodeURIComponent(state.filter) : "");
+      var res = await fetch(url, { headers: headers() });
+      var payload = await res.json();
+      state.rows = (payload && payload.data) ? payload.data : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await load(); render(); }
+
+  function statusChip(s){
+    var map = { success:"#0f7b3d", blocked:"#b3261e", fail:"#b3261e", info:"#555" };
+    var bg = map[s] || "#555";
+    return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + bg + '">' + esc(s) + '</span>';
+  }
+
+  function rowsHtml(){
+    if (!state.rows.length) return '<div style="padding:16px;color:#8a94a6;text-align:center">ไม่มีบันทึกระบบ</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['เวลา','หมวด','การกระทำ','สถานะ','ช่องทาง','อ้างอิง','ยอด','IP'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.06)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>'
+      + state.rows.map(function(r){
+        return '<tr>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(String(r.createdAt||"").slice(0,19).replace("T"," ")) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(CAT_LABEL[r.category]||r.category) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(ACT_LABEL[r.action]||r.action) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + statusChip(r.status) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.channel||"-") + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><small>' + esc(r.referenceId||"-") + '</small></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.amount!=null?'฿'+esc(r.amount):"-") + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><small>' + esc(r.ip||"-") + '</small></td>'
+          + '</tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function filterBtn(cat, label){
+    var active = state.filter === cat;
+    return '<button data-sysaudit-filter="' + cat + '" style="padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);cursor:pointer;font-size:12px;margin-right:6px;background:' + (active?"#0b64d1":"transparent") + ';color:' + (active?"#fff":"#aab") + '">' + esc(label) + '</button>';
+  }
+
+  function panelHtml(){
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🛡️ บันทึกระบบ / ความปลอดภัย</h3><div class="meta">การเข้าเครดิตอัตโนมัติ และการบล็อคคำขอถี่เกิน (ไม่มีแอดมินเป็นผู้ทำ)</div></div>'
+      + '<button data-sysaudit-refresh style="padding:4px 10px;border-radius:6px;border:none;background:#555;color:#fff;cursor:pointer;font-size:12px">รีเฟรช</button></div>'
+      + '<div style="margin:10px 0">' + filterBtn("","ทั้งหมด") + filterBtn("deposit","ฝาก") + filterBtn("security","ความปลอดภัย") + filterBtn("webhook","เว็บฮุก") + '</div>'
+      + '<div style="overflow-x:auto">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isLogsPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "admin-logs" || location.hash.indexOf("admin-logs") >= 0;
+  }
+  function render(){
+    var existing = document.getElementById("sysaudit-panel");
+    if (!isLogsPage()) { if (existing) existing.remove(); return; }
+    var host = document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "sysaudit-panel"; host.insertBefore(existing, host.firstChild); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isLogsPage()) { render(); return; }
+    if (!token()) return;
+    await refresh();
+    state.loaded = true;
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-sysaudit-filter]");
+    if (f){ state.filter = f.getAttribute("data-sysaudit-filter"); load().then(render); return; }
+    if (t.closest && t.closest("[data-sysaudit-refresh]")){ refresh(); return; }
+    var nav = t.closest && t.closest('[data-page="admin-logs"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+
+  // Re-inject when the page changes via hash navigation or direct URL load.
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 1900);
+})();
+

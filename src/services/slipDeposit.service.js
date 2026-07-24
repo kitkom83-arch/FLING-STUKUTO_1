@@ -206,6 +206,15 @@ async function verifyAndCredit({ depositId, userId, siteId, slip = {} }) {
       promotion = await require("./promotion.service").applyDepositPromotion(tx, updated);
     } catch (_e) { promotion = null; }
 
+    try {
+      await require("./systemAudit.service").logSystemEvent({
+        tx, siteId: updated.siteId, userId: updated.userId,
+        category: "deposit", action: "auto_credit", status: "success", channel: "slip",
+        referenceType: "deposit", referenceId: updated.id, amount: updated.amount,
+        metadata: { transactionId: updated.transactionId, ref: result.reference || null, provider: result.source, bonus: promotion && promotion.bonusAmount },
+      });
+    } catch (_e) { /* audit must not break the flow */ }
+
     return {
       deposit: updated,
       credited: true,
