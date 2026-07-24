@@ -6,6 +6,20 @@ const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
 const turnoverService = require("./turnover.service");
 
+// Read admin-configured withdraw limits from SiteSetting.metadata.system.
+// { minWithdraw, maxWithdraw, withdrawPerDay } — 0/absent means "no limit".
+async function getSystemLimits(siteId) {
+  try {
+    const setting = await prisma.siteSetting.findUnique({ where: { siteId } });
+    const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+    const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+    return { minWithdraw: num(sys.minWithdraw), maxWithdraw: num(sys.maxWithdraw), withdrawPerDay: num(sys.withdrawPerDay) };
+  } catch (_e) {
+    return { minWithdraw: 0, maxWithdraw: 0, withdrawPerDay: 0 };
+  }
+}
+
 async function createWithdrawal(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
   const account = await prisma.userBankAccount.findFirst({
@@ -19,6 +33,40 @@ async function createWithdrawal(userId, siteId, data) {
 
   // Block withdrawals while the member still has unmet turnover requirements.
   await turnoverService.assertWithdrawAllowed(userId, siteId);
+
+  // Enforce admin-configured min/max amount + per-day count limits (server-side,
+  // so the frontend hints can't be bypassed).
+  const limits = await getSystemLimits(siteId);
+  const amountNum = Number(amount);
+  if (limits.minWithdraw > 0 && amountNum < limits.minWithdraw) {
+    const error = new Error(`ถอนขั้นต่ำ ${limits.minWithdraw.toFixed(2)} บาท`);
+    error.statusCode = 400;
+    throw error;
+  }
+  if (limits.maxWithdraw > 0 && amountNum > limits.maxWithdraw) {
+    const error = new Error(`ถอนสูงสุด ${limits.maxWithdraw.toFixed(2)} บาท`);
+    error.statusCode = 400;
+    throw error;
+  }
+  if (limits.withdrawPerDay > 0) {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    // Count today's withdrawals that are not rejected/cancelled (they still
+    // consume a daily slot while pending or approved/paid).
+    const todayCount = await prisma.withdrawTransaction.count({
+      where: {
+        userId,
+        siteId,
+        createdAt: { gte: startOfDay },
+        status: { notIn: ["rejected", "cancelled", "canceled"] },
+      },
+    });
+    if (todayCount >= limits.withdrawPerDay) {
+      const error = new Error(`ถอนได้สูงสุด ${limits.withdrawPerDay} ครั้งต่อวัน (วันนี้ถอนครบแล้ว)`);
+      error.statusCode = 400;
+      throw error;
+    }
+  }
 
   const wallet = await ensureWallet(userId, prisma, siteId);
   if (wallet.balance.lt(amount)) {

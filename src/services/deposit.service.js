@@ -5,8 +5,35 @@ const { createWalletMovement } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
 
+// Read admin-configured deposit limits from SiteSetting.metadata.system.
+// { minDeposit, maxDeposit } — 0/absent means "no limit".
+async function getDepositLimits(siteId) {
+  try {
+    const setting = await prisma.siteSetting.findUnique({ where: { siteId } });
+    const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+    const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+    return { minDeposit: num(sys.minDeposit), maxDeposit: num(sys.maxDeposit) };
+  } catch (_e) {
+    return { minDeposit: 0, maxDeposit: 0 };
+  }
+}
+
 async function createDeposit(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
+  // Enforce admin-configured deposit min/max (server-side, can't be bypassed).
+  const dlimits = await getDepositLimits(siteId);
+  const amtNum = Number(amount);
+  if (dlimits.minDeposit > 0 && amtNum < dlimits.minDeposit) {
+    const error = new Error(`ฝากขั้นต่ำ ${dlimits.minDeposit.toFixed(2)} บาท`);
+    error.statusCode = 400;
+    throw error;
+  }
+  if (dlimits.maxDeposit > 0 && amtNum > dlimits.maxDeposit) {
+    const error = new Error(`ฝากสูงสุด ${dlimits.maxDeposit.toFixed(2)} บาท`);
+    error.statusCode = 400;
+    throw error;
+  }
   if (data.bank_account_id) {
     const account = await prisma.userBankAccount.findFirst({
       where: { id: data.bank_account_id, userId, siteId },
