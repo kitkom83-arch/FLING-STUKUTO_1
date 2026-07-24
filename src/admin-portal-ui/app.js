@@ -10630,8 +10630,8 @@ function requireAdminLogin(){
 
   async function ensureLoaded(){
     if (!isBankPage()) { renderPanel(); return; }
-    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
+    if (!state.loaded && token()) { await loadConfig(); state.loaded = true; renderPanel(); }
   }
 
   document.addEventListener("click", function(event){
@@ -10653,6 +10653,7 @@ function requireAdminLogin(){
     }
   });
 
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 1400);
 })();
 
@@ -10824,8 +10825,8 @@ function requireAdminLogin(){
   }
   async function ensureLoaded(){
     if (!isBankPage()) { renderPanel(); return; }
-    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
+    if (!state.loaded && token()) { await loadConfig(); state.loaded = true; renderPanel(); }
   }
   document.addEventListener("click", function(event){
     var t = event.target;
@@ -10843,6 +10844,7 @@ function requireAdminLogin(){
     if (f){ var key = f.getAttribute("data-tmnprov"); if (key === "secret") state.secretInput = f.value || ""; else state.form[key] = f.value || ""; }
   });
 
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 1500);
 })();
 
@@ -10994,8 +10996,8 @@ function requireAdminLogin(){
   }
   async function ensureLoaded(){
     if (!isBankPage()) { renderPanel(); return; }
-    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
+    if (!state.loaded && token()) { await loadConfig(); state.loaded = true; renderPanel(); }
   }
   document.addEventListener("click", function(event){
     var t = event.target;
@@ -11011,6 +11013,7 @@ function requireAdminLogin(){
     var f = event.target.closest && event.target.closest("[data-tmnwh]");
     if (f){ var key = f.getAttribute("data-tmnwh"); if (key === "secret") state.secretInput = f.value || ""; else state.form[key] = f.value || ""; }
   });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 1600);
 })();
 
@@ -11157,8 +11160,8 @@ function requireAdminLogin(){
   }
   async function ensureLoaded(){
     if (!isBankPage()) { renderPanel(); return; }
-    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
     renderPanel();
+    if (!state.loaded && token()) { await loadConfig(); state.loaded = true; renderPanel(); }
   }
   document.addEventListener("click", function(event){
     var t = event.target;
@@ -11174,6 +11177,7 @@ function requireAdminLogin(){
     var f = event.target.closest && event.target.closest("[data-omise]");
     if (f){ var key = f.getAttribute("data-omise"); if (key === "secret") state.secretInput = f.value || ""; else state.form[key] = f.value || ""; }
   });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 1700);
 })();
 
