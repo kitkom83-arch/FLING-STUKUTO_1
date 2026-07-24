@@ -15103,3 +15103,110 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
+
+/* =====================================================================
+ * wireRealReviewWithdraw()
+ * Real "ตรวจรายการถอน" (ledger-review-withdraw). Withdraw-focused review queue:
+ * pending (approve/reject) + approved-awaiting-payment (mark paid). Shows the
+ * member's destination bank account. Panel #reviewwd-panel.
+ * Endpoints: GET /admin/withdrawals?status=pending|approved; POST
+ * /admin/withdrawals/:id/approve|reject|mark-paid.
+ * ===================================================================== */
+(function wireRealReviewWithdraw(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ var d = (p && p.data != null) ? p.data : p; return Array.isArray(d) ? d : ((d && (d.rows || d.items)) || []); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function bankOf(b){ if (!b) return "-"; return esc((b.bankCode||"") + " " + (b.accountNumber||"") + (b.accountName?(" ("+b.accountName+")"):"")); }
+  function STc(s){ var m = { pending:["#fbbf24","รอตรวจ"], approved:["#60a5fa","อนุมัติ (รอจ่าย)"], paid:["#4ade80","จ่ายแล้ว"] }; return m[s] || ["#aab", s||"-"]; }
+
+  var state = { loaded:false, busy:false, message:"", pending:null, approved:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var p1 = await fetch(apiBase() + "/admin/withdrawals?status=pending&limit=100", { headers: headers() });
+      state.pending = unwrap(await p1.json().catch(function(){ return null; }));
+      var p2 = await fetch(apiBase() + "/admin/withdrawals?status=approved&limit=100", { headers: headers() });
+      state.approved = unwrap(await p2.json().catch(function(){ return null; }));
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function act(id, action){
+    if (!token() || state.busy || !id) return;
+    var body = {};
+    if (action === "reject"){
+      var reason = (typeof window !== "undefined" && window.prompt) ? window.prompt("เหตุผลที่ปฏิเสธ:") : "ปฏิเสธโดยแอดมิน";
+      if (reason == null) return;
+      if (!String(reason).trim()){ state.message = "ต้องระบุเหตุผลการปฏิเสธ"; render(); return; }
+      body.reject_reason = String(reason);
+    } else {
+      var label = action === "mark-paid" ? "ยืนยันว่าจ่ายเงินแล้ว?" : "อนุมัติรายการถอนนี้?";
+      if (typeof window !== "undefined" && window.confirm && !window.confirm(label)) return;
+    }
+    state.busy = true; state.message = "กำลังทำรายการ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/withdrawals/" + encodeURIComponent(id) + "/" + action, { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.loaded = false; state.message = (action === "approve" ? "อนุมัติแล้ว ✓" : action === "mark-paid" ? "ทำเครื่องหมายจ่ายแล้ว ✓" : "ปฏิเสธแล้ว ✓"); await load(); return;
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function tableBlock(title, rows, actions){
+    var list = Array.isArray(rows) ? rows : [];
+    var body = list.length ? list.map(function(r){
+      var st = STc(r.status);
+      var btns = actions.map(function(a){ return '<button class="btn ' + a.cls + ' btn-small" data-rwd="' + esc(r.id) + ':' + a.act + '">' + a.label + '</button>'; }).join(" ");
+      return '<tr>'
+        + '<td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td>'
+        + '<td style="padding:6px">' + esc(nameOf(r.user)) + '</td>'
+        + '<td style="padding:6px;text-align:right">' + money(r.amount) + '</td>'
+        + '<td style="padding:6px"><small>' + bankOf(r.userBankAccount) + '</small></td>'
+        + '<td style="padding:6px"><span style="color:' + st[0] + '">' + esc(st[1]) + '</span></td>'
+        + '<td style="padding:6px;white-space:nowrap">' + btns + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ไม่มีรายการ</td></tr>';
+    return '<div style="margin-bottom:16px"><h4 style="margin:0 0 6px">' + esc(title) + ' <span style="color:#fbbf24">(' + list.length + ')</span></h4>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['เวลา','สมาชิก','ยอด','บัญชีปลายทาง','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🔎 ตรวจรายการถอน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var pendActs = [{cls:"btn-green",act:"approve",label:"อนุมัติ"},{cls:"btn-danger",act:"reject",label:"ปฏิเสธ"}];
+    var apprActs = [{cls:"btn-green",act:"mark-paid",label:"จ่ายแล้ว"},{cls:"btn-danger",act:"reject",label:"ปฏิเสธ"}];
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🔎 ตรวจรายการถอน (จาก Admin API)</h3><div class="meta">ถอนรอตรวจ → อนุมัติ/ปฏิเสธ · อนุมัติแล้ว → ทำเครื่องหมายจ่ายแล้ว</div></div><button class="btn btn-ghost btn-small" data-rwd-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + tableBlock("⏳ รอตรวจสอบ", state.pending, pendActs)
+      + tableBlock("💸 อนุมัติแล้ว (รอจ่าย)", state.approved, apprActs)
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "ledger-review-withdraw" || location.hash.indexOf("ledger-review-withdraw") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("reviewwd-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "reviewwd-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rwd-refresh]")){ state.loaded=false; load(); return; }
+    var b = t.closest && t.closest("[data-rwd]");
+    if (b){ var p = b.getAttribute("data-rwd").split(":"); act(p[0], p[1]); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-review-withdraw"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
