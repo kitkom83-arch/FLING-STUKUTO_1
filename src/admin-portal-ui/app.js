@@ -137,7 +137,7 @@ function getPageMeta(pageId){const match=findPageById(pageId);return {title:matc
 function findPageById(pageId){for(const item of menuConfig){if(item.id===pageId)return item;if(Array.isArray(item.children)){const found=item.children.find((child)=>child.id===pageId);if(found)return found;}}return null;}
 function getParentMenu(pageId){for(const item of menuConfig){if(Array.isArray(item.children)&&item.children.some((child)=>child.id===pageId))return item.id;}return '';}
 function renderSidebar(){dom.sidebar.innerHTML=`<div class="sidebar-brand"><div class="brand-mark"><img class="sidebar-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /></div><div class="brand-copy"><strong>${BRAND_NAME}</strong><span>Static mock system</span></div></div><div class="menu-group">${menuConfig.map(renderMenuItem).join('')}</div>`;}
-function renderMenuItem(item){const children=Array.isArray(item&&item.children)?item.children:[];if(!children.length){return `<button class="menu-item ${appState.currentPage===item.id?'active':''}" data-page="${item.id}"><span>${item.label}</span></button>`;}const open=item.id===getParentMenu(appState.currentPage);const defaultChild=item.id==='settings'?'settings-line':item.id==='bank'?'bank':safeText((children[0]&&children[0].id)||item.id,item.id);return `<div class="menu-block"><button class="menu-item ${open?'active':''}" data-page="${defaultChild}"><span>${item.label}</span><span class="menu-caret">${open?'−':'+'}</span></button><div class="submenu ${open?'open':''}">${children.map((child)=>`<button class="submenu-item ${appState.currentPage===child.id?'active':''}" data-page="${child.id}">${child.label}</button>`).join('')}</div></div>`;}
+function renderMenuItem(item){const children=Array.isArray(item&&item.children)?item.children:[];if(!children.length){return `<button class="menu-item ${appState.currentPage===item.id?'active':''}" data-page="${item.id}"><span>${item.label}</span></button>`;}const open=item.id===getParentMenu(appState.currentPage);const defaultChild=item.id==='settings'?'settings-web-alert':item.id==='bank'?'bank':safeText((children[0]&&children[0].id)||item.id,item.id);return `<div class="menu-block"><button class="menu-item ${open?'active':''}" data-page="${defaultChild}"><span>${item.label}</span><span class="menu-caret">${open?'−':'+'}</span></button><div class="submenu ${open?'open':''}">${children.map((child)=>`<button class="submenu-item ${appState.currentPage===child.id?'active':''}" data-page="${child.id}">${child.label}</button>`).join('')}</div></div>`;}
 function renderTopbar(){const meta=getPageMeta(appState.currentPage);dom.topbar.innerHTML=`<div><h1>${meta.title}</h1><p>${meta.description}</p></div><div class="topbar-actions"><div class="topbar-brand"><img class="system-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /><span>${BRAND_NAME}</span></div></div>`;}
 appState.pageRenderState={isRendering:false,currentKey:''};
 function renderPage(){
@@ -7843,7 +7843,7 @@ pageRenderers['bank']=renderBankPage;
       return `<button class="menu-item ${current===item.id?'active':''}" data-page="${item.id}"><span>${safeText(item.label,'-')}</span></button>`;
     }
     const open=item.id===getParentMenu(current);
-    const defaultChild=item.id==='settings'?'settings-line':safeText((children[0]&&children[0].id)||item.id,item.id);
+    const defaultChild=item.id==='settings'?'settings-web-alert':safeText((children[0]&&children[0].id)||item.id,item.id);
     return `<div class="menu-block"><button class="menu-item ${open?'active':''}" data-page="${defaultChild}"><span>${safeText(item.label,'-')}</span><span class="menu-caret">${open?'−':'+'}</span></button><div class="submenu ${open?'open':''}">${children.map((child)=>`<button class="submenu-item ${current===child.id?'active':''}" data-page="${child.id}">${safeText(child.label,'-')}</button>`).join('')}</div></div>`;
   };
 
@@ -16246,8 +16246,9 @@ function requireAdminLogin(){
     "service-referral", "service-ranking", "service-checkin", "service-wheel", "service-sms",
     "service-rewards", "service-coupon", "service-article", "service-shop", "service-lootbox",
     "service-tournament",
-    // settings (real panels)
-    "settings-web-alert", "settings-games", "settings-promo", "settings-register",
+    // settings (real panels). NOTE: settings-games intentionally NOT hidden -
+    // keep its mock UI visible as a design reference for a future real build.
+    "settings-web-alert", "settings-promo", "settings-register",
     "settings-loss", "settings-commission",
   ];
   // Pure-mock pages needing external APIs -> remove from nav entirely.
