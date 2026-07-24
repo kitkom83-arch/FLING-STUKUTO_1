@@ -14680,6 +14680,213 @@ function requireAdminLogin(){
 })();
 
 /* =====================================================================
+ * wireRealDepositBankAccounts()
+ * Real "จัดการบัญชี" (bank-account-management) admin panel. Manage the site's
+ * RECEIVING bank accounts (SiteBankAccount) that members transfer deposits to.
+ * Add/edit/enable/disable + toggle "แสดงหน้าเว็บ" (metadata.showOnWebsite).
+ * Only accounts with status active + showOnWebsite appear on the member deposit
+ * page (GET /site/deposit-config .bankAccounts). Backed by
+ * /admin/sites/:id/bank-accounts. Panel #depbank-panel injected at top of page.
+ * ===================================================================== */
+(function wireRealDepositBankAccounts(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+
+  // Common Thai bank codes for the picker.
+  var BANKS = [
+    ["KBANK","กสิกรไทย"],["SCB","ไทยพาณิชย์"],["BBL","กรุงเทพ"],["KTB","กรุงไทย"],
+    ["BAY","กรุงศรีอยุธยา"],["TTB","ทหารไทยธนชาต"],["GSB","ออมสิน"],["BAAC","ธ.ก.ส."],
+    ["UOB","ยูโอบี"],["CIMB","ซีไอเอ็มบี"],["KKP","เกียรตินาคินภัทร"],["TISCO","ทิสโก้"],
+    ["LHB","แลนด์ แอนด์ เฮ้าส์"],["TRUEWALLET","ทรูวอลเล็ท"]
+  ];
+  function bankNameFor(code){ for (var i=0;i<BANKS.length;i++){ if (BANKS[i][0]===code) return BANKS[i][1]; } return code; }
+
+  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true }; }
+  var state = { loaded:false, busy:false, message:"", siteId:"", list:[], form:blankForm() };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      // Resolve current site id.
+      if (!state.siteId){
+        var cfgRes = await fetch(apiBase() + "/admin/sites/current/config", { headers: headers() });
+        var cfg = unwrap(await cfgRes.json().catch(function(){ return null; }));
+        state.siteId = (cfg && cfg.id) || "";
+      }
+      if (!state.siteId){ throw new Error("ไม่พบ site id"); }
+      var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.list = unwrap(json) || []; state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดบัญชีไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    var f = state.form;
+    if (!String(f.accountName || "").trim()){ state.message = "กรุณากรอกชื่อบัญชี"; render(); return; }
+    if (!String(f.accountNumber || "").trim()){ state.message = "กรุณากรอกเลขบัญชี"; render(); return; }
+    if (!state.siteId){ state.message = "ไม่พบ site id"; render(); return; }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        type: f.type || "deposit",
+        bankCode: f.bankCode,
+        bankName: bankNameFor(f.bankCode),
+        accountName: f.accountName,
+        accountNumber: String(f.accountNumber).replace(/\s+/g,""),
+        phone: f.phone || null,
+        status: "active",
+        showOnWebsite: f.showOnWebsite !== false,
+      };
+      var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.form = blankForm(); state.message = "เพิ่มบัญชีรับฝากสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function patch(id, body, okMsg){
+    if (!token() || state.busy || !id || !state.siteId) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts/" + encodeURIComponent(id), { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = okMsg || "อัปเดตแล้ว"; await load(); return;
+    }catch(e){ state.message = "อัปเดตไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function metaOf(r){ return (r && r.metadata && typeof r.metadata === "object") ? r.metadata : {}; }
+  function toggleWeb(r){ var show = metaOf(r).showOnWebsite === true; patch(r.id, { showOnWebsite: !show }, !show ? "เปิดแสดงหน้าเว็บแล้ว ✓" : "ปิดแสดงหน้าเว็บแล้ว"); }
+  function toggleStatus(r){ var active = r.status === "active"; patch(r.id, { status: active ? "disabled" : "active" }, active ? "ปิดใช้งานบัญชีแล้ว" : "เปิดใช้งานบัญชีแล้ว ✓"); }
+
+  async function del(id){
+    if (!token() || state.busy || !id || !state.siteId) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบบัญชีรับฝากนี้?")) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ลบบัญชีแล้ว"; await load(); return;
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function formHtml(){
+    var f = state.form;
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<h4 style="margin:0 0 10px">➕ เพิ่มบัญชีรับฝากใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร</span><select class="select" data-db-f="bankCode" ' + (state.busy?"disabled":"") + '>' + BANKS.map(function(b){ return '<option value="' + esc(b[0]) + '" ' + (f.bankCode===b[0]?"selected":"") + '>' + esc(b[1]) + ' (' + esc(b[0]) + ')</option>'; }).join("") + '</select></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountName" value="' + esc(f.accountName) + '" placeholder="เช่น บจก. พีจี77" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เลขบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountNumber" value="' + esc(f.accountNumber) + '" placeholder="เช่น 1234567890" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เบอร์โทร (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="phone" value="' + esc(f.phone) + '" placeholder="0800000000" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:flex;align-items:center;gap:8px;margin-top:20px"><input type="checkbox" data-db-f="showOnWebsite" ' + (f.showOnWebsite!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">แสดงบนหน้าเว็บ (ให้สมาชิกเห็นตอนฝาก)</span></label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-db-save ' + (state.busy?"disabled":"") + '>💾 เพิ่มบัญชี</button><button class="btn btn-ghost" data-db-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
+      + '</div>';
+  }
+
+  function listHtml(){
+    var rows = state.list || [];
+    var body = rows.length ? rows.map(function(r){
+      var meta = metaOf(r);
+      var show = meta.showOnWebsite === true;
+      var active = r.status === "active";
+      return '<tr' + (active?"":' style="opacity:.5"') + '>'
+        + '<td style="padding:6px">' + esc(r.bankName || r.bankCode || "-") + '</td>'
+        + '<td style="padding:6px">' + esc(r.accountName || "-") + '</td>'
+        + '<td style="padding:6px;font-family:monospace">' + esc(r.accountNumber || "-") + '</td>'
+        + '<td style="padding:6px"><span style="color:' + (active?"#4ade80":"#f87171") + '">' + (active?"เปิดใช้งาน":"ปิด") + '</span></td>'
+        + '<td style="padding:6px"><span style="color:' + (show?"#4ade80":"#8a94a6") + '">' + (show?"✓ แสดง":"— ซ่อน") + '</span></td>'
+        + '<td style="padding:6px;white-space:nowrap">'
+        + '<button class="btn btn-small ' + (show?"btn-ghost":"btn-blue") + '" data-db-web="' + esc(r.id) + '">' + (show?"ซ่อน":"แสดงหน้าเว็บ") + '</button> '
+        + '<button class="btn btn-small btn-ghost" data-db-status="' + esc(r.id) + '">' + (active?"ปิดใช้งาน":"เปิดใช้งาน") + '</button> '
+        + '<button class="btn btn-small btn-danger" data-db-del="' + esc(r.id) + '">ลบ</button>'
+        + '</td></tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีบัญชีรับฝาก กดเพิ่มด้านบน</td></tr>';
+    var shown = rows.filter(function(r){ return r.status === "active" && metaOf(r).showOnWebsite === true; }).length;
+    return '<div style="margin:8px 0;color:#8a94a6;font-size:13px">บัญชีที่แสดงบนหน้าฝากของสมาชิก: <strong style="color:' + (shown?"#4ade80":"#f87171") + '">' + shown + '</strong> บัญชี</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ธนาคาร','ชื่อบัญชี','เลขบัญชี','สถานะ','หน้าเว็บ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🏦 บัญชีรับฝาก (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการบัญชีรับฝาก</div></section>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🏦 บัญชีรับฝาก (จาก Admin API)</h3><div class="meta">บัญชีที่ติ๊ก "แสดงหน้าเว็บ" + เปิดใช้งาน จะโชว์ให้สมาชิกตอนฝากเงิน</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-db-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + formHtml()
+      + listHtml()
+      + '</section>';
+  }
+
+  function isPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "bank-account-management" || cp === "bank-manage-accounts" || location.hash.indexOf("bank-account-management") >= 0 || location.hash.indexOf("bank-manage-accounts") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("depbank-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "depbank-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-db-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-db-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-db-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    var w = t.closest && t.closest("[data-db-web]");
+    if (w){ var rw = (state.list||[]).find(function(x){ return x.id === w.getAttribute("data-db-web"); }); if (rw) toggleWeb(rw); return; }
+    var st = t.closest && t.closest("[data-db-status]");
+    if (st){ var rs = (state.list||[]).find(function(x){ return x.id === st.getAttribute("data-db-status"); }); if (rs) toggleStatus(rs); return; }
+    var dl = t.closest && t.closest("[data-db-del]");
+    if (dl){ del(dl.getAttribute("data-db-del")); return; }
+    var nav = t.closest && (t.closest('[data-page="bank-account-management"]') || t.closest('[data-page="bank-manage-accounts"]'));
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-db-f]");
+    if (f){ var k = f.getAttribute("data-db-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-db-f]");
+    if (f){ var k = f.getAttribute("data-db-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (isPage() && !document.getElementById("depbank-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1500);
+  setTimeout(ensureLoaded, 3000);
+})();
+
+/* =====================================================================
  * wireRealReferralReport()
  * Real "แนะนำเพื่อน" report (report-referrals). Shows referral counts
  * (total/pending/qualified/rewarded), total paid, and a per-referral table.
