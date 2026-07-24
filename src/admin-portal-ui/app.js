@@ -15731,7 +15731,7 @@ function requireAdminLogin(){
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
 
-  var state = { loaded:false, busy:false, message:"", siteId:"", tab:"theme", form:{ siteName:"", announcement:"", primaryColor:"#ff5aa5", secondaryColor:"", backgroundColor:"", logoUrl:"", iosUrl:"", androidUrl:"", lineUrl:"", telegramUrl:"", csUrl:"", seoTitle:"", seoDesc:"", seoKeywords:"" }, banners:[] };
+  var state = { loaded:false, busy:false, message:"", siteId:"", tab:"theme", form:{ siteName:"", announcement:"", primaryColor:"#ff5aa5", secondaryColor:"", backgroundColor:"", logoUrl:"", iosUrl:"", androidUrl:"", lineUrl:"", telegramUrl:"", csUrl:"", seoTitle:"", seoDesc:"", seoKeywords:"" }, banners:[], menus:[], music:[] };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -15765,6 +15765,8 @@ function requireAdminLogin(){
         _metadata: meta,
       };
       state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
+      state.menus = Array.isArray(meta.menus) ? meta.menus.map(function(m,i){ return { id:m.id||(i+1), name:m.name||"", imageUrl:m.imageUrl||"", linkUrl:m.linkUrl||"", detail:m.detail||"", enabled:m.enabled!==false }; }) : [];
+      state.music = Array.isArray(meta.music) ? meta.music.map(function(s,i){ return { id:s.id||(i+1), name:s.name||"", youtubeId:s.youtubeId||"", youtubeUrl:s.youtubeUrl||"", startTime:s.startTime||0, enabled:s.enabled!==false }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -15780,6 +15782,8 @@ function requireAdminLogin(){
       meta.download = { ios: String(f.iosUrl || "").trim(), android: String(f.androidUrl || "").trim() };
       meta.seo = { title: String(f.seoTitle||"").trim(), description: String(f.seoDesc||"").trim(), keywords: String(f.seoKeywords||"").trim() };
       meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
+      meta.menus = state.menus.map(function(m,i){ return { id: m.id || (i+1), name: String(m.name||"").trim(), imageUrl: String(m.imageUrl||"").trim(), linkUrl: String(m.linkUrl||"").trim(), detail: String(m.detail||"").trim(), enabled: m.enabled !== false }; });
+      meta.music = state.music.map(function(s,i){ return { id: s.id || (i+1), name: String(s.name||"").trim(), youtubeId: String(s.youtubeId||"").trim(), youtubeUrl: String(s.youtubeUrl||"").trim(), startTime: Number(s.startTime)||0, enabled: s.enabled !== false }; });
       // 1) settings (announcement + contact + metadata)
       var r1 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify({ announcement: f.announcement, lineUrl: f.lineUrl, telegramUrl: f.telegramUrl, customerServiceUrl: f.csUrl, metadata: meta }) });
       var j1 = await r1.json().catch(function(){ return null; });
@@ -15796,6 +15800,10 @@ function requireAdminLogin(){
 
   function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", linkUrl:"", enabled:true }); render(); }
   function delBanner(idx){ state.banners.splice(idx, 1); render(); }
+  function addMenu(){ var maxId = state.menus.reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0); state.menus.push({ id: maxId+1, name:"", imageUrl:"", linkUrl:"", detail:"", enabled:true }); render(); }
+  function delMenu(idx){ state.menus.splice(idx, 1); render(); }
+  function addSong(){ var maxId = state.music.reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0); state.music.push({ id: maxId+1, name:"", youtubeId:"", youtubeUrl:"", startTime:0, enabled:true }); render(); }
+  function delSong(idx){ state.music.splice(idx, 1); render(); }
 
   // Upload an image file (base64 data URL) to /admin/uploads/image, then call
   // onDone(url) with the served path (e.g. /uploads/logo-....png).
@@ -15890,12 +15898,46 @@ function requireAdminLogin(){
     return body + '<div style="margin-top:8px"><button class="btn btn-blue btn-small" data-ss-badd ' + (state.busy?"disabled":"") + '>+ เพิ่มแบนเนอร์</button></div>';
   }
 
+  function menusTabHtml(){
+    var body = state.menus.length ? state.menus.map(function(m, i){
+      return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-ss-m="' + i + ':enabled" ' + (m.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้เมนูนี้</label><button class="btn btn-danger btn-small" data-ss-mdel="' + i + '">ลบ</button></div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเมนู</span><input class="search-input" style="width:100%" data-ss-m="' + i + ':name" value="' + esc(m.name) + '" placeholder="เช่น โปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก</span><input class="search-input" style="width:100%" data-ss-m="' + i + ':linkUrl" value="' + esc(m.linkUrl) + '" placeholder="https://... หรือ #hash" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปเมนู</span>'
+        + '<div style="display:flex;gap:8px;align-items:center">'
+        + (m.imageUrl ? '<img src="' + esc(m.imageUrl) + '" alt="menu" style="width:44px;height:44px;object-fit:cover;border-radius:8px;background:#fff" />' : '')
+        + '<input class="search-input" style="flex:1" data-ss-m="' + i + ':imageUrl" value="' + esc(m.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
+        + '<button class="btn btn-blue btn-small" data-ss-mupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รายละเอียด</span><input class="search-input" style="width:100%" data-ss-m="' + i + ':detail" value="' + esc(m.detail) + '" placeholder="คำอธิบายสั้นๆ" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '</div></div>';
+    }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีเมนู กด "+ เพิ่มเมนู"</div>';
+    return body + '<div style="margin-top:8px"><button class="btn btn-blue btn-small" data-ss-madd ' + (state.busy?"disabled":"") + '>+ เพิ่มเมนู</button></div>';
+  }
+
+  function musicTabHtml(){
+    var body = state.music.length ? state.music.map(function(s, i){
+      return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-ss-s="' + i + ':enabled" ' + (s.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดเล่นเพลงนี้</label><button class="btn btn-danger btn-small" data-ss-sdel="' + i + '">ลบ</button></div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเพลง</span><input class="search-input" style="width:100%" data-ss-s="' + i + ':name" value="' + esc(s.name) + '" placeholder="ชื่อเพลง" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">YouTube ID</span><input class="search-input" style="width:100%" data-ss-s="' + i + ':youtubeId" value="' + esc(s.youtubeId) + '" placeholder="เช่น dQw4w9WgXcQ" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">YouTube URL</span><input class="search-input" style="width:100%" data-ss-s="' + i + ':youtubeUrl" value="' + esc(s.youtubeUrl) + '" placeholder="https://youtube.com/watch?v=..." ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เริ่มเล่นที่ (วินาที)</span><input class="search-input" style="width:100%" type="number" min="0" data-ss-s="' + i + ':startTime" value="' + esc(s.startTime) + '" placeholder="0" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '</div></div>';
+    }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีเพลง กด "+ เพิ่มเพลง"</div>';
+    return '<div style="color:#8a94a6;font-size:12px;margin-bottom:10px">🎵 เพลงพื้นหลังหน้าสมาชิก (เล่นเพลงแรกที่เปิดใช้งาน)</div>' + body + '<div style="margin-top:8px"><button class="btn btn-blue btn-small" data-ss-sadd ' + (state.busy?"disabled":"") + '>+ เพิ่มเพลง</button></div>';
+  }
+
   function tabBody(){
     switch(state.tab){
       case "downloads": return downloadsTabHtml();
       case "contact": return contactTabHtml();
       case "seo": return seoTabHtml();
       case "banners": return bannersTabHtml();
+      case "menus": return menusTabHtml();
+      case "music": return musicTabHtml();
       default: return themeTabHtml();
     }
   }
@@ -15905,7 +15947,7 @@ function requireAdminLogin(){
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ (จาก Admin API)</h3><div class="meta">ธีม · แบนเนอร์ · ติดต่อ · ดาวน์โหลด · SEO (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-ss-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">' + tabBtn("theme","🎨 ธีม") + tabBtn("banners","🖼️ แบนเนอร์") + tabBtn("contact","💬 ติดต่อ") + tabBtn("downloads","📱 ดาวน์โหลด") + tabBtn("seo","🔍 SEO") + '</div>'
+      + '<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">' + tabBtn("theme","🎨 ธีม") + tabBtn("banners","🖼️ แบนเนอร์") + tabBtn("menus","🧭 เมนูหน้าเว็บ") + tabBtn("music","🎵 เพลง") + tabBtn("contact","💬 ติดต่อ") + tabBtn("downloads","📱 ดาวน์โหลด") + tabBtn("seo","🔍 SEO") + '</div>'
       + tabBody()
       + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ss-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าเว็บไซต์</button></div>'
       + '</section>';
@@ -15925,22 +15967,34 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-ss-badd]")){ addBanner(); return; }
     var bd = t.closest && t.closest("[data-ss-bdel]");
     if (bd){ delBanner(Number(bd.getAttribute("data-ss-bdel"))); return; }
+    if (t.closest && t.closest("[data-ss-madd]")){ addMenu(); return; }
+    var md = t.closest && t.closest("[data-ss-mdel]");
+    if (md){ delMenu(Number(md.getAttribute("data-ss-mdel"))); return; }
+    if (t.closest && t.closest("[data-ss-sadd]")){ addSong(); return; }
+    var sd = t.closest && t.closest("[data-ss-sdel]");
+    if (sd){ delSong(Number(sd.getAttribute("data-ss-sdel"))); return; }
     var up = t.closest && t.closest("[data-ss-upload]");
     if (up){ var kind = up.getAttribute("data-ss-upload"); pickAndUpload(kind, function(url){ if (kind === "logo") state.form.logoUrl = url; }); return; }
     var bup = t.closest && t.closest("[data-ss-bupload]");
     if (bup){ var bidx = Number(bup.getAttribute("data-ss-bupload")); pickAndUpload("banner", function(url){ if (state.banners[bidx]) state.banners[bidx].imageUrl = url; }); return; }
+    var mup = t.closest && t.closest("[data-ss-mupload]");
+    if (mup){ var midx = Number(mup.getAttribute("data-ss-mupload")); pickAndUpload("menu", function(url){ if (state.menus[midx]) state.menus[midx].imageUrl = url; }); return; }
     var nav = t.closest && t.closest('[data-page="settings-website"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
   document.addEventListener("input", function(event){
     var t = event.target;
     var f = t.closest && t.closest("[data-ss-f]"); if (f){ state.form[f.getAttribute("data-ss-f")] = f.value; return; }
-    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = b.value; } }
+    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = b.value; } return; }
+    var m = t.closest && t.closest("[data-ss-m]"); if (m){ var pm = m.getAttribute("data-ss-m").split(":"); var mi = Number(pm[0]); if (state.menus[mi]){ state.menus[mi][pm[1]] = m.value; } return; }
+    var s = t.closest && t.closest("[data-ss-s]"); if (s){ var ps = s.getAttribute("data-ss-s").split(":"); var si = Number(ps[0]); if (state.music[si]){ state.music[si][ps[1]] = s.value; } }
   });
   document.addEventListener("change", function(event){
     var t = event.target;
     var f = t.closest && t.closest("[data-ss-f]"); if (f){ var k = f.getAttribute("data-ss-f"); state.form[k] = f.value; if (f.type === "color"){ render(); } return; }
-    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } return; }
+    var m = t.closest && t.closest("[data-ss-m]"); if (m){ var pm = m.getAttribute("data-ss-m").split(":"); var mi = Number(pm[0]); if (state.menus[mi]){ state.menus[mi][pm[1]] = (t.type === "checkbox") ? t.checked : t.value; } return; }
+    var s = t.closest && t.closest("[data-ss-s]"); if (s){ var ps = s.getAttribute("data-ss-s").split(":"); var si = Number(ps[0]); if (state.music[si]){ state.music[si][ps[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   // The mock page renderer redraws .page-grid and wipes the injected panel.

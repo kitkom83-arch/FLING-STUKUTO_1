@@ -54,7 +54,7 @@ app.use(
         // and it shows the user's profile photo from t.me / telegram cdn.
         "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
         "script-src-attr": ["'unsafe-inline'"], // widget uses data-onauth inline callback
-        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org"],
+        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org", "https://www.youtube.com", "https://www.youtube-nocookie.com"],
         "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
       },
     },

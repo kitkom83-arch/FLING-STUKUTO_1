@@ -2046,6 +2046,19 @@ function homeV2QuickActionsHtml() {
   ];
   return `<section class="home-v2-actions"><div class="home-v2-section-head"><div><h2>เมนูด่วน</h2><p>เมนูสมาชิกใช้งานบ่อย</p></div></div><div class="home-v2-actions-grid">${actions.map(([label, action, icon]) => `<button data-action="${text(action)}"><span class="home-v2-action-icon">${homeV2Icon(icon)}</span><strong>${text(label)}</strong></button>`).join("")}</div></section>`;
 }
+// Admin-configured custom menus (from ตั้งค่าเว็บไซต์ > เมนูหน้าเว็บ). Rendered
+// as an extra grid on the home page when the admin has added any.
+function homeV2SiteMenusHtml() {
+  const menus = Array.isArray(state.siteMenus) ? state.siteMenus.filter((m) => m && m.name) : [];
+  if (!menus.length) return "";
+  return `<section class="home-v2-actions"><div class="home-v2-section-head"><div><h2>เมนูเว็บไซต์</h2><p>เมนูที่แอดมินตั้งค่า</p></div></div><div class="home-v2-actions-grid">${menus.map((m) => {
+    const inner = m.imageUrl
+      ? `<span class="home-v2-action-icon"><img src="${text(m.imageUrl)}" alt="${text(m.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px" loading="lazy" /></span>`
+      : `<span class="home-v2-action-icon">${homeV2Icon("ticket")}</span>`;
+    const attr = m.linkUrl ? `data-site-menu-link="${text(m.linkUrl)}"` : `data-action="service-toast"`;
+    return `<button ${attr} title="${text(m.detail || m.name)}">${inner}<strong>${text(m.name)}</strong></button>`;
+  }).join("")}</div></section>`;
+}
 function homeV2GuestCtaHtml() {
   return `<section class="home-v2-guest-cta"><h2>สมัครสมาชิกเพื่อรับโบนัส</h2><p>เข้าสู่ระบบหรือสมัครสมาชิกเพื่อใช้งานเมนูสมาชิก ฝาก ถอน และกระเป๋า</p><div><button data-action="open-login">เข้าสู่ระบบ</button><button data-action="open-register">สมัครสมาชิก</button></div></section>`;
 }
@@ -2138,6 +2151,41 @@ async function loadWebAlerts() {
 // Load real site branding (admin "ตั้งค่าเว็บไซต์"): applies the primary color as
 // a CSS variable, sets the brand/site name, the announcement text, and the app
 // download links. Reads the public /site/config endpoint (no auth).
+// Play the first admin-configured background music track via a hidden YouTube
+// iframe. Respects the member's "เสียงเพลง" toggle (state.form.musicEnabled).
+// Autoplay requires a user gesture in most browsers, so we (re)apply on first
+// interaction as a fallback.
+function applySiteMusic() {
+  if (typeof document === "undefined") return;
+  const list = Array.isArray(state.siteMusic) ? state.siteMusic : [];
+  const track = list[0];
+  const wantOn = track && state.form && state.form.musicEnabled !== false;
+  let holder = document.getElementById("site-music-frame");
+  if (!wantOn) { if (holder) holder.remove(); return; }
+  const vid = String(track.youtubeId || "").trim()
+    || (function () { const m = String(track.youtubeUrl || "").match(/(?:v=|youtu\.be\/|embed\/)([\w-]{6,})/); return m ? m[1] : ""; })();
+  if (!vid) return;
+  const start = Number(track.startTime) || 0;
+  const src = "https://www.youtube.com/embed/" + encodeURIComponent(vid)
+    + "?autoplay=1&loop=1&playlist=" + encodeURIComponent(vid)
+    + "&start=" + start + "&controls=0&modestbranding=1&playsinline=1";
+  if (holder && holder.getAttribute("data-vid") === vid) return; // already playing
+  if (!holder) {
+    holder = document.createElement("div");
+    holder.id = "site-music-frame";
+    holder.style.cssText = "position:fixed;width:1px;height:1px;left:-9999px;top:-9999px;pointer-events:none;opacity:0";
+    document.body.appendChild(holder);
+  }
+  holder.setAttribute("data-vid", vid);
+  holder.innerHTML = '<iframe title="bg-music" width="1" height="1" frameborder="0" allow="autoplay" src="' + text(src) + '"></iframe>';
+  if (!window.__siteMusicGesture) {
+    window.__siteMusicGesture = true;
+    const kick = function () { applySiteMusic(); };
+    document.addEventListener("click", kick, { once: true });
+    document.addEventListener("touchstart", kick, { once: true });
+  }
+}
+
 async function loadSiteConfig() {
   try {
     const res = await fetch(`${API_BASE_URL}/site/config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
@@ -2158,6 +2206,10 @@ async function loadSiteConfig() {
     // Admin-uploaded site logo (header/footer brand mark).
     const logoUrl = d.theme && d.theme.logoUrl;
     if (logoUrl && typeof logoUrl === "string") state.siteLogo = logoUrl;
+    // Admin-managed quick menus (home page shortcuts).
+    if (Array.isArray(d.menus) && d.menus.length) state.siteMenus = d.menus;
+    // Admin-managed background music playlist.
+    if (Array.isArray(d.music) && d.music.length) { state.siteMusic = d.music; applySiteMusic(); }
     // Apply theme primary color as a CSS custom property on the root.
     try {
       const primary = d.theme && d.theme.primaryColor;
@@ -2359,7 +2411,7 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2GuestCtaHtml()}${homeV2QuickActionsHtml()}`}${sectionsHtml}${homeV2ProviderHtml()}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2GuestCtaHtml()}${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}${homeV2ProviderHtml()}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
@@ -4491,7 +4543,7 @@ function handleAction(action, element) {
     "revenue-metric-income": () => { state.modalTabs.revenueMetric = "income"; render(); },
     "revenue-metric-withdraw": () => { state.modalTabs.revenueMetric = "withdraw"; render(); },
     "wallet-item": () => openWalletTarget(element.getAttribute("data-item") || ""),
-    "toggle-music": () => { state.form.musicEnabled = !state.form.musicEnabled; addToast(state.form.musicEnabled ? "เปิดเสียงเพลงแล้ว" : "ปิดเสียงเพลงแล้ว"); render(); },
+    "toggle-music": () => { state.form.musicEnabled = !state.form.musicEnabled; addToast(state.form.musicEnabled ? "เปิดเสียงเพลงแล้ว" : "ปิดเสียงเพลงแล้ว"); applySiteMusic(); render(); },
     "toggle-chat-popup": () => { state.form.chatPopupEnabled = !state.form.chatPopupEnabled; addToast(state.form.chatPopupEnabled ? "เปิดแชทเด้งแล้ว" : "ปิดแชทเด้งแล้ว"); render(); },
     "save-settings": () => { closeModal(); addToast("บันทึกการตั้งค่าแล้ว"); },
     "language-toast": () => addToast(`เปลี่ยนภาษาเป็น ${element.getAttribute("data-label") || "ภาษาไทย"} แบบ mock แล้ว`),
@@ -4532,6 +4584,13 @@ document.addEventListener("click", (event) => {
       selectDepositMethod(hitButton);
       return;
     }
+  }
+  const siteMenuLink = event.target.closest("[data-site-menu-link]");
+  if (siteMenuLink) {
+    const url = siteMenuLink.getAttribute("data-site-menu-link") || "";
+    if (/^https?:\/\//i.test(url)) { window.open(url, "_blank", "noopener,noreferrer"); }
+    else if (url.charAt(0) === "#") { location.hash = url; }
+    return;
   }
   const button = event.target.closest("[data-action]");
   if (!button || button.disabled) return;

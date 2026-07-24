@@ -175,6 +175,27 @@ async function config(req, res) {
     description: String(meta.seo.description || ""),
     keywords: String(meta.seo.keywords || ""),
   } : { title: "", description: "", keywords: "" };
+  // Admin-managed quick menus (metadata.menus) shown on the member home page.
+  const menus = (Array.isArray(meta.menus) ? meta.menus : [])
+    .filter((m) => m && m.enabled !== false && m.name)
+    .map((m) => ({
+      id: m.id,
+      name: String(m.name || ""),
+      imageUrl: safeImg(m.imageUrl),
+      linkUrl: safeUrl(m.linkUrl),
+      detail: String(m.detail || ""),
+    }));
+  // Admin-managed background music playlist (metadata.music). First enabled
+  // track is what the member portal auto-plays.
+  const music = (Array.isArray(meta.music) ? meta.music : [])
+    .filter((s) => s && s.enabled !== false && (s.youtubeId || s.youtubeUrl))
+    .map((s) => ({
+      id: s.id,
+      name: String(s.name || ""),
+      youtubeId: String(s.youtubeId || ""),
+      youtubeUrl: safeUrl(s.youtubeUrl),
+      startTime: Number(s.startTime) || 0,
+    }));
 
   return success(res, {
     site: {
@@ -206,6 +227,8 @@ async function config(req, res) {
     },
     banners,
     seo,
+    menus,
+    music,
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
     },
