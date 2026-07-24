@@ -16011,3 +16011,140 @@ function requireAdminLogin(){
   setInterval(function(){ try{ if (isPage() && !document.getElementById("sitesettings-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1200);
   setTimeout(ensureLoaded, 2700);
 })();
+
+/* =====================================================================
+ * wireRealSystemSettings()
+ * Real "ตั้งค่า > ตั้งค่าระบบ" (settings-system). Edits general site config:
+ * maintenance mode + message, deposit/withdraw min/max limits, withdraw-per-day
+ * cap, opening hours, CS note. Stored in SiteSetting.maintenanceMode +
+ * metadata.system. Loads GET /admin/sites/current/config; saves via POST
+ * /admin/sites/:id/settings. Members read /site/config (features.maintenanceMode
+ * + system.*). Hides the old mock settings-system page (empty page-grid).
+ * ===================================================================== */
+(function wireRealSystemSettings(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"" }, _metadata:{} };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/sites/current/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json);
+      state.siteId = d.id || "";
+      var setting = d.setting || {};
+      var meta = (setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+      var sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+      state._metadata = meta;
+      state.form = {
+        maintenanceMode: Boolean(setting.maintenanceMode),
+        maintenanceMessage: sys.maintenanceMessage || "",
+        minDeposit: (sys.minDeposit != null ? String(sys.minDeposit) : ""),
+        maxDeposit: (sys.maxDeposit != null ? String(sys.maxDeposit) : ""),
+        minWithdraw: (sys.minWithdraw != null ? String(sys.minWithdraw) : ""),
+        maxWithdraw: (sys.maxWithdraw != null ? String(sys.maxWithdraw) : ""),
+        withdrawPerDay: (sys.withdrawPerDay != null ? String(sys.withdrawPerDay) : ""),
+        openTime: sys.openTime || "",
+        csNote: sys.csNote || "",
+      };
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.siteId){ if (!state.siteId){ state.message = "ไม่พบ site id"; render(); } return; }
+    var f = state.form;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var meta = (state._metadata && typeof state._metadata === "object") ? JSON.parse(JSON.stringify(state._metadata)) : {};
+      var numOrUndef = function(v){ var s = String(v == null ? "" : v).trim(); if (s === "") return 0; var n = Number(s); return (Number.isFinite(n) && n >= 0) ? n : 0; };
+      meta.system = {
+        maintenanceMessage: String(f.maintenanceMessage || "").trim(),
+        minDeposit: numOrUndef(f.minDeposit),
+        maxDeposit: numOrUndef(f.maxDeposit),
+        minWithdraw: numOrUndef(f.minWithdraw),
+        maxWithdraw: numOrUndef(f.maxWithdraw),
+        withdrawPerDay: numOrUndef(f.withdrawPerDay),
+        openTime: String(f.openTime || "").trim(),
+        csNote: String(f.csNote || "").trim(),
+      };
+      var body = { maintenanceMode: Boolean(f.maintenanceMode), metadata: meta };
+      var r = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var j = await r.json().catch(function(){ return null; });
+      if (!r.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + r.status));
+      state.message = "บันทึกตั้งค่าระบบสำเร็จ ✓ (สมาชิกเห็นเมื่อโหลดหน้าใหม่)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function numField(label, key, hint){
+    var v = state.form[key];
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#5cc8ff">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+  }
+  function textField(label, key, ph){
+    var v = state.form[key];
+    return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var f = state.form;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จาก Admin API)</h3><div class="meta">โหมดปิดปรับปรุง · ขั้นต่ำ/สูงสุด ฝาก-ถอน · เวลาทำการ (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-sy-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:10px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-sy-f="maintenanceMode" ' + (f.maintenanceMode?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>🚧 เปิดโหมดปิดปรับปรุง (Maintenance)</strong></label><div style="color:#8a94a6;font-size:12px;margin-top:6px">เมื่อเปิด สมาชิกจะเห็นข้อความปิดปรับปรุงแทนหน้าเว็บ</div>'
+      + '<div style="margin-top:8px">' + textField("ข้อความปิดปรับปรุง", "maintenanceMessage", "เช่น ระบบปิดปรับปรุงชั่วคราว กลับมา 06:00 น.") + '</div></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
+      + numField("ฝากขั้นต่ำ", "minDeposit", "บาท")
+      + numField("ฝากสูงสุด", "maxDeposit", "บาท")
+      + numField("ถอนขั้นต่ำ", "minWithdraw", "บาท")
+      + numField("ถอนสูงสุด/ครั้ง", "maxWithdraw", "บาท")
+      + numField("ถอนได้กี่ครั้ง/วัน", "withdrawPerDay", "ครั้ง")
+      + textField("เวลาทำการ", "openTime", "เช่น 24 ชั่วโมง หรือ 08:00-23:00")
+      + textField("หมายเหตุฝ่ายบริการ (CS)", "csNote", "ข้อความแจ้งสมาชิก เช่น ติดต่อแอดมินได้ 24 ชม.")
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-sy-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าระบบ</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-system" || location.hash.indexOf("settings-system") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("syssettings-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "syssettings-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-sy-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-sy-save]")){ save(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-system"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-sy-f]"); if (f && f.type !== "checkbox"){ state.form[f.getAttribute("data-sy-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-sy-f]"); if (f){ var k = f.getAttribute("data-sy-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  // Hide the old mock settings-system page (deposit/withdraw/SMS mock tabs that
+  // duplicate the real provider panels). Only the real panel shows now.
+  try {
+    if (typeof pageRenderers !== "undefined" && pageRenderers && pageRenderers["settings-system"]) {
+      pageRenderers["settings-system"] = function(){ return '<div class="page-grid"></div>'; };
+    }
+  } catch (_e) { /* ignore */ }
+  setInterval(function(){ try{ if (isPage() && !document.getElementById("syssettings-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1200);
+  setTimeout(ensureLoaded, 2900);
+})();

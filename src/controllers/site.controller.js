@@ -232,6 +232,20 @@ async function config(req, res) {
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
     },
+    system: (function () {
+      const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+      const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+      return {
+        minDeposit: num(sys.minDeposit),
+        maxDeposit: num(sys.maxDeposit),
+        minWithdraw: num(sys.minWithdraw),
+        maxWithdraw: num(sys.maxWithdraw),
+        withdrawPerDay: num(sys.withdrawPerDay),
+        openTime: String(sys.openTime || ""),
+        csNote: String(sys.csNote || ""),
+        maintenanceMessage: String(sys.maintenanceMessage || ""),
+      };
+    })(),
     providers: site.gameProviderConfigs.map(publicProvider),
   });
 }

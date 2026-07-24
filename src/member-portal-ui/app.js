@@ -2186,6 +2186,22 @@ function applySiteMusic() {
   }
 }
 
+// Show a fixed maintenance banner at the top of the page when the admin has
+// turned on maintenance mode (ตั้งค่าระบบ). Non-blocking (informational).
+function applyMaintenanceBanner() {
+  if (typeof document === "undefined") return;
+  let bar = document.getElementById("site-maintenance-bar");
+  if (!state.maintenanceOn) { if (bar) bar.remove(); return; }
+  const msg = state.maintenanceMessage || "ระบบกำลังปิดปรับปรุงชั่วคราว ขออภัยในความไม่สะดวก";
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "site-maintenance-bar";
+    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:linear-gradient(90deg,#b91c1c,#f59e0b);color:#fff;font-weight:600;text-align:center;padding:8px 40px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)";
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = '🚧 ' + text(msg);
+}
+
 async function loadSiteConfig() {
   try {
     const res = await fetch(`${API_BASE_URL}/site/config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
@@ -2210,6 +2226,12 @@ async function loadSiteConfig() {
     if (Array.isArray(d.menus) && d.menus.length) state.siteMenus = d.menus;
     // Admin-managed background music playlist.
     if (Array.isArray(d.music) && d.music.length) { state.siteMusic = d.music; applySiteMusic(); }
+    // System config (deposit/withdraw limits, opening hours, CS note) +
+    // maintenance mode. Used by deposit/withdraw validation + a maintenance banner.
+    if (d.system && typeof d.system === "object") state.siteSystem = d.system;
+    state.maintenanceOn = Boolean(d.features && d.features.maintenanceMode);
+    state.maintenanceMessage = (d.system && d.system.maintenanceMessage) || "";
+    applyMaintenanceBanner();
     // Apply theme primary color as a CSS custom property on the root.
     try {
       const primary = d.theme && d.theme.primaryColor;
