@@ -488,6 +488,24 @@ function readNewsPreference() { return false; }
 function saveNewsPreference() { return; }
 function text(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
 function money(value) { const parsed = Number(value); return (Number.isFinite(parsed) ? parsed : 0).toFixed(2); }
+// Admin-configured deposit/withdraw limits (from ตั้งค่าระบบ). 0 = no limit.
+// Falls back to sensible defaults when the site hasn't configured them.
+function depositLimits() { const s = state.siteSystem || {}; return { min: Number(s.minDeposit) || 0, max: Number(s.maxDeposit) || 0 }; }
+function withdrawLimits() { const s = state.siteSystem || {}; return { min: Number(s.minWithdraw) || 0, max: Number(s.maxWithdraw) || 0, perDay: Number(s.withdrawPerDay) || 0 }; }
+function limitHintText(min, max, unit) {
+  const u = unit || "บาท";
+  const parts = [];
+  if (min > 0) parts.push("ขั้นต่ำ " + money(min) + " " + u);
+  if (max > 0) parts.push("สูงสุด " + money(max) + " " + u);
+  return parts.join(" · ");
+}
+// Validate an amount against limits. Returns "" if OK, else an error message.
+function checkAmountLimit(amount, min, max, label) {
+  if (!Number.isFinite(amount) || amount <= 0) return "กรุณากรอกจำนวนเงิน";
+  if (min > 0 && amount < min) return (label || "จำนวน") + "ขั้นต่ำ " + money(min) + " บาท";
+  if (max > 0 && amount > max) return (label || "จำนวน") + "สูงสุด " + money(max) + " บาท";
+  return "";
+}
 function brandLogoHtml(className = "site-logo") {
   const logo = state.siteLogo ? String(state.siteLogo) : "";
   const inner = logo
@@ -2643,11 +2661,14 @@ function depositAccountCarouselHtml() {
 
 function depositAutoFormHtml(method) {
   const amount = Number(state.form.depositAmount || "0");
-  const canSubmit = Number.isFinite(amount) && amount > 0;
+  const lim = depositLimits();
+  const withinLimits = !checkAmountLimit(amount, lim.min, lim.max, "ฝาก");
+  const canSubmit = Number.isFinite(amount) && amount > 0 && withinLimits;
   const action = method.id === "decimal" ? "submit-decimal" : "submit-auto-deposit";
   const decimalNote = method.id === "decimal" ? `<div class="info-strip decimal-preview"><strong>ยอดโอนทศนิยม mock: ${decimalTransferAmount(state.form.depositAmount)}</strong><span>ใช้ยอดนี้สำหรับตรวจฝากแบบ mock</span></div>` : "";
   const enabled = canSubmit && !state.loading.depositSubmit;
-  return `${depositPromoField()}${turnoverBar()}${depositAmountBlock("depositAmount", "จำนวนเงิน", state.errors.depositAmount)}<div class="deposit-limit-text">ฝากขั้นต่ำ 1.00 บาท ฝากสูงสุด 2,000.00 บาท</div>${decimalNote}<button class="${enabled ? "auth-submit" : "disabled-btn"}" data-action="${action}" ${enabled ? "" : "disabled"}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันฝากเงิน"}</button>`;
+  const limitText = limitHintText(lim.min, lim.max) || "ฝากขั้นต่ำ 1.00 บาท";
+  return `${depositPromoField()}${turnoverBar()}${depositAmountBlock("depositAmount", "จำนวนเงิน", state.errors.depositAmount)}<div class="deposit-limit-text">ฝาก ${limitText}</div>${decimalNote}<button class="${enabled ? "auth-submit" : "disabled-btn"}" data-action="${action}" ${enabled ? "" : "disabled"}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันฝากเงิน"}</button>`;
 }
 
 function qrHistoryHtml() {
@@ -2813,18 +2834,22 @@ function withdrawAccountCarouselHtml() {
 }
 
 function withdrawHtml() {
-  const canWithdraw = mock.user.balance >= depositData().withdrawMin;
+  const wlim = withdrawLimits();
+  const withdrawMin = wlim.min > 0 ? wlim.min : depositData().withdrawMin;
+  const canWithdraw = mock.user.balance >= withdrawMin;
   const selected = depositData().withdrawAccounts.find((account) => account.id === state.selectedWithdrawAccount) || depositData().withdrawAccounts[0];
   const options = depositData().withdrawAccounts.map((account) => `${account.bank} / ${account.owner} / ${account.masked}`);
   if (selected) state.form.withdrawAccount = `${selected.bank} / ${selected.owner} / ${selected.masked}`;
   const amount = Number(state.form.withdrawAmount || "0");
   const amountOverWallet = state.form.withdrawAmount.trim() && Number.isFinite(amount) && amount > mock.user.balance;
-  const canSubmit = canWithdraw && Boolean(selected) && !state.loading.withdrawSubmit && !amountOverWallet;
+  const withdrawLimitErr = state.form.withdrawAmount.trim() ? checkAmountLimit(amount, wlim.min, wlim.max, "ถอน") : "";
+  const withdrawLimitHint = limitHintText(wlim.min, wlim.max);
+  const canSubmit = canWithdraw && Boolean(selected) && !state.loading.withdrawSubmit && !amountOverWallet && !withdrawLimitErr;
   const noApprovedMessage = "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน";
   const bankError = selected ? "" : `<div class="validation">${noApprovedMessage}</div>`;
-  const validation = state.errors.withdraw || (amountOverWallet ? "จำนวนเงินมากกว่าเครดิต" : "");
+  const validation = state.errors.withdraw || withdrawLimitErr || (amountOverWallet ? "จำนวนเงินมากกว่าเครดิต" : "");
   const accountSelect = `<div><label class="field-label" for="withdrawAccountInput">ถอนเข้าบัญชี</label><div class="select-shell"><select id="withdrawAccountInput" class="select-input" data-field="withdrawAccount" ${selected ? "" : "disabled"}><option value="">ถอนเข้าบัญชี</option>${options.map((item) => `<option value="${text(item)}" ${item === state.form.withdrawAccount ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div></div>`;
-  return `${depositTabsHtml()}<div class="withdraw-hub">${withdrawAccountCarouselHtml()}<section class="deposit-section"><div class="withdraw-condition-card field-stack">${turnoverBar()}${!selected ? `<div class="notice-alert danger">${noApprovedMessage}</div>` : canWithdraw ? '<div class="notice-alert success">พร้อมส่งคำขอถอนเงินผ่าน Backend dev</div>' : '<div class="notice-alert danger">คุณไม่ผ่านเงื่อนไขการถอนเงิน ต้องมีเครดิตมากกว่า 20.00 บาท</div>'}<div class="withdraw-balance-grid"><div><span>ยอดถอนได้</span><strong>${money(canWithdraw ? mock.user.balance : 0)}</strong></div><div><span>เครดิตคงเหลือ</span><strong>${money(mock.user.balance)}</strong></div></div></div></section><section class="deposit-section">${sectionTitle("ฟอร์มถอน", "Backend dev")}<div class="deposit-form-panel field-stack">${accountSelect}${bankError}<div><label class="field-label">จำนวนเงินถอน</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="withdrawAmount" value="${text(state.form.withdrawAmount)}" placeholder="จำนวนเงินถอน" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}><span class="input-suffix">บาท</span></div></div><div><label class="field-label">หมายเหตุ</label><div class="field-shell"><input class="field-input" data-field="withdrawNote" value="${text(state.form.withdrawNote)}" placeholder="หมายเหตุ" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}></div></div>${validation ? `<div class="validation">${text(validation)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-withdraw" ${canSubmit ? "" : "disabled"}>${state.loading.withdrawSubmit ? "กำลังส่งคำขอ..." : "ส่งคำขอถอนเงิน"}</button><button class="link-btn" data-action="rules-toast">อ่านกฎกติกา</button></div></section></div>`;
+  return `${depositTabsHtml()}<div class="withdraw-hub">${withdrawAccountCarouselHtml()}<section class="deposit-section"><div class="withdraw-condition-card field-stack">${turnoverBar()}${!selected ? `<div class="notice-alert danger">${noApprovedMessage}</div>` : canWithdraw ? '<div class="notice-alert success">พร้อมส่งคำขอถอนเงินผ่าน Backend dev</div>' : '<div class="notice-alert danger">คุณไม่ผ่านเงื่อนไขการถอนเงิน ต้องมีเครดิตมากกว่า 20.00 บาท</div>'}<div class="withdraw-balance-grid"><div><span>ยอดถอนได้</span><strong>${money(canWithdraw ? mock.user.balance : 0)}</strong></div><div><span>เครดิตคงเหลือ</span><strong>${money(mock.user.balance)}</strong></div></div></div></section><section class="deposit-section">${sectionTitle("ฟอร์มถอน", "Backend dev")}<div class="deposit-form-panel field-stack">${accountSelect}${bankError}<div><label class="field-label">จำนวนเงินถอน</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="withdrawAmount" value="${text(state.form.withdrawAmount)}" placeholder="จำนวนเงินถอน" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}><span class="input-suffix">บาท</span></div>${withdrawLimitHint ? `<div class="deposit-limit-text">ถอน ${text(withdrawLimitHint)}${wlim.perDay > 0 ? ` · สูงสุด ${wlim.perDay} ครั้ง/วัน` : ""}</div>` : ""}</div><div><label class="field-label">หมายเหตุ</label><div class="field-shell"><input class="field-input" data-field="withdrawNote" value="${text(state.form.withdrawNote)}" placeholder="หมายเหตุ" ${selected && !state.loading.withdrawSubmit ? "" : "disabled"}></div></div>${validation ? `<div class="validation">${text(validation)}</div>` : ""}<button class="${canSubmit ? "auth-submit" : "disabled-btn"}" data-action="submit-withdraw" ${canSubmit ? "" : "disabled"}>${state.loading.withdrawSubmit ? "กำลังส่งคำขอ..." : "ส่งคำขอถอนเงิน"}</button><button class="link-btn" data-action="rules-toast">อ่านกฎกติกา</button></div></section></div>`;
 }
 
 function depositModalHtml() { return modalShell("ฝาก - ถอน", state.modalTabs.deposit === "withdraw" ? withdrawHtml() : depositMainHtml(), { backAction: depositBackAction(), panelClass: "mobile-sheet deposit-modal-panel" }); }
@@ -3828,7 +3853,9 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
 async function submitDepositSuccess(channel, amountValue, status = "pending") {
   if (state.loading.depositSubmit) return;
   const amount = Number(amountValue || "0");
-  if (!Number.isFinite(amount) || amount <= 0) { state.errors.depositAmount = "กรุณากรอกจำนวนเงิน"; render(); return; }
+  const lim = depositLimits();
+  const limitErr = checkAmountLimit(amount, lim.min, lim.max, "ฝาก");
+  if (limitErr) { state.errors.depositAmount = limitErr; addToast(limitErr); render(); return; }
   state.loading.depositSubmit = true;
   render();
   try {
@@ -4015,10 +4042,17 @@ function submitConfirmDeposit() {
 async function submitWithdrawRequest() {
   if (state.loading.withdrawSubmit) return;
   const amount = Number(state.form.withdrawAmount || "0");
-  const canWithdraw = mock.user.balance >= depositData().withdrawMin;
+  const wlim = withdrawLimits();
   const account = depositData().withdrawAccounts.find((item) => item.id === state.selectedWithdrawAccount);
-  state.errors.withdraw = !account ? "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน" : !canWithdraw ? "คุณไม่ผ่านเงื่อนไขการถอนเงิน" : !state.form.withdrawAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : amount > mock.user.balance ? "จำนวนเงินมากกว่าเครดิต" : "";
-  if (state.errors.withdraw) { render(); return; }
+  const limitErr = checkAmountLimit(amount, wlim.min, wlim.max, "ถอน");
+  state.errors.withdraw = !account
+    ? "ยังไม่มีบัญชีธนาคารที่อนุมัติ กรุณาให้ Backoffice อนุมัติก่อน"
+    : limitErr
+      ? limitErr
+      : amount > mock.user.balance
+        ? "จำนวนเงินมากกว่าเครดิต"
+        : "";
+  if (state.errors.withdraw) { addToast(state.errors.withdraw); render(); return; }
   state.loading.withdrawSubmit = true;
   render();
   try {
