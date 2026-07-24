@@ -15002,3 +15002,104 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3000);
 })();
+
+/* =====================================================================
+ * wireRealPendingTx()
+ * Real "ธุรกรรมตกค้าง" (ledger-pending). Shows pending + on-hold deposits and
+ * withdrawals in one place with approve/reject actions. Reuses the deposit/
+ * withdraw admin endpoints. Panel #pendingtx-panel.
+ * Endpoints: GET /admin/deposits?status=pending|checking, /admin/withdrawals?
+ * status=pending; POST /admin/deposits/:id/approve|reject, /admin/withdrawals/
+ * :id/approve|reject.
+ * ===================================================================== */
+(function wireRealPendingTx(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ var d = (p && p.data != null) ? p.data : p; return Array.isArray(d) ? d : ((d && (d.rows || d.items)) || []); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function STc(s){ var m = { pending:["#fbbf24","รอตรวจ"], checking:["#60a5fa","กำลังตรวจ"], hold:["#60a5fa","พักไว้"] }; return m[s] || ["#aab", s||"-"]; }
+
+  var state = { loaded:false, busy:false, message:"", deposits:null, withdrawals:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var dp = await fetch(apiBase() + "/admin/deposits?status=pending&limit=100", { headers: headers() });
+      state.deposits = unwrap(await dp.json().catch(function(){ return null; }));
+      var wp = await fetch(apiBase() + "/admin/withdrawals?status=pending&limit=100", { headers: headers() });
+      state.withdrawals = unwrap(await wp.json().catch(function(){ return null; }));
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function act(kind, id, action){
+    if (!token() || state.busy || !id) return;
+    var body = {};
+    if (action === "reject"){
+      var reason = (typeof window !== "undefined" && window.prompt) ? window.prompt("เหตุผลที่ปฏิเสธ:") : "ปฏิเสธโดยแอดมิน";
+      if (reason == null) return;
+      if (!String(reason).trim()){ state.message = "ต้องระบุเหตุผลการปฏิเสธ"; render(); return; }
+      body.reject_reason = String(reason);
+    } else {
+      if (typeof window !== "undefined" && window.confirm && !window.confirm("อนุมัติรายการนี้?")) return;
+    }
+    state.busy = true; state.message = "กำลังทำรายการ..."; render();
+    try{
+      var url = apiBase() + "/admin/" + (kind === "deposit" ? "deposits" : "withdrawals") + "/" + encodeURIComponent(id) + "/" + action;
+      var res = await fetch(url, { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.loaded = false; state.message = (action === "approve" ? "อนุมัติแล้ว ✓" : "ปฏิเสธแล้ว ✓"); await load(); return;
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function txTable(title, kind, rows){
+    var list = Array.isArray(rows) ? rows : [];
+    var body = list.length ? list.map(function(r){
+      var st = STc(r.status);
+      return '<tr>'
+        + '<td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td>'
+        + '<td style="padding:6px">' + esc(nameOf(r.user)) + '</td>'
+        + '<td style="padding:6px;text-align:right">' + money(r.amount) + '</td>'
+        + '<td style="padding:6px"><span style="color:' + st[0] + '">' + esc(st[1]) + '</span></td>'
+        + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-green btn-small" data-ptx="' + kind + ':' + esc(r.id) + ':approve">อนุมัติ</button> <button class="btn btn-danger btn-small" data-ptx="' + kind + ':' + esc(r.id) + ':reject">ปฏิเสธ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ไม่มีรายการค้าง</td></tr>';
+    return '<div style="flex:1;min-width:320px"><h4 style="margin:0 0 6px">' + esc(title) + ' <span style="color:#fbbf24">(' + list.length + ')</span></h4>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['เวลา','สมาชิก','ยอด','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⏳ ธุรกรรมตกค้าง (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⏳ ธุรกรรมตกค้าง (จาก Admin API)</h3><div class="meta">ฝาก/ถอน ที่รอตรวจสอบ · อนุมัติหรือปฏิเสธได้จริง</div></div><button class="btn btn-ghost btn-small" data-ptx-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:flex;gap:20px;flex-wrap:wrap">' + txTable("💵 ฝากค้าง", "deposit", state.deposits) + txTable("💸 ถอนค้าง", "withdraw", state.withdrawals) + '</div></section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "ledger-pending" || location.hash.indexOf("ledger-pending") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("pendingtx-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "pendingtx-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ptx-refresh]")){ state.loaded=false; load(); return; }
+    var b = t.closest && t.closest("[data-ptx]");
+    if (b){ var p = b.getAttribute("data-ptx").split(":"); act(p[0], p[1], p[2]); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-pending"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
