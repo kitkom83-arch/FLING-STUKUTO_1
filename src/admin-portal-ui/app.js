@@ -14611,3 +14611,245 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3000);
 })();
+
+/* =====================================================================
+ * wireRealReferralReport()
+ * Real "แนะนำเพื่อน" report (report-referrals). Shows referral counts
+ * (total/pending/qualified/rewarded), total paid, and a per-referral table.
+ * Read-only. GET /admin/referrals. Panel #rpt-referrals-panel.
+ * ===================================================================== */
+(function wireRealReferralReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function STc(s){ var m = { pending:["#fbbf24","รอเงื่อนไข"], qualified:["#60a5fa","ผ่านเงื่อนไข"], rewarded:["#4ade80","จ่ายแล้ว"] }; return m[s] || ["#aab", s||"-"]; }
+
+  var state = { loaded:false, busy:false, message:"", data:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/referrals?limit=100", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.data = unwrap(json); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function card(label, value, accent){
+    return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>👥 รายงานแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var d = state.data || {}; var s = d.summary || {}; var rows = d.rows || [];
+    var cards = card("ทั้งหมด", intf(s.total)) + card("รอเงื่อนไข", intf(s.pending), "#fbbf24") + card("ผ่านเงื่อนไข", intf(s.qualified), "#60a5fa") + card("จ่ายรางวัลแล้ว", intf(s.rewarded), "#4ade80") + card("ยอดจ่ายรวม", money(s.totalPaid), "#4ade80");
+    var body = rows.length ? rows.map(function(r){ var st = STc(r.status); return '<tr><td style="padding:6px">' + esc(nameOf(r.referrer)) + '</td><td style="padding:6px">' + esc(nameOf(r.referred)) + '</td><td style="padding:6px"><span style="color:' + st[0] + '">' + esc(st[1]) + '</span></td><td style="padding:6px;text-align:right">' + money(r.bonusAmount) + '</td><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,10)) + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการแนะนำเพื่อน</td></tr>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>👥 รายงานแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">ข้อมูลจริงจากฐานข้อมูล</div></div><button class="btn btn-ghost btn-small" data-rptref-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ผู้แนะนำ','ผู้ถูกแนะนำ','สถานะ','โบนัส','วันที่'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-referrals" || location.hash.indexOf("report-referrals") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-referrals-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-referrals-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptref-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-referrals"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
+
+/* =====================================================================
+ * wireRealPromoBonusReport()
+ * Real "โปรโมชั่น/โบนัส" report (report-promo-bonus). Headline total bonus +
+ * a ledger table of bonus/promotion_bonus/cashback/commission entries.
+ * Read-only. GET /admin/reports/summary + /admin/reports/wallet-ledger.
+ * Panel #rpt-promo-panel.
+ * ===================================================================== */
+(function wireRealPromoBonusReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  var TYPE_LABEL = { bonus:"โบนัส", promotion_bonus:"โบนัสโปรโมชั่น", cashback:"คืนยอดเสีย", commission:"คอมมิชชั่น" };
+  var BONUS_TYPES = ["bonus","promotion_bonus","cashback","commission"];
+
+  var state = { loaded:false, busy:false, message:"", summary:null, ledger:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var sres = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
+      var sjson = await sres.json().catch(function(){ return null; });
+      if (!sres.ok) throw new Error((sjson && (sjson.message || sjson.error)) || ("HTTP " + sres.status));
+      state.summary = unwrap(sjson);
+      var lres = await fetch(apiBase() + "/admin/reports/wallet-ledger?limit=200", { headers: headers() });
+      var ljson = await lres.json().catch(function(){ return null; });
+      var all = unwrap(ljson); var arr = Array.isArray(all) ? all : (all && all.rows) || [];
+      state.ledger = arr.filter(function(x){ return BONUS_TYPES.indexOf(x.type) >= 0; });
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var d = state.summary || {}; var rows = state.ledger || [];
+    var cards = '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">โบนัส/คืนยอดรวมทั้งหมด</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:#60a5fa">' + money(d.total_bonus) + '</div></article>'
+      + '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">จำนวนรายการ (ล่าสุด)</div><div style="font-size:22px;font-weight:700;margin-top:4px">' + rows.length + '</div></article>';
+    var body = rows.length ? rows.map(function(r){ return '<tr><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td><td style="padding:6px">' + esc(nameOf(r.user)) + '</td><td style="padding:6px">' + esc(TYPE_LABEL[r.type] || r.type) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(r.amount) + '</td><td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการโบนัส</td></tr>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จาก Admin API)</h3><div class="meta">โบนัส · โบนัสโปรโมชั่น · คืนยอดเสีย · คอมมิชชั่น (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpromo-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['เวลา','สมาชิก','ประเภท','จำนวน','หมายเหตุ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-promo-bonus" || location.hash.indexOf("report-promo-bonus") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-promo-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-promo-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpromo-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-promo-bonus"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
+
+/* =====================================================================
+ * wireRealNewMembersReport()
+ * Real "สมาชิกใหม่" report (report-new-members). Total members + a table of
+ * the latest signups (username/phone/status/rank/createdAt) + today/7-day
+ * counts computed from the fetched rows. Read-only. GET /admin/members.
+ * Panel #rpt-newmembers-panel.
+ * ===================================================================== */
+(function wireRealNewMembersReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  function daysAgo(n){ var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-n); return d; }
+
+  var state = { loaded:false, busy:false, message:"", rows:null, total:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members?limit=100", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.rows = Array.isArray(d) ? d : (d.rows || d.items || []);
+      state.total = (d && (d.total != null ? d.total : (d.summary && d.summary.total))) || state.rows.length;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function countSince(rows, since){ return rows.filter(function(r){ var t = new Date(r.createdAt); return !isNaN(t.getTime()) && t >= since; }).length; }
+
+  function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var rows = state.rows || [];
+    var today = countSince(rows, daysAgo(0)); var week = countSince(rows, daysAgo(7));
+    var cards = card("สมาชิกทั้งหมด", intf(state.total)) + card("สมัครวันนี้ (ในชุดล่าสุด)", intf(today), "#4ade80") + card("7 วันล่าสุด (ในชุดล่าสุด)", intf(week), "#60a5fa");
+    var body = rows.length ? rows.slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px">' + esc(r.rank || "-") + '</td><td style="padding:6px">' + esc(r.status || "-") + '</td><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิก</td></tr>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จาก Admin API)</h3><div class="meta">สมาชิกล่าสุด (เรียงตามวันสมัคร) จากฐานข้อมูลจริง</div></div><button class="btn btn-ghost btn-small" data-rptnm-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ยูสเซอร์','เบอร์','ระดับ','สถานะ','วันสมัคร'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-new-members" || location.hash.indexOf("report-new-members") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-newmembers-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-newmembers-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptnm-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-new-members"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
+
+/* =====================================================================
+ * wireRealProfitLossReport()
+ * Real "กำไรขาดทุน" report (report-profit-loss). Headline cards: total profit
+ * (game), total deposit, total withdraw, net (deposit-withdraw), total bonus.
+ * Read-only. GET /admin/reports/summary. Panel #rpt-pl-panel.
+ * ===================================================================== */
+(function wireRealProfitLossReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var state = { loaded:false, busy:false, message:"", data:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.data = unwrap(json); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var d = state.data || {};
+    var net = Number(d.total_deposit||0) - Number(d.total_withdraw||0);
+    var profit = Number(d.total_profit_mock||0);
+    var cards = card("กำไรเกม (mock)", money(d.total_profit_mock), (profit>=0?"#4ade80":"#f87171"))
+      + card("ยอดฝากรวม", money(d.total_deposit), "#4ade80")
+      + card("ยอดถอนรวม", money(d.total_withdraw), "#fbbf24")
+      + card("ฝาก − ถอน (สุทธิ)", money(net), (net>=0?"#4ade80":"#f87171"))
+      + card("โบนัส/คืนยอดรวม", money(d.total_bonus), "#60a5fa");
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · กำไรเกมเป็นข้อมูล mock (ยังไม่ต่อเกมจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpl-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div></section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-profit-loss" || location.hash.indexOf("report-profit-loss") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-pl-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-pl-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
