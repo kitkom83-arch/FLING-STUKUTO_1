@@ -36,6 +36,10 @@ const siteBankAccountSchema = z.object({
   showOnWebsite: z.boolean().optional(),
   mockBalance: z.union([z.string(), z.number()]).optional().nullable(),
   mockCapital: z.union([z.string(), z.number()]).optional().nullable(),
+  // Deposit handling mode: "manual" (customer transfers, admin tops up by hand)
+  // or "auto" (an automated verification exists). Optional instruction note.
+  depositMode: z.enum(["manual", "auto"]).optional(),
+  depositNote: z.string().max(300).optional().nullable(),
 });
 
 const gameProviderSchema = z.object({
@@ -210,13 +214,15 @@ function normalizeMetadata(metadata) {
 }
 
 function buildBankAccountData(data, existingMetadata = {}) {
-  const { showOnWebsite, mockBalance, mockCapital, metadata, ...modelData } = data;
+  const { showOnWebsite, mockBalance, mockCapital, depositMode, depositNote, metadata, ...modelData } = data;
   const nextMetadata = {
     ...normalizeMetadata(existingMetadata),
     ...normalizeMetadata(metadata),
   };
 
   if (showOnWebsite !== undefined) nextMetadata.showOnWebsite = showOnWebsite;
+  if (depositMode !== undefined) nextMetadata.depositMode = depositMode === "auto" ? "auto" : "manual";
+  if (depositNote !== undefined) nextMetadata.depositNote = depositNote == null ? "" : String(depositNote).slice(0, 300);
   const balance = decimalString(mockBalance, "mockBalance");
   const capital = decimalString(mockCapital, "mockCapital");
   if (balance !== undefined) nextMetadata.mockBalance = balance;

@@ -14710,7 +14710,7 @@ function requireAdminLogin(){
   ];
   function bankNameFor(code){ for (var i=0;i<BANKS.length;i++){ if (BANKS[i][0]===code) return BANKS[i][1]; } return code; }
 
-  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true }; }
+  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"" }; }
   var state = { loaded:false, busy:false, message:"", siteId:"", list:[], form:blankForm() };
 
   async function load(){
@@ -14749,6 +14749,8 @@ function requireAdminLogin(){
         phone: f.phone || null,
         status: "active",
         showOnWebsite: f.showOnWebsite !== false,
+        depositMode: f.depositMode === "auto" ? "auto" : "manual",
+        depositNote: f.depositNote || "",
       };
       var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -14770,8 +14772,10 @@ function requireAdminLogin(){
   }
 
   function metaOf(r){ return (r && r.metadata && typeof r.metadata === "object") ? r.metadata : {}; }
+  function modeOf(r){ return metaOf(r).depositMode === "auto" ? "auto" : "manual"; }
   function toggleWeb(r){ var show = metaOf(r).showOnWebsite === true; patch(r.id, { showOnWebsite: !show }, !show ? "เปิดแสดงหน้าเว็บแล้ว ✓" : "ปิดแสดงหน้าเว็บแล้ว"); }
   function toggleStatus(r){ var active = r.status === "active"; patch(r.id, { status: active ? "disabled" : "active" }, active ? "ปิดใช้งานบัญชีแล้ว" : "เปิดใช้งานบัญชีแล้ว ✓"); }
+  function toggleMode(r){ var auto = modeOf(r) === "auto"; patch(r.id, { depositMode: auto ? "manual" : "auto" }, auto ? "เปลี่ยนเป็นโอนเอง (เติมมือ)" : "เปลี่ยนเป็นอัตโนมัติ ✓"); }
 
   async function del(id){
     if (!token() || state.busy || !id || !state.siteId) return;
@@ -14794,6 +14798,11 @@ function requireAdminLogin(){
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountName" value="' + esc(f.accountName) + '" placeholder="เช่น บจก. พีจี77" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เลขบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountNumber" value="' + esc(f.accountNumber) + '" placeholder="เช่น 1234567890" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เบอร์โทร (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="phone" value="' + esc(f.phone) + '" placeholder="0800000000" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โหมดฝาก</span><select class="select" data-db-f="depositMode" ' + (state.busy?"disabled":"") + '>'
+      + '<option value="manual" ' + (f.depositMode!=="auto"?"selected":"") + '>โอนเอง (แอดมินเติมมือ)</option>'
+      + '<option value="auto" ' + (f.depositMode==="auto"?"selected":"") + '>อัตโนมัติ (มีระบบตรวจ)</option>'
+      + '</select></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความแนะนำลูกค้า (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="depositNote" value="' + esc(f.depositNote) + '" placeholder="เช่น โอนแล้วแจ้งแอดมินทางไลน์ / แนบสลิปด้วย" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="display:flex;align-items:center;gap:8px;margin-top:20px"><input type="checkbox" data-db-f="showOnWebsite" ' + (f.showOnWebsite!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">แสดงบนหน้าเว็บ (ให้สมาชิกเห็นตอนฝาก)</span></label>'
       + '</div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-db-save ' + (state.busy?"disabled":"") + '>💾 เพิ่มบัญชี</button><button class="btn btn-ghost" data-db-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
@@ -14806,22 +14815,26 @@ function requireAdminLogin(){
       var meta = metaOf(r);
       var show = meta.showOnWebsite === true;
       var active = r.status === "active";
+      var mode = modeOf(r);
+      var note = typeof meta.depositNote === "string" ? meta.depositNote : "";
       return '<tr' + (active?"":' style="opacity:.5"') + '>'
         + '<td style="padding:6px">' + esc(r.bankName || r.bankCode || "-") + '</td>'
-        + '<td style="padding:6px">' + esc(r.accountName || "-") + '</td>'
+        + '<td style="padding:6px">' + esc(r.accountName || "-") + (note?'<br><small style="color:#8a94a6">' + esc(note) + '</small>':"") + '</td>'
         + '<td style="padding:6px;font-family:monospace">' + esc(r.accountNumber || "-") + '</td>'
         + '<td style="padding:6px"><span style="color:' + (active?"#4ade80":"#f87171") + '">' + (active?"เปิดใช้งาน":"ปิด") + '</span></td>'
+        + '<td style="padding:6px"><span style="color:' + (mode==="auto"?"#60a5fa":"#fbbf24") + '">' + (mode==="auto"?"อัตโนมัติ":"โอนเอง") + '</span></td>'
         + '<td style="padding:6px"><span style="color:' + (show?"#4ade80":"#8a94a6") + '">' + (show?"✓ แสดง":"— ซ่อน") + '</span></td>'
         + '<td style="padding:6px;white-space:nowrap">'
         + '<button class="btn btn-small ' + (show?"btn-ghost":"btn-blue") + '" data-db-web="' + esc(r.id) + '">' + (show?"ซ่อน":"แสดงหน้าเว็บ") + '</button> '
+        + '<button class="btn btn-small btn-ghost" data-db-mode="' + esc(r.id) + '">' + (mode==="auto"?"→ โอนเอง":"→ อัตโนมัติ") + '</button> '
         + '<button class="btn btn-small btn-ghost" data-db-status="' + esc(r.id) + '">' + (active?"ปิดใช้งาน":"เปิดใช้งาน") + '</button> '
         + '<button class="btn btn-small btn-danger" data-db-del="' + esc(r.id) + '">ลบ</button>'
         + '</td></tr>';
-    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีบัญชีรับฝาก กดเพิ่มด้านบน</td></tr>';
+    }).join("") : '<tr><td colspan="7" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีบัญชีรับฝาก กดเพิ่มด้านบน</td></tr>';
     var shown = rows.filter(function(r){ return r.status === "active" && metaOf(r).showOnWebsite === true; }).length;
     return '<div style="margin:8px 0;color:#8a94a6;font-size:13px">บัญชีที่แสดงบนหน้าฝากของสมาชิก: <strong style="color:' + (shown?"#4ade80":"#f87171") + '">' + shown + '</strong> บัญชี</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + ['ธนาคาร','ชื่อบัญชี','เลขบัญชี','สถานะ','หน้าเว็บ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + ['ธนาคาร','ชื่อบัญชี','เลขบัญชี','สถานะ','โหมด','หน้าเว็บ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -14868,6 +14881,8 @@ function requireAdminLogin(){
     if (w){ var rw = (state.list||[]).find(function(x){ return x.id === w.getAttribute("data-db-web"); }); if (rw) toggleWeb(rw); return; }
     var st = t.closest && t.closest("[data-db-status]");
     if (st){ var rs = (state.list||[]).find(function(x){ return x.id === st.getAttribute("data-db-status"); }); if (rs) toggleStatus(rs); return; }
+    var md = t.closest && t.closest("[data-db-mode]");
+    if (md){ var rm = (state.list||[]).find(function(x){ return x.id === md.getAttribute("data-db-mode"); }); if (rm) toggleMode(rm); return; }
     var dl = t.closest && t.closest("[data-db-del]");
     if (dl){ del(dl.getAttribute("data-db-del")); return; }
     var nav = t.closest && (t.closest('[data-page="bank-account-management"]') || t.closest('[data-page="bank-manage-accounts"]'));

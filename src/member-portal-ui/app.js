@@ -2381,6 +2381,9 @@ async function loadDepositConfig() {
 function normalizeSiteBankAccount(row) {
   const bank = row.bankName || row.bankCode || "ธนาคาร";
   const number = row.accountNumber || "";
+  // manual = customer transfers themselves, admin tops up by hand (works even
+  // when the account cannot bind to an auto API). auto = automated check exists.
+  const depositMode = row.depositMode === "auto" ? "auto" : "manual";
   return {
     id: row.id,
     bank,
@@ -2388,8 +2391,10 @@ function normalizeSiteBankAccount(row) {
     owner: row.accountName || "-",
     number,
     masked: row.masked || number,
-    badge: row.isDefault ? "แนะนำ" : "รับฝาก",
+    badge: row.isDefault ? "แนะนำ" : (depositMode === "manual" ? "โอนเอง" : "รับฝาก"),
     phone: row.phone || null,
+    depositMode,
+    note: typeof row.note === "string" ? row.note : "",
     // Real bank accounts serve the bank-transfer methods.
     methods: ["auto", "decimal", "slip", "confirm-deposit"],
     real: true,
@@ -2787,7 +2792,17 @@ function depositAutoFormHtml(method) {
   const decimalNote = method.id === "decimal" ? `<div class="info-strip decimal-preview"><strong>ยอดโอนทศนิยม mock: ${decimalTransferAmount(state.form.depositAmount)}</strong><span>ใช้ยอดนี้สำหรับตรวจฝากแบบ mock</span></div>` : "";
   const enabled = canSubmit && !state.loading.depositSubmit;
   const limitText = limitHintText(lim.min, lim.max) || "ฝากขั้นต่ำ 1.00 บาท";
-  return `${depositPromoField()}${turnoverBar()}${depositAmountBlock("depositAmount", "จำนวนเงิน", state.errors.depositAmount)}<div class="deposit-limit-text">ฝาก ${limitText}</div>${decimalNote}<button class="${enabled ? "auth-submit" : "disabled-btn"}" data-action="${action}" ${enabled ? "" : "disabled"}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันฝากเงิน"}</button>`;
+  return `${manualDepositNoticeHtml()}${depositPromoField()}${turnoverBar()}${depositAmountBlock("depositAmount", "จำนวนเงิน", state.errors.depositAmount)}<div class="deposit-limit-text">ฝาก ${limitText}</div>${decimalNote}<button class="${enabled ? "auth-submit" : "disabled-btn"}" data-action="${action}" ${enabled ? "" : "disabled"}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันฝากเงิน"}</button>`;
+}
+
+// When the selected receiving account is in "manual" mode (no auto API binding),
+// tell the member to transfer to the shown account then submit — an admin will
+// verify and top up the credit by hand. Shows the account's custom note if any.
+function manualDepositNoticeHtml() {
+  const account = selectedDepositAccount();
+  if (!account || !account.real || account.depositMode !== "manual") return "";
+  const noteLine = account.note ? `<span>${text(account.note)}</span>` : `<span>โอนเงินเข้าบัญชีด้านบน แล้วกด "ยืนยันฝากเงิน" ระบบจะแจ้งแอดมินให้ตรวจสอบและเติมเครดิตให้</span>`;
+  return `<div class="notice-alert warning manual-deposit-note"><strong>ฝากแบบโอนเอง (แอดมินยืนยันเติมเครดิต)</strong>${noteLine}</div>`;
 }
 
 function qrHistoryHtml() {

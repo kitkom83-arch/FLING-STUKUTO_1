@@ -323,17 +323,27 @@ async function listPublicBankAccounts(siteId) {
         // Show only when explicitly enabled for the website.
         return meta.showOnWebsite === true;
       })
-      .map((r) => ({
-        id: r.id,
-        type: r.type || "bank",
-        bankCode: r.bankCode || "",
-        bankName: r.bankName || "",
-        accountName: r.accountName || "",
-        accountNumber: r.accountNumber || "",
-        masked: maskAccountNumber(r.accountNumber),
-        phone: r.phone || null,
-        isDefault: Boolean(r.isDefault),
-      }));
+      .map((r) => {
+        const meta = r.metadata && typeof r.metadata === "object" ? r.metadata : {};
+        // depositMode: "manual" = customer transfers themselves, admin tops up by
+        // hand (no API binding). "auto" = an automated check exists. Default manual
+        // so an account with no API binding still works as a display-only account.
+        const depositMode = meta.depositMode === "auto" ? "auto" : "manual";
+        return {
+          id: r.id,
+          type: r.type || "bank",
+          bankCode: r.bankCode || "",
+          bankName: r.bankName || "",
+          accountName: r.accountName || "",
+          accountNumber: r.accountNumber || "",
+          masked: maskAccountNumber(r.accountNumber),
+          phone: r.phone || null,
+          isDefault: Boolean(r.isDefault),
+          depositMode,
+          // Optional instruction shown to the member (e.g. "โอนแล้วแจ้งแอดมิน").
+          note: typeof meta.depositNote === "string" ? meta.depositNote : "",
+        };
+      });
   } catch (_e) {
     return [];
   }
