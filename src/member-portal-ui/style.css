@@ -11954,3 +11954,22 @@ html:has(body.home-v2-active) {
 }
 .home-v2-card-body button:hover { filter: brightness(1.08); }
 .home-v2-card-body button:active { transform: scale(0.97); }
+
+/* Full-bleed banner: single column (no side card), image fills the slide.
+   Overrides the 2-column hero layout at all breakpoints. */
+.home-v2-hero.home-v2-hero-full {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.home-v2-hero-full .home-v2-hero-main {
+  aspect-ratio: 16 / 6;
+  min-height: 150px;
+}
+.home-v2-slide.home-v2-slide-image {
+  background: var(--banner-bg) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+@media (max-width: 768px) {
+  .home-v2-hero-full .home-v2-hero-main { aspect-ratio: 16 / 8; min-height: 130px; }
+}

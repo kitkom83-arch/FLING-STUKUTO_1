@@ -1933,9 +1933,11 @@ function homeV2Banners() {
       eyebrow: "",
       title: b.title || "",
       text: b.text || "",
+      imageUrl: b.imageUrl || "",
       primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
       primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
       primaryLink: b.linkUrl || "",
+      linkUrl: b.linkUrl || "",
       secondaryLabel: "ดูโปร",
       secondaryAction: "open-promotions",
       tone: ["bonus", "wallet", "lobby"][i % 3],
@@ -2021,8 +2023,18 @@ function homeV2AnnouncementHtml() {
 function homeV2HeroHtml() {
   const banners = homeV2Banners();
   const activeIndex = ((state.activeBanner % banners.length) + banners.length) % banners.length;
-  const slides = banners.map((banner, index) => `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${index === activeIndex ? "active" : ""}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-slide-art" aria-hidden="true"><span></span><i></i><b></b></div><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`).join("");
-  return `<section class="home-v2-hero"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article><article class="home-v2-hero-side"><span>PG77 LOBBY</span><strong>ค่ายยอดนิยม</strong><p>PG, JILI, PRAGMATIC, CQ9</p><div class="home-v2-hero-side-grid"><button data-action="open-provider">ดูค่ายเกม</button><button data-action="home-v2-focus-games">เล่นเกม</button></div></article></section>`;
+  const slides = banners.map((banner, index) => {
+    const active = index === activeIndex ? "active" : "";
+    // When the admin uploaded a real banner image, show it full-bleed with no
+    // text/buttons on top. Clicking the banner follows its link (if any).
+    if (banner.imageUrl) {
+      const clickAttr = banner.linkUrl ? ` data-action="open-banner-link" data-link="${text(banner.linkUrl)}" style="cursor:pointer"` : "";
+      return `<div class="home-v2-slide home-v2-slide-image ${active}" style="--banner-bg:${text(banner.bg)}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}></div>`;
+    }
+    // Fallback demo slide (no admin image yet): keep copy + buttons.
+    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-slide-art" aria-hidden="true"><span></span><i></i><b></b></div><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
+  }).join("");
+  return `<section class="home-v2-hero home-v2-hero-full"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article></section>`;
 }
 function homeV2CategoryHtml() {
   return `<section class="home-v2-category"><div class="home-v2-scroll-row">${homeV2Categories().map((item) => `<button class="${item === state.activeCategory ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>${homeV2SearchHtml()}</section>`;
@@ -2245,6 +2257,9 @@ async function loadSiteConfig() {
     // Announcement -> feed the home marquee (takes priority over mock; web_alerts
     // still wins if present since it's a richer list).
     if (d.announcement) state.siteAnnouncement = String(d.announcement);
+    // Contact links (LINE / Telegram / customer service) for the "ติดต่อฝ่ายบริการ"
+    // links on the login + register screens.
+    if (d.contact && typeof d.contact === "object") state.siteContact = d.contact;
     // Download links
     if (d.downloads) state.downloads = d.downloads;
     // Real admin-managed home banners (override the mock hero carousel).
@@ -2341,7 +2356,7 @@ async function loadDepositConfig() {
   } catch (_e) { /* default: manual */ }
 }
 function homeV2BottomSectionsHtml() {
-  return `<div class="home-v2-bottom-sections">${homeV2ProviderShowcaseHtml()}${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
+  return `<div class="home-v2-bottom-sections">${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
 }
 function homeV2FooterLink(label, action) {
   return `<button data-action="${text(action)}">${text(label)}</button>`;
@@ -2467,7 +2482,7 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}${homeV2ProviderHtml()}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
@@ -2556,6 +2571,16 @@ function authErrorSummary(errors) {
   const messages = Object.values(errors || {}).filter(Boolean).map((item) => typeof item === "string" ? item : "กรุณากรอกข้อมูลให้ครบ");
   return messages.length ? `<div class="auth-error-summary"><strong>ตรวจสอบข้อมูล</strong><span>${text(messages[0])}${messages.length > 1 ? ` และอีก ${messages.length - 1} รายการ` : ""}</span></div>` : "";
 }
+// Real social logins only (LINE / Telegram when the tenant has them active).
+// The mock Email button + mock fallbacks are dropped. Returns "" if none active.
+function authRealSocialHtml() {
+  const providers = (state.authConfig && state.authConfig.providers) || {};
+  const btns = [];
+  if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`);
+  if (providers.telegram) btns.push(`<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`);
+  if (!btns.length) return "";
+  return `<div class="auth-divider"><span>หรือเข้าสู่ระบบด้วย</span></div><div class="auth-social-row">${btns.join("")}</div>`;
+}
 function authSocialButtonsHtml(prefix = "login-social") {
   const providers = (state.authConfig && state.authConfig.providers) || {};
   // Telegram / LINE are REAL logins when the tenant has them enabled + active;
@@ -2590,7 +2615,7 @@ function registerConnectBox(method, connected) {
   return `<div class="auth-connect-card ${connected ? "connected" : ""}"><div>${authIcon(method)}<div><strong>เชื่อมต่อ ${text(label)} mock</strong><span>${connected ? "เชื่อมต่อ mock แล้ว" : "กดปุ่มเพื่อจำลองการเชื่อมต่อ"}</span></div></div><button class="${connected ? "secondary-btn" : "primary-btn"}" data-action="register-connect-${text(method)}">${connected ? "เชื่อมต่อแล้ว" : `เชื่อมต่อ ${text(label)}`}</button>${validationText(state.errors.register[method])}</div>`;
 }
 function registerStepOneHtml() {
-  return `<div class="auth-wizard-body">${authErrorSummary(state.errors.register)}<div class="auth-step-title"><h4>เลือกวิธีสมัคร</h4><p>ทุกช่องทางเป็น mock สำหรับเดโม่เท่านั้น</p></div>${registerMethodsHtml()}</div>`;
+  return `<div class="auth-wizard-body">${authErrorSummary(state.errors.register)}<div class="auth-step-title"><h4>เลือกวิธีสมัคร</h4><p>เลือกช่องทางที่สะดวกที่สุดสำหรับคุณ</p></div>${registerMethodsHtml()}</div>`;
 }
 function registerStepTwoHtml() {
   const errors = state.errors.register;
@@ -2636,12 +2661,21 @@ function registerWizardHtml() {
   const next = state.registerStep < 3 ? `<button class="auth-submit" data-action="register-next">ถัดไป</button>` : `<button class="${state.loading.register ? "disabled-btn" : "auth-submit"}" data-action="submit-register" ${state.loading.register ? "disabled" : ""}>${state.loading.register ? "กำลังสมัคร..." : "ยืนยันสมัครสมาชิก"}</button>`;
   return `<div class="auth-wizard">${registerStepperHtml()}${body}${otpBlock}<div class="auth-wizard-footer">${back}${next}</div></div>`;
 }
+// "พบปัญหา? ติดต่อฝ่ายบริการลูกค้า" — a real clickable link to the admin-set
+// customer-service URL (from ตั้งค่าเว็บไซต์ > ติดต่อ). Falls back to LINE/Telegram
+// contact if CS is not set; hidden entirely if nothing is configured.
+function csContactHtml() {
+  const c = state.siteContact || {};
+  const url = c.customerServiceUrl || c.lineUrl || c.telegramUrl || "";
+  if (!url) return "";
+  return `<div class="helper-text auth-cs-line">พบปัญหา? <a class="link-btn" href="${text(url)}" target="_blank" rel="noopener noreferrer">ติดต่อฝ่ายบริการลูกค้า</a></div>`;
+}
 function authModalHtml() {
   const tabs = authTabsHtml();
   if (state.modalTabs.auth === "login") {
-    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">PG77</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์ / Email</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์หรือ Email"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button><button class="secondary-btn demo-login-btn" type="button" data-action="demo-member-login">ดูตัวอย่างสมาชิก (mock)</button><div class="demo-login-hint">ไม่ต้องใช้รหัสผ่าน และไม่สร้างธุรกรรมจริง</div><div class="auth-divider"><span>ช่องทางอื่นยังเป็น mock</span></div>${authSocialButtonsHtml("login-social")}<div class="helper-text">พบปัญหา ติดต่อฝ่ายบริการลูกค้า</div></div>`, { panelClass: "auth-modal-panel" });
+    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">PG77</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์ / Email</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์หรือ Email"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button>${authRealSocialHtml()}${csContactHtml()}</div>`, { panelClass: "auth-modal-panel" });
   }
-  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">PG77</div><div class="helper-text">Register Wizard mock</div></div></div>${registerWizardHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
+  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">PG77</div><div class="helper-text">สมัครสมาชิกใหม่</div></div></div>${registerWizardHtml()}${csContactHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
 }
 
 function depositTabsHtml() { return `<div class="deposit-top-tabs"><button class="auth-toggle ${state.modalTabs.deposit === "deposit" ? "active" : ""}" data-action="deposit-tab">ฝากเงิน</button><button class="auth-toggle ${state.modalTabs.deposit === "withdraw" ? "active" : ""}" data-action="withdraw-tab">ถอนเงิน</button></div>`; }
@@ -4407,6 +4441,7 @@ function handleAction(action, element) {
     "close-modal": closeModal,
     "open-login": () => openAuth("login"),
     "open-register": () => openAuth("register"),
+    "open-banner-link": () => { const url = element && element.getAttribute("data-link"); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); else if (url && url.charAt(0) === "#") location.hash = url; },
     "guest-deposit": () => openDeposit("page"),
     "service-toast": () => addToast("เปิดบริการ 24 ชั่วโมง mock"),
     "open-news": () => { state.activeModal = "notifications"; render(); },
