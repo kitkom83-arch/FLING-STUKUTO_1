@@ -15846,7 +15846,7 @@ function requireAdminLogin(){
       + colorField("สีหลัก (primary)", "primaryColor")
       + colorField("สีรอง (secondary)", "secondaryColor")
       + colorField("สีพื้นหลัง (background)", "backgroundColor")
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก</span>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก <span style="color:#5cc8ff">(แนะนำ 512×512 px • PNG พื้นโปร่ง)</span></span>'
       + '<div style="display:flex;gap:8px;align-items:center">'
       + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;padding:2px" />' : '')
       + '<input class="search-input" style="flex:1" data-ss-f="logoUrl" value="' + esc(f.logoUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
@@ -15887,7 +15887,7 @@ function requireAdminLogin(){
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':title" value="' + esc(b.title) + '" placeholder="หัวข้อแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์</span>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์ <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
         + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
@@ -15905,7 +15905,7 @@ function requireAdminLogin(){
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเมนู</span><input class="search-input" style="width:100%" data-ss-m="' + i + ':name" value="' + esc(m.name) + '" placeholder="เช่น โปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก</span><input class="search-input" style="width:100%" data-ss-m="' + i + ':linkUrl" value="' + esc(m.linkUrl) + '" placeholder="https://... หรือ #hash" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปเมนู</span>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปเมนู <span style="color:#5cc8ff">(แนะนำ 300×300 px • จตุรัส)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
         + (m.imageUrl ? '<img src="' + esc(m.imageUrl) + '" alt="menu" style="width:44px;height:44px;object-fit:cover;border-radius:8px;background:#fff" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-m="' + i + ':imageUrl" value="' + esc(m.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
@@ -15997,6 +15997,15 @@ function requireAdminLogin(){
     var s = t.closest && t.closest("[data-ss-s]"); if (s){ var ps = s.getAttribute("data-ss-s").split(":"); var si = Number(ps[0]); if (state.music[si]){ state.music[si][ps[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  // Hide the old mock settings-website page entirely: replace its renderer with
+  // an empty .page-grid so only the real (Admin API) panel shows. The mock tabs
+  // (ธีม/แบนเนอร์/เมนู/White Label/HTML-Script/จัดการเพลง with "อัปโหลด mock"
+  // buttons that do nothing) confused operators, so we drop them.
+  try {
+    if (typeof pageRenderers !== "undefined" && pageRenderers && pageRenderers["settings-website"]) {
+      pageRenderers["settings-website"] = function(){ return '<div class="page-grid"></div>'; };
+    }
+  } catch (_e) { /* ignore */ }
   // The mock page renderer redraws .page-grid and wipes the injected panel.
   // Watchdog: while on settings-website, if the panel is missing, re-inject it.
   setInterval(function(){ try{ if (isPage() && !document.getElementById("sitesettings-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1200);
