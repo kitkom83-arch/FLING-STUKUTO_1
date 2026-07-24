@@ -7894,6 +7894,20 @@ body.home-v2-active .qr-mock-box {
     max-height: calc(100dvh - 20px);
   }
 
+  /* Deposit sheet must be full-bleed even under body.home-v2-active (whose
+     .modal-wrap padding + .modal-panel max-width cap left side gaps that cut
+     off account text). Higher specificity so it wins. */
+  body.home-v2-active .modal-wrap:has(.deposit-modal-panel) {
+    padding: 0;
+  }
+
+  body.home-v2-active .modal-panel.deposit-modal-panel {
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
   body.home-v2-active .notification-card-main {
     grid-template-columns: 84px minmax(0, 1fr);
   }
