@@ -4,6 +4,45 @@ const { z } = require("zod");
 const { success, fail } = require("../utils/response");
 const authProviderService = require("../services/authProvider.service");
 const { logAdminAction } = require("../services/adminLog.service");
+const env = require("../config/env");
+const { createSlipAdapter } = require("../adapters/slipOcr");
+const { createOmiseAdapter } = require("../adapters/omise/OmiseAdapter");
+const { createTrueMoneyAdapter } = require("../adapters/truemoney");
+
+// Ping a provider's live API to verify the stored key actually works. Only runs
+// a real network call when that provider's runtime mode is "live"; in mock mode
+// it returns { attempted:false } so the lifecycle can proceed with the mock.
+async function livePing(siteId, provider, pub) {
+  const modeOf = (name, key) => String(process.env[key] || (env[name] && env[name].mode) || "mock").toLowerCase();
+  try {
+    if (provider === "easyslip" || provider === "slipok") {
+      if (modeOf("slipOcr", "SLIP_OCR_MODE") !== "live") return { attempted: false };
+      const secret = await authProviderService.getSecret(siteId, provider);
+      const adapter = createSlipAdapter({ provider, mode: "live", apiKey: secret, apiBaseUrl: pub.apiBaseUrl });
+      if (typeof adapter.ping !== "function") return { attempted: false };
+      const r = await adapter.ping();
+      return { attempted: true, ok: !!r.ok, error: r.error && r.error.message };
+    }
+    if (provider === "omise") {
+      if (modeOf("omise", "OMISE_MODE") !== "live") return { attempted: false };
+      const secret = await authProviderService.getSecret(siteId, provider);
+      const adapter = createOmiseAdapter({ mode: "live", secretKey: secret, qrExpiryMinutes: pub.qrExpiryMinutes });
+      const r = await adapter.ping();
+      return { attempted: true, ok: !!r.ok, error: r.error && r.error.message };
+    }
+    if (provider === "truemoney") {
+      if (modeOf("truemoney", "TRUEMONEY_MODE") !== "live") return { attempted: false };
+      const pin = await authProviderService.getSecret(siteId, provider);
+      const adapter = createTrueMoneyAdapter({ mode: "live", config: pub, pin });
+      if (typeof adapter.ping !== "function") return { attempted: false };
+      const r = await adapter.ping();
+      return { attempted: true, ok: !!r.ok, error: r.error && r.error.message };
+    }
+  } catch (err) {
+    return { attempted: true, ok: false, error: err.message };
+  }
+  return { attempted: false };
+}
 
 const configSchema = z.object({
   environment: z.enum(["test", "live"]).optional(),
@@ -98,6 +137,17 @@ async function test(req, res) {
       if (!cfg.hasSecret) { pass = false; error = "ยังไม่ได้ตั้งค่า Omise Secret Key"; }
     } else if (!Object.keys(pub).length) {
       pass = false; error = "ยังไม่ได้กรอกค่าตั้ง";
+    }
+
+    // If the basic field check passed AND the provider's runtime mode is LIVE,
+    // actually PING the provider's API to verify the key really works. In mock
+    // mode we skip the live ping (there is nothing real to call).
+    if (pass) {
+      const ping = await livePing(req.siteId, provider, pub);
+      if (ping && ping.attempted && !ping.ok) {
+        pass = false;
+        error = ping.error || "ทดสอบการเชื่อมต่อไม่สำเร็จ (ตรวจ key)";
+      }
     }
 
     const after = await authProviderService.markTested(req.siteId, provider, { pass, error });

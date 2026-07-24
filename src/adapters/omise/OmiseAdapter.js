@@ -52,6 +52,7 @@ class MockOmiseAdapter {
     if (c) { c.status = status; if (failureCode) c.failure_code = failureCode; }
     return c;
   }
+  async ping() { return { ok: true, account: "mock", livemode: false, source: "mock" }; }
 }
 
 class LiveOmiseAdapter {
@@ -104,6 +105,23 @@ class LiveOmiseAdapter {
       return { ok: false, error: { code: json.code || `omise_${res.status}`, message: json.message } };
     }
     return { ok: true, id: json.id, status: json.status, amountSatang: json.amount, failureCode: json.failure_code || null, raw: json };
+  }
+
+  // Live credential check: GET /account requires a valid SECRET key. 200 => key
+  // works; 401 => bad key. No charge is created, no money moves.
+  async ping() {
+    let res; let json;
+    try {
+      res = await fetch(`${API_BASE}/account`, { headers: this._headers() });
+      json = await res.json().catch(() => ({}));
+    } catch (err) {
+      return { ok: false, error: { code: "provider_unreachable", message: err.message } };
+    }
+    if (res.status === 401) return { ok: false, error: { code: "unauthorized", message: "Secret key ไม่ถูกต้อง" } };
+    if (!res.ok || json.object === "error") {
+      return { ok: false, error: { code: json.code || `omise_${res.status}`, message: json.message || "เชื่อมต่อ Omise ไม่สำเร็จ" } };
+    }
+    return { ok: true, account: json.email || json.id || "omise", livemode: Boolean(json.livemode) };
   }
 }
 

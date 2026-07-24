@@ -38,6 +38,8 @@ class MockTrueMoneyAdapter extends TrueMoneyAdapter {
     return { ok: true, balance: "0.00", source: "mock" };
   }
 
+  async ping() { return { ok: true, balance: "0.00", source: "mock" }; }
+
   async fetchIncoming(startDate, endDate, limit = 50) {
     const inbox = inboxFor(this.mobile);
     const start = startDate ? new Date(startDate).getTime() : 0;

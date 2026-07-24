@@ -114,6 +114,29 @@ class EasySlipAdapter extends SlipOcrAdapter {
       raw: result.raw,
     };
   }
+
+  // Live credential check: send a dummy verify request. A 401 means the API key
+  // is wrong; any other response (even "invalid payload") proves the key works.
+  // No real slip is verified and nothing is credited.
+  async ping() {
+    let res;
+    let json;
+    try {
+      res = await fetch(this.baseUrl + VERIFY_PATH, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: "00000000000000000000000000000000" }),
+      });
+      json = await res.json().catch(() => ({}));
+    } catch (err) {
+      return { ok: false, error: { code: "provider_unreachable", message: err.message } };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, error: { code: "unauthorized", message: "EasySlip API Key ไม่ถูกต้อง" } };
+    }
+    // 200 or a 4xx business error (invalid payload/not found) => the key is valid.
+    return { ok: true, status: res.status, hint: (json && (json.status || json.message)) || "key ใช้งานได้" };
+  }
 }
 
 module.exports = EasySlipAdapter;

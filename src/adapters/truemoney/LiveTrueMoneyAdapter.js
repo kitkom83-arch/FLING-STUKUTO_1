@@ -88,6 +88,18 @@ class LiveTrueMoneyAdapter extends TrueMoneyAdapter {
       .filter((t) => t.reference);
     return { ok: true, items, source: "truemoney", raw: res };
   }
+
+  // Live credential check: log in (PIN) + read balance. Success => the wallet
+  // credentials/PIN work. No money moves.
+  async ping() {
+    try {
+      const bal = await this.getBalance();
+      if (bal && bal.ok) return { ok: true, balance: bal.balance };
+      return { ok: false, error: { code: "login_or_balance_failed", message: "เข้าสู่ระบบ Wallet ไม่สำเร็จ (ตรวจ PIN/token)" } };
+    } catch (err) {
+      return { ok: false, error: { code: "provider_error", message: err.message } };
+    }
+  }
 }
 
 module.exports = LiveTrueMoneyAdapter;
