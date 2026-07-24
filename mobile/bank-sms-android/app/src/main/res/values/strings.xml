@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bank SMS Collector</string>
+    <string name="backend_label">Backend: %1$s</string>
+    <string name="btn_permissions">Grant SMS &amp; notification permissions</string>
+    <string name="btn_enroll">Enroll device</string>
+    <string name="label_account_mapping">Bank account mapping (bankAccountId from Admin)</string>
+    <string name="hint_kbank_account">KBANK bankAccountId</string>
+    <string name="hint_scb_account">SCB bankAccountId</string>
+    <string name="btn_save_accounts">Save account mapping</string>
+    <string name="btn_start">Start collector</string>
+    <string name="notif_title">Bank SMS Collector active</string>
+    <string name="notif_text">Watching for KBANK/SCB deposit notifications</string>
+</resources>

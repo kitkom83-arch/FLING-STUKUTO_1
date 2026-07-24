@@ -1,0 +1,66 @@
+name: Build Bank SMS APK
+
+# Builds the Android "Bank SMS collector" app into an installable APK.
+# Runs on pushes that touch the mobile project (or manually via the Actions tab).
+# The built APK is uploaded as a workflow artifact you can download from the run.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/bank-sms-android/**"
+      - ".github/workflows/build-bank-sms-apk.yml"
+  workflow_dispatch:
+    inputs:
+      baseUrl:
+        description: "Backend base URL baked into the app (BuildConfig.BASE_URL)"
+        required: false
+        default: "https://maha1.duckdns.org/api"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/bank-sms-android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # The repo ships gradle-wrapper.properties but not the wrapper jar/scripts.
+      # Generate them with the Gradle provided by setup-gradle so ./gradlew works.
+      - name: Generate Gradle wrapper (if missing)
+        run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.9
+          fi
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug -PbaseUrl="${{ github.event.inputs.baseUrl || 'https://maha1.duckdns.org/api' }}" --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/pg77-bank-sms.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg77-bank-sms-apk
+          path: mobile/bank-sms-android/out/pg77-bank-sms.apk
+          if-no-files-found: error

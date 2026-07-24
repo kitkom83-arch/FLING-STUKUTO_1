@@ -1,0 +1,13 @@
+# Android / Gradle build outputs
+.gradle/
+build/
+app/build/
+out/
+local.properties
+*.apk
+*.aab
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
