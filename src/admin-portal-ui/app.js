@@ -13081,3 +13081,181 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
+
+
+/* =====================================================================
+ * wireRealCommissionConfig()
+ * Real "ตั้งค่าคอมมิชชั่น" (settings-commission) admin panel. Edits the
+ * commission config via /admin/activity-configs/commission (basis/periodType/
+ * commissionPercent/minPayout/maxPayout/bonusType/rules/enabled) and lists
+ * commission claims from /admin/commission/claims. Injected at top of the
+ * settings-commission page (#commission-panel).
+ * ===================================================================== */
+(function wireRealCommissionConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var BASIS = [["turnover","ยอดเล่น (เทิร์น)"],["loss","ยอดเสีย"]];
+  var PERIODS = [["daily","รายวัน"],["weekly","รายสัปดาห์"],["monthly","รายเดือน"]];
+  var BONUS_TYPES = [["credit","เครดิต"],["point","แต้ม/เพชร"]];
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null };
+
+  function applyConfig(row){
+    var v = (row && row.value) || {};
+    state.enabled = row ? row.enabled !== false : true;
+    state.form = {
+      basis: v.basis === "loss" ? "loss" : "turnover",
+      periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
+      commissionPercent: v.commissionPercent != null ? String(v.commissionPercent) : "1",
+      minPayout: v.minPayout != null ? String(v.minPayout) : "10",
+      maxPayout: v.maxPayout != null ? String(v.maxPayout) : "0",
+      bonusType: v.bonusType === "point" ? "point" : "credit",
+      rules: v.rules || ""
+    };
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var cRes = await fetch(apiBase() + "/admin/activity-configs/commission", { headers: headers() });
+      var cJson = await cRes.json().catch(function(){ return null; });
+      if (!cRes.ok) throw new Error((cJson && (cJson.message || cJson.error)) || ("HTTP " + cRes.status));
+      applyConfig(cJson && cJson.data ? cJson.data : cJson);
+      var lRes = await fetch(apiBase() + "/admin/commission/claims?limit=100", { headers: headers() });
+      var lJson = await lRes.json().catch(function(){ return null; });
+      state.list = (lJson && lJson.data) ? lJson.data : lJson;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        enabled: state.enabled,
+        value: {
+          basis: state.form.basis,
+          periodType: state.form.periodType,
+          commissionPercent: Number(state.form.commissionPercent || 0),
+          minPayout: Number(state.form.minPayout || 0),
+          maxPayout: Number(state.form.maxPayout || 0),
+          bonusType: state.form.bonusType,
+          rules: state.form.rules
+        }
+      };
+      var res = await fetch(apiBase() + "/admin/activity-configs/commission", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      applyConfig(json && json.data ? json.data : json);
+      state.message = "บันทึกการตั้งค่าคอมมิชชั่นสำเร็จ ✓";
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select>';
+  }
+  function inp(value, attr){ return '<input class="search-input" style="max-width:140px" type="number" value="' + esc(value) + '" ' + attr + ' ' + (state.busy?"disabled":"") + ' />'; }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
+    var basisLabel = { turnover:"ยอดเล่น", loss:"ยอดเสีย" };
+    var body = rows.length ? rows.map(function(r){
+      return '<tr>'
+        + '<td style="padding:6px">' + esc(r.member) + '</td>'
+        + '<td style="padding:6px">' + esc(r.periodKey) + '</td>'
+        + '<td style="padding:6px">' + esc(basisLabel[r.basis] || r.basis) + '</td>'
+        + '<td style="padding:6px;text-align:right">' + money(r.base) + '</td>'
+        + '<td style="padding:6px;text-align:center">' + (r.downlineCount||0) + '</td>'
+        + '<td style="padding:6px;text-align:right;color:#4ade80">' + money(r.commission) + '</td>'
+        + '<td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,10)) + '</small></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="7" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีการรับคอมมิชชั่น</td></tr>';
+    return '<div style="display:flex;gap:16px;margin:8px 0;color:#8a94a6;font-size:12px;flex-wrap:wrap">'
+      + '<span>รับไปแล้ว: <strong style="color:#e6eaf2">' + (s.total||0) + ' ครั้ง</strong></span>'
+      + '<span>จ่ายรวม: <strong style="color:#4ade80">฿' + money(s.totalPaid) + '</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['สมาชิก','รอบ','ฐาน','ยอดฐาน','สายชวน','คอมฯ','วันที่'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🤝 คอมมิชชั่น (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการคอมมิชชั่น</div></section>';
+    }
+    var f = state.form;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🤝 ตั้งค่าคอมมิชชั่น (จาก Admin API)</h3><div class="meta">รับ % จากยอดเล่น/ยอดเสียของเพื่อนในสายแนะนำ · ต่อยอดจากระบบแนะนำเพื่อน</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-comm-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-comm-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คิดจาก</span>' + sel(f.basis, BASIS, 'data-comm-f="basis"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รอบการคำนวณ</span>' + sel(f.periodType, PERIODS, 'data-comm-f="periodType"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คอมมิชชั่น %</span>' + inp(f.commissionPercent, 'data-comm-f="commissionPercent"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับขั้นต่ำ</span>' + inp(f.minPayout, 'data-comm-f="minPayout"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับสูงสุด/รอบ (0=ไม่จำกัด)</span>' + inp(f.maxPayout, 'data-comm-f="maxPayout"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทที่จ่าย</span>' + sel(f.bonusType, BONUS_TYPES, 'data-comm-f="bonusType"') + '</label>'
+      + '</div>'
+      + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-comm-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-comm-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
+      + '<h4 style="margin:6px 0">📜 รายการรับคอมมิชชั่น</h4>' + listHtml()
+      + '</section>';
+  }
+
+  function isCommissionPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "settings-commission" || location.hash.indexOf("settings-commission") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("commission-panel");
+    if (!isCommissionPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "commission-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isCommissionPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-comm-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-comm-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-comm-toggle]")){ state.enabled = !state.enabled; render(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-commission"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-comm-f]");
+    if (f){ state.form[f.getAttribute("data-comm-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-comm-f]");
+    if (f){ state.form[f.getAttribute("data-comm-f")] = f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3000);
+})();

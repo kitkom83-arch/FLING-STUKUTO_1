@@ -246,6 +246,8 @@ router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.up
 router.get("/referrals", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listReferrals));
 // Loss rebate claims list (config edited via activity-configs "loss_rebate").
 router.get("/rebate/claims", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listRebateClaims));
+// Commission claims list (config edited via activity-configs "commission").
+router.get("/commission/claims", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listCommissionClaims));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));

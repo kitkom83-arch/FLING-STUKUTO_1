@@ -19,6 +19,7 @@ const pointService = require("../services/point.service");
 const reportService = require("../services/report.service");
 const referralService = require("../services/referral.service");
 const rebateService = require("../services/rebate.service");
+const commissionService = require("../services/commission.service");
 const promotionService = require("../services/promotion.service");
 const { logAdminAction, listAdminLogs } = require("../services/adminLog.service");
 const {
@@ -388,6 +389,10 @@ async function listRebateClaims(req, res) {
   return success(res, await rebateService.listAdminClaims({ siteId: req.siteId, query: req.query }));
 }
 
+async function listCommissionClaims(req, res) {
+  return success(res, await commissionService.listAdminClaims({ siteId: req.siteId, query: req.query }));
+}
+
 async function listPromotionConfigs(req, res) {
   return success(res, await promotionService.listAdminPromotionConfigs(req.siteId));
 }
@@ -420,6 +425,7 @@ module.exports = {
   reportWalletLedger,
   listReferrals,
   listRebateClaims,
+  listCommissionClaims,
   listPromotionConfigs,
   logs,
   systemLogs,

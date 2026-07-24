@@ -1,0 +1,197 @@
+"use strict";
+
+const prisma = require("../config/prisma");
+const activityConfig = require("./activityConfig.service");
+const { currentPeriod } = require("./rebate.service");
+const { toDecimal } = require("../utils/money");
+
+// Commission (คอมมิชชั่น). A referrer earns commissionPercent of their downline's
+// (referred members') turnover or net loss over a period. Builds on the Referral
+// network. One claim per referrer per period (idempotent via CommissionClaim).
+
+async function getConfig(siteId) {
+  const row = await activityConfig.get(siteId, "commission");
+  const v = row.value || {};
+  const periodType = ["daily", "weekly", "monthly"].includes(v.periodType) ? v.periodType : "daily";
+  return {
+    enabled: row.enabled !== false,
+    name: v.name || "คอมมิชชั่นสายแนะนำ",
+    basis: v.basis === "loss" ? "loss" : "turnover",
+    periodType,
+    commissionPercent: Number(v.commissionPercent || 0),
+    minPayout: Number(v.minPayout || 0),
+    maxPayout: Number(v.maxPayout || 0),
+    bonusType: v.bonusType === "point" ? "point" : "credit",
+    rules: v.rules || "",
+  };
+}
+
+// The ids of members this referrer brought in (their downline).
+async function downlineIds(siteId, referrerId) {
+  const rows = await prisma.referral.findMany({
+    where: { siteId, referrerId },
+    select: { referredId: true },
+  });
+  return rows.map((r) => r.referredId);
+}
+
+// Base amount for commission over [start, end): sum of downline turnover
+// (betAmount) or net loss (negative profit) from bet history.
+async function baseAmountFor(siteId, ids, basis, start, end) {
+  if (!ids.length) return toDecimal(0);
+  let total = toDecimal(0);
+  try {
+    if (basis === "loss") {
+      const rows = await prisma.gameBetHistoryMock.findMany({
+        where: { siteId, userId: { in: ids }, playedAt: { gte: start, lt: end } },
+        select: { profitAmount: true },
+      });
+      for (const r of rows) {
+        const p = toDecimal(r.profitAmount || 0);
+        if (p.lt(0)) total = total.plus(p.negated());
+      }
+    } else {
+      const agg = await prisma.gameBetHistoryMock.aggregate({
+        where: { siteId, userId: { in: ids }, playedAt: { gte: start, lt: end } },
+        _sum: { betAmount: true },
+      });
+      total = toDecimal(agg._sum.betAmount || 0);
+    }
+  } catch (_e) { /* no bet history */ }
+  return total;
+}
+
+function computeCommission(cfg, base) {
+  const baseNum = Number(base.toFixed(2));
+  let commission = cfg.commissionPercent > 0 ? Number((baseNum * cfg.commissionPercent / 100).toFixed(2)) : 0;
+  if (cfg.maxPayout > 0 && commission > cfg.maxPayout) commission = cfg.maxPayout;
+  const eligible = commission >= cfg.minPayout && commission > 0;
+  return { baseNum, commission, eligible };
+}
+
+async function getStatus({ siteId, userId }) {
+  const cfg = await getConfig(siteId);
+  const { start, end, key } = currentPeriod(cfg.periodType);
+  const ids = await downlineIds(siteId, userId);
+  const base = await baseAmountFor(siteId, ids, cfg.basis, start, end);
+  const { baseNum, commission, eligible } = computeCommission(cfg, base);
+  const existing = await prisma.commissionClaim.findUnique({
+    where: { userId_periodType_periodKey: { userId, periodType: cfg.periodType, periodKey: key } },
+  });
+  return {
+    enabled: cfg.enabled,
+    name: cfg.name,
+    basis: cfg.basis,
+    periodType: cfg.periodType,
+    periodKey: key,
+    commissionPercent: cfg.commissionPercent,
+    minPayout: cfg.minPayout,
+    bonusType: cfg.bonusType,
+    rules: cfg.rules,
+    downlineCount: ids.length,
+    base: baseNum,
+    commission,
+    eligible: eligible && !existing,
+    claimed: Boolean(existing),
+    claimedAmount: existing ? toDecimal(existing.commissionAmount).toFixed(2) : null,
+  };
+}
+
+async function claim({ siteId, userId }) {
+  const cfg = await getConfig(siteId);
+  if (!cfg.enabled) {
+    const e = new Error("ระบบคอมมิชชั่นปิดใช้งานอยู่");
+    e.statusCode = 403; throw e;
+  }
+  const { start, end, key } = currentPeriod(cfg.periodType);
+
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.commissionClaim.findUnique({
+      where: { userId_periodType_periodKey: { userId, periodType: cfg.periodType, periodKey: key } },
+    });
+    if (existing) {
+      const e = new Error("รับคอมมิชชั่นของรอบนี้ไปแล้ว");
+      e.statusCode = 409; throw e;
+    }
+    const rows = await tx.referral.findMany({ where: { siteId, referrerId: userId }, select: { referredId: true } });
+    const ids = rows.map((r) => r.referredId);
+    const base = await baseAmountFor(siteId, ids, cfg.basis, start, end);
+    const { baseNum, commission, eligible } = computeCommission(cfg, base);
+    if (!eligible || commission <= 0) {
+      const e = new Error(`คอมมิชชั่นยังไม่ถึงขั้นต่ำ (${cfg.minPayout} บาท)`);
+      e.statusCode = 400; throw e;
+    }
+
+    if (cfg.bonusType === "point") {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      const before = toDecimal(user.points);
+      const after = before.plus(toDecimal(commission));
+      await tx.user.update({ where: { id: userId }, data: { points: after } });
+      await tx.pointLedger.create({
+        data: {
+          userId, siteId, before, amount: toDecimal(commission), after,
+          reason: "commission", referenceType: "commission", referenceId: key,
+          createdByType: "system", createdById: null,
+        },
+      });
+    } else {
+      const walletService = require("./wallet.service");
+      await walletService.createWalletMovement({
+        tx, userId, siteId, type: "commission", amount: commission,
+        referenceType: "commission", referenceId: key,
+        createdByType: "system", createdById: null,
+        note: `Commission ${cfg.periodType} ${key} (${ids.length} downline)`,
+      });
+    }
+
+    const record = await tx.commissionClaim.create({
+      data: {
+        siteId, userId, periodType: cfg.periodType, periodKey: key,
+        basis: cfg.basis,
+        baseAmount: toDecimal(baseNum).toFixed(2),
+        commissionPercent: toDecimal(cfg.commissionPercent).toFixed(4),
+        commissionAmount: toDecimal(commission).toFixed(2),
+        downlineCount: ids.length,
+        bonusType: cfg.bonusType, status: "claimed",
+      },
+    });
+    return { claimed: true, commission, base: baseNum, bonusType: cfg.bonusType, periodKey: key, id: record.id };
+  });
+}
+
+function maskName(user) {
+  if (!user) return "-";
+  const s = String(user.username || user.phone || user.id || "");
+  if (s.length <= 4) return s;
+  return s.slice(0, 3) + "***" + s.slice(-2);
+}
+
+async function listAdminClaims({ siteId, query = {} }) {
+  const take = Math.min(Number(query.limit || 100), 200);
+  const rows = await prisma.commissionClaim.findMany({
+    where: { siteId },
+    include: { user: { select: { username: true, phone: true } } },
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+  let totalPaid = toDecimal(0);
+  for (const r of rows) totalPaid = totalPaid.plus(toDecimal(r.commissionAmount));
+  return {
+    summary: { total: rows.length, totalPaid: totalPaid.toFixed(2) },
+    rows: rows.map((r) => ({
+      id: r.id,
+      member: maskName(r.user),
+      periodType: r.periodType,
+      periodKey: r.periodKey,
+      basis: r.basis,
+      base: toDecimal(r.baseAmount).toFixed(2),
+      commissionPercent: toDecimal(r.commissionPercent).toFixed(2),
+      commission: toDecimal(r.commissionAmount).toFixed(2),
+      downlineCount: r.downlineCount,
+      bonusType: r.bonusType,
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+module.exports = { getConfig, getStatus, claim, listAdminClaims };

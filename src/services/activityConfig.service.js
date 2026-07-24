@@ -54,6 +54,22 @@ const DEFAULTS = {
     amount: 5, // THB per day
     dailyLimit: 1,
   },
+  // Commission (คอมมิชชั่น). A referrer earns commissionPercent of their
+  // downline's turnover (ยอดเล่น) or loss (ยอดเสีย) over a period. minPayout =
+  // minimum commission to be claimable. One claim per referrer per period.
+  // Admin-editable from the "ตั้งค่าคอมมิชชั่น" page. Builds on the referral net.
+  commission: {
+    enabled: true,
+    name: "คอมมิชชั่นสายแนะนำ",
+    basis: "turnover", // turnover | loss
+    periodType: "daily", // daily | weekly | monthly
+    commissionPercent: 1, // % of downline base
+    minPayout: 10, // minimum commission (THB) to claim
+    maxPayout: 0, // 0 = no cap
+    bonusType: "credit", // credit | point
+    rules:
+      "🤝 รับค่าคอมมิชชั่นจากเพื่อนที่คุณแนะนำ!\nรับ 1% จากยอดเล่นของเพื่อนในสายทุกวัน\nขั้นต่ำ 10 บาท กดรับเข้าเครดิตได้ทันที",
+  },
   // Loss rebate (คืนยอดเสีย). Members claim back rebatePercent of their NET LOSS
   // over a period (daily/weekly/monthly). minLoss = minimum net loss to qualify;
   // maxRebate = cap per claim (0 = uncapped). One claim per member per period.

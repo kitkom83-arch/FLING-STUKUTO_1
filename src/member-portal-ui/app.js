@@ -2716,7 +2716,21 @@ function lossbackRealBody() {
   const rules = r.rules ? `<div class="helper-text" style="white-space:pre-line">${text(r.rules)}</div>` : "";
   return `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">ยอดเสียสุทธิ${periodLabel}</div><div class="menu-desc">${money(r.loss)} บาท</div></div><div class="stat-card"><div class="menu-title">คืนให้ ${money(r.rebatePercent)}%</div><div class="menu-desc">${money(r.rebate)} ${r.bonusType === "point" ? "แต้ม" : "บาท"}</div></div></div><div class="inline-actions">${action}</div>${rules}</div>`;
 }
-function rebatesModalHtml() { const tab = state.modalTabs.rebate; const body = tab === "lossback" ? lossbackRealBody() : `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">คอมมิชชั่นทั้งหมด</div><div class="menu-desc">${money(mock.rebates.commissionSummary.total)}</div></div><div class="stat-card"><div class="menu-title">วันนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.today)}</div></div><div class="stat-card"><div class="menu-title">เดือนนี้</div><div class="menu-desc">${money(mock.rebates.commissionSummary.month)}</div></div></div><div class="inline-actions"><button class="secondary-btn" data-action="commission-credit">ถอนเข้าเครดิต</button><button class="primary-btn" data-action="commission-cash">ถอนเป็นเงินสด</button></div><div class="table-list">${mock.rebates.commissionGames.map((item) => `<button class="table-row table-button" data-action="open-commission-detail" data-id="${text(item.id)}"><div class="menu-title">${text(item.name)}</div><div class="helper-text">${text(item.detail)}</div></button>`).join("")}</div><div class="empty-box">ไม่พบประวัติการรับคอมมิชชั่น</div></div>`; return modalShell(tab === "lossback" ? "คืนยอดเสีย" : "คอมมิชชั่น", `${rebatesTabsHtml()}${body}`); }
+function commissionRealBody() {
+  const c = state.commission;
+  if (!c) return `<div class="modal-block field-stack"><div class="empty-box">กำลังโหลดข้อมูลคอมมิชชั่น…</div></div>`;
+  const periodLabel = { daily: "วันนี้", weekly: "สัปดาห์นี้", monthly: "เดือนนี้" }[c.periodType] || "รอบนี้";
+  const basisLabel = c.basis === "loss" ? "ยอดเสีย" : "ยอดเล่น";
+  const busy = Boolean(state.loading && state.loading.commission);
+  let action = "";
+  if (c.claimed) action = `<div class="helper-text">✅ รับคอมมิชชั่นรอบนี้แล้ว: ${money(c.claimedAmount)} ${c.bonusType === "point" ? "แต้ม" : "บาท"}</div>`;
+  else if (c.eligible) action = `<button class="primary-btn" data-action="claim-commission" ${busy ? "disabled" : ""}>${busy ? "กำลังรับ…" : `รับคอมมิชชั่น ${money(c.commission)} ${c.bonusType === "point" ? "แต้ม" : "บาท"}`}</button>`;
+  else if (c.downlineCount === 0) action = `<div class="helper-text">ยังไม่มีเพื่อนในสายแนะนำ — ชวนเพื่อนก่อนเพื่อรับคอมมิชชั่น</div>`;
+  else action = `<div class="helper-text">คอมมิชชั่น${periodLabel} ${money(c.commission)} บาท — ยังไม่ถึงขั้นต่ำ ${money(c.minPayout)} บาท</div>`;
+  const rules = c.rules ? `<div class="helper-text" style="white-space:pre-line">${text(c.rules)}</div>` : "";
+  return `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">เพื่อนในสาย</div><div class="menu-desc">${c.downlineCount} คน</div></div><div class="stat-card"><div class="menu-title">${basisLabel}${periodLabel}</div><div class="menu-desc">${money(c.base)} บาท</div></div><div class="stat-card"><div class="menu-title">คอมฯ ${money(c.commissionPercent)}%</div><div class="menu-desc">${money(c.commission)} ${c.bonusType === "point" ? "แต้ม" : "บาท"}</div></div></div><div class="inline-actions">${action}</div>${rules}</div>`;
+}
+function rebatesModalHtml() { const tab = state.modalTabs.rebate; const body = tab === "lossback" ? lossbackRealBody() : commissionRealBody(); return modalShell(tab === "lossback" ? "คืนยอดเสีย" : "คอมมิชชั่น", `${rebatesTabsHtml()}${body}`); }
 function commissionDetailModalHtml() { const detail = mock.rebates.commissionGames.find((item) => item.id === state.commissionDetailId) || mock.rebates.commissionGames[0]; return modalShell("รายละเอียดคอมมิชชั่น", `<div class="modal-block field-stack"><div class="menu-title">${text(detail.name)}</div><div class="helper-text">${text(detail.detail)}</div><div class="table-list"><div class="table-row"><strong>รูปแบบการคำนวณ:</strong> mock detail</div><div class="table-row"><strong>สถานะ:</strong> ไม่มีข้อมูล</div></div></div>`, { backAction: "back-rebates" }); }
 
 function revenueCardButton(label) { const map = { "ยอดเล่น": "turnover", "ยอดเสีย": "loss", "ยอดฝาก": "deposit", "รับเครดิตฟรี": "freebies", "สมาชิกแนะนำ": "members" }; const target = map[label] || "deposit"; return `<button class="menu-card" data-action="open-revenue-detail" data-target="${text(target)}"><div class="menu-title">${text(label)}</div><div class="menu-desc">ดูรายละเอียด mock</div></button>`; }
@@ -3096,6 +3110,29 @@ async function claimRebate() {
     addToast(text((e && e.message) || "รับคืนยอดเสียไม่สำเร็จ"));
   } finally {
     if (state.loading) state.loading.rebate = false;
+    render();
+  }
+}
+async function loadCommission() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/commission/status");
+    if (data) { state.commission = data; render(); }
+  } catch (_e) { /* keep mock */ }
+}
+async function claimCommission() {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนรับคอมมิชชั่น"); return; }
+  if (state.loading && state.loading.commission) return;
+  if (!state.loading) state.loading = {};
+  state.loading.commission = true; render();
+  try {
+    const data = await apiPost("/member/commission/claim", {});
+    addToast(`รับคอมมิชชั่น ${money(data.commission)} ${data.bonusType === "point" ? "แต้ม" : "บาท"} สำเร็จ`);
+    await Promise.all([loadCommission(), loadWallet().catch(() => {})]);
+  } catch (e) {
+    addToast(text((e && e.message) || "รับคอมมิชชั่นไม่สำเร็จ"));
+  } finally {
+    if (state.loading) state.loading.commission = false;
     render();
   }
 }
@@ -4221,7 +4258,8 @@ function handleAction(action, element) {
     "back-promotions": () => setModal("promotions"),
     "rebate-lossback": () => { state.modalTabs.rebate = "lossback"; render(); loadRebate(); },
     "claim-rebate": () => claimRebate(),
-    "rebate-commission": () => { state.modalTabs.rebate = "commission"; render(); },
+    "rebate-commission": () => { state.modalTabs.rebate = "commission"; render(); loadCommission(); },
+    "claim-commission": () => claimCommission(),
     "open-commission-detail": () => { state.commissionDetailId = element.getAttribute("data-id") || ""; setModal("commission-detail"); },
     "back-rebates": () => setModal("rebates"),
     "commission-credit": () => addToast("ถอนคอมมิชชั่นเข้าเครดิตแบบ mock แล้ว"),
