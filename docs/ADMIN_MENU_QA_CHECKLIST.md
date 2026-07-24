@@ -65,7 +65,7 @@
 | ธุรกรรมตกค้าง | `ledger-pending` | � PARTIAL | `#pendingtx-panel` → pending deposits+withdrawals + approve/reject |
 | สรุปยอดเงินในบัญชี | `ledger-summary` | 🟡 PARTIAL | `#ledgersum-panel` → `/admin/reports/summary`+deposits+withdrawals |
 | จัดการเครดิต | `ledger-credit-management` | � PARTIAL | `#creditmgmt-panel` → search + `/admin/members/:id/credit\|points` |
-| เพิ่มรายการฝาก | `ledger-add-deposit` | 🔴 MOCK | — |
+| เพิ่มรายการฝาก | `ledger-add-deposit` | � PARTIAL | `#adddeposit-panel` → search + manual deposit (credit/add) |
 | รายจ่าย | `ledger-expenses` | 🟡 PARTIAL | `#expenses-panel` → `/admin/expenses` (CRUD) |
 | รายการโยกเงินอัตโนมัติ | `ledger-auto-transfer` | 🔴 MOCK | — |
 | ตรวจรายการถอน | `ledger-review-withdraw` | � PARTIAL | `#reviewwd-panel` → pending+approved withdraw + approve/reject/mark-paid |
@@ -76,7 +76,7 @@
 - [ ] รายการเดินบัญชี > ธุรกรรมตกค้าง — เห็น panel "⏳ ธุรกรรมตกค้าง" ฝาก/ถอนค้าง + อนุมัติ/ปฏิเสธได้จริง
 - [ ] รายการเดินบัญชี > สรุปยอดเงินในบัญชี — เห็นการ์ด "💰 สรุปยอดจริง" (จริง)
 - [ ] รายการเดินบัญชี > จัดการเครดิต — ค้นหาสมาชิก + เพิ่ม/ลบ เครดิต+แต้ม ได้จริง (panel "💳 จัดการเครดิต/แต้ม")
-- [ ] รายการเดินบัญชี > เพิ่มรายการฝาก — (mock)
+- [ ] รายการเดินบัญชี > เพิ่มรายการฝาก — ค้นหาสมาชิก + เพิ่มยอดฝากด้วยมือเข้ากระเป๋าจริง (panel "➕ เพิ่มรายการฝาก")
 - [ ] รายการเดินบัญชี > รายจ่าย — บันทึก/ลบรายจ่าย + รวมยอด ได้จริง
 - [ ] รายการเดินบัญชี > รายการโยกเงินอัตโนมัติ — (mock)
 - [ ] รายการเดินบัญชี > ตรวจรายการถอน — เห็น panel "🔎 ตรวจรายการถอน" อนุมัติ/ปฏิเสธ/จ่ายแล้ว + บัญชีปลายทาง
@@ -112,7 +112,7 @@
 | เช็คอิน | `service-checkin` | 🟡 PARTIAL | `/admin/activity-configs/checkin` |
 | กงล้อ | `service-wheel` | 🟡 PARTIAL | `/admin/wheel/*` (campaign + rewards) |
 | ส่งข้อความ | `service-sms` | 🟡 PARTIAL | `#broadcast-panel` → `/admin/articles` (broadcast) |
-| กิจกรรมแจกแต้ม | `service-rewards` | 🔴 MOCK | — |
+| กิจกรรมแจกแต้ม | `service-rewards` | � PARTIAL | `#rewards-panel` → `/admin/activity-configs/point_rewards` |
 | คูปอง | `service-coupon` | 🟡 PARTIAL | `/admin/code-center/*` (DB persist) |
 | บทความ | `service-article` | 🟡 PARTIAL | `/admin/articles` (CRUD) |
 | ร้านค้า | `service-shop` | 🟡 PARTIAL | `/admin/shop/items` |
@@ -124,7 +124,7 @@
 - [ ] บริการเสริม > เช็คอิน — ตั้งค่าได้จริง
 - [ ] บริการเสริม > กงล้อ — แก้ campaign/rางวัลได้จริง
 - [ ] บริการเสริม > ส่งข้อความ — ส่ง broadcast → member เห็นในข่าวสาร
-- [ ] บริการเสริม > กิจกรรมแจกแต้ม — (mock)
+- [ ] บริการเสริม > กิจกรรมแจกแต้ม — เปิด/ปิด + แก้รางวัล (ชื่อ/ประเภท/จำนวน/รอบ) ได้จริง (panel "🎁 กิจกรรมแจกแต้ม")
 - [ ] บริการเสริม > คูปอง — สร้าง campaign + generate code ได้จริง (persist DB)
 - [ ] บริการเสริม > บทความ — เพิ่ม/แก้/ลบบทความ → member เห็น
 - [ ] บริการเสริม > ร้านค้า — เพิ่ม/แก้สินค้าได้จริง
@@ -165,13 +165,13 @@
 | สถานะ | จำนวนหน้า |
 |---|---|
 | 🟢 REAL | 5 (Dashboard, ข้อมูลสมาชิก, บัญชีรอตรวจ, รายการฝาก, รายการถอน) |
-| 🟡 PARTIAL | 34 (มี panel จริงเพิ่ม แต่ยังมี mock ปน) |
-| 🔴 MOCK | 8 (ยัง mock ล้วน) |
+| 🟡 PARTIAL | 37 (มี panel จริงเพิ่ม แต่ยังมี mock ปน) |
+| 🔴 MOCK | 5 (ยัง mock ล้วน) |
 
 ### 🔴 หน้าที่ยังเป็น MOCK ล้วน (target ถ้าจะทำต่อ)
-**รายการเดินบัญชี (3):** เพิ่มรายการฝาก, รายการโยกเงินอัตโนมัติ, Payment
-**บริการเสริม (1):** กิจกรรมแจกแต้ม
-**ตั้งค่า (4):** จัดการไลน์, ไลน์แจ้งเตือน, แจ้งเตือนหน้าเว็บ, ตั้งค่าระบบ
+**รายการเดินบัญชี (2):** รายการโยกเงินอัตโนมัติ, Payment
+**ตั้งค่า (3):** จัดการไลน์, ไลน์แจ้งเตือน, แจ้งเตือนหน้าเว็บ
+> (ตั้งค่าระบบไม่มี backend ต้องสร้างใหม่; ไลน์ต่างๆ ก็ต้อง model ใหม่)
 
 ### ✅ เพิ่งทำเสร็จ (2026-07-24)
 - รายงาน 7 หน้า: แนะนำเพื่อน, โปรโมชั่น/โบนัส, สมาชิกใหม่, กำไรขาดทุน, สมาชิกออนไลน์, VIP, กงล้อ
