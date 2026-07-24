@@ -11462,3 +11462,322 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1900);
 })();
 
+/* =====================================================================
+ * wirePromotionAdminPanel()
+ * Real CRUD panel for the "ตั้งค่าโปรโมชั่น" (settings-promo) page. Lists all
+ * promotions from GET /admin/promotions, lets an admin create/edit and toggle
+ * active/inactive. Backs the deposit-bonus + turnover engine built in Task C.
+ * ===================================================================== */
+(function wirePromotionAdminPanel(){
+  "use strict";
+  function token(){ return sessionStorage.getItem("pg77_admin_token") || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "Content-Type":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = { rows:[], editing:null, msg:"", busy:false };
+
+  async function load(){
+    try {
+      var res = await fetch("/admin/promotions", { headers: headers() });
+      var payload = await res.json();
+      state.rows = (payload && payload.data) ? payload.data : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await load(); render(); }
+
+  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", maxWithdraw:"", status:"active" }; }
+
+  async function save(){
+    if (state.busy) return;
+    var f = state.editing; if (!f || !f.title.trim()) { state.msg = "กรุณากรอกชื่อโปรโมชั่น"; render(); return; }
+    state.busy = true; render();
+    var body = {
+      title: f.title.trim(), type: f.type || "deposit", bonusType: f.bonusType,
+      bonusValue: f.bonusValue === "" ? null : f.bonusValue,
+      minDeposit: f.minDeposit === "" ? null : f.minDeposit,
+      maxDeposit: f.maxDeposit === "" ? null : f.maxDeposit,
+      turnoverMultiplier: f.turnoverMultiplier === "" ? null : f.turnoverMultiplier,
+      maxWithdraw: f.maxWithdraw === "" ? null : f.maxWithdraw,
+      status: f.status,
+    };
+    try {
+      var url = f.id ? "/admin/promotions/" + encodeURIComponent(f.id) : "/admin/promotions";
+      var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
+      if (!res.ok) { var e = await res.json().catch(function(){return{};}); throw new Error((e && e.message) || ("HTTP " + res.status)); }
+      state.msg = f.id ? "บันทึกการแก้ไขแล้ว ✓" : "สร้างโปรโมชั่นแล้ว ✓";
+      state.editing = null;
+    } catch (err) { state.msg = "บันทึกไม่สำเร็จ: " + err.message; }
+    state.busy = false; await refresh();
+  }
+
+  async function toggleStatus(id, current){
+    if (state.busy) return;
+    state.busy = true; render();
+    var next = current === "active" ? "inactive" : "active";
+    try {
+      await fetch("/admin/promotions/" + encodeURIComponent(id) + "/status", { method:"PUT", headers: headers(), body: JSON.stringify({ status: next }) });
+      state.msg = next === "active" ? "เปิดใช้งานแล้ว" : "ปิดใช้งานแล้ว";
+    } catch (err) { state.msg = "เปลี่ยนสถานะไม่สำเร็จ"; }
+    state.busy = false; await refresh();
+  }
+
+  function inp(label, key, type){
+    var f = state.editing;
+    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+  }
+  function sel(label, key, opts){
+    var f = state.editing;
+    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+      + '<select data-promo-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+      + opts.map(function(o){ return '<option value="' + o[0] + '"' + (f[key]===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select></label>';
+  }
+
+  function formHtml(){
+    if (!state.editing) return '';
+    var f = state.editing;
+    return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
+      + '<h4 style="margin:0 0 10px">' + (f.id ? "แก้ไขโปรโมชั่น" : "สร้างโปรโมชั่นใหม่") + '</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+      + inp("ชื่อโปรโมชั่น","title") + sel("ประเภทโบนัส","bonusType",[["percent","เปอร์เซ็นต์ (%)"],["fixed","จำนวนคงที่ (บาท)"]]) + inp("มูลค่าโบนัส","bonusValue","number")
+      + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number") + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number")
+      + inp("ถอนสูงสุด","maxWithdraw","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]])
+      + '</div>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-promo-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  function rowsHtml(){
+    if (!state.rows.length) return '<div style="padding:16px;color:#8a94a6;text-align:center">ยังไม่มีโปรโมชั่น กด "＋ สร้างโปรโมชั่น"</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อ','ประเภทโบนัส','มูลค่า','ฝากขั้นต่ำ','ตัวคูณเทิร์น','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>'
+      + state.rows.map(function(r){
+        var on = r.status === "active";
+        var bonusLabel = r.bonusType === "percent" ? (r.bonusValue + "%") : ("฿" + r.bonusValue);
+        return '<tr>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.title) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.bonusType === "percent" ? "เปอร์เซ็นต์" : "คงที่") + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(bonusLabel) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.minDeposit != null ? "฿"+esc(r.minDeposit) : "-") + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.turnoverMultiplier || "0") + 'x</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-promo-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
+          + '<button data-promo-toggle="' + esc(r.id) + '" data-promo-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '</tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎁 ตั้งค่าโปรโมชั่น (ใช้งานจริง)</h3><div class="meta">โปรฝากที่เปิดใช้งาน สมาชิกเลือกตอนฝากได้ · ระบบจ่ายโบนัส + คิดเทิร์นจากยอดฝากจริง</div></div>'
+      + '<button data-promo-new style="padding:6px 14px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer">＋ สร้างโปรโมชั่น</button></div>'
+      + (state.msg ? '<div style="margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border-radius:8px;font-size:13px">' + esc(state.msg) + '</div>' : "")
+      + formHtml()
+      + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isPromoPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "settings-promo" || location.hash.indexOf("settings-promo") >= 0;
+  }
+  function render(){
+    var existing = document.getElementById("promoadmin-panel");
+    if (!isPromoPage()) { if (existing) existing.remove(); return; }
+    var host = document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "promoadmin-panel"; host.insertBefore(existing, host.firstChild); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isPromoPage()) { render(); return; }
+    if (!token()) return;
+    await refresh();
+  }
+
+  document.addEventListener("input", function(event){
+    var el = event.target.closest && event.target.closest("[data-promo-field]");
+    if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; }
+  });
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-promo-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
+    var ed = t.closest && t.closest("[data-promo-edit]");
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), status:r.status||"active" }; render(); } return; }
+    if (t.closest && t.closest("[data-promo-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }
+    var tg = t.closest && t.closest("[data-promo-toggle]");
+    if (tg){ toggleStatus(tg.getAttribute("data-promo-toggle"), tg.getAttribute("data-promo-cur")); return; }
+    var nav = t.closest && t.closest('[data-page="settings-promo"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2000);
+})();
+
+/* =====================================================================
+ * wireShopAdminPanel()
+ * Real CRUD panel for the "ร้านค้า" (settings/services shop) page. Lists items
+ * from GET /admin/shop/items, create/edit via POST/PUT. Members already redeem
+ * these with points, so this wires the missing admin config surface.
+ * ===================================================================== */
+(function wireShopAdminPanel(){
+  "use strict";
+  function token(){ return sessionStorage.getItem("pg77_admin_token") || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "Content-Type":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = { rows:[], editing:null, msg:"", busy:false };
+
+  async function load(){
+    try {
+      var res = await fetch("/admin/shop/items", { headers: headers() });
+      var payload = await res.json();
+      state.rows = (payload && payload.data) ? payload.data : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await load(); render(); }
+
+  function blankForm(){ return { id:null, name:"", description:"", pricePoints:"", rewardType:"credit", rewardValue:"", stock:"", status:"active", sortOrder:"" }; }
+
+  async function save(){
+    if (state.busy) return;
+    var f = state.editing; if (!f || !f.name.trim()) { state.msg = "กรุณากรอกชื่อสินค้า"; render(); return; }
+    state.busy = true; render();
+    var body = {
+      name: f.name.trim(), description: f.description || null, pricePoints: f.pricePoints === "" ? 0 : f.pricePoints,
+      rewardType: f.rewardType, rewardValue: f.rewardValue === "" ? 0 : f.rewardValue,
+      stock: f.stock === "" ? undefined : f.stock, status: f.status,
+      sortOrder: f.sortOrder === "" ? undefined : f.sortOrder,
+    };
+    try {
+      var url = f.id ? "/admin/shop/items/" + encodeURIComponent(f.id) : "/admin/shop/items";
+      var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
+      if (!res.ok) { var e = await res.json().catch(function(){return{};}); throw new Error((e && e.message) || ("HTTP " + res.status)); }
+      state.msg = f.id ? "บันทึกแล้ว ✓" : "เพิ่มสินค้าแล้ว ✓"; state.editing = null;
+    } catch (err) { state.msg = "บันทึกไม่สำเร็จ: " + err.message; }
+    state.busy = false; await refresh();
+  }
+
+  async function toggleStatus(id, current){
+    if (state.busy) return;
+    var row = state.rows.find(function(x){ return x.id === id; }); if (!row) return;
+    state.busy = true; render();
+    var next = current === "active" ? "inactive" : "active";
+    try {
+      await fetch("/admin/shop/items/" + encodeURIComponent(id), { method:"PUT", headers: headers(),
+        body: JSON.stringify({ name: row.name, pricePoints: row.pricePoints, rewardType: row.rewardType, rewardValue: row.rewardValue, status: next }) });
+      state.msg = next === "active" ? "เปิดขายแล้ว" : "ปิดขายแล้ว";
+    } catch (err) { state.msg = "เปลี่ยนสถานะไม่สำเร็จ"; }
+    state.busy = false; await refresh();
+  }
+
+  function inp(label, key, type){
+    var f = state.editing;
+    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+      + '<input data-shop-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+  }
+  function sel(label, key, opts){
+    var f = state.editing;
+    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+      + '<select data-shop-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+      + opts.map(function(o){ return '<option value="' + o[0] + '"' + (f[key]===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select></label>';
+  }
+
+  function formHtml(){
+    if (!state.editing) return '';
+    var f = state.editing;
+    return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
+      + '<h4 style="margin:0 0 10px">' + (f.id ? "แก้ไขสินค้า" : "เพิ่มสินค้าใหม่") + '</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+      + inp("ชื่อสินค้า","name") + inp("ราคา (แต้ม)","pricePoints","number") + sel("ประเภทรางวัล","rewardType",[["credit","เครดิต"],["diamond","เพชร"],["item","สิ่งของ"]])
+      + inp("มูลค่ารางวัล","rewardValue","number") + inp("สต็อก (เว้นว่าง=ไม่จำกัด)","stock","number") + sel("สถานะ","status",[["active","เปิดขาย"],["inactive","ปิด"]])
+      + inp("ลำดับ","sortOrder","number") + inp("คำอธิบาย","description")
+      + '</div>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-shop-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-shop-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  var RT = { credit:"เครดิต", diamond:"เพชร", item:"สิ่งของ", point:"แต้ม" };
+  function rowsHtml(){
+    if (!state.rows.length) return '<div style="padding:16px;color:#8a94a6;text-align:center">ยังไม่มีสินค้า กด "＋ เพิ่มสินค้า"</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อ','ราคา(แต้ม)','รางวัล','สต็อก','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>'
+      + state.rows.map(function(r){
+        var on = r.status === "active";
+        return '<tr>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.pricePoints) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(RT[r.rewardType]||r.rewardType) + ' ' + esc(r.rewardValue||"") + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.stock == null || Number(r.stock) < 0 ? "ไม่จำกัด" : esc(r.stock)) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-shop-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
+          + '<button data-shop-toggle="' + esc(r.id) + '" data-shop-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '</tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🛍️ ร้านค้าแลกแต้ม (ใช้งานจริง)</h3><div class="meta">สินค้าที่เปิดขาย สมาชิกแลกด้วยแต้มได้ทันที</div></div>'
+      + '<button data-shop-new style="padding:6px 14px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer">＋ เพิ่มสินค้า</button></div>'
+      + (state.msg ? '<div style="margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border-radius:8px;font-size:13px">' + esc(state.msg) + '</div>' : "")
+      + formHtml()
+      + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isShopPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-shop" || location.hash.indexOf("service-shop") >= 0;
+  }
+  function render(){
+    var existing = document.getElementById("shopadmin-panel");
+    if (!isShopPage()) { if (existing) existing.remove(); return; }
+    var host = document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "shopadmin-panel"; host.insertBefore(existing, host.firstChild); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isShopPage()) { render(); return; }
+    if (!token()) return;
+    await refresh();
+  }
+
+  document.addEventListener("input", function(event){
+    var el = event.target.closest && event.target.closest("[data-shop-field]");
+    if (el && state.editing){ state.editing[el.getAttribute("data-shop-field")] = el.value; }
+  });
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-shop-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
+    var ed = t.closest && t.closest("[data-shop-edit]");
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-shop-edit"); }); if (r) { state.editing = { id:r.id, name:r.name||"", description:r.description||"", pricePoints:r.pricePoints==null?"":String(r.pricePoints), rewardType:r.rewardType||"credit", rewardValue:r.rewardValue==null?"":String(r.rewardValue), stock:r.stock==null?"":String(r.stock), status:r.status||"active", sortOrder:r.sortOrder==null?"":String(r.sortOrder) }; render(); } return; }
+    if (t.closest && t.closest("[data-shop-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-shop-cancel]")){ state.editing = null; render(); return; }
+    var tg = t.closest && t.closest("[data-shop-toggle]");
+    if (tg){ toggleStatus(tg.getAttribute("data-shop-toggle"), tg.getAttribute("data-shop-cur")); return; }
+    var nav = t.closest && t.closest('[data-page="service-shop"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2100);
+})();
+
