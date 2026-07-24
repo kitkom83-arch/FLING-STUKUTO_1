@@ -1951,15 +1951,18 @@ function homeV2HeaderHtml() {
   return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
 function homeV2AnnouncementHtml() {
-  // Prefer real admin-managed web alerts; fall back to the mock defaults.
+  // Prefer real admin-managed web alerts; then a single site-wide announcement;
+  // then fall back to the mock defaults.
   const items = (Array.isArray(state.webAlerts) && state.webAlerts.length)
     ? state.webAlerts.map((a) => ["webalert-" + a.id, a.title || a.detail || ""])
-    : [
+    : (state.siteAnnouncement
+      ? [["site-announcement", state.siteAnnouncement]]
+      : [
         ["new-member-bonus", "สมาชิกใหม่รับโบนัสเพิ่มวันนี้"],
         ["weekly-lossback", "คืนยอดเสียทุกวันศุกร์"],
         ["maintenance", "แจ้งปิดปรับปรุงระบบคืนนี้ 02:00-03:00"],
         ["shop-wheel", "โปรโมชันใหม่อัปเดตแล้วที่ PG77"]
-      ];
+      ]);
   const row = items.map(([id, label]) => `<button data-action="open-announcement-detail" data-id="${text(id)}">${text(label)}</button>`).join('<span class="home-v2-announcement-dot">•</span>');
   return `<section class="home-v2-announcement" data-action="open-announcement-detail" data-id="${text(items[0][0])}"><span>ประกาศ</span><div class="home-v2-announcement-marquee"><div class="home-v2-announcement-track">${row}<span class="home-v2-announcement-dot">•</span>${row}</div></div></section>`;
 }
@@ -2108,6 +2111,36 @@ async function loadWebAlerts() {
       render();
     }
   } catch (_e) { /* keep mock announcements */ }
+}
+
+// Load real site branding (admin "ตั้งค่าเว็บไซต์"): applies the primary color as
+// a CSS variable, sets the brand/site name, the announcement text, and the app
+// download links. Reads the public /site/config endpoint (no auth).
+async function loadSiteConfig() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload.success || !payload.data) return;
+    const d = payload.data;
+    state.siteConfig = d;
+    // Brand / site name
+    const siteName = (d.site && (d.site.siteName || d.site.brandName || d.site.name)) || "";
+    if (siteName) state.siteName = siteName;
+    // Announcement -> feed the home marquee (takes priority over mock; web_alerts
+    // still wins if present since it's a richer list).
+    if (d.announcement) state.siteAnnouncement = String(d.announcement);
+    // Download links
+    if (d.downloads) state.downloads = d.downloads;
+    // Apply theme primary color as a CSS custom property on the root.
+    try {
+      const primary = d.theme && d.theme.primaryColor;
+      if (primary && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(primary) && typeof document !== "undefined") {
+        document.documentElement.style.setProperty("--brand-primary", primary);
+        document.documentElement.style.setProperty("--home-v2-accent", primary);
+      }
+    } catch (_e) { /* ignore */ }
+    render();
+  } catch (_e) { /* keep mock branding */ }
 }
 
 // Load real published articles (CMS) and surface them in the news feed. Real
@@ -4628,6 +4661,7 @@ async function initApp() {
   loadCatalog(true);
   loadHelpLinks();
   loadWebAlerts();
+  loadSiteConfig();
   loadProfileGates();
   loadDepositConfig();
   loadArticles();

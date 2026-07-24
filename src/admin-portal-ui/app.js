@@ -15712,3 +15712,118 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3100);
 })();
+
+/* =====================================================================
+ * wireRealSiteSettings()
+ * Real "ตั้งค่าเว็บไซต์ > ธีม + ลิงค์ดาวน์โหลด" (settings-website). Edits the
+ * real site branding: site name (metadata.siteName), announcement, theme colors
+ * (primary/secondary/background), logo URL, and iOS/Android download links
+ * (metadata.download). Loads GET /admin/sites/current/config; saves via POST
+ * /admin/sites/:id/settings and /admin/sites/:id/theme. Members read /site/config.
+ * Panel #sitesettings-panel on settings-website (above the LINE provider panel).
+ * ===================================================================== */
+(function wireRealSiteSettings(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ siteName:"", announcement:"", primaryColor:"#ff5aa5", secondaryColor:"", backgroundColor:"", logoUrl:"", iosUrl:"", androidUrl:"" } };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/sites/current/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json);
+      state.siteId = d.id || "";
+      var setting = d.setting || {};
+      var theme = d.theme || {};
+      var meta = (setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+      var dl = (meta.download && typeof meta.download === "object") ? meta.download : {};
+      state.form = {
+        siteName: meta.siteName || d.brandName || d.name || "",
+        announcement: setting.announcement || "",
+        primaryColor: theme.primaryColor || "#ff5aa5",
+        secondaryColor: theme.secondaryColor || "",
+        backgroundColor: theme.backgroundColor || "",
+        logoUrl: theme.logoUrl || "",
+        iosUrl: dl.ios || "",
+        androidUrl: dl.android || "",
+        _metadata: meta,
+      };
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.siteId){ if (!state.siteId) { state.message = "ไม่พบ site id"; render(); } return; }
+    var f = state.form;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var meta = (f._metadata && typeof f._metadata === "object") ? JSON.parse(JSON.stringify(f._metadata)) : {};
+      meta.siteName = String(f.siteName || "").trim();
+      meta.download = { ios: String(f.iosUrl || "").trim(), android: String(f.androidUrl || "").trim() };
+      // 1) settings (announcement + metadata)
+      var r1 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify({ announcement: f.announcement, metadata: meta }) });
+      var j1 = await r1.json().catch(function(){ return null; });
+      if (!r1.ok) throw new Error((j1 && (j1.message || j1.error)) || ("HTTP " + r1.status + " (settings)"));
+      // 2) theme (colors + logo)
+      var themeBody = { primaryColor: f.primaryColor, secondaryColor: f.secondaryColor, backgroundColor: f.backgroundColor, logoUrl: f.logoUrl };
+      var r2 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/theme", { method:"POST", headers: headers(), body: JSON.stringify(themeBody) });
+      var j2 = await r2.json().catch(function(){ return null; });
+      if (!r2.ok) throw new Error((j2 && (j2.message || j2.error)) || ("HTTP " + r2.status + " (theme)"));
+      state.message = "บันทึกตั้งค่าเว็บไซต์สำเร็จ ✓ (สมาชิกเห็นเมื่อโหลดหน้าใหม่)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function colorField(label, key){
+    var v = state.form[key] || "";
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span>'
+      + '<div style="display:flex;gap:6px;align-items:center"><input type="color" data-ss-f="' + key + '" value="' + esc(v || "#000000") + '" style="width:42px;height:34px;padding:0;border:none;background:none;cursor:pointer" ' + (state.busy?"disabled":"") + ' /><input class="search-input" style="flex:1" data-ss-f="' + key + '" value="' + esc(v) + '" placeholder="#rrggbb" ' + (state.busy?"disabled":"") + ' /></div></label>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var f = state.form;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ – ธีม + ดาวน์โหลด (จาก Admin API)</h3><div class="meta">ชื่อเว็บ · ประกาศ · สีธีม · โลโก้ · ลิงก์ดาวน์โหลดแอป (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-ss-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเว็บ</span><input class="search-input" style="width:100%" data-ss-f="siteName" value="' + esc(f.siteName) + '" placeholder="เช่น FLING STUKUTO." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความประกาศจากเว็บไซต์</span><input class="search-input" style="width:100%" data-ss-f="announcement" value="' + esc(f.announcement) + '" placeholder="ข้อความประกาศแสดงบนหน้าสมาชิก" ' + (state.busy?"disabled":"") + ' /></label>'
+      + colorField("สีหลัก (primary)", "primaryColor")
+      + colorField("สีรอง (secondary)", "secondaryColor")
+      + colorField("สีพื้นหลัง (background)", "backgroundColor")
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก (URL)</span><input class="search-input" style="width:100%" data-ss-f="logoUrl" value="' + esc(f.logoUrl) + '" placeholder="https://... (ลิงก์รูปโลโก้)" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 ลิงก์ดาวน์โหลด iOS</span><input class="search-input" style="width:100%" data-ss-f="iosUrl" value="' + esc(f.iosUrl) + '" placeholder="https://apps.apple.com/..." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🤖 ลิงก์ดาวน์โหลด Android</span><input class="search-input" style="width:100%" data-ss-f="androidUrl" value="' + esc(f.androidUrl) + '" placeholder="https://play.google.com/..." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ss-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าเว็บไซต์</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-website" || location.hash.indexOf("settings-website") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("sitesettings-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "sitesettings-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ss-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-ss-save]")){ save(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){ var f = event.target.closest && event.target.closest("[data-ss-f]"); if (f){ state.form[f.getAttribute("data-ss-f")] = f.value; } });
+  document.addEventListener("change", function(event){ var f = event.target.closest && event.target.closest("[data-ss-f]"); if (f){ var k = f.getAttribute("data-ss-f"); state.form[k] = f.value; if (f.type === "color"){ render(); } } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2700);
+})();

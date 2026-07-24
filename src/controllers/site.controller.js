@@ -145,11 +145,19 @@ async function config(req, res) {
     },
   });
 
+  // Admin-editable branding lives in SiteSetting.metadata (siteName override,
+  // download links) and SiteTheme.customCss (extra color palette). Surface a
+  // sanitized subset publicly so the member portal can brand itself.
+  const meta = (site.setting && site.setting.metadata && typeof site.setting.metadata === "object") ? site.setting.metadata : {};
+  const download = (meta.download && typeof meta.download === "object") ? meta.download : {};
+  const extraColors = (site.theme && site.theme.customCss && typeof site.theme.customCss === "object") ? site.theme.customCss : {};
+
   return success(res, {
     site: {
       code: site.code,
       name: site.name,
       brandName: site.brandName,
+      siteName: (meta.siteName && String(meta.siteName)) || site.brandName || site.name,
       currency: site.currency,
       language: site.defaultLanguage,
     },
@@ -160,11 +168,17 @@ async function config(req, res) {
       secondaryColor: site.theme && site.theme.secondaryColor,
       backgroundColor: site.theme && site.theme.backgroundColor,
       layoutMode: site.theme && site.theme.layoutMode,
+      colors: extraColors,
     },
     contact: {
       lineUrl: site.setting && site.setting.lineUrl,
       telegramUrl: site.setting && site.setting.telegramUrl,
       customerServiceUrl: site.setting && site.setting.customerServiceUrl,
+    },
+    announcement: (site.setting && site.setting.announcement) || "",
+    downloads: {
+      ios: safeUrl(download.ios),
+      android: safeUrl(download.android),
     },
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
