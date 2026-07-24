@@ -212,8 +212,10 @@ router.get("/bank/mock/statements/withdrawals", protectedSite, can("bank.view"),
 router.post("/slip-ocr/mock/verify", protectedSite, can("bank.view"), asyncHandler(bankMockController.verifySlip));
 
 router.get("/deposits", protectedSite, can("deposits.view"), asyncHandler(depositController.listAdmin));
+router.get("/deposits/stats", protectedSite, can("deposits.view"), asyncHandler(depositController.statsAdmin));
 router.post("/deposits/:id/approve", protectedSite, can("deposits.approve"), asyncHandler(depositController.approve));
 router.post("/deposits/:id/reject", protectedSite, can("deposits.approve"), asyncHandler(depositController.reject));
+router.post("/deposits/:id/reconcile", protectedSite, can("deposits.approve"), asyncHandler(depositController.reconcileAdmin));
 // TrueMoney reconciliation: batch reconcile pending deposits; mock-ingest a
 // fake incoming transfer (mock mode only) for end-to-end testing.
 router.post("/deposits/truemoney/reconcile-all", protectedSite, can("deposits.approve"), asyncHandler(truemoneyController.reconcileAll));

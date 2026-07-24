@@ -11166,3 +11166,185 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 1700);
 })();
 
+/* =====================================================================
+ * wireDepositOpsDashboard()
+ * Ops panel injected at the top of the ธุรกรรมฝากเงิน (ledger-deposits) page.
+ * Shows live counts of auto-deposits by status (auto-approved / hold / rejected
+ * / pending), a status filter, and — for held/pending auto-deposits — a
+ * "จับคู่/ตรวจซ้ำ" (reconcile) button that re-runs the provider check. Uses
+ * GET /admin/deposits/stats, GET /admin/deposits?status=, POST /admin/deposits/
+ * :id/reconcile, and the existing approve/reject endpoints.
+ * ===================================================================== */
+(function wireDepositOpsDashboard(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function money(v){ var n = Number(v); return Number.isFinite(n) ? n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : "0.00"; }
+
+  var state = { loaded:false, stats:null, filter:"checking", rows:[], busy:false, message:"" };
+
+  var STATUS_LABEL = {
+    auto_approved:"เข้าเครดิตอัตโนมัติ", checking:"พักไว้ (รอตรวจ)", auto_rejected:"ปฏิเสธอัตโนมัติ",
+    pending:"รอดำเนินการ", approved:"อนุมัติแล้ว", rejected:"ปฏิเสธ",
+  };
+  var CHANNEL_LABEL = {
+    slip:"สลิป (EasySlip)", truemoney:"TrueMoney (TMNOne)", truemoney_webhook:"TrueMoney Webhook",
+    truemoney_gift:"ซองของขวัญ", omise_promptpay:"PromptPay (Omise)",
+  };
+
+  async function loadStats(){
+    try {
+      var res = await fetch("/admin/deposits/stats", { headers: headers() });
+      var payload = await res.json();
+      if (payload && payload.success) state.stats = payload.data;
+    } catch (_e) {}
+  }
+  async function loadRows(){
+    try {
+      var url = "/admin/deposits?limit=50" + (state.filter ? "&status=" + encodeURIComponent(state.filter) : "");
+      var res = await fetch(url, { headers: headers() });
+      var payload = await res.json();
+      state.rows = (payload && payload.data) ? payload.data : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await loadStats(); await loadRows(); renderPanel(); }
+
+  async function reconcile(id){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังตรวจซ้ำ..."; renderPanel();
+    try {
+      var res = await fetch("/admin/deposits/" + encodeURIComponent(id) + "/reconcile", { method:"POST", headers: headers() });
+      var payload = await res.json();
+      var d = payload && payload.data;
+      state.message = (d && d.credited) ? "เข้าเครดิตแล้ว ✓" : ("ผลตรวจ: " + ((d && (d.reason || d.status)) || "ยังไม่เข้า"));
+    } catch (e) { state.message = "ตรวจไม่สำเร็จ: " + e.message; }
+    state.busy = false; await refresh();
+  }
+  async function approve(id){
+    if (state.busy) return;
+    state.busy = true; renderPanel();
+    try {
+      await fetch("/api/admin/deposits/" + encodeURIComponent(id) + "/approve", { method:"POST", headers: headers(), body: JSON.stringify({}) });
+      state.message = "อนุมัติแล้ว ✓";
+    } catch (e) { state.message = "อนุมัติไม่สำเร็จ"; }
+    state.busy = false; await refresh();
+  }
+  async function reject(id){
+    if (state.busy) return;
+    var reason = window.prompt("เหตุผลที่ปฏิเสธ:", "ตรวจสอบไม่ผ่าน");
+    if (reason === null) return;
+    state.busy = true; renderPanel();
+    try {
+      await fetch("/api/admin/deposits/" + encodeURIComponent(id) + "/reject", { method:"POST", headers: headers(), body: JSON.stringify({ reject_reason: reason }) });
+      state.message = "ปฏิเสธแล้ว";
+    } catch (e) { state.message = "ปฏิเสธไม่สำเร็จ"; }
+    state.busy = false; await refresh();
+  }
+
+  function statCard(key, val){
+    var active = state.filter === key ? " dops-card-active" : "";
+    var c = (val && val.count) || 0;
+    var a = (val && val.amount) || "0.00";
+    return '<button class="dops-card' + active + '" data-dops-filter="' + key + '"><span class="dops-card-label">' + esc(STATUS_LABEL[key] || key) + '</span><strong class="dops-card-count">' + c + '</strong><span class="dops-card-amount">฿' + money(a) + '</span></button>';
+  }
+
+  function noteReason(note){
+    var m = String(note || "").match(/hold:([^|]+)/);
+    if (m) return m[1].trim();
+    return "";
+  }
+
+  function rowsHtml(){
+    if (!state.rows.length) return '<div class="dops-empty">ไม่มีรายการในสถานะนี้</div>';
+    return '<table class="dops-table"><thead><tr><th>เวลา</th><th>รหัส</th><th>สมาชิก</th><th>ช่องทาง</th><th>ยอด</th><th>สถานะ/เหตุผล</th><th>จัดการ</th></tr></thead><tbody>'
+      + state.rows.map(function(r){
+        var reason = noteReason(r.note);
+        var isAuto = ["slip","truemoney","truemoney_webhook","truemoney_gift","omise_promptpay"].indexOf(r.channel) >= 0;
+        var canReconcile = isAuto && (r.status === "checking" || r.status === "pending");
+        var actions = "";
+        if (canReconcile) actions += '<button class="dops-btn dops-btn-blue" data-dops-reconcile="' + esc(r.id) + '">ตรวจซ้ำ</button>';
+        if (r.status === "checking" || r.status === "pending") {
+          actions += '<button class="dops-btn dops-btn-green" data-dops-approve="' + esc(r.id) + '">อนุมัติ</button>';
+          actions += '<button class="dops-btn dops-btn-red" data-dops-reject="' + esc(r.id) + '">ปฏิเสธ</button>';
+        }
+        var uname = (r.user && (r.user.username || r.user.phone)) || r.userId || "-";
+        return '<tr><td>' + esc(String(r.createdAt || "").slice(0,19).replace("T"," ")) + '</td><td>' + esc(r.transactionId || "") + '</td><td>' + esc(uname) + '</td><td>' + esc(CHANNEL_LABEL[r.channel] || r.channel) + '</td><td>฿' + money(r.amount) + '</td><td>' + esc(STATUS_LABEL[r.status] || r.status) + (reason ? ' <small style="color:#b3261e">(' + esc(reason) + ')</small>' : "") + '</td><td>' + (actions || "-") + '</td></tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    var s = state.stats || {};
+    var bs = s.byStatus || {};
+    return '<section class="panel panel-body dops-panel" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🤖 รายการฝากอัตโนมัติ (Ops)</h3><div class="meta">คลิกการ์ดเพื่อกรองสถานะ · ปุ่ม "ตรวจซ้ำ" ให้ระบบเช็คกับผู้ให้บริการอีกครั้ง</div></div>'
+      + '<button class="dops-btn dops-btn-ghost" data-dops-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="dops-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="dops-cards">' + statCard("auto_approved", bs.auto_approved) + statCard("checking", bs.checking) + statCard("auto_rejected", bs.auto_rejected) + statCard("pending", bs.pending) + '</div>'
+      + '<div class="dops-rows">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isDepositsPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "ledger-deposits" || location.hash.indexOf("ledger-deposits") >= 0;
+  }
+  function mountPoint(){
+    // Insert at the very top of the page grid, before the existing table.
+    return document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+  }
+  function renderPanel(){
+    var existing = document.getElementById("dops-panel");
+    if (!isDepositsPage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "dops-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isDepositsPage()) { renderPanel(); return; }
+    if (!token()) return;
+    await refresh();
+    state.loaded = true;
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var fc = t.closest && t.closest("[data-dops-filter]");
+    if (fc){ state.filter = fc.getAttribute("data-dops-filter"); loadRows().then(renderPanel); return; }
+    var rc = t.closest && t.closest("[data-dops-reconcile]");
+    if (rc){ reconcile(rc.getAttribute("data-dops-reconcile")); return; }
+    var ap = t.closest && t.closest("[data-dops-approve]");
+    if (ap){ approve(ap.getAttribute("data-dops-approve")); return; }
+    var rj = t.closest && t.closest("[data-dops-reject]");
+    if (rj){ reject(rj.getAttribute("data-dops-reject")); return; }
+    if (t.closest && t.closest("[data-dops-refresh]")){ refresh(); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-deposits"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+
+  (function injectCss(){
+    if (document.getElementById("dops-css")) return;
+    var css = ""
+      + ".dops-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}"
+      + ".dops-card{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.03);cursor:pointer;text-align:left}"
+      + ".dops-card-active{border-color:#0b64d1;background:rgba(11,100,209,.15)}"
+      + ".dops-card-label{font-size:12px;color:#8a94a6}.dops-card-count{font-size:22px}.dops-card-amount{font-size:12px;color:#8a94a6}"
+      + ".dops-table{width:100%;border-collapse:collapse;font-size:13px}"
+      + ".dops-table th,.dops-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}"
+      + ".dops-table th{color:#8a94a6;font-weight:500}"
+      + ".dops-btn{padding:3px 8px;border-radius:6px;border:none;font-size:12px;margin-right:4px;cursor:pointer;color:#fff}"
+      + ".dops-btn-blue{background:#0b64d1}.dops-btn-green{background:#0f7b3d}.dops-btn-red{background:#b3261e}.dops-btn-ghost{background:#555}"
+      + ".dops-empty{padding:16px;color:#8a94a6;text-align:center}"
+      + ".dops-msg{margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border:1px solid rgba(11,100,209,.35);border-radius:8px;font-size:13px}";
+    var el = document.createElement("style"); el.id = "dops-css"; el.textContent = css; document.head.appendChild(el);
+  })();
+
+  setTimeout(ensureLoaded, 1800);
+})();
+

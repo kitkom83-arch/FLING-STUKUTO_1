@@ -48,6 +48,18 @@ async function listAdmin(req, res) {
   return success(res, await depositService.listDeposits(req.query, req.siteId));
 }
 
+// Admin ops: deposit stats grouped by status (for the auto-deposit dashboard).
+async function statsAdmin(req, res) {
+  return success(res, await depositService.depositStats(req.siteId, req.query));
+}
+
+// Admin ops: re-run reconciliation for a stuck auto-deposit (channel-aware).
+async function reconcileAdmin(req, res) {
+  return success(res, await depositService.reconcileDepositById({
+    id: req.params.id, siteId: req.siteId, admin: req.admin, req,
+  }));
+}
+
 async function approve(req, res) {
   return success(
     res,
@@ -105,6 +117,8 @@ module.exports = {
   create,
   listMine,
   listAdmin,
+  statsAdmin,
+  reconcileAdmin,
   approve,
   reject,
   slipCreateAndVerify,

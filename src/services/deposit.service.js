@@ -88,7 +88,7 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       error.statusCode = 404;
       throw error;
     }
-    if (before.status !== "pending") {
+    if (before.status !== "pending" && before.status !== "checking") {
       const error = new Error("Deposit is not pending");
       error.statusCode = 400;
       throw error;
@@ -149,7 +149,7 @@ async function rejectDeposit({ id, rejectReason, admin, req, siteId = null }) {
       error.statusCode = 404;
       throw error;
     }
-    if (before.status !== "pending") {
+    if (before.status !== "pending" && before.status !== "checking") {
       const error = new Error("Deposit is not pending");
       error.statusCode = 400;
       throw error;
@@ -176,10 +176,84 @@ async function rejectDeposit({ id, rejectReason, admin, req, siteId = null }) {
   });
 }
 
+// Ops summary: count deposits grouped by status + a few auto-deposit specifics,
+// so the admin dashboard can show how many were auto-approved / held / rejected.
+async function depositStats(siteId = null, query = {}) {
+  const where = { ...(siteId ? { siteId } : {}) };
+  if (query.channel) where.channel = String(query.channel);
+  const grouped = await prisma.depositTransaction.groupBy({
+    by: ["status"],
+    where,
+    _count: { _all: true },
+    _sum: { amount: true },
+  });
+  const byStatus = {};
+  let total = 0;
+  for (const g of grouped) {
+    byStatus[g.status] = { count: g._count._all, amount: g._sum.amount ? String(g._sum.amount) : "0.00" };
+    total += g._count._all;
+  }
+  // Auto channels = anything not the manual channels.
+  const autoChannels = ["slip", "truemoney", "truemoney_webhook", "truemoney_gift", "omise_promptpay"];
+  const autoHeld = await prisma.depositTransaction.count({
+    where: { ...where, status: "checking", channel: { in: autoChannels } },
+  });
+  return {
+    total,
+    byStatus,
+    autoHeld,
+    // Convenience shortcuts used by the dashboard cards.
+    pending: (byStatus.pending && byStatus.pending.count) || 0,
+    autoApproved: (byStatus.auto_approved && byStatus.auto_approved.count) || 0,
+    checking: (byStatus.checking && byStatus.checking.count) || 0,
+    autoRejected: (byStatus.auto_rejected && byStatus.auto_rejected.count) || 0,
+    approved: (byStatus.approved && byStatus.approved.count) || 0,
+    rejected: (byStatus.rejected && byStatus.rejected.count) || 0,
+  };
+}
+
+// Universal "reconcile / retry" for an auto-deposit that is stuck in pending or
+// checking. Routes to the correct provider service by the deposit's channel.
+// (Lazy-require the provider services to avoid circular deps.)
+async function reconcileDepositById({ id, siteId, admin, req }) {
+  const deposit = await prisma.depositTransaction.findFirst({ where: { id, ...(siteId ? { siteId } : {}) } });
+  if (!deposit) { const e = new Error("Deposit not found"); e.statusCode = 404; throw e; }
+
+  let result;
+  if (deposit.channel === "omise_promptpay") {
+    // eslint-disable-next-line global-require
+    const omise = require("./omiseDeposit.service");
+    result = await omise.pollDeposit({ depositId: id, userId: deposit.userId, siteId });
+  } else if (deposit.channel === "truemoney") {
+    // eslint-disable-next-line global-require
+    const tmn = require("./truemoneyDeposit.service");
+    result = await tmn.reconcileDeposit({ depositId: id, userId: deposit.userId, siteId });
+  } else if (deposit.channel === "truemoney_webhook") {
+    // eslint-disable-next-line global-require
+    const wh = require("./truemoneyWebhook.service");
+    // No direct per-deposit reconcile; unmatched transfers are matched on arrival.
+    // Re-run the declare-style match by looking for a matching stored transfer.
+    result = { ok: true, matched: false, reason: "webhook_no_manual_reconcile" };
+    void wh;
+  } else if (deposit.channel === "slip") {
+    result = { ok: true, matched: false, reason: "slip_reverify_needs_new_slip" };
+  } else {
+    result = { ok: true, matched: false, reason: "manual_channel" };
+  }
+
+  await logAdminAction({
+    admin, action: "deposit.reconcile", targetType: "deposit", targetId: id, siteId,
+    after: { status: result && (result.status || (result.deposit && result.deposit.status)), reason: result && result.reason }, req,
+  });
+  return result;
+}
+
 module.exports = {
   createDeposit,
   listUserDeposits,
   listDeposits,
   approveDeposit,
   rejectDeposit,
+  depositStats,
+  reconcileDepositById,
 };
