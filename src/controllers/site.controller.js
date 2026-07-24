@@ -11,6 +11,15 @@ function safeUrl(value) {
   return "";
 }
 
+// Image URL: allow http(s) OR site-relative paths (/assets/...), but block
+// javascript:/data: schemes.
+function safeImg(value) {
+  const raw = String(value || "").trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^\/[^/]/.test(raw)) return raw; // relative like /assets/x.png
+  return "";
+}
+
 // Public help/contact links (member footer). Admin-configurable. Embed html is
 // only passed through for the "embed" type; the frontend renders it inside a
 // sandboxed container.
@@ -151,6 +160,21 @@ async function config(req, res) {
   const meta = (site.setting && site.setting.metadata && typeof site.setting.metadata === "object") ? site.setting.metadata : {};
   const download = (meta.download && typeof meta.download === "object") ? meta.download : {};
   const extraColors = (site.theme && site.theme.customCss && typeof site.theme.customCss === "object") ? site.theme.customCss : {};
+  // Admin-managed home banners (metadata.banners) and SEO (metadata.seo).
+  const banners = (Array.isArray(meta.banners) ? meta.banners : [])
+    .filter((b) => b && b.enabled !== false && (b.title || b.imageUrl))
+    .map((b) => ({
+      id: b.id,
+      title: String(b.title || ""),
+      text: String(b.text || ""),
+      imageUrl: safeImg(b.imageUrl),
+      linkUrl: safeUrl(b.linkUrl),
+    }));
+  const seo = (meta.seo && typeof meta.seo === "object") ? {
+    title: String(meta.seo.title || ""),
+    description: String(meta.seo.description || ""),
+    keywords: String(meta.seo.keywords || ""),
+  } : { title: "", description: "", keywords: "" };
 
   return success(res, {
     site: {
@@ -180,6 +204,8 @@ async function config(req, res) {
       ios: safeUrl(download.ios),
       android: safeUrl(download.android),
     },
+    banners,
+    seo,
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
     },

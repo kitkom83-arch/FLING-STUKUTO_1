@@ -15731,7 +15731,7 @@ function requireAdminLogin(){
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
 
-  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ siteName:"", announcement:"", primaryColor:"#ff5aa5", secondaryColor:"", backgroundColor:"", logoUrl:"", iosUrl:"", androidUrl:"" } };
+  var state = { loaded:false, busy:false, message:"", siteId:"", tab:"theme", form:{ siteName:"", announcement:"", primaryColor:"#ff5aa5", secondaryColor:"", backgroundColor:"", logoUrl:"", iosUrl:"", androidUrl:"", lineUrl:"", telegramUrl:"", csUrl:"", seoTitle:"", seoDesc:"", seoKeywords:"" }, banners:[] };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -15746,6 +15746,7 @@ function requireAdminLogin(){
       var theme = d.theme || {};
       var meta = (setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
       var dl = (meta.download && typeof meta.download === "object") ? meta.download : {};
+      var seo = (meta.seo && typeof meta.seo === "object") ? meta.seo : {};
       state.form = {
         siteName: meta.siteName || d.brandName || d.name || "",
         announcement: setting.announcement || "",
@@ -15755,8 +15756,15 @@ function requireAdminLogin(){
         logoUrl: theme.logoUrl || "",
         iosUrl: dl.ios || "",
         androidUrl: dl.android || "",
+        lineUrl: setting.lineUrl || "",
+        telegramUrl: setting.telegramUrl || "",
+        csUrl: setting.customerServiceUrl || "",
+        seoTitle: seo.title || "",
+        seoDesc: seo.description || "",
+        seoKeywords: seo.keywords || "",
         _metadata: meta,
       };
+      state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -15770,8 +15778,10 @@ function requireAdminLogin(){
       var meta = (f._metadata && typeof f._metadata === "object") ? JSON.parse(JSON.stringify(f._metadata)) : {};
       meta.siteName = String(f.siteName || "").trim();
       meta.download = { ios: String(f.iosUrl || "").trim(), android: String(f.androidUrl || "").trim() };
-      // 1) settings (announcement + metadata)
-      var r1 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify({ announcement: f.announcement, metadata: meta }) });
+      meta.seo = { title: String(f.seoTitle||"").trim(), description: String(f.seoDesc||"").trim(), keywords: String(f.seoKeywords||"").trim() };
+      meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
+      // 1) settings (announcement + contact + metadata)
+      var r1 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify({ announcement: f.announcement, lineUrl: f.lineUrl, telegramUrl: f.telegramUrl, customerServiceUrl: f.csUrl, metadata: meta }) });
       var j1 = await r1.json().catch(function(){ return null; });
       if (!r1.ok) throw new Error((j1 && (j1.message || j1.error)) || ("HTTP " + r1.status + " (settings)"));
       // 2) theme (colors + logo)
@@ -15784,28 +15794,86 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
+  function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", linkUrl:"", enabled:true }); render(); }
+  function delBanner(idx){ state.banners.splice(idx, 1); render(); }
+
   function colorField(label, key){
     var v = state.form[key] || "";
     return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span>'
       + '<div style="display:flex;gap:6px;align-items:center"><input type="color" data-ss-f="' + key + '" value="' + esc(v || "#000000") + '" style="width:42px;height:34px;padding:0;border:none;background:none;cursor:pointer" ' + (state.busy?"disabled":"") + ' /><input class="search-input" style="flex:1" data-ss-f="' + key + '" value="' + esc(v) + '" placeholder="#rrggbb" ' + (state.busy?"disabled":"") + ' /></div></label>';
   }
 
-  function panelHtml(){
-    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+  function tabBtn(id, label){ return '<button class="btn btn-small ' + (state.tab===id?"btn-blue":"btn-ghost") + '" data-ss-tab="' + id + '">' + esc(label) + '</button>'; }
+
+  function themeTabHtml(){
     var f = state.form;
-    return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ – ธีม + ดาวน์โหลด (จาก Admin API)</h3><div class="meta">ชื่อเว็บ · ประกาศ · สีธีม · โลโก้ · ลิงก์ดาวน์โหลดแอป (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-ss-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
-      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเว็บ</span><input class="search-input" style="width:100%" data-ss-f="siteName" value="' + esc(f.siteName) + '" placeholder="เช่น FLING STUKUTO." ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความประกาศจากเว็บไซต์</span><input class="search-input" style="width:100%" data-ss-f="announcement" value="' + esc(f.announcement) + '" placeholder="ข้อความประกาศแสดงบนหน้าสมาชิก" ' + (state.busy?"disabled":"") + ' /></label>'
       + colorField("สีหลัก (primary)", "primaryColor")
       + colorField("สีรอง (secondary)", "secondaryColor")
       + colorField("สีพื้นหลัง (background)", "backgroundColor")
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก (URL)</span><input class="search-input" style="width:100%" data-ss-f="logoUrl" value="' + esc(f.logoUrl) + '" placeholder="https://... (ลิงก์รูปโลโก้)" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>';
+  }
+
+  function downloadsTabHtml(){
+    var f = state.form;
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 ลิงก์ดาวน์โหลด iOS</span><input class="search-input" style="width:100%" data-ss-f="iosUrl" value="' + esc(f.iosUrl) + '" placeholder="https://apps.apple.com/..." ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🤖 ลิงก์ดาวน์โหลด Android</span><input class="search-input" style="width:100%" data-ss-f="androidUrl" value="' + esc(f.androidUrl) + '" placeholder="https://play.google.com/..." ' + (state.busy?"disabled":"") + ' /></label>'
-      + '</div>'
+      + '</div>';
+  }
+
+  function contactTabHtml(){
+    var f = state.form;
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">💬 LINE (URL)</span><input class="search-input" style="width:100%" data-ss-f="lineUrl" value="' + esc(f.lineUrl) + '" placeholder="https://line.me/..." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">✈️ Telegram (URL)</span><input class="search-input" style="width:100%" data-ss-f="telegramUrl" value="' + esc(f.telegramUrl) + '" placeholder="https://t.me/..." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🎧 ลิงก์ติดต่อฝ่ายบริการ (CS)</span><input class="search-input" style="width:100%" data-ss-f="csUrl" value="' + esc(f.csUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>';
+  }
+
+  function seoTabHtml(){
+    var f = state.form;
+    return '<div style="display:grid;grid-template-columns:1fr;gap:12px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">SEO Title</span><input class="search-input" style="width:100%" data-ss-f="seoTitle" value="' + esc(f.seoTitle) + '" placeholder="ชื่อเว็บสำหรับ Google" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">SEO Description</span><input class="search-input" style="width:100%" data-ss-f="seoDesc" value="' + esc(f.seoDesc) + '" placeholder="คำอธิบายเว็บ (meta description)" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">SEO Keywords</span><input class="search-input" style="width:100%" data-ss-f="seoKeywords" value="' + esc(f.seoKeywords) + '" placeholder="คำค้น คั่นด้วย ," ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>';
+  }
+
+  function bannersTabHtml(){
+    var body = state.banners.length ? state.banners.map(function(b, i){
+      return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-ss-b="' + i + ':enabled" ' + (b.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงแบนเนอร์นี้</label><button class="btn btn-danger btn-small" data-ss-bdel="' + i + '">ลบ</button></div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':title" value="' + esc(b.title) + '" placeholder="หัวข้อแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์ (URL)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="https://... หรือ /assets/banner.png" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก (ถ้ามี)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':linkUrl" value="' + esc(b.linkUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
+        + '</div></div>';
+    }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีแบนเนอร์ กด "+ เพิ่มแบนเนอร์"</div>';
+    return body + '<div style="margin-top:8px"><button class="btn btn-blue btn-small" data-ss-badd ' + (state.busy?"disabled":"") + '>+ เพิ่มแบนเนอร์</button></div>';
+  }
+
+  function tabBody(){
+    switch(state.tab){
+      case "downloads": return downloadsTabHtml();
+      case "contact": return contactTabHtml();
+      case "seo": return seoTabHtml();
+      case "banners": return bannersTabHtml();
+      default: return themeTabHtml();
+    }
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎨 ตั้งค่าเว็บไซต์ (จาก Admin API)</h3><div class="meta">ธีม · แบนเนอร์ · ติดต่อ · ดาวน์โหลด · SEO (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-ss-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">' + tabBtn("theme","🎨 ธีม") + tabBtn("banners","🖼️ แบนเนอร์") + tabBtn("contact","💬 ติดต่อ") + tabBtn("downloads","📱 ดาวน์โหลด") + tabBtn("seo","🔍 SEO") + '</div>'
+      + tabBody()
       + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ss-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าเว็บไซต์</button></div>'
       + '</section>';
   }
@@ -15819,11 +15887,24 @@ function requireAdminLogin(){
     var t = event.target;
     if (t.closest && t.closest("[data-ss-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-ss-save]")){ save(); return; }
+    var tab = t.closest && t.closest("[data-ss-tab]");
+    if (tab){ state.tab = tab.getAttribute("data-ss-tab"); render(); return; }
+    if (t.closest && t.closest("[data-ss-badd]")){ addBanner(); return; }
+    var bd = t.closest && t.closest("[data-ss-bdel]");
+    if (bd){ delBanner(Number(bd.getAttribute("data-ss-bdel"))); return; }
     var nav = t.closest && t.closest('[data-page="settings-website"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
-  document.addEventListener("input", function(event){ var f = event.target.closest && event.target.closest("[data-ss-f]"); if (f){ state.form[f.getAttribute("data-ss-f")] = f.value; } });
-  document.addEventListener("change", function(event){ var f = event.target.closest && event.target.closest("[data-ss-f]"); if (f){ var k = f.getAttribute("data-ss-f"); state.form[k] = f.value; if (f.type === "color"){ render(); } } });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-ss-f]"); if (f){ state.form[f.getAttribute("data-ss-f")] = f.value; return; }
+    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = b.value; } }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-ss-f]"); if (f){ var k = f.getAttribute("data-ss-f"); state.form[k] = f.value; if (f.type === "color"){ render(); } return; }
+    var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+  });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2700);
 })();
