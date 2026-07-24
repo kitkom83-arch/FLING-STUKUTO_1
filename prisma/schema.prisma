@@ -68,6 +68,8 @@ model Site {
   rebateClaims              RebateClaim[]
   commissionClaims          CommissionClaim[]
   articles                  Article[]
+  tournaments               Tournament[]
+  tournamentClaims          TournamentClaim[]
 
   @@map("sites")
 }
@@ -475,11 +477,72 @@ model User {
   referralReceived          Referral?                 @relation("Referred")
   rebateClaims              RebateClaim[]
   commissionClaims          CommissionClaim[]
+  tournamentClaims          TournamentClaim[]
 
   @@unique([siteId, phone])
   @@unique([siteId, username])
   @@index([siteId])
   @@map("users")
+}
+
+// Tournament (ทัวร์นาเมนต์). A leaderboard competition over [startAt, endAt].
+// Members are ranked by turnover (betAmount) or win (winAmount) accumulated in
+// the window. Rank-range prizes are defined in TournamentReward. After the
+// tournament ends, eligible members claim their prize once (TournamentClaim).
+model Tournament {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  name        String
+  description String?
+  metric      String   @default("turnover") // turnover | win
+  minAmount   Decimal  @default(0.00) @db.Decimal(18, 2) @map("min_amount")
+  startAt     DateTime @map("start_at")
+  endAt       DateTime @map("end_at")
+  status      String   @default("active") // active | ended | draft
+  maxRanks    Int      @default(100) @map("max_ranks")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+  rewards     TournamentReward[]
+  claims      TournamentClaim[]
+
+  @@index([siteId])
+  @@map("tournaments")
+}
+
+// Prize for a rank range within a tournament (e.g. rank 1-1 => 5000 credit).
+model TournamentReward {
+  id           String   @id @default(cuid())
+  tournamentId String   @map("tournament_id")
+  startRank    Int      @map("start_rank")
+  endRank      Int      @map("end_rank")
+  rewardType   String   @default("credit") @map("reward_type") // credit | point
+  amount       Decimal  @default(0.00) @db.Decimal(18, 2)
+  createdAt    DateTime @default(now()) @map("created_at")
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+  @@map("tournament_rewards")
+}
+
+// A member's claim of their tournament rank prize (idempotent per user+tournament).
+model TournamentClaim {
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  tournamentId String   @map("tournament_id")
+  userId       String   @map("user_id")
+  rank         Int
+  score        Decimal  @default(0.00) @db.Decimal(18, 2)
+  rewardType   String   @default("credit") @map("reward_type")
+  amount       Decimal  @default(0.00) @db.Decimal(18, 2)
+  createdAt    DateTime @default(now()) @map("created_at")
+  site         Site       @relation(fields: [siteId], references: [id])
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id])
+
+  @@unique([tournamentId, userId])
+  @@index([siteId])
+  @@map("tournament_claims")
 }
 
 // Article / CMS content (บทความ). Admin authors articles; members read the

@@ -17,6 +17,7 @@ const promotionAdminDryRunController = require("../controllers/promotionAdminDry
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
 const articleAdminController = require("../controllers/articleAdmin.controller");
+const tournamentAdminController = require("../controllers/tournamentAdmin.controller");
 const authPolicyAdminController = require("../controllers/authPolicyAdmin.controller");
 const authProviderAdminController = require("../controllers/authProviderAdmin.controller");
 const shopController = require("../controllers/shop.controller");
@@ -254,6 +255,11 @@ router.get("/articles", protectedSite, canAny(["settings.website.view", "admin.m
 router.post("/articles", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.create));
 router.put("/articles/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.update));
 router.delete("/articles/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.remove));
+// Tournaments (ทัวร์นาเมนต์) - leaderboard competitions with rank-range prizes.
+router.get("/tournaments", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(tournamentAdminController.list));
+router.post("/tournaments", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.create));
+router.put("/tournaments/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.update));
+router.delete("/tournaments/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.remove));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));

@@ -2309,7 +2309,7 @@ function categoriesHtml() { return `<section class="section section-card"><div c
 function gamesHtml() { const games = currentGames(); return `<section class="section section-card"><div class="section-head"><div><h2 class="section-title">รายการเกม</h2><div class="section-subtitle">${games.length > 0 ? `พบ ${games.length} เกม` : "ไม่พบข้อมูล"}</div></div></div>${games.length > 0 ? `<div class="games-grid">${games.map((game, index) => `<article class="game-card"><div class="game-rank">${index + 1}</div><div class="game-thumb" style="--thumb-bg:${game.bg}"><div class="game-provider">${text(game.provider)}</div><div class="game-badge">${text(game.badge)}</div></div><div class="game-name">${text(game.name)}</div><div class="helper-text">โหมดเดโม่</div><div class="game-actions"><button class="secondary-btn" data-action="mock-toast">รายการโปรด</button><button class="primary-btn" data-action="play-game">เล่นเกม</button></div></article>`).join("")}</div>` : '<div class="empty-box">ไม่พบข้อมูล</div>'}</section>`; }
 
 function guestPanelsHtml() { return `<section class="section section-card guest-home-panel"><div class="section-head"><div><h2 class="section-title">เข้าสู่ PG77 แบบผู้เยี่ยมชม</h2><div class="section-subtitle">ดู lobby เกม โปรโมชัน และข่าวสารได้โดยไม่ต้องเข้าสู่ระบบ</div></div></div><div class="guest-action-grid"><button class="primary-btn" data-action="open-register">สมัครสมาชิก</button><button class="secondary-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="secondary-btn" data-action="open-promotions">ดูโปรโมชั่น</button></div></section>`; }
-function memberPanelsHtml() { return `<div class="page-grid"><section class="section section-card"><div class="section-head"><div><h2 class="section-title">เมนูสมาชิก</h2><div class="section-subtitle">ทุกปุ่มที่ยังไม่ทำงานจริงจะใช้ toast หรือ modal mock</div></div></div><div class="menu-grid"><button class="menu-card" data-action="open-wallet"><div class="menu-title">กระเป๋า</div><div class="menu-desc">ดูเครดิต โปร และเมนูกิจกรรม</div></button><button class="menu-card" data-action="open-settings"><div class="menu-title">ตั้งค่า</div><div class="menu-desc">เสียงเพลง แอนิเมชัน และระดับเสียง</div></button><button class="menu-card" data-action="open-deposit-page"><div class="menu-title">ฝาก - ถอน</div><div class="menu-desc">เปิด flow ฝากเงินและถอนเงิน</div></button><button class="menu-card" data-action="open-promotions"><div class="menu-title">โปรโมชั่น</div><div class="menu-desc">รายการโปรโมชันตัวอย่าง</div></button><button class="menu-card" data-action="open-rebates"><div class="menu-title">รับยอดเสีย / คอมมิชชั่น</div><div class="menu-desc">ดูสิทธิ์รับยอดเสียและคอมมิชชั่น</div></button><button class="menu-card" data-action="open-revenue"><div class="menu-title">สร้างรายได้</div><div class="menu-desc">ลิงก์แนะนำเพื่อนและรายได้เครือข่าย</div></button></div></section><section class="section section-card"><div class="section-head"><div><h2 class="section-title">สถานะสมาชิก PG77</h2><div class="section-subtitle">ทุกข้อมูลเป็น mock data</div></div></div><div class="wallet-grid"><div class="stat-card"><div class="menu-title">Username</div><div class="menu-desc">${text(mock.user.username)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div><div class="stat-card"><div class="menu-title">เครดิต</div><div class="menu-desc">${money(mock.user.creditDisplay)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div></div></section></div>`; }
+function memberPanelsHtml() { return `<div class="page-grid"><section class="section section-card"><div class="section-head"><div><h2 class="section-title">เมนูสมาชิก</h2><div class="section-subtitle">ทุกปุ่มที่ยังไม่ทำงานจริงจะใช้ toast หรือ modal mock</div></div></div><div class="menu-grid"><button class="menu-card" data-action="open-wallet"><div class="menu-title">กระเป๋า</div><div class="menu-desc">ดูเครดิต โปร และเมนูกิจกรรม</div></button><button class="menu-card" data-action="open-settings"><div class="menu-title">ตั้งค่า</div><div class="menu-desc">เสียงเพลง แอนิเมชัน และระดับเสียง</div></button><button class="menu-card" data-action="open-deposit-page"><div class="menu-title">ฝาก - ถอน</div><div class="menu-desc">เปิด flow ฝากเงินและถอนเงิน</div></button><button class="menu-card" data-action="open-promotions"><div class="menu-title">โปรโมชั่น</div><div class="menu-desc">รายการโปรโมชันตัวอย่าง</div></button><button class="menu-card" data-action="open-rebates"><div class="menu-title">รับยอดเสีย / คอมมิชชั่น</div><div class="menu-desc">ดูสิทธิ์รับยอดเสียและคอมมิชชั่น</div></button><button class="menu-card" data-action="open-tournaments"><div class="menu-title">ทัวร์นาเมนต์</div><div class="menu-desc">จัดอันดับแข่งขันชิงรางวัล</div></button><button class="menu-card" data-action="open-revenue"><div class="menu-title">สร้างรายได้</div><div class="menu-desc">ลิงก์แนะนำเพื่อนและรายได้เครือข่าย</div></button></div></section><section class="section section-card"><div class="section-head"><div><h2 class="section-title">สถานะสมาชิก PG77</h2><div class="section-subtitle">ทุกข้อมูลเป็น mock data</div></div></div><div class="wallet-grid"><div class="stat-card"><div class="menu-title">Username</div><div class="menu-desc">${text(mock.user.username)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div><div class="stat-card"><div class="menu-title">เครดิต</div><div class="menu-desc">${money(mock.user.creditDisplay)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div></div></section></div>`; }
 function quickPanelsHtml() { return state.loggedIn ? memberPanelsHtml() : guestPanelsHtml(); }
 
 function floatingHtml() { return `<div class="float-stack">${bellHtml("floating-bell")}<button class="float-btn" data-action="line-toast"><div class="float-label">LINE</div></button><button class="float-btn" data-action="tg-toast"><div class="float-label">TG</div></button>${state.loggedIn ? `<button class="float-btn wallet-float-btn" data-action="open-wallet"><div class="float-icon">👛</div><div class="float-label">กระเป๋า</div></button><button class="float-btn settings-float-btn" data-action="open-settings"><div class="float-icon">⚙️</div><div class="float-label">ตั้งค่า</div></button>` : ""}</div>`; }
@@ -2768,6 +2768,30 @@ function commissionRealBody() {
   return `<div class="modal-block field-stack"><div class="wallet-grid"><div class="stat-card"><div class="menu-title">เพื่อนในสาย</div><div class="menu-desc">${c.downlineCount} คน</div></div><div class="stat-card"><div class="menu-title">${basisLabel}${periodLabel}</div><div class="menu-desc">${money(c.base)} บาท</div></div><div class="stat-card"><div class="menu-title">คอมฯ ${money(c.commissionPercent)}%</div><div class="menu-desc">${money(c.commission)} ${c.bonusType === "point" ? "แต้ม" : "บาท"}</div></div></div><div class="inline-actions">${action}</div>${rules}</div>`;
 }
 function rebatesModalHtml() { const tab = state.modalTabs.rebate; const body = tab === "lossback" ? lossbackRealBody() : commissionRealBody(); return modalShell(tab === "lossback" ? "คืนยอดเสีย" : "คอมมิชชั่น", `${rebatesTabsHtml()}${body}`); }
+function tournamentCardHtml(t) {
+  const busy = Boolean(state.loading && state.loading.tournament);
+  const rewardsHtml = (t.rewards || []).map((r) => {
+    const rank = r.startRank === r.endRank ? `อันดับ ${r.startRank}` : `อันดับ ${r.startRank}-${r.endRank}`;
+    return `<div class="table-row"><div class="menu-title">${text(rank)}</div><div class="helper-text">${money(r.amount)} ${r.rewardType === "point" ? "แต้ม" : "บาท"}</div></div>`;
+  }).join("") || `<div class="empty-box">ยังไม่มีรางวัล</div>`;
+  const board = (t.leaderboard || []).slice(0, 10).map((row) =>
+    `<div class="table-row ${row.isMe ? "active" : ""}"><div class="menu-title">#${row.rank} ${text(row.name)}${row.isMe ? " (คุณ)" : ""}</div><div class="helper-text">${money(row.score)}</div></div>`
+  ).join("") || `<div class="empty-box">ยังไม่มีผู้เข้าแข่งขัน</div>`;
+  let mine = "";
+  if (t.claimed) mine = `<div class="helper-text">✅ รับรางวัลอันดับ ${t.myRank} แล้ว: ${money(t.claimedAmount)} บาท</div>`;
+  else if (t.claimable) mine = `<button class="primary-btn" data-action="claim-tournament" data-id="${text(t.id)}" ${busy ? "disabled" : ""}>${busy ? "กำลังรับ…" : `รับรางวัลอันดับ ${t.myRank} (${money(t.myReward.amount)} ${t.myReward.rewardType === "point" ? "แต้ม" : "บาท"})`}</button>`;
+  else if (t.myRank) mine = `<div class="helper-text">อันดับของคุณ: #${t.myRank} · ${text(t.metricLabel)} ${money(t.myScore)}${t.ended ? "" : " (ยังแข่งอยู่)"}</div>`;
+  else mine = `<div class="helper-text">คุณยังไม่ติดอันดับ — เล่นเกมเพื่อสะสม${text(t.metricLabel)}</div>`;
+  const statusChip = t.ended ? `<span class="notification-tag">จบแล้ว</span>` : `<span class="notification-tag">กำลังแข่ง</span>`;
+  return `<div class="modal-block field-stack"><div class="section-head"><div><div class="menu-title">${text(t.name)} ${statusChip}</div><div class="helper-text">จัดอันดับตาม${text(t.metricLabel)} · ${text(String(t.startAt).slice(0,10))} ถึง ${text(String(t.endAt).slice(0,10))}</div></div></div>${t.description ? `<div class="helper-text">${text(t.description)}</div>` : ""}<div class="inline-actions">${mine}</div><div class="menu-title" style="margin-top:8px">🏆 รางวัล</div><div class="table-list">${rewardsHtml}</div><div class="menu-title" style="margin-top:8px">📊 อันดับ (Top 10)</div><div class="table-list">${board}</div></div>`;
+}
+function tournamentsModalHtml() {
+  const list = state.tournaments || [];
+  const body = list.length
+    ? list.map(tournamentCardHtml).join("")
+    : `<div class="modal-block field-stack"><div class="empty-box">ยังไม่มีทัวร์นาเมนต์ในขณะนี้</div></div>`;
+  return modalShell("ทัวร์นาเมนต์", body, { panelClass: "modal-panel-wide" });
+}
 function commissionDetailModalHtml() { const detail = mock.rebates.commissionGames.find((item) => item.id === state.commissionDetailId) || mock.rebates.commissionGames[0]; return modalShell("รายละเอียดคอมมิชชั่น", `<div class="modal-block field-stack"><div class="menu-title">${text(detail.name)}</div><div class="helper-text">${text(detail.detail)}</div><div class="table-list"><div class="table-row"><strong>รูปแบบการคำนวณ:</strong> mock detail</div><div class="table-row"><strong>สถานะ:</strong> ไม่มีข้อมูล</div></div></div>`, { backAction: "back-rebates" }); }
 
 function revenueCardButton(label) { const map = { "ยอดเล่น": "turnover", "ยอดเสีย": "loss", "ยอดฝาก": "deposit", "รับเครดิตฟรี": "freebies", "สมาชิกแนะนำ": "members" }; const target = map[label] || "deposit"; return `<button class="menu-card" data-action="open-revenue-detail" data-target="${text(target)}"><div class="menu-title">${text(label)}</div><div class="menu-desc">ดูรายละเอียด mock</div></button>`; }
@@ -3157,6 +3181,29 @@ async function loadCommission() {
     if (data) { state.commission = data; render(); }
   } catch (_e) { /* keep mock */ }
 }
+async function loadTournaments() {
+  if (!getAuthHeaders().Authorization) return;
+  try {
+    const data = await apiGet("/member/tournaments");
+    if (Array.isArray(data)) { state.tournaments = data; render(); }
+  } catch (_e) { /* keep empty */ }
+}
+async function claimTournament(id) {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนรับรางวัล"); return; }
+  if (state.loading && state.loading.tournament) return;
+  if (!state.loading) state.loading = {};
+  state.loading.tournament = true; render();
+  try {
+    const data = await apiPost(`/member/tournaments/${id}/claim`, {});
+    addToast(`รับรางวัลอันดับ ${data.rank} จำนวน ${money(data.amount)} ${data.rewardType === "point" ? "แต้ม" : "บาท"} สำเร็จ`);
+    await Promise.all([loadTournaments(), loadWallet().catch(() => {})]);
+  } catch (e) {
+    addToast(text((e && e.message) || "รับรางวัลไม่สำเร็จ"));
+  } finally {
+    if (state.loading) state.loading.tournament = false;
+    render();
+  }
+}
 async function claimCommission() {
   if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนรับคอมมิชชั่น"); return; }
   if (state.loading && state.loading.commission) return;
@@ -3431,6 +3478,7 @@ function activeModalHtml() {
   if (state.activeModal === "promotions") return promotionsModalHtml();
   if (state.activeModal === "promotion-detail") return promotionDetailModalHtml();
   if (state.activeModal === "rebates") return rebatesModalHtml();
+  if (state.activeModal === "tournaments") return tournamentsModalHtml();
   if (state.activeModal === "commission-detail") return commissionDetailModalHtml();
   if (state.activeModal === "revenue") return revenueModalHtml();
   if (state.activeModal === "revenue-detail") { if (state.revenueView === "members") return revenueMembersModalHtml(); if (state.revenueView === "freebies") return revenueFreebiesModalHtml(); return revenueMetricModalHtml(); }
@@ -4142,6 +4190,8 @@ function handleAction(action, element) {
     "open-profile": () => requireLoginModal("profile", () => loadMemberData(true)),
     "open-promotions": () => requireLoginModal("promotions", () => loadPromotions()),
     "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); loadRebate(); }),
+    "open-tournaments": () => requireLogin(() => { setModal("tournaments"); loadTournaments(); }),
+    "claim-tournament": () => claimTournament(element.getAttribute("data-id") || ""),
     "open-revenue": () => requireLogin(() => { state.revenueView = "main"; setModal("revenue"); loadReferral(); }),
     "open-deposit-page": () => openDeposit("page"),
     "open-deposit-bottom": () => openDeposit("page"),

@@ -13445,3 +13445,212 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3100);
 })();
+
+
+/* =====================================================================
+ * wireRealTournaments()
+ * Real "ทัวร์นาเมนต์" (service-tournament) admin panel. Full CRUD via
+ * /admin/tournaments. Each tournament ranks members by turnover/win over a
+ * window and awards rank-range prizes. Injected at top of the service-
+ * tournament page (#tournaments-panel).
+ * ===================================================================== */
+(function wireRealTournaments(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function dtLocal(v){ if(!v) return ""; var d = new Date(v); if(isNaN(d)) return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }
+
+  var METRICS = [["turnover","ยอดเล่น (เทิร์น)"],["win","ยอดชนะ"]];
+  var STATUS = [["active","เปิด"],["draft","ร่าง"],["ended","จบแล้ว"]];
+
+  function blankForm(){
+    var now = new Date(); var end = new Date(now.getTime() + 7*86400000);
+    return { id:null, name:"", description:"", metric:"turnover", minAmount:"0",
+      startAt: dtLocal(now), endAt: dtLocal(end), status:"active", maxRanks:"100",
+      rewards:[{ startRank:"1", endRank:"1", rewardType:"credit", amount:"1000" }] };
+  }
+  var state = { loaded:false, busy:false, message:"", list:null, editing:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/tournaments", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.list = (json && json.data) ? json.data : json;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดทัวร์นาเมนต์ไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.editing) return;
+    var f = state.editing;
+    if (!String(f.name||"").trim()){ state.message = "กรุณากรอกชื่อทัวร์นาเมนต์"; render(); return; }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        name: f.name, description: f.description, metric: f.metric,
+        minAmount: Number(f.minAmount||0), startAt: new Date(f.startAt).toISOString(),
+        endAt: new Date(f.endAt).toISOString(), status: f.status, maxRanks: Number(f.maxRanks||100),
+        rewards: (f.rewards||[]).map(function(r){ return { startRank:Number(r.startRank||1), endRank:Number(r.endRank||r.startRank||1), rewardType:r.rewardType, amount:Number(r.amount||0) }; }),
+      };
+      var url = apiBase() + "/admin/tournaments" + (f.id ? "/" + encodeURIComponent(f.id) : "");
+      var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.editing = null; state.message = "บันทึกทัวร์นาเมนต์สำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function del(id){
+    if (!token() || state.busy || !id) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบทัวร์นาเมนต์นี้?")) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/tournaments/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ลบสำเร็จ"; await load(); return;
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function editFrom(row){
+    return { id: row.id, name: row.name||"", description: row.description||"", metric: row.metric||"turnover",
+      minAmount: String(row.minAmount!=null?row.minAmount:0), startAt: dtLocal(row.startAt), endAt: dtLocal(row.endAt),
+      status: row.status||"active", maxRanks: String(row.maxRanks!=null?row.maxRanks:100),
+      rewards: (row.rewards||[]).map(function(r){ return { startRank:String(r.startRank), endRank:String(r.endRank), rewardType:r.rewardType, amount:String(r.amount) }; }) };
+  }
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
+  }
+
+  function rewardsEditor(){
+    var f = state.editing;
+    var rows = (f.rewards||[]).map(function(r,i){
+      return '<tr>'
+        + '<td style="padding:4px"><input class="search-input" style="max-width:70px" type="number" data-trn-r="'+i+':startRank" value="'+esc(r.startRank)+'" '+(state.busy?"disabled":"")+' /></td>'
+        + '<td style="padding:4px"><input class="search-input" style="max-width:70px" type="number" data-trn-r="'+i+':endRank" value="'+esc(r.endRank)+'" '+(state.busy?"disabled":"")+' /></td>'
+        + '<td style="padding:4px">'+sel(r.rewardType,[["credit","เครดิต"],["point","แต้ม"]],'data-trn-r="'+i+':rewardType"')+'</td>'
+        + '<td style="padding:4px"><input class="search-input" style="max-width:110px" type="number" data-trn-r="'+i+':amount" value="'+esc(r.amount)+'" '+(state.busy?"disabled":"")+' /></td>'
+        + '<td style="padding:4px"><button class="btn btn-danger btn-small" data-trn-rrem="'+i+'">ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    return '<div style="margin-top:8px"><div style="color:#8a94a6;font-size:12px;margin-bottom:4px">รางวัลตามอันดับ</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับเริ่ม','อันดับจบ','ประเภท','จำนวน',''].map(function(h){ return '<th style="text-align:left;padding:4px;color:#8a94a6;font-weight:500">'+h+'</th>'; }).join("")
+      + '</tr></thead><tbody>'+rows+'</tbody></table>'
+      + '<button class="btn btn-ghost btn-small" data-trn-radd style="margin-top:6px">+ เพิ่มรางวัล</button></div>';
+  }
+
+  function editorHtml(){
+    var f = state.editing;
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<h4 style="margin:0 0 10px">' + (f.id ? "✎ แก้ไขทัวร์นาเมนต์" : "+ สร้างทัวร์นาเมนต์") + '</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อ *</span><input class="search-input" style="width:100%" data-trn-f="name" value="'+esc(f.name)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จัดอันดับตาม</span>'+sel(f.metric,METRICS,'data-trn-f="metric"')+'</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะ</span>'+sel(f.status,STATUS,'data-trn-f="status"')+'</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ยอดขั้นต่ำ</span><input class="search-input" type="number" data-trn-f="minAmount" value="'+esc(f.minAmount)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">อันดับสูงสุด</span><input class="search-input" type="number" data-trn-f="maxRanks" value="'+esc(f.maxRanks)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เริ่ม</span><input class="search-input" type="datetime-local" data-trn-f="startAt" value="'+esc(f.startAt)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สิ้นสุด</span><input class="search-input" type="datetime-local" data-trn-f="endAt" value="'+esc(f.endAt)+'" '+(state.busy?"disabled":"")+' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รายละเอียด</span><textarea class="textarea-input" style="width:100%;min-height:50px" data-trn-f="description" '+(state.busy?"disabled":"")+'>'+esc(f.description)+'</textarea></label>'
+      + '</div>' + rewardsEditor()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-trn-save '+(state.busy?"disabled":"")+'>💾 บันทึก</button><button class="btn btn-ghost" data-trn-cancel '+(state.busy?"disabled":"")+'>ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
+    var body = rows.length ? rows.map(function(t){
+      var ended = new Date(t.endAt).getTime() <= Date.now();
+      var chip = ended ? '<span style="padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">จบแล้ว</span>' : '<span style="padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">กำลังแข่ง</span>';
+      return '<tr>'
+        + '<td style="padding:6px">'+esc(t.name)+'</td>'
+        + '<td style="padding:6px">'+(t.metric==="win"?"ยอดชนะ":"ยอดเล่น")+'</td>'
+        + '<td style="padding:6px"><small>'+esc(String(t.startAt).slice(0,10))+' → '+esc(String(t.endAt).slice(0,10))+'</small></td>'
+        + '<td style="padding:6px">'+(t.rewards?t.rewards.length:0)+' รางวัล</td>'
+        + '<td style="padding:6px">'+chip+'</td>'
+        + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-trn-edit="'+esc(t.id)+'">แก้ไข</button> <button class="btn btn-danger btn-small" data-trn-del="'+esc(t.id)+'">ลบ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีทัวร์นาเมนต์</td></tr>';
+    return '<div style="display:flex;gap:16px;margin:8px 0;color:#8a94a6;font-size:12px">'
+      + '<span>ทั้งหมด: <strong style="color:#e6eaf2">'+(s.total||0)+'</strong></span>'
+      + '<span>กำลังแข่ง: <strong style="color:#4ade80">'+(s.active||0)+'</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อ','จัดอันดับ','ช่วงเวลา','รางวัล','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">'+h+'</th>'; }).join("")
+      + '</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🏆 ทัวร์นาเมนต์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการทัวร์นาเมนต์</div></section>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🏆 ทัวร์นาเมนต์ (จาก Admin API)</h3><div class="meta">จัดอันดับสมาชิกตามยอดเล่น/ยอดชนะ + แจกรางวัลตามอันดับ · สมาชิกกดรับเองหลังจบ</div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-green btn-small" data-trn-new '+(state.busy?"disabled":"")+'>+ สร้างทัวร์นาเมนต์</button><button class="btn btn-ghost btn-small" data-trn-refresh '+(state.busy?"disabled":"")+'>รีเฟรช</button></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + (state.editing ? editorHtml() : "")
+      + listHtml()
+      + '</section>';
+  }
+
+  function isTournamentPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-tournament" || location.hash.indexOf("service-tournament") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("tournaments-panel");
+    if (!isTournamentPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "tournaments-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isTournamentPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-trn-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-trn-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-trn-cancel]")){ state.editing = null; render(); return; }
+    if (t.closest && t.closest("[data-trn-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-trn-radd]")){ if(state.editing){ state.editing.rewards.push({ startRank:"1", endRank:"1", rewardType:"credit", amount:"0" }); render(); } return; }
+    var rr = t.closest && t.closest("[data-trn-rrem]");
+    if (rr && state.editing){ state.editing.rewards.splice(Number(rr.getAttribute("data-trn-rrem")),1); render(); return; }
+    var ed = t.closest && t.closest("[data-trn-edit]");
+    if (ed){ var row = (state.list.rows||[]).filter(function(r){ return r.id === ed.getAttribute("data-trn-edit"); })[0]; if (row){ state.editing = editFrom(row); state.message=""; render(); } return; }
+    var dl = t.closest && t.closest("[data-trn-del]");
+    if (dl){ del(dl.getAttribute("data-trn-del")); return; }
+    var nav = t.closest && t.closest('[data-page="service-tournament"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  function applyField(el){
+    if (!state.editing) return;
+    var ff = el.closest && el.closest("[data-trn-f]");
+    if (ff){ state.editing[ff.getAttribute("data-trn-f")] = ff.value; return; }
+    var rf = el.closest && el.closest("[data-trn-r]");
+    if (rf){ var parts = rf.getAttribute("data-trn-r").split(":"); var rw = state.editing.rewards[Number(parts[0])]; if (rw) rw[parts[1]] = rf.value; }
+  }
+  document.addEventListener("input", function(event){ applyField(event.target); });
+  document.addEventListener("change", function(event){ applyField(event.target); });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3200);
+})();

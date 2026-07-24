@@ -19,6 +19,7 @@ const shopRoutes = require("./shop.routes");
 const referralRoutes = require("./referral.routes");
 const rebateRoutes = require("./rebate.routes");
 const commissionRoutes = require("./commission.routes");
+const tournamentRoutes = require("./tournament.routes");
 const oroplayDemoRoutes = require("./oroplayDemo.routes");
 const adminRoutes = require("./admin.routes");
 const siteResolver = require("../middleware/siteResolver");
@@ -72,6 +73,7 @@ router.use(shopRoutes);
 router.use(referralRoutes);
 router.use(rebateRoutes);
 router.use(commissionRoutes);
+router.use(tournamentRoutes);
 router.use("/admin", adminRoutes);
 
 module.exports = router;
