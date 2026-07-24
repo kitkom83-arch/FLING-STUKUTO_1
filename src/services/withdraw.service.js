@@ -69,13 +69,37 @@ async function listWithdrawals(query = {}, siteId = null) {
       ] } } },
     ];
   }
-  return prisma.withdrawTransaction.findMany({
+  const rows = await prisma.withdrawTransaction.findMany({
     where,
     include: { user: true, userBankAccount: true },
     orderBy: { createdAt: "desc" },
     skip,
     take,
   });
+
+  // Attach a lightweight turnover snapshot per member so the backoffice can
+  // see whether the member has met their wagering requirement before an admin
+  // approves the withdrawal. Cached per userId to avoid duplicate queries.
+  const cache = new Map();
+  for (const row of rows) {
+    if (!row.userId) continue;
+    if (!cache.has(row.userId)) {
+      try {
+        const summary = await turnoverService.turnoverSummary(row.userId, row.siteId);
+        cache.set(row.userId, {
+          turnoverMet: !summary.hasActive,
+          turnoverRemaining: summary.remaining,
+          turnoverRequired: summary.requiredTotal,
+          turnoverCurrent: summary.currentTotal,
+        });
+      } catch (_e) {
+        cache.set(row.userId, null);
+      }
+    }
+    row.turnover = cache.get(row.userId);
+  }
+
+  return rows;
 }
 
 async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
