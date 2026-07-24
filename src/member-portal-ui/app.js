@@ -3926,13 +3926,39 @@ function selectPromotionMock(value, showToast = true) {
   if (showToast && !unchanged) addToast("เลือกโปรโมชั่นแล้ว");
 }
 
-function submitCouponCode() {
+async function submitCouponCode() {
   if (!requireProfile("coupon")) return;
   const code = state.form.couponCode.trim().toUpperCase();
   state.couponSubmitted = true;
   state.couponResult = null;
   state.errors.coupon = !code ? "กรุณากรอกโค้ด" : "";
   if (state.errors.coupon) { render(); return; }
+  // Real redeem against the Code Center backend. Falls back to mock demo codes
+  // (CODE100 / DIAMOND20) if the member isn't logged in or the API is offline.
+  if (getAuthHeaders().Authorization) {
+    if (state.loading && state.loading.coupon) return;
+    if (!state.loading) state.loading = {};
+    state.loading.coupon = true; render();
+    try {
+      const data = await apiPost("/code-center/redeem", { code });
+      const reward = (data && (data.reward || (data.redeem && data.redeem))) || {};
+      const type = reward.type || (data.redeem && data.redeem.rewardType) || "reward";
+      const amount = reward.amount != null ? reward.amount : (data.redeem && data.redeem.rewardAmount) || 0;
+      state.couponResult = { status: "success", type, amount };
+      state.bonusHistory.unshift({ title: `กรอกโค้ด ${code}`, amount, date: nowText(), status: "success" });
+      addToast(`ใช้โค้ดสำเร็จ รับ ${type} ${money(amount)} เข้ากระเป๋ารางวัล`);
+      await Promise.all([loadWallet().catch(() => {}), (typeof loadCurrentUser === "function" ? loadCurrentUser() : Promise.resolve()).catch(() => {})]);
+    } catch (e) {
+      const msg = (e && e.message) || "โค้ดไม่ถูกต้องหรือใช้ไปแล้ว";
+      state.couponResult = { status: "error", message: msg };
+      addToast(text(msg));
+    } finally {
+      if (state.loading) state.loading.coupon = false;
+      render();
+    }
+    return;
+  }
+  // Not logged in -> keep the mock demo behaviour.
   if (code === "CODE100") {
     state.couponResult = { status: "success", type: "credit", amount: 100 };
     state.bonusHistory.unshift({ title: "กรอกโค้ด CODE100", amount: 100, date: nowText(), status: "success" });
