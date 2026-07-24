@@ -49,6 +49,8 @@ router.get("/site/help-links", asyncHandler(siteController.helpLinks));
 router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));
 router.get("/site/profile-gates", asyncHandler(siteController.profileGates));
 router.get("/site/deposit-config", asyncHandler(siteController.depositConfig));
+router.get("/site/articles", asyncHandler(siteController.articles));
+router.get("/site/articles/:slug", asyncHandler(siteController.articleBySlug));
 const authController = require("../controllers/auth.controller");
 router.get("/public/auth/config", asyncHandler(authController.publicConfig));
 router.use("/auth", authRoutes);

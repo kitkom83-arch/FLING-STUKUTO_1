@@ -2094,6 +2094,43 @@ async function loadHelpLinks() {
   } catch (_e) { /* keep mock strip */ }
 }
 
+// Load real published articles (CMS) and surface them in the news feed. Real
+// articles are mapped into the notification shape and prepended so they show up
+// in "ข่าวสารล่าสุด" + the notifications modal + detail modal, alongside mock.
+function articleToNotification(a) {
+  const tagMap = { promotion: "โปรโมชั่น", guide: "วิธีใช้", review: "รีวิว", news: "ข่าวสาร" };
+  const dateStr = a.publishedAt || a.createdAt || "";
+  const body = String(a.content || a.summary || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  return {
+    id: "article-" + a.id,
+    title: a.title,
+    summary: a.summary || (body[0] || "").slice(0, 100),
+    date: String(dateStr).slice(0, 10),
+    tag: tagMap[a.category] || "ข่าวสาร",
+    type: a.category === "promotion" ? "promotion" : "campaign",
+    unread: true,
+    broadcast: true,
+    cover: (tagMap[a.category] || "ข่าวสาร").toUpperCase(),
+    coverImage: a.coverImage || "",
+    body: body.length ? body : [a.summary || a.title],
+    cta: a.category === "promotion" ? "ไปยังโปรโมชั่น" : "ดูต่อ",
+    isArticle: true,
+  };
+}
+async function loadArticles() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/articles?limit=30`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && Array.isArray(payload.data)) {
+      // Remove any previously-injected articles, then prepend the fresh set.
+      mock.notifications = mock.notifications.filter((n) => !n.isArticle);
+      const mapped = payload.data.map(articleToNotification);
+      mock.notifications = mapped.concat(mock.notifications);
+      render();
+    }
+  } catch (_e) { /* keep mock news only */ }
+}
+
 // Load which features require a completed profile (backoffice-configurable).
 async function loadProfileGates() {
   try {
@@ -3236,7 +3273,10 @@ function notificationsModalHtml() {
 }
 function notificationDetailModalHtml() {
   const item = mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
-  const detailBody = `<div class="notification-detail"><div class="notification-hero">${text(item.cover)}</div><div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${item.body.map((line) => `<p>${text(line)}</p>`).join("")}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="${item.cta === "ไปยังโปรโมชั่น" ? "open-promotions" : "back-notifications"}">${text(item.cta || "ดูต่อ")}</button></div></div>`;
+  const hero = item.coverImage
+    ? `<div class="notification-hero" style="background-image:url('${text(item.coverImage)}');background-size:cover;background-position:center;min-height:120px"></div>`
+    : `<div class="notification-hero">${text(item.cover)}</div>`;
+  const detailBody = `<div class="notification-detail">${hero}<div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${item.body.map((line) => `<p>${text(line)}</p>`).join("")}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="${item.cta === "ไปยังโปรโมชั่น" ? "open-promotions" : "back-notifications"}">${text(item.cta || "ดูต่อ")}</button></div></div>`;
   return modalShell("รายละเอียดข่าวสาร", detailBody, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
 }
 function newsModalHtml() { return notificationsModalHtml(); }
@@ -4497,6 +4537,7 @@ async function initApp() {
   loadHelpLinks();
   loadProfileGates();
   loadDepositConfig();
+  loadArticles();
   // Not silent: re-render the home once the admin-picked featured sections load
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();

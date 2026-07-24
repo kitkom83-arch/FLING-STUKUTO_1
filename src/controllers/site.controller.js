@@ -2,6 +2,7 @@ const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const activityConfig = require("../services/activityConfig.service");
 const authProviderService = require("../services/authProvider.service");
+const articleService = require("../services/article.service");
 
 // Only allow http/https URLs to prevent javascript: and data: injection.
 function safeUrl(value) {
@@ -198,10 +199,21 @@ async function profileGates(req, res) {
   return success(res, { enabled, gates: out });
 }
 
+// Public articles (CMS) - published only. Members read these in the news feed.
+async function articles(req, res) {
+  return success(res, await articleService.listPublic({ siteId: req.siteId, query: req.query }));
+}
+
+async function articleBySlug(req, res) {
+  return success(res, await articleService.getPublicBySlug({ siteId: req.siteId, slug: req.params.slug }));
+}
+
 module.exports = {
   config,
   helpLinks,
   featuredSections,
   profileGates,
   depositConfig,
+  articles,
+  articleBySlug,
 };

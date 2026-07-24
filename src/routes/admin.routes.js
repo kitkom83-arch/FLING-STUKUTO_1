@@ -16,6 +16,7 @@ const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
+const articleAdminController = require("../controllers/articleAdmin.controller");
 const authPolicyAdminController = require("../controllers/authPolicyAdmin.controller");
 const authProviderAdminController = require("../controllers/authProviderAdmin.controller");
 const shopController = require("../controllers/shop.controller");
@@ -248,6 +249,11 @@ router.get("/referrals", protectedSite, canAny(["members.view", "admin.manage"])
 router.get("/rebate/claims", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listRebateClaims));
 // Commission claims list (config edited via activity-configs "commission").
 router.get("/commission/claims", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listCommissionClaims));
+// Articles / CMS (บทความ) - admin authors, members read published ones.
+router.get("/articles", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(articleAdminController.list));
+router.post("/articles", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.create));
+router.put("/articles/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.update));
+router.delete("/articles/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(articleAdminController.remove));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));

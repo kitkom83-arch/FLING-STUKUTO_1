@@ -67,6 +67,7 @@ model Site {
   referrals                 Referral[]
   rebateClaims              RebateClaim[]
   commissionClaims          CommissionClaim[]
+  articles                  Article[]
 
   @@map("sites")
 }
@@ -479,6 +480,32 @@ model User {
   @@unique([siteId, username])
   @@index([siteId])
   @@map("users")
+}
+
+// Article / CMS content (บทความ). Admin authors articles; members read the
+// published ones in the news feed. slug is unique per site for clean URLs.
+model Article {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  title       String
+  slug        String
+  summary     String?
+  content     String   @default("") // body (plain text or simple HTML)
+  category    String   @default("news") // news | promotion | guide | review
+  coverImage  String?  @map("cover_image")
+  tags        String?  // comma-separated
+  status      String   @default("draft") // draft | published
+  pinned      Boolean  @default(false)
+  showOnHome  Boolean  @default(true) @map("show_on_home")
+  sortOrder   Int      @default(0) @map("sort_order")
+  publishedAt DateTime? @map("published_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+
+  @@unique([siteId, slug])
+  @@index([siteId])
+  @@map("articles")
 }
 
 // Commission claim (คอมมิชชั่น). A referrer earns commissionPercent of their

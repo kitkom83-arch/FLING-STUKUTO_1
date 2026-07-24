@@ -13259,3 +13259,189 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3000);
 })();
+
+
+/* =====================================================================
+ * wireRealArticles()
+ * Real "บทความ" (service-article) admin CMS panel. Full CRUD via
+ * /admin/articles (list/create/update/delete). Members read published
+ * articles in the news feed. Injected at top of service-article page
+ * (#articles-panel).
+ * ===================================================================== */
+(function wireRealArticles(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  var CATEGORIES = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"],["guide","วิธีใช้"],["review","รีวิว"]];
+  var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
+
+  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0" }; }
+  var state = { loaded:false, busy:false, message:"", list:null, editing:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles?limit=100", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.list = (json && json.data) ? json.data : json;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดบทความไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.editing) return;
+    var f = state.editing;
+    if (!String(f.title || "").trim()){ state.message = "กรุณากรอกชื่อบทความ"; render(); return; }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        title: f.title, summary: f.summary, content: f.content, category: f.category,
+        coverImage: f.coverImage, tags: f.tags, status: f.status,
+        pinned: !!f.pinned, showOnHome: !!f.showOnHome, sortOrder: Number(f.sortOrder || 0),
+      };
+      var url = apiBase() + "/admin/articles" + (f.id ? "/" + encodeURIComponent(f.id) : "");
+      var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.editing = null; state.message = "บันทึกบทความสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function del(id){
+    if (!token() || state.busy || !id) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบบทความนี้?")) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ลบบทความสำเร็จ"; await load(); return;
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function editFrom(row){
+    return { id: row.id, title: row.title || "", summary: row.summary || "", content: row.content || "",
+      category: row.category || "news", coverImage: row.coverImage || "",
+      tags: Array.isArray(row.tags) ? row.tags.join(",") : (row.tags || ""),
+      status: row.status || "draft", pinned: !!row.pinned, showOnHome: row.showOnHome !== false,
+      sortOrder: String(row.sortOrder != null ? row.sortOrder : 0) };
+  }
+
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select>';
+  }
+
+  function editorHtml(){
+    var f = state.editing;
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<h4 style="margin:0 0 10px">' + (f.id ? "✎ แก้ไขบทความ" : "+ เพิ่มบทความใหม่") + '</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบทความ *</span><input class="search-input" style="width:100%" data-art-f="title" value="' + esc(f.title) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมวดหมู่</span>' + sel(f.category, CATEGORIES, 'data-art-f="category"') + '</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะ</span>' + sel(f.status, [["draft","ร่าง"],["published","เผยแพร่"]], 'data-art-f="status"') + '</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ลำดับ</span><input class="search-input" type="number" data-art-f="sortOrder" value="' + esc(f.sortOrder) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รูปปก (URL)</span><input class="search-input" style="width:100%" data-art-f="coverImage" value="' + esc(f.coverImage) + '" placeholder="https://…" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แท็ก (คั่นด้วย ,)</span><input class="search-input" style="width:100%" data-art-f="tags" value="' + esc(f.tags) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สรุปสั้น</span><input class="search-input" style="width:100%" data-art-f="summary" value="' + esc(f.summary) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-art-f="content" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '</div>'
+      + '<div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label></div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-art-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button><button class="btn btn-ghost" data-art-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
+    var body = rows.length ? rows.map(function(r){
+      var st = r.status === "published"
+        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">เผยแพร่</span>'
+        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
+      return '<tr>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
+        + '<td style="padding:6px">' + st + '</td>'
+        + '<td style="padding:6px"><small>' + esc(String(r.updatedAt||r.createdAt||"").slice(0,10)) + '</small></td>'
+        + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-art-edit="' + esc(r.id) + '">แก้ไข</button> <button class="btn btn-danger btn-small" data-art-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีบทความ</td></tr>';
+    return '<div style="display:flex;gap:16px;margin:8px 0;color:#8a94a6;font-size:12px">'
+      + '<span>ทั้งหมด: <strong style="color:#e6eaf2">' + (s.total||0) + '</strong></span>'
+      + '<span>เผยแพร่: <strong style="color:#4ade80">' + (s.published||0) + '</strong></span>'
+      + '<span>ร่าง: <strong style="color:#aab">' + (s.draft||0) + '</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อบทความ','หมวด','สถานะ','อัปเดต','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📰 บทความ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการบทความ</div></section>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📰 บทความ (จาก Admin API)</h3><div class="meta">สร้าง/แก้/ลบบทความ · บทความที่เผยแพร่จะขึ้นในข่าวสารหน้าสมาชิก</div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-green btn-small" data-art-new ' + (state.busy?"disabled":"") + '>+ เพิ่มบทความ</button><button class="btn btn-ghost btn-small" data-art-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + (state.editing ? editorHtml() : "")
+      + listHtml()
+      + '</section>';
+  }
+
+  function isArticlePage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-article" || location.hash.indexOf("service-article") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("articles-panel");
+    if (!isArticlePage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "articles-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isArticlePage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-art-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-art-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-art-cancel]")){ state.editing = null; render(); return; }
+    if (t.closest && t.closest("[data-art-save]")){ save(); return; }
+    var ed = t.closest && t.closest("[data-art-edit]");
+    if (ed){ var row = (state.list.rows||[]).filter(function(r){ return r.id === ed.getAttribute("data-art-edit"); })[0]; if (row){ state.editing = editFrom(row); state.message=""; render(); } return; }
+    var dl = t.closest && t.closest("[data-art-del]");
+    if (dl){ del(dl.getAttribute("data-art-del")); return; }
+    var nav = t.closest && t.closest('[data-page="service-article"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-art-f]");
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-art-f]");
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3100);
+})();
