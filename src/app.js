@@ -48,7 +48,7 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-        "img-src": ["'self'", "data:", "https:"],
+        "img-src": ["'self'", "data:", "https:", "blob:"],
         // Allow the Telegram Login Widget: its script is loaded from
         // telegram.org, it opens an auth popup/iframe on oauth.telegram.org,
         // and it shows the user's profile photo from t.me / telegram cdn.

@@ -15943,5 +15943,8 @@ function requireAdminLogin(){
     var b = t.closest && t.closest("[data-ss-b]"); if (b){ var p = b.getAttribute("data-ss-b").split(":"); var idx = Number(p[0]); if (state.banners[idx]){ state.banners[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  // The mock page renderer redraws .page-grid and wipes the injected panel.
+  // Watchdog: while on settings-website, if the panel is missing, re-inject it.
+  setInterval(function(){ try{ if (isPage() && !document.getElementById("sitesettings-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1200);
   setTimeout(ensureLoaded, 2700);
 })();
