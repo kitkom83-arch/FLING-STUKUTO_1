@@ -1040,6 +1040,7 @@ model Promotion {
   status               String                @default("active")
   startAt              DateTime?
   endAt                DateTime?
+  metadata             Json?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
   site                 Site                  @relation(fields: [siteId], references: [id])

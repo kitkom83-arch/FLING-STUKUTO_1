@@ -57,6 +57,7 @@ async function listAdminPromotionConfigs(siteId) {
       status: true,
       startAt: true,
       endAt: true,
+      metadata: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -140,8 +141,26 @@ async function claimPromotion(userId, siteId, promotionId) {
 const PROMOTION_SELECT = {
   id: true, title: true, type: true, minDeposit: true, maxDeposit: true,
   bonusType: true, bonusValue: true, turnoverMultiplier: true, maxWithdraw: true,
-  status: true, startAt: true, endAt: true, createdAt: true, updatedAt: true,
+  status: true, startAt: true, endAt: true, metadata: true, createdAt: true, updatedAt: true,
 };
+
+// Sanitize the rich promotion detail bag stored in Promotion.metadata.
+// { description, image, maxBonus, tags[], days[], games[], brands[] }.
+function buildPromotionMetadata(input) {
+  if (input === undefined || input === null) return undefined;
+  const m = (typeof input === "object" && !Array.isArray(input)) ? input : {};
+  const arr = (v) => Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean).slice(0, 60) : [];
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+  return {
+    description: String(m.description || "").slice(0, 2000),
+    image: String(m.image || "").slice(0, 500),
+    maxBonus: num(m.maxBonus),
+    tags: arr(m.tags),
+    days: arr(m.days),
+    games: arr(m.games),
+    brands: arr(m.brands),
+  };
+}
 
 function nullableDecimal(value) {
   if (value === undefined || value === null || value === "") return null;
@@ -168,6 +187,7 @@ function buildPromotionData(input) {
   if (input.maxWithdraw !== undefined) data.maxWithdraw = nullableDecimal(input.maxWithdraw);
   if (input.startAt !== undefined) data.startAt = nullableDate(input.startAt);
   if (input.endAt !== undefined) data.endAt = nullableDate(input.endAt);
+  if (input.metadata !== undefined) data.metadata = buildPromotionMetadata(input.metadata);
   return data;
 }
 

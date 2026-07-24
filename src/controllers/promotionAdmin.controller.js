@@ -21,6 +21,7 @@ const createSchema = z.object({
   startAt: z.string().optional().nullable(),
   endAt: z.string().optional().nullable(),
   status: z.enum(["active", "inactive"]).default("active"),
+  metadata: z.any().optional().nullable(),
   reason: z.string().trim().max(300).optional(),
 });
 
