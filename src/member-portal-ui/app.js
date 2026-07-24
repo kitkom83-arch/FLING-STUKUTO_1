@@ -488,7 +488,13 @@ function readNewsPreference() { return false; }
 function saveNewsPreference() { return; }
 function text(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
 function money(value) { const parsed = Number(value); return (Number.isFinite(parsed) ? parsed : 0).toFixed(2); }
-function brandLogoHtml(className = "site-logo") { return `<span class="brand-logo ${text(className)}"><span class="brand-logo-fallback">T78</span></span>`; }
+function brandLogoHtml(className = "site-logo") {
+  const logo = state.siteLogo ? String(state.siteLogo) : "";
+  const inner = logo
+    ? `<img src="${text(logo)}" alt="logo" loading="lazy" onerror="this.style.display='none';this.parentNode.querySelector('.brand-logo-fallback').style.display='';"><span class="brand-logo-fallback" style="display:none">T78</span>`
+    : `<span class="brand-logo-fallback">T78</span>`;
+  return `<span class="brand-logo ${text(className)}">${inner}</span>`;
+}
 function focusedFormControl() {
   const element = document.activeElement;
   return Boolean(element && element.matches && element.matches("input, textarea, select"));
@@ -2149,6 +2155,9 @@ async function loadSiteConfig() {
     if (d.downloads) state.downloads = d.downloads;
     // Real admin-managed home banners (override the mock hero carousel).
     if (Array.isArray(d.banners) && d.banners.length) state.siteBanners = d.banners;
+    // Admin-uploaded site logo (header/footer brand mark).
+    const logoUrl = d.theme && d.theme.logoUrl;
+    if (logoUrl && typeof logoUrl === "string") state.siteLogo = logoUrl;
     // Apply theme primary color as a CSS custom property on the root.
     try {
       const primary = d.theme && d.theme.primaryColor;
