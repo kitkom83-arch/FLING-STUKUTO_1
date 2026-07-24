@@ -397,6 +397,8 @@ const state = {
   walletLedger: [],
   gameHistory: [],
   bankAccounts: [],
+  // Real receiving bank accounts from backoffice (GET /site/deposit-config).
+  siteBankAccounts: [],
   promotionsLoaded: false,
   providersLoaded: false,
   gamesByProvider: {},
@@ -1869,7 +1871,21 @@ async function loginDemoMember() {
 if (state.member && Object.keys(state.member).length) {
   applyDemoMemberState();
 }
-function openDeposit(entry) { requireLogin(() => { if (!requireProfile("deposit")) return; state.drawerOpen = false; state.depositEntry = entry || "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; setModal("deposit"); }); }
+function openDeposit(entry) { requireLogin(() => { if (!requireProfile("deposit")) return; state.drawerOpen = false; state.depositEntry = entry || "page"; state.modalTabs.deposit = "deposit"; state.modalTabs.depositView = "main"; ensureValidDepositMethod(); setModal("deposit"); }); }
+// Make sure the selected deposit method is one that is actually available,
+// and pre-select a real receiving account for it.
+function ensureValidDepositMethod() {
+  const available = availableDepositMethods();
+  if (!available.length) return;
+  const current = normalizeDepositMethodId(state.selectedDepositMethod);
+  if (!available.some((m) => m.id === current)) {
+    state.selectedDepositMethod = available[0].id;
+  }
+  const accounts = depositAccountsForMethod(state.selectedDepositMethod);
+  if (!accounts.some((a) => a.id === state.selectedDepositAccount)) {
+    state.selectedDepositAccount = accounts[0] ? accounts[0].id : "";
+  }
+}
 function depositData() { return mock.depositWithdrawData; }
 function apiDepositChannel(channel) {
   if (channel === "ฝากแนบสลิป") return "slip_upload_mock";
@@ -2352,8 +2368,32 @@ async function loadDepositConfig() {
       state.truemoneyWebhookMobile = payload.data.truemoneyWebhookMobile || null;
       state.omiseEnabled = Boolean(payload.data.omise);
       state.omisePublicKey = payload.data.omisePublicKey || null;
+      // Real receiving bank accounts configured in backoffice.
+      state.siteBankAccounts = Array.isArray(payload.data.bankAccounts)
+        ? payload.data.bankAccounts.map(normalizeSiteBankAccount)
+        : [];
     }
   } catch (_e) { /* default: manual */ }
+}
+
+// Map a public SiteBankAccount payload to the deposit-account card shape used
+// by the deposit UI (bank/owner/masked/number/methods).
+function normalizeSiteBankAccount(row) {
+  const bank = row.bankName || row.bankCode || "ธนาคาร";
+  const number = row.accountNumber || "";
+  return {
+    id: row.id,
+    bank,
+    bankCode: row.bankCode || "",
+    owner: row.accountName || "-",
+    number,
+    masked: row.masked || number,
+    badge: row.isDefault ? "แนะนำ" : "รับฝาก",
+    phone: row.phone || null,
+    // Real bank accounts serve the bank-transfer methods.
+    methods: ["auto", "decimal", "slip", "confirm-deposit"],
+    real: true,
+  };
 }
 function homeV2BottomSectionsHtml() {
   return `<div class="home-v2-bottom-sections">${homeV2PromoNewsHtml()}${homeV2HelpStripHtml()}</div>`;
@@ -2687,8 +2727,13 @@ function normalizeDepositMethodId(id) {
   return aliases[id] || id || "auto";
 }
 function currentDepositMethod() { const methodId = normalizeDepositMethodId(state.selectedDepositMethod); return depositData().depositMethods.find((item) => item.id === methodId) || depositData().depositMethods[0]; }
-function depositAccountsForMethod(methodId = state.selectedDepositMethod) { const normalized = normalizeDepositMethodId(methodId); return depositData().depositAccounts.filter((account) => account.methods.includes(normalized)); }
-function selectedDepositAccount() { return depositData().depositAccounts.find((account) => account.id === state.selectedDepositAccount) || depositAccountsForMethod()[0] || null; }
+// Prefer real backoffice bank accounts; fall back to mock only if none set.
+function depositAccountPool() {
+  const real = Array.isArray(state.siteBankAccounts) ? state.siteBankAccounts : [];
+  return real.length ? real : depositData().depositAccounts;
+}
+function depositAccountsForMethod(methodId = state.selectedDepositMethod) { const normalized = normalizeDepositMethodId(methodId); return depositAccountPool().filter((account) => account.methods.includes(normalized)); }
+function selectedDepositAccount() { return depositAccountPool().find((account) => account.id === state.selectedDepositAccount) || depositAccountsForMethod()[0] || null; }
 function sectionTitle(label, sub = "") { return `<div class="deposit-section-head"><h4>${text(label)}</h4>${sub ? `<span>${text(sub)}</span>` : ""}</div>`; }
 
 function amountButtons(field) {
@@ -2698,9 +2743,33 @@ function amountButtons(field) {
 
 function depositAmountBlock(field, label, error) { return `${amountInputField(label, field, state.form[field])}${error ? `<div class="validation">${text(error)}</div>` : ""}${amountButtons(field)}`; }
 
+// Which deposit methods to actually show the member. Bank-transfer methods
+// (auto/decimal/slip/confirm) only when real receiving accounts exist. Gateway
+// methods only when that provider is active in backoffice. Hides pure mock.
+function availableDepositMethods() {
+  const hasRealBank = Array.isArray(state.siteBankAccounts) && state.siteBankAccounts.length > 0;
+  return depositData().depositMethods.filter((m) => {
+    switch (m.id) {
+      case "qr-pay": return Boolean(state.omiseEnabled);
+      case "truemoney-wallet": return Boolean(state.truemoneyEnabled || state.truemoneyWebhookEnabled);
+      case "true-wallet-gift": return Boolean(state.truemoneyGiftEnabled);
+      case "slip": return hasRealBank || Boolean(state.slipAutoEnabled);
+      // Bank-transfer flows need a real receiving account.
+      case "auto":
+      case "decimal":
+      case "confirm-deposit":
+        return hasRealBank;
+      default:
+        return true;
+    }
+  });
+}
+
 function depositMethodCarouselHtml() {
-  const items = depositData().depositMethods;
-  return `<section class="deposit-section">${sectionTitle("ช่องทางแนะนำ", "เลื่อนเพื่อเลือกช่องทาง")}<div class="method-carousel" data-testid="deposit-method-list">${items.map((item) => `<button type="button" class="method-card ${state.selectedDepositMethod === item.id ? "active" : ""}" data-action="select-deposit-method" data-method="${text(item.id)}" data-testid="${depositMethodTestId(item.id)}" aria-pressed="${state.selectedDepositMethod === item.id ? "true" : "false"}"><div class="method-card-top"><span class="method-icon">${text(item.icon)}</span><span class="method-badge">${text(item.badge)}</span></div><strong>${text(item.label)}</strong><p>${text(item.text)}</p><div class="method-status ${item.status === "เปิดใช้งาน" ? "success" : "mock"}">${text(item.status)}</div></button>`).join("")}</div></section>`;
+  const items = availableDepositMethods();
+  if (!items.length) return `<section class="deposit-section">${sectionTitle("ช่องทางแนะนำ", "เลื่อนเพื่อเลือกช่องทาง")}<div class="notice-alert danger">ยังไม่มีช่องทางฝากเปิดให้บริการ กรุณาติดต่อฝ่ายบริการลูกค้า</div></section>`;
+  // Real methods are all live; drop the "Mock" chips since we only show real ones.
+  return `<section class="deposit-section">${sectionTitle("ช่องทางแนะนำ", "เลื่อนเพื่อเลือกช่องทาง")}<div class="method-carousel" data-testid="deposit-method-list">${items.map((item) => `<button type="button" class="method-card ${state.selectedDepositMethod === item.id ? "active" : ""}" data-action="select-deposit-method" data-method="${text(item.id)}" data-testid="${depositMethodTestId(item.id)}" aria-pressed="${state.selectedDepositMethod === item.id ? "true" : "false"}"><div class="method-card-top"><span class="method-icon">${text(item.icon)}</span><span class="method-badge">${text(item.badge)}</span></div><strong>${text(item.label)}</strong><p>${text(item.text)}</p><div class="method-status success">เปิดใช้งาน</div></button>`).join("")}</div></section>`;
 }
 
 function depositAccountCarouselHtml() {
@@ -4565,7 +4634,7 @@ function handleAction(action, element) {
     },
     "copy-deposit-account": () => {
       const accountId = element.getAttribute("data-account") || state.selectedDepositAccount;
-      const account = depositData().depositAccounts.find((item) => item.id === accountId);
+      const account = depositAccountPool().find((item) => item.id === accountId);
       if (account && navigator.clipboard) navigator.clipboard.writeText(account.number).catch(() => {});
       addToast(account ? "คัดลอกเลขบัญชีแล้ว" : "ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้");
     },

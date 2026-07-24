@@ -290,7 +290,53 @@ async function depositConfig(req, res) {
       omisePublicKey = (cfg.publicConfig && cfg.publicConfig.publicKey) || null;
     }
   } catch (_e) { /* not configured */ }
-  return success(res, { slipAuto, truemoney, truemoneyMobile, truemoneyWebhook, truemoneyWebhookMobile, omise, omisePublicKey });
+  // Real receiving bank accounts managed in backoffice (SiteBankAccount).
+  // Only expose active accounts flagged showOnWebsite; never leak internal
+  // mock balances/capital. Members use these to know where to transfer.
+  const bankAccounts = await listPublicBankAccounts(req.siteId);
+  return success(res, {
+    slipAuto, truemoney, truemoneyMobile, truemoneyWebhook,
+    truemoneyWebhookMobile, omise, omisePublicKey, bankAccounts,
+  });
+}
+
+// Mask an account number keeping first 3 + last 3 digits (e.g. 123-xxx-789).
+function maskAccountNumber(value) {
+  const raw = String(value || "").replace(/\s+/g, "");
+  if (raw.length <= 6) return raw;
+  const head = raw.slice(0, 3);
+  const tail = raw.slice(-3);
+  return `${head}-xxx-${tail}`;
+}
+
+// Load the site's receiving bank accounts that the backoffice has flagged to
+// show on the member deposit page. Returns SAFE public fields only.
+async function listPublicBankAccounts(siteId) {
+  try {
+    const rows = await prisma.siteBankAccount.findMany({
+      where: { siteId, status: "active" },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    });
+    return rows
+      .filter((r) => {
+        const meta = r.metadata && typeof r.metadata === "object" ? r.metadata : {};
+        // Show only when explicitly enabled for the website.
+        return meta.showOnWebsite === true;
+      })
+      .map((r) => ({
+        id: r.id,
+        type: r.type || "bank",
+        bankCode: r.bankCode || "",
+        bankName: r.bankName || "",
+        accountName: r.accountName || "",
+        accountNumber: r.accountNumber || "",
+        masked: maskAccountNumber(r.accountNumber),
+        phone: r.phone || null,
+        isDefault: Boolean(r.isDefault),
+      }));
+  } catch (_e) {
+    return [];
+  }
 }
 
 async function profileGates(req, res) {
