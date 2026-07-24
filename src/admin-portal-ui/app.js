@@ -15495,3 +15495,113 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3000);
 })();
+
+/* =====================================================================
+ * wireRealRewardsConfig()
+ * Real "กิจกรรมแจกแต้ม" (service-rewards). Edits the point_rewards activity
+ * config: enable/disable + reward rows (name/type/amount/interval). Uses
+ * GET/PUT /admin/activity-configs/point_rewards. Panel #rewards-panel.
+ * ===================================================================== */
+(function wireRealRewardsConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var REWARD_TYPES = [["point","แต้ม"],["diamond","เพชร"],["credit","เครดิต"]];
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", rows:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/point_rewards", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "กิจกรรมแจกแต้ม";
+      state.rows = Array.isArray(v.rows) ? v.rows.map(function(r){ return { id:r.id, name:r.name||"", rewardType:r.rewardType||"point", amount:r.amount!=null?r.amount:0, intervalMinutes:r.intervalMinutes!=null?r.intervalMinutes:1440 }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var rows = state.rows.map(function(r,i){ return { id: r.id || (i+1), name: String(r.name||"").trim(), rewardType: r.rewardType||"point", amount: Number(r.amount)||0, intervalMinutes: Number(r.intervalMinutes)||0 }; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, rows: rows } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/point_rewards", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกกิจกรรมแจกแต้มสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function addRow(){ var maxId = state.rows.reduce(function(m,r){ return Math.max(m, Number(r.id)||0); }, 0); state.rows.push({ id: maxId+1, name:"", rewardType:"point", amount:0, intervalMinutes:1440 }); render(); }
+  function delRow(idx){ state.rows.splice(idx, 1); render(); }
+
+  function rowsHtml(){
+    var body = state.rows.length ? state.rows.map(function(r, i){
+      return '<tr>'
+        + '<td style="padding:4px"><input class="search-input" style="width:100%" data-rw-r="' + i + ':name" value="' + esc(r.name) + '" placeholder="ชื่อรางวัล" ' + (state.busy?"disabled":"") + ' /></td>'
+        + '<td style="padding:4px"><select class="select" data-rw-r="' + i + ':rewardType" ' + (state.busy?"disabled":"") + '>' + REWARD_TYPES.map(function(o){ return '<option value="' + o[0] + '" ' + (r.rewardType===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></td>'
+        + '<td style="padding:4px"><input class="search-input" style="width:90px" type="number" step="1" min="0" data-rw-r="' + i + ':amount" value="' + esc(r.amount) + '" ' + (state.busy?"disabled":"") + ' /></td>'
+        + '<td style="padding:4px"><input class="search-input" style="width:110px" type="number" step="1" min="0" data-rw-r="' + i + ':intervalMinutes" value="' + esc(r.intervalMinutes) + '" ' + (state.busy?"disabled":"") + ' /></td>'
+        + '<td style="padding:4px"><button class="btn btn-danger btn-small" data-rw-del="' + i + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรางวัล กด "+ เพิ่มรางวัล"</td></tr>';
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อรางวัล','ประเภท','จำนวน','ทุกๆ (นาที)','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎁 กิจกรรมแจกแต้ม (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎁 กิจกรรมแจกแต้ม (จาก Admin API)</h3><div class="meta">ตั้งค่ารางวัลแจกแต้ม/เพชร/เครดิต ที่สมาชิกรับได้ตามรอบเวลา</div></div><button class="btn btn-ghost btn-small" data-rw-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:flex;gap:16px;align-items:center;margin-bottom:12px;flex-wrap:wrap">'
+      + '<label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-rw-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานกิจกรรม</label>'
+      + '<label style="flex:1;min-width:200px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:2px">ชื่อกิจกรรม</span><input class="search-input" style="width:100%" data-rw-name value="' + esc(state.name) + '" ' + (state.busy?"disabled":"") + ' /></label></div>'
+      + rowsHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-rw-add ' + (state.busy?"disabled":"") + '>+ เพิ่มรางวัล</button><button class="btn btn-green" data-rw-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "service-rewards" || location.hash.indexOf("service-rewards") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rewards-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rewards-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rw-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-rw-add]")){ addRow(); return; }
+    if (t.closest && t.closest("[data-rw-save]")){ save(); return; }
+    var dl = t.closest && t.closest("[data-rw-del]");
+    if (dl){ delRow(Number(dl.getAttribute("data-rw-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="service-rewards"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rw-name]")){ state.name = t.value; return; }
+    var rf = t.closest && t.closest("[data-rw-r]");
+    if (rf){ var p = rf.getAttribute("data-rw-r").split(":"); var idx = Number(p[0]); if (state.rows[idx]){ state.rows[idx][p[1]] = rf.value; } }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rw-enabled]")){ state.enabled = t.checked; return; }
+    var rf = t.closest && t.closest("[data-rw-r]");
+    if (rf){ var p = rf.getAttribute("data-rw-r").split(":"); var idx = Number(p[0]); if (state.rows[idx]){ state.rows[idx][p[1]] = rf.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3100);
+})();
