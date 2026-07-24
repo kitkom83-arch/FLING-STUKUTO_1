@@ -13901,7 +13901,7 @@ function requireAdminLogin(){
       var ejson = await (await fetch(apiBase()+"/admin/bank-sms/events?limit=50", { headers: headers() })).json();
       state.events = (ejson && ejson.data) ? ejson.data : ejson;
       try {
-        var ajson = await (await fetch(apiBase()+"/downloads/bank-sms/info")).json();
+        var ajson = await (await fetch(downloadBase()+"/downloads/bank-sms/info")).json();
         state.apk = (ajson && ajson.data) ? ajson.data : null;
       } catch (_e) { state.apk = null; }
       state.loaded = true; state.msg = "";
@@ -14042,10 +14042,17 @@ function requireAdminLogin(){
     return '<button class="btn btn-small '+(active?"btn-blue":"btn-ghost")+'" data-bsms-tab="'+id+'">'+esc(label)+'</button>';
   }
 
+  function downloadBase(){
+    // Download routes are mounted at the app root, NOT under the /api prefix
+    // that API_BASE_URL points to. Strip a trailing "/api" so the URL resolves.
+    var b = apiBase() || "";
+    return b.replace(/\/api\/?$/, "");
+  }
+
   function installHtml(){
     var apk = state.apk;
     var available = apk && apk.available;
-    var dlUrl = (apiBase() || "") + "/downloads/bank-sms/app.apk";
+    var dlUrl = downloadBase() + "/downloads/bank-sms/app.apk";
     var sizeTxt = available && apk.sizeMB ? (" (" + apk.sizeMB + " MB)") : "";
     var btn = available
       ? '<a class="btn btn-green" href="'+esc(dlUrl)+'" download style="text-decoration:none">⬇️ ดาวน์โหลดแอป (APK)'+esc(sizeTxt)+'</a>'
