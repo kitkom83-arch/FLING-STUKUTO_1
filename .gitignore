@@ -25,3 +25,7 @@ logs_dev.txt
 
 # App binaries (APK) - deploy to VPS downloads/ manually, don't commit
 downloads/*.apk
+
+# Uploaded images - runtime user content, keep dir but not files
+uploads/*
+!uploads/.gitkeep

@@ -15797,6 +15797,31 @@ function requireAdminLogin(){
   function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", linkUrl:"", enabled:true }); render(); }
   function delBanner(idx){ state.banners.splice(idx, 1); render(); }
 
+  // Upload an image file (base64 data URL) to /admin/uploads/image, then call
+  // onDone(url) with the served path (e.g. /uploads/logo-....png).
+  function pickAndUpload(kind, onDone){
+    if (!token()) { state.message = "กรุณาเข้าสู่ระบบก่อน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5*1024*1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+        try{
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: kind }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          var url = (j && j.data && j.data.url) || "";
+          state.busy = false; state.message = "อัปโหลดรูปสำเร็จ ✓"; onDone(url); render();
+        }catch(e){ state.busy = false; state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
   function colorField(label, key){
     var v = state.form[key] || "";
     return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span>'
@@ -15813,7 +15838,11 @@ function requireAdminLogin(){
       + colorField("สีหลัก (primary)", "primaryColor")
       + colorField("สีรอง (secondary)", "secondaryColor")
       + colorField("สีพื้นหลัง (background)", "backgroundColor")
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก (URL)</span><input class="search-input" style="width:100%" data-ss-f="logoUrl" value="' + esc(f.logoUrl) + '" placeholder="https://... (ลิงก์รูปโลโก้)" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก</span>'
+      + '<div style="display:flex;gap:8px;align-items:center">'
+      + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;padding:2px" />' : '')
+      + '<input class="search-input" style="flex:1" data-ss-f="logoUrl" value="' + esc(f.logoUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
+      + '<button class="btn btn-blue btn-small" data-ss-upload="logo" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลดรูป</button></div></label>'
       + '</div>';
   }
 
@@ -15850,7 +15879,11 @@ function requireAdminLogin(){
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':title" value="' + esc(b.title) + '" placeholder="หัวข้อแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์ (URL)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="https://... หรือ /assets/banner.png" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์</span>'
+        + '<div style="display:flex;gap:8px;align-items:center">'
+        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก (ถ้ามี)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':linkUrl" value="' + esc(b.linkUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
     }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีแบนเนอร์ กด "+ เพิ่มแบนเนอร์"</div>';
@@ -15892,6 +15925,10 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-ss-badd]")){ addBanner(); return; }
     var bd = t.closest && t.closest("[data-ss-bdel]");
     if (bd){ delBanner(Number(bd.getAttribute("data-ss-bdel"))); return; }
+    var up = t.closest && t.closest("[data-ss-upload]");
+    if (up){ var kind = up.getAttribute("data-ss-upload"); pickAndUpload(kind, function(url){ if (kind === "logo") state.form.logoUrl = url; }); return; }
+    var bup = t.closest && t.closest("[data-ss-bupload]");
+    if (bup){ var bidx = Number(bup.getAttribute("data-ss-bupload")); pickAndUpload("banner", function(url){ if (state.banners[bidx]) state.banners[bidx].imageUrl = url; }); return; }
     var nav = t.closest && t.closest('[data-page="settings-website"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });

@@ -32,6 +32,8 @@ const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
 // APK / app downloads (e.g. the Bank SMS collector app). Drop the .apk here.
 const downloadsDir = path.join(__dirname, "..", "downloads");
+// Admin-uploaded images (site logo/banner/background) land here, served at /uploads.
+const uploadsDir = path.join(__dirname, "..", "uploads");
 
 function corsOrigin(origin, callback) {
   if (!origin && env.nodeEnv === "development") return callback(null, true);
@@ -67,7 +69,7 @@ app.use(
 );
 // Capture the raw request body so Bank SMS device requests can be HMAC-verified
 // over the exact bytes the device signed.
-app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = buf && buf.length ? buf.toString("utf8") : ""; } }));
+app.use(express.json({ limit: "8mb", verify: (req, _res, buf) => { req.rawBody = buf && buf.length ? buf.toString("utf8") : ""; } }));
 app.use(express.urlencoded({ extended: false }));
 app.get(["/health", "/api/health"], asyncHandler(healthController.health));
 
@@ -228,6 +230,10 @@ app.get("/downloads/bank-sms/app.apk", (_req, res) => {
     return res.sendFile(apkPath);
   });
 });
+
+// Serve admin-uploaded images (logo/banner/background). Read-only static, GET/HEAD.
+try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch (_e) { /* exists */ }
+staticGetHead("/uploads", uploadsDir, { maxAge: "7d", index: false });
 
 // ORO-5N: internal fail-closed OroPlay callback staging mount only.
 app.use("/api/oroplay", oroplayCallbackStubRoutes);

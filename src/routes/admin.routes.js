@@ -26,6 +26,7 @@ const mysteryBoxController = require("../controllers/mysteryBox.controller");
 const wheelController = require("../controllers/wheel.controller");
 const codeCenterController = require("../controllers/codeCenter.controller");
 const adminExpenseController = require("../controllers/adminExpense.controller");
+const adminUploadController = require("../controllers/adminUpload.controller");
 const { adminHasPermission } = require("../services/adminPermission.service");
 const { asyncHandler } = require("../middleware/errorHandler");
 const { fail } = require("../utils/response");
@@ -302,5 +303,9 @@ router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), a
 router.get("/expenses", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.listExpenses));
 router.post("/expenses", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.createExpense));
 router.delete("/expenses/:id", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.deleteExpense));
+
+// Image upload (site logo/banner/background). Base64 data URL -> saved file ->
+// URL served at /uploads. Gated by the same permission as website settings.
+router.post("/uploads/image", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(adminUploadController.uploadImage));
 
 module.exports = router;
