@@ -114,7 +114,9 @@ async function verifyAndCredit(siteId, chargeId) {
       where: { id: fresh.id },
       data: { status: "auto_approved", approvedAt: new Date(), note: `omiseCharge:${chargeId} | paid` },
     });
-    return { ok: true, matched: true, credited: true, status: "auto_approved", deposit: updated, wallet: movement.wallet, ledger: movement.ledger };
+    let promotion = null;
+    try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updated); } catch (_e) { promotion = null; }
+    return { ok: true, matched: true, credited: true, status: "auto_approved", deposit: updated, wallet: movement.wallet, ledger: movement.ledger, promotion };
   });
 }
 

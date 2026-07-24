@@ -204,10 +204,123 @@ async function setPromotionStatus(siteId, id, status) {
   return prisma.promotion.update({ where: { id }, data: { status }, select: PROMOTION_SELECT });
 }
 
+/**
+ * Calculate the bonus for a deposit-linked promotion using the REAL deposit
+ * amount (not minDeposit). Percent → amount × value / 100, fixed → value.
+ */
+function calculateDepositBonus(promotion, depositAmount) {
+  const value = promotion.bonusValue ? toDecimal(promotion.bonusValue) : toDecimal("0.00");
+  if (value.lte(0)) return toDecimal("0.00");
+  if (promotion.bonusType === "fixed") return value.toDecimalPlaces(2);
+  if (promotion.bonusType === "percent") {
+    return depositAmount.mul(value).div(100).toDecimalPlaces(2);
+  }
+  return toDecimal("0.00");
+}
+
+/**
+ * Apply a deposit's linked promotion at the moment the deposit is credited.
+ * Runs INSIDE the caller's prisma.$transaction so bonus + turnover are atomic
+ * with the deposit credit. Idempotent: a PromotionClaim is keyed by the deposit
+ * id (stored on the turnover requirement + claim status note) so re-crediting or
+ * reconciling the same deposit will not double-pay.
+ *
+ * @param {import('@prisma/client').Prisma.TransactionClient} tx
+ * @param {object} deposit - the DepositTransaction row (must include id, userId, siteId, amount, promotionId)
+ * @returns {Promise<null|{bonusAmount:string, requiredAmount:string, claimId:string}>}
+ */
+async function applyDepositPromotion(tx, deposit) {
+  if (!deposit || !deposit.promotionId) return null;
+
+  const promotion = await tx.promotion.findFirst({
+    where: { id: deposit.promotionId, siteId: deposit.siteId },
+  });
+  if (!promotion || promotion.status !== "active") return null;
+
+  const depositAmount = toDecimal(deposit.amount);
+
+  // Enforce min/max deposit windows against the REAL amount.
+  if (promotion.minDeposit && depositAmount.lt(toDecimal(promotion.minDeposit))) return null;
+  if (promotion.maxDeposit && depositAmount.gt(toDecimal(promotion.maxDeposit))) return null;
+
+  // Idempotency guard: has this exact deposit already granted a bonus?
+  const existingTurnover = await tx.turnoverRequirement.findFirst({
+    where: { userId: deposit.userId, siteId: deposit.siteId, promotionId: promotion.id, note: `deposit:${deposit.id}` },
+    select: { id: true },
+  });
+  if (existingTurnover) return null;
+
+  const bonusAmount = calculateDepositBonus(promotion, depositAmount);
+
+  // Create (or reuse) a claim row. Deposit promos allow repeat claims, so we do
+  // not rely on the unique (userId, promotionId) constraint — instead we create
+  // a fresh claim per deposit and swallow the unique error if the promo was also
+  // manually claimed once.
+  let claim;
+  try {
+    claim = await tx.promotionClaim.create({
+      data: {
+        userId: deposit.userId,
+        siteId: deposit.siteId,
+        promotionId: promotion.id,
+        bonusAmount,
+        status: "deposit_bonus",
+      },
+    });
+  } catch (error) {
+    if (isPromotionClaimUniqueError(error)) {
+      claim = await tx.promotionClaim.findFirst({
+        where: { userId: deposit.userId, promotionId: promotion.id },
+      });
+    } else {
+      throw error;
+    }
+  }
+
+  if (bonusAmount.gt(0)) {
+    await createWalletMovement({
+      tx,
+      userId: deposit.userId,
+      siteId: deposit.siteId,
+      type: "promotion_bonus",
+      amount: bonusAmount,
+      referenceType: "deposit_promotion",
+      referenceId: deposit.id,
+      createdByType: "system",
+      createdById: null,
+      note: `Deposit bonus: ${promotion.title} (${deposit.transactionId})`,
+    });
+  }
+
+  // Turnover requirement = (real deposit + bonus) × multiplier.
+  const multiplier = toDecimal(promotion.turnoverMultiplier || "0.00");
+  const requiredAmount = depositAmount.plus(bonusAmount).mul(multiplier).toDecimalPlaces(2);
+
+  await tx.turnoverRequirement.create({
+    data: {
+      userId: deposit.userId,
+      siteId: deposit.siteId,
+      promotionId: promotion.id,
+      promotionClaimId: claim ? claim.id : null,
+      requiredAmount,
+      currentAmount: toDecimal("0.00"),
+      status: requiredAmount.gt(0) ? "active" : "completed",
+      note: `deposit:${deposit.id}`,
+    },
+  });
+
+  return {
+    bonusAmount: bonusAmount.toFixed(2),
+    requiredAmount: requiredAmount.toFixed(2),
+    claimId: claim ? claim.id : null,
+  };
+}
+
 module.exports = {
   listPromotions,
   listAdminPromotionConfigs,
   claimPromotion,
+  applyDepositPromotion,
   createPromotion,
   getPromotion,
   updatePromotion,

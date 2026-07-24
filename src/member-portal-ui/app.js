@@ -1840,7 +1840,10 @@ function apiDepositChannel(channel) {
   return "bank_transfer";
 }
 async function createDepositRequest(channel, amount, note = "") {
-  const data = await apiPost("/deposits", { amount, channel: apiDepositChannel(channel), note });
+  const promotionId = promotionIdFromSelection();
+  const payload = { amount, channel: apiDepositChannel(channel), note };
+  if (promotionId) payload.promotion_id = promotionId;
+  const data = await apiPost("/deposits", payload);
   return normalizeDeposit(data.deposit || data.transaction || data);
 }
 function turnoverBar() { const data = depositData(); return `<div class="turnover-bar">ทำเทิร์น ${money(data.balance)} / ${money(data.withdrawMin)} ถอนสูงสุด</div>`; }

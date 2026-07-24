@@ -784,6 +784,7 @@ model TurnoverRequirement {
   requiredAmount   Decimal         @default(0.00) @db.Decimal(18, 2)
   currentAmount    Decimal         @default(0.00) @db.Decimal(18, 2)
   status           String          @default("active")
+  note             String?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   site             Site            @relation(fields: [siteId], references: [id])

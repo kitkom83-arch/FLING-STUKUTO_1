@@ -88,7 +88,9 @@ async function creditMatched(deposit, transfer) {
         note: `tmnRef:${transfer.reference} | from:${transfer.senderMobile || "-"}`,
       },
     });
-    return { deposit: updated, credited: true, status: "auto_approved", wallet: movement.wallet, ledger: movement.ledger, transfer };
+    let promotion = null;
+    try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updated); } catch (_e) { promotion = null; }
+    return { deposit: updated, credited: true, status: "auto_approved", wallet: movement.wallet, ledger: movement.ledger, transfer, promotion };
   });
 }
 

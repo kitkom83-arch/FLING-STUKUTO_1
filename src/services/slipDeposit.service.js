@@ -201,12 +201,18 @@ async function verifyAndCredit({ depositId, userId, siteId, slip = {} }) {
       },
     });
 
+    let promotion = null;
+    try {
+      promotion = await require("./promotion.service").applyDepositPromotion(tx, updated);
+    } catch (_e) { promotion = null; }
+
     return {
       deposit: updated,
       credited: true,
       status: "auto_approved",
       wallet: movement.wallet,
       ledger: movement.ledger,
+      promotion,
       slip: { amount: result.amount, account: result.account, reference: result.reference, source: result.source },
     };
   });

@@ -158,7 +158,7 @@ async function creditFromTransfer(siteId, deposit, transfer) {
       note: `TrueMoney webhook auto-approved ${fresh.transactionId} (ref ${transfer.providerRef})`,
       transactionPrefix: "WLG",
     });
-    await tx.depositTransaction.update({
+    const updatedDep = await tx.depositTransaction.update({
       where: { id: fresh.id },
       data: { status: "auto_approved", approvedAt: new Date(), note: `tmnwhRef:${transfer.providerRef} | from:${transfer.senderMobile || "-"}` },
     });
@@ -166,7 +166,9 @@ async function creditFromTransfer(siteId, deposit, transfer) {
       where: { id: transfer.id },
       data: { matched: true, depositId: fresh.id },
     });
-    return { matched: true, credited: true, depositId: fresh.id, wallet: movement.wallet, ledger: movement.ledger };
+    let promotion = null;
+    try { promotion = await require("./promotion.service").applyDepositPromotion(tx, updatedDep); } catch (_e) { promotion = null; }
+    return { matched: true, credited: true, depositId: fresh.id, wallet: movement.wallet, ledger: movement.ledger, promotion };
   });
 }
 

@@ -117,6 +117,16 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       },
     });
 
+    // Apply any linked deposit promotion (bonus + turnover from the real amount).
+    // Lazy require avoids a circular dependency (promotion.service → wallet.service).
+    let promoResult = null;
+    try {
+      const promotionService = require("./promotion.service");
+      promoResult = await promotionService.applyDepositPromotion(tx, after);
+    } catch (_e) {
+      promoResult = null;
+    }
+
     await logAdminAction({
       tx,
       admin,
@@ -124,12 +134,12 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       targetType: "deposit",
       targetId: id,
       before,
-      after: { deposit: after, ledger: movement.ledger },
+      after: { deposit: after, ledger: movement.ledger, promotion: promoResult },
       req,
       siteId: before.siteId,
     });
 
-    return { deposit: after, wallet: movement.wallet, ledger: movement.ledger };
+    return { deposit: after, wallet: movement.wallet, ledger: movement.ledger, promotion: promoResult };
   });
 }
 
