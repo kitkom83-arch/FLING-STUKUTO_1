@@ -15386,3 +15386,112 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
+
+/* =====================================================================
+ * wireRealAddDeposit()
+ * Real "เพิ่มรายการฝาก" (ledger-add-deposit). Admin manually tops up a member's
+ * wallet (manual deposit) by searching the member and adding credit. Uses
+ * GET /admin/members?search= + POST /admin/members/:id/credit/add {amount,note}.
+ * Panel #adddeposit-panel.
+ * ===================================================================== */
+(function wireRealAddDeposit(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ var d = (p && p.data != null) ? p.data : p; return Array.isArray(d) ? d : ((d && (d.rows || d.items)) || []); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function balOf(u){ return (u && u.walletAccount && u.walletAccount.balance != null) ? u.walletAccount.balance : "0.00"; }
+
+  var CHANNELS = ["ธนาคาร (โอน)","ทรูมันนี่","QR PromptPay","เงินสด","โปรโมชั่น","อื่นๆ"];
+  var state = { loaded:true, busy:false, message:"", search:"", results:null, selected:null, amount:"", channel:"ธนาคาร (โอน)", note:"" };
+
+  async function doSearch(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    if (!String(state.search||"").trim()){ state.message = "กรุณากรอกยูส/เบอร์เพื่อค้นหา"; render(); return; }
+    state.busy = true; state.message = "กำลังค้นหา..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members?search=" + encodeURIComponent(state.search) + "&limit=20", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.results = unwrap(json); state.message = state.results.length ? "" : "ไม่พบสมาชิก";
+    }catch(e){ state.message = "ค้นหาไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function reloadSelected(){
+    if (!state.selected) return;
+    try{ var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id), { headers: headers() }); var json = await res.json().catch(function(){ return null; }); if (res.ok){ state.selected = (json && json.data) ? json.data : json; } }catch(_e){}
+  }
+
+  async function submit(){
+    if (!token() || state.busy || !state.selected) return;
+    var amt = Number(state.amount);
+    if (!isFinite(amt) || amt <= 0){ state.message = "กรุณากรอกจำนวนเงินฝาก (มากกว่า 0)"; render(); return; }
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("เพิ่มรายการฝาก " + amt + " ให้ " + nameOf(state.selected) + " ?")) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var note = "ฝากด้วยมือ (" + state.channel + ")" + (state.note ? " - " + state.note : "");
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id) + "/credit/add", { method:"POST", headers: headers(), body: JSON.stringify({ amount: String(amt), note: note }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.amount = ""; state.note = ""; state.message = "เพิ่มรายการฝากสำเร็จ ✓ (เข้ากระเป๋าสมาชิกแล้ว)"; await reloadSelected();
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function resultsHtml(){
+    var rows = state.results || [];
+    if (!rows.length) return "";
+    return '<div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ยูสเซอร์','เบอร์','เครดิต','เลือก'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + rows.map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username||"-") + '</td><td style="padding:6px">' + esc(r.phone||"-") + '</td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td><td style="padding:6px"><button class="btn btn-blue btn-small" data-ad-select="' + esc(r.id) + '">เลือก</button></td></tr>'; }).join("") + '</tbody></table></div>';
+  }
+
+  function formHtml(){
+    var m = state.selected; if (!m) return "";
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><div><strong style="font-size:16px">' + esc(nameOf(m)) + '</strong> <span style="color:#8a94a6">' + esc(m.phone||"") + '</span></div><div>เครดิตปัจจุบัน: <strong style="color:#4ade80">' + money(balOf(m)) + '</strong></div></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำนวนเงินฝาก (บาท) *</span><input class="search-input" style="width:100%" type="number" step="0.01" min="0" data-ad-f="amount" value="' + esc(state.amount) + '" placeholder="0.00" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ช่องทาง</span><select class="select" data-ad-f="channel" ' + (state.busy?"disabled":"") + '>' + CHANNELS.map(function(c){ return '<option value="' + esc(c) + '" ' + (state.channel===c?"selected":"") + '>' + esc(c) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมายเหตุ</span><input class="search-input" style="width:100%" data-ad-f="note" value="' + esc(state.note) + '" placeholder="เช่น เลขอ้างอิงสลิป / รายละเอียด" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-ad-submit ' + (state.busy?"disabled":"") + '>💾 เพิ่มรายการฝาก</button><button class="btn btn-ghost" data-ad-clear ' + (state.busy?"disabled":"") + '>เลือกคนใหม่</button></div>'
+      + '<div class="lineprov-help" style="margin-top:6px">การเพิ่มรายการฝากจะเข้าเครดิตในกระเป๋าสมาชิกทันที (บันทึกใน wallet ledger)</div>'
+      + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>➕ เพิ่มรายการฝาก (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>➕ เพิ่มรายการฝาก (จาก Admin API)</h3><div class="meta">ค้นหาสมาชิก → เพิ่มยอดฝากด้วยมือ (เข้ากระเป๋าจริง)</div></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:flex;gap:8px;margin-bottom:12px"><input class="search-input" style="flex:1" data-ad-f="search" value="' + esc(state.search) + '" placeholder="ค้นหา ยูสเซอร์ / เบอร์โทร" ' + (state.busy?"disabled":"") + ' /><button class="btn btn-blue" data-ad-search ' + (state.busy?"disabled":"") + '>🔍 ค้นหา</button></div>'
+      + (state.selected ? formHtml() : resultsHtml())
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "ledger-add-deposit" || location.hash.indexOf("ledger-add-deposit") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("adddeposit-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "adddeposit-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  function ensureLoaded(){ render(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ad-search]")){ doSearch(); return; }
+    var sel = t.closest && t.closest("[data-ad-select]");
+    if (sel){ var id = sel.getAttribute("data-ad-select"); state.selected = (state.results||[]).filter(function(r){ return r.id === id; })[0] || null; state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-ad-clear]")){ state.selected = null; state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-ad-submit]")){ submit(); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-add-deposit"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){ var f = event.target.closest && event.target.closest("[data-ad-f]"); if (f){ state[f.getAttribute("data-ad-f")] = f.value; } });
+  document.addEventListener("change", function(event){ var f = event.target.closest && event.target.closest("[data-ad-f]"); if (f){ state[f.getAttribute("data-ad-f")] = f.value; } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3000);
+})();
