@@ -12480,3 +12480,262 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2600);
 })();
+
+
+/* =====================================================================
+ * wireRealWheelConfig()
+ * Real "กงล้อ" (service-wheel) admin panel wired to /admin/wheel/*.
+ * Loads campaign + rewards from GET /admin/wheel/config. Lets admin edit
+ * the campaign (status/costType/costAmount/daily+monthly limit/rulesText/
+ * showHistory) via PATCH /admin/wheel/campaign, edit each reward
+ * (label/type/value/displayValue/weight/stock/color/status) via
+ * PATCH /admin/wheel/rewards/:id, and add a reward via POST /admin/wheel/
+ * rewards. Injected at top of the service-wheel page (#wheel-real-panel).
+ * ===================================================================== */
+(function wireRealWheelConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data && (p.data.campaign || p.data.rewards)) ? p.data : (p || {}); }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var COST_TYPES = [["point","แต้ม"],["ticket","ตั๋ว"],["free","ฟรี"]];
+  var CAMPAIGN_STATUS = [["active","เปิด"],["inactive","ปิด"],["draft","ร่าง"]];
+  var REWARD_TYPES = [["credit","เครดิต"],["point","แต้ม"],["ticket","ตั๋ว"],["physical","ของรางวัล"],["no_reward","ไม่ได้รางวัล"]];
+  var REWARD_STATUS = [["active","เปิด"],["inactive","ปิด"]];
+
+  var state = { loaded:false, busy:false, message:"", config:null, campaign:{}, rewards:[], newReward:null };
+
+  function apply(cfg){
+    state.config = cfg || {};
+    var c = (cfg && cfg.campaign) || {};
+    state.campaign = {
+      status: c.status || "active",
+      name: c.name || "",
+      costType: (["point","ticket","free"].indexOf(c.costType) >= 0) ? c.costType : "free",
+      costAmount: c.costAmount != null ? String(c.costAmount) : "0",
+      dailySpinLimit: c.dailySpinLimit != null ? String(c.dailySpinLimit) : "",
+      monthlySpinLimit: c.monthlySpinLimit != null ? String(c.monthlySpinLimit) : "",
+      rulesText: c.rulesText || "",
+      showHistory: c.showHistory !== false
+    };
+    state.rewards = ((cfg && cfg.rewards) || []).map(function(r){
+      return {
+        id: r.id, label: r.label || "", rewardType: r.rewardType || "credit",
+        rewardValue: r.rewardValue != null ? String(r.rewardValue) : "0",
+        displayValue: r.displayValue || "", probabilityWeight: r.probabilityWeight != null ? String(r.probabilityWeight) : "0",
+        stockLimit: r.stockLimit != null ? String(r.stockLimit) : "", stockUsed: r.stockUsed || 0,
+        segmentColor: r.segmentColor || "#888888", status: r.status || "active", sortOrder: r.sortOrder || 1
+      };
+    });
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/wheel/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      apply(unwrap(json)); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดกงล้อไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function saveCampaign(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึกแคมเปญ..."; render();
+    try{
+      var c = state.campaign;
+      var body = {
+        status: c.status, costType: c.costType,
+        costAmount: c.costType === "free" ? 0 : Number(c.costAmount || 0),
+        rulesText: c.rulesText, showHistory: c.showHistory,
+        reason: "admin update via กงล้อ panel"
+      };
+      if (c.dailySpinLimit !== "") body.dailySpinLimit = Number(c.dailySpinLimit);
+      if (c.monthlySpinLimit !== "") body.monthlySpinLimit = Number(c.monthlySpinLimit);
+      var res = await fetch(apiBase() + "/admin/wheel/campaign", { method:"PATCH", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกแคมเปญกงล้อสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกแคมเปญไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function saveReward(rw){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึกรางวัล..."; render();
+    try{
+      var body = {
+        label: rw.label, rewardType: rw.rewardType,
+        rewardValue: Number(rw.rewardValue || 0), displayValue: rw.displayValue,
+        probabilityWeight: Number(rw.probabilityWeight || 0), segmentColor: rw.segmentColor,
+        status: rw.status, sortOrder: Number(rw.sortOrder || 1),
+        reason: "admin update via กงล้อ panel"
+      };
+      if (rw.stockLimit !== "") body.stockLimit = Number(rw.stockLimit);
+      var res = await fetch(apiBase() + "/admin/wheel/rewards/" + encodeURIComponent(rw.id), { method:"PATCH", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกรางวัล \"" + rw.label + "\" สำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกรางวัลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function createReward(){
+    if (!token() || state.busy || !state.newReward) return;
+    state.busy = true; state.message = "กำลังเพิ่มรางวัล..."; render();
+    try{
+      var rw = state.newReward;
+      var body = {
+        label: rw.label, rewardType: rw.rewardType,
+        rewardValue: Number(rw.rewardValue || 0), displayValue: rw.displayValue || rw.label,
+        probabilityWeight: Number(rw.probabilityWeight || 1), segmentColor: rw.segmentColor || "#8b5cf6",
+        status: "active", sortOrder: (state.rewards.length + 1),
+        reason: "admin add via กงล้อ panel"
+      };
+      var res = await fetch(apiBase() + "/admin/wheel/rewards", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.newReward = null; state.message = "เพิ่มรางวัลสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "เพิ่มรางวัลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sel(value, opts, attr){
+    return '<select class="select" ' + attr + ' ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (value===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select>';
+  }
+  function inp(value, attr, type){
+    return '<input class="search-input" style="max-width:120px" type="' + (type||"text") + '" value="' + esc(value) + '" ' + attr + ' ' + (state.busy?"disabled":"") + ' />';
+  }
+
+  function campaignHtml(){
+    var c = state.campaign, s = state.config && state.config.summary || {};
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end">'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะแคมเปญ</span>' + sel(c.status, CAMPAIGN_STATUS, 'data-wheel-c="status"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ค่าหมุน (ประเภท)</span>' + sel(c.costType, COST_TYPES, 'data-wheel-c="costType"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ค่าหมุน (จำนวน)</span>' + inp(c.costAmount, 'data-wheel-c="costAmount"', "number") + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/วัน (0=ไม่จำกัด)</span>' + inp(c.dailySpinLimit, 'data-wheel-c="dailySpinLimit"', "number") + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/เดือน</span>' + inp(c.monthlySpinLimit, 'data-wheel-c="monthlySpinLimit"', "number") + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แสดงประวัติหมุน</span><button class="btn btn-small ' + (c.showHistory?"btn-green":"btn-ghost") + '" data-wheel-toggle="showHistory" ' + (state.busy?"disabled":"") + '>' + (c.showHistory?"เปิด":"ปิด") + '</button></label>'
+      + '</div>'
+      + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา/เงื่อนไข</span><textarea class="textarea-input" style="width:100%;min-height:60px" data-wheel-c="rulesText" ' + (state.busy?"disabled":"") + '>' + esc(c.rulesText) + '</textarea></label>'
+      + '<div style="display:flex;gap:16px;margin-top:8px;color:#8a94a6;font-size:12px"><span>หมุนทั้งหมด: <strong style="color:#e6eaf2">' + (s.totalSpins||0) + '</strong></span><span>แจกรางวัลแล้ว: <strong style="color:#e6eaf2">' + (s.totalRewardsIssued||0) + '</strong></span><span>รางวัลที่เปิด: <strong style="color:#e6eaf2">' + (s.activeRewardCount||0) + '</strong></span></div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-wheel-save-campaign ' + (state.busy?"disabled":"") + '>💾 บันทึกแคมเปญ</button></div>';
+  }
+
+  function rewardRow(rw, i){
+    return '<tr>'
+      + '<td style="padding:6px">' + inp(rw.label, 'data-wheel-r="' + i + ':label"') + '</td>'
+      + '<td style="padding:6px">' + sel(rw.rewardType, REWARD_TYPES, 'data-wheel-r="' + i + ':rewardType"') + '</td>'
+      + '<td style="padding:6px">' + inp(rw.rewardValue, 'data-wheel-r="' + i + ':rewardValue"', "number") + '</td>'
+      + '<td style="padding:6px">' + inp(rw.displayValue, 'data-wheel-r="' + i + ':displayValue"') + '</td>'
+      + '<td style="padding:6px">' + inp(rw.probabilityWeight, 'data-wheel-r="' + i + ':probabilityWeight"', "number") + '</td>'
+      + '<td style="padding:6px">' + inp(rw.stockLimit, 'data-wheel-r="' + i + ':stockLimit"', "number") + '<small style="color:#8a94a6">ใช้ ' + (rw.stockUsed||0) + '</small></td>'
+      + '<td style="padding:6px"><input type="color" value="' + esc(rw.segmentColor) + '" data-wheel-r="' + i + ':segmentColor" ' + (state.busy?"disabled":"") + ' style="width:40px;height:28px;border:none;background:none" /></td>'
+      + '<td style="padding:6px">' + sel(rw.status, REWARD_STATUS, 'data-wheel-r="' + i + ':status"') + '</td>'
+      + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-wheel-save-reward="' + i + '" ' + (state.busy?"disabled":"") + '>บันทึก</button></td>'
+      + '</tr>';
+  }
+
+  function newRewardRow(){
+    var rw = state.newReward;
+    if (!rw){
+      return '<tr><td colspan="9" style="padding:8px"><button class="btn btn-ghost btn-small" data-wheel-new-reward ' + (state.busy?"disabled":"") + '>+ เพิ่มรางวัล</button></td></tr>';
+    }
+    return '<tr style="background:rgba(139,92,246,.08)">'
+      + '<td style="padding:6px">' + inp(rw.label, 'data-wheel-n="label"') + '</td>'
+      + '<td style="padding:6px">' + sel(rw.rewardType, REWARD_TYPES, 'data-wheel-n="rewardType"') + '</td>'
+      + '<td style="padding:6px">' + inp(rw.rewardValue, 'data-wheel-n="rewardValue"', "number") + '</td>'
+      + '<td style="padding:6px">' + inp(rw.displayValue, 'data-wheel-n="displayValue"') + '</td>'
+      + '<td style="padding:6px">' + inp(rw.probabilityWeight, 'data-wheel-n="probabilityWeight"', "number") + '</td>'
+      + '<td style="padding:6px">-</td><td style="padding:6px"><input type="color" value="' + esc(rw.segmentColor||"#8b5cf6") + '" data-wheel-n="segmentColor" style="width:40px;height:28px;border:none;background:none" /></td>'
+      + '<td style="padding:6px">ใหม่</td>'
+      + '<td style="padding:6px"><button class="btn btn-green btn-small" data-wheel-create-reward ' + (state.busy?"disabled":"") + '>เพิ่ม</button> <button class="btn btn-ghost btn-small" data-wheel-cancel-reward>ยกเลิก</button></td>'
+      + '</tr>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎡 กงล้อนำโชค (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการกงล้อ</div></section>';
+    }
+    var heads = ['ชื่อรางวัล','ประเภท','มูลค่า','แสดงผล','น้ำหนักสุ่ม','สต็อก','สี','สถานะ','จัดการ'];
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎡 กงล้อนำโชค (จาก Admin API)</h3><div class="meta">แคมเปญ + รางวัลจริง · หน้าสมาชิกหมุนกงล้ออ่านค่านี้</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-wheel-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<h4 style="margin:6px 0">⚙️ ตั้งค่าแคมเปญ</h4>' + campaignHtml()
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
+      + '<h4 style="margin:6px 0">🎁 รางวัลบนวงล้อ (' + state.rewards.length + ')</h4>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + heads.map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + state.rewards.map(rewardRow).join("") + newRewardRow() + '</tbody></table></div>'
+      + '</section>';
+  }
+
+  function isWheelPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-wheel" || location.hash.indexOf("service-wheel") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("wheel-real-panel");
+    if (!isWheelPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "wheel-real-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isWheelPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-wheel-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-wheel-save-campaign]")){ saveCampaign(); return; }
+    var tg = t.closest && t.closest("[data-wheel-toggle]");
+    if (tg){ var f = tg.getAttribute("data-wheel-toggle"); state.campaign[f] = !state.campaign[f]; render(); return; }
+    var sr = t.closest && t.closest("[data-wheel-save-reward]");
+    if (sr){ saveReward(state.rewards[Number(sr.getAttribute("data-wheel-save-reward"))]); return; }
+    if (t.closest && t.closest("[data-wheel-new-reward]")){ state.newReward = { label:"", rewardType:"credit", rewardValue:"0", displayValue:"", probabilityWeight:"1", segmentColor:"#8b5cf6" }; render(); return; }
+    if (t.closest && t.closest("[data-wheel-cancel-reward]")){ state.newReward = null; render(); return; }
+    if (t.closest && t.closest("[data-wheel-create-reward]")){ createReward(); return; }
+    var nav = t.closest && t.closest('[data-page="service-wheel"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var el = event.target;
+    var c = el.closest && el.closest("[data-wheel-c]");
+    if (c){ var k = c.getAttribute("data-wheel-c"); state.campaign[k] = (c.type==="checkbox") ? c.checked : c.value; return; }
+    var r = el.closest && el.closest("[data-wheel-r]");
+    if (r){ var parts = r.getAttribute("data-wheel-r").split(":"); var rw = state.rewards[Number(parts[0])]; if (rw) rw[parts[1]] = r.value; return; }
+    var n = el.closest && el.closest("[data-wheel-n]");
+    if (n && state.newReward){ state.newReward[n.getAttribute("data-wheel-n")] = n.value; return; }
+  });
+  document.addEventListener("change", function(event){
+    var el = event.target;
+    var c = el.closest && el.closest("[data-wheel-c]");
+    if (c){ state.campaign[c.getAttribute("data-wheel-c")] = c.value; return; }
+    var r = el.closest && el.closest("[data-wheel-r]");
+    if (r){ var parts = r.getAttribute("data-wheel-r").split(":"); var rw = state.rewards[Number(parts[0])]; if (rw) rw[parts[1]] = r.value; return; }
+    var n = el.closest && el.closest("[data-wheel-n]");
+    if (n && state.newReward){ state.newReward[n.getAttribute("data-wheel-n")] = n.value; return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2700);
+})();
