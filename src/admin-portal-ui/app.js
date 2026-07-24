@@ -14152,3 +14152,182 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3400);
 })();
+
+/* =====================================================================
+ * wireRealBroadcast()
+ * Real "ส่งข้อความ" (service-sms) admin panel — broadcast an in-app message to
+ * ALL members. Reuses the Article CMS pipeline (already wired end-to-end to the
+ * member news feed): composing a message POSTs a published Article which the
+ * member portal picks up via GET /site/articles and surfaces in the news feed +
+ * notifications bell. Sent messages list loads from GET /admin/articles and can
+ * be deleted. Injected at top of the service-sms page (#broadcast-panel).
+ * Endpoints: POST /admin/articles, GET /admin/articles, DELETE /admin/articles/:id.
+ * ===================================================================== */
+(function wireRealBroadcast(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  // Broadcast messages are stored as Articles tagged with this marker so we can
+  // tell them apart from regular CMS articles in the "sent" list.
+  var BROADCAST_TAG = "broadcast";
+  var CATS = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"]];
+  var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
+
+  function blankForm(){ return { title:"", content:"", category:"news", pinned:false }; }
+  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles?limit=100", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.list = (json && json.data) ? json.data : json;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดประวัติไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function send(){
+    if (!token() || state.busy) return;
+    var f = state.form;
+    if (!String(f.title || "").trim()){ state.message = "กรุณากรอกหัวข้อข้อความ"; render(); return; }
+    if (!String(f.content || "").trim()){ state.message = "กรุณากรอกเนื้อหาข้อความ"; render(); return; }
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ส่งข้อความนี้ถึงสมาชิกทุกคน?")) return;
+    state.busy = true; state.message = "กำลังส่ง..."; render();
+    try{
+      var body = {
+        title: f.title,
+        summary: String(f.content).split(/\n+/)[0].slice(0, 120),
+        content: f.content,
+        category: f.category,
+        tags: BROADCAST_TAG,
+        status: "published",
+        pinned: !!f.pinned,
+        showOnHome: true,
+        sortOrder: 0,
+      };
+      var res = await fetch(apiBase() + "/admin/articles", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.form = blankForm(); state.message = "ส่งข้อความถึงสมาชิกแล้ว ✓ (แสดงในข่าวสาร + กระดิ่งของสมาชิก)"; await load(); return;
+    }catch(e){ state.message = "ส่งไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function del(id){
+    if (!token() || state.busy || !id) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบข้อความนี้? สมาชิกจะไม่เห็นอีก")) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ลบข้อความแล้ว"; await load(); return;
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function isBroadcastRow(r){
+    var tags = Array.isArray(r.tags) ? r.tags : String(r.tags || "").split(",");
+    return tags.map(function(x){ return String(x).trim(); }).indexOf(BROADCAST_TAG) >= 0;
+  }
+
+  function composerHtml(){
+    var f = state.form;
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<h4 style="margin:0 0 10px">✉️ เขียนข้อความใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หัวข้อ *</span><input class="search-input" style="width:100%" data-bc-f="title" value="' + esc(f.title) + '" placeholder="เช่น โปรโมชั่นวันนี้ / แจ้งปิดปรับปรุงระบบ" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภท</span><select class="select" data-bc-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(o){ return '<option value="' + o[0] + '" ' + (f.category===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="display:flex;align-items:flex-end;gap:6px;color:#aab;font-size:13px;padding-bottom:8px"><input type="checkbox" data-bc-f="pinned" ' + (f.pinned?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ปักหมุดไว้บนสุด</label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา *</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-bc-f="content" placeholder="พิมพ์ข้อความที่จะส่งถึงสมาชิก… (ขึ้นบรรทัดใหม่ได้)" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bc-send ' + (state.busy?"disabled":"") + '>📢 ส่งถึงสมาชิกทั้งหมด</button><button class="btn btn-ghost" data-bc-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
+      + '<div class="lineprov-help" style="margin-top:6px">ข้อความจะแสดงใน "ข่าวสาร" หน้าสมาชิก + กระดิ่งแจ้งเตือน ทันทีหลังส่ง</div>'
+      + '</div>';
+  }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = (d.rows || []).filter(isBroadcastRow);
+    var body = rows.length ? rows.map(function(r){
+      var st = r.status === "published"
+        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">ส่งแล้ว</span>'
+        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
+      return '<tr>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
+        + '<td style="padding:6px">' + st + '</td>'
+        + '<td style="padding:6px"><small>' + esc(String(r.publishedAt||r.updatedAt||r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td>'
+        + '<td style="padding:6px"><button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
+    return '<h4 style="margin:14px 0 6px">📜 ข้อความที่ส่งแล้ว</h4>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['หัวข้อ','ประเภท','สถานะ','เวลา','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📢 ส่งข้อความถึงสมาชิก (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อส่งข้อความ</div></section>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📢 ส่งข้อความถึงสมาชิก (จริง)</h3><div class="meta">ประกาศ/แจ้งเตือนถึงสมาชิกทุกคน · แสดงในข่าวสาร + กระดิ่งหน้าสมาชิกทันที</div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-bc-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + composerHtml()
+      + listHtml()
+      + '</section>';
+  }
+
+  function isBroadcastPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-sms" || location.hash.indexOf("service-sms") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("broadcast-panel");
+    if (!isBroadcastPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "broadcast-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isBroadcastPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-bc-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-bc-send]")){ send(); return; }
+    if (t.closest && t.closest("[data-bc-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    var dl = t.closest && t.closest("[data-bc-del]");
+    if (dl){ del(dl.getAttribute("data-bc-del")); return; }
+    var nav = t.closest && t.closest('[data-page="service-sms"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-bc-f]");
+    if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-bc-f]");
+    if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3200);
+})();
