@@ -139,7 +139,7 @@
 | จัดการไลน์ | `settings-line` | 🔴 MOCK | — |
 | ไลน์แจ้งเตือน | `settings-line-alert` | 🔴 MOCK | — |
 | แจ้งเตือนหน้าเว็บ | `settings-web-alert` | � PARTIAL | `#webalert-panel` → `/admin/activity-configs/web_alerts` + member `/site/web-alerts` |
-| ตั้งค่าระบบ | `settings-system` | 🔴 MOCK | — |
+| ตั้งค่าระบบ | `settings-system` | � REAL | `#syssettings-panel` → `/admin/sites/:id/settings` (maintenance + limits ผ่าน metadata.system) |
 | ตั้งค่าเกมส์ | `settings-games` | 🟡 PARTIAL | `/admin/games` + `featured_sections` |
 | ตั้งค่าโปรโมชั่น | `settings-promo` | 🟡 PARTIAL | `/admin/promotions` |
 | ตั้งค่าเว็บไซต์ | `settings-website` | 🟡 PARTIAL | `#lineprov-panel` → `/admin/auth/providers/line` (LINE login) |
@@ -150,7 +150,7 @@
 - [ ] ตั้งค่า > จัดการไลน์ — (mock)
 - [ ] ตั้งค่า > ไลน์แจ้งเตือน — (mock)
 - [ ] ตั้งค่า > แจ้งเตือนหน้าเว็บ — เพิ่ม/แก้/ลบ ข้อความประกาศ → สมาชิกเห็นบน banner หน้าแรกจริง (panel "📢 แจ้งเตือนหน้าเว็บ")
-- [ ] ตั้งค่า > ตั้งค่าระบบ — (mock)
+- [ ] ตั้งค่า > ตั้งค่าระบบ — เปิด/ปิดโหมดปิดปรับปรุง + ตั้งขั้นต่ำ/สูงสุด ฝาก-ถอน + เวลาทำการ ได้จริง (panel "⚙️ ตั้งค่าระบบ") → maintenance banner โผล่หน้าสมาชิก
 - [ ] ตั้งค่า > ตั้งค่าเกมส์ — เปิด/ปิดเกม + featured ได้จริง
 - [ ] ตั้งค่า > ตั้งค่าโปรโมชั่น — แก้โปรโมชั่นได้จริง
 - [ ] ตั้งค่า > ตั้งค่าเว็บไซต์ — ตั้ง LINE login ได้จริง
