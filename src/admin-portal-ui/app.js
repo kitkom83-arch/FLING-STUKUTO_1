@@ -12105,3 +12105,378 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 2300);
 })();
 
+
+
+/* =====================================================================
+ * wireRealBlockedMembers()
+ * Real "ข้อมูลสมาชิกที่บล็อค" (members-blocked) page. Loads members with
+ * status=blocked from /admin/members?status=blocked and lets an admin
+ * unblock them (POST /admin/members/:id/unblock). Standalone from the
+ * realAdmin framework to avoid touching that renderer map.
+ * ===================================================================== */
+(function wireRealBlockedMembers(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  var state = { loaded:false, busy:false, rows:[], message:"", search:"" };
+
+  function rowsOf(payload){
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload.data)) return payload.data;
+    if (payload.data && Array.isArray(payload.data.rows)) return payload.data.rows;
+    if (Array.isArray(payload.rows)) return payload.rows;
+    if (payload.data && Array.isArray(payload.data.members)) return payload.data.members;
+    return [];
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members?status=blocked&limit=200", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.rows = rowsOf(json);
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function unblock(id){
+    if (!id || state.busy) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/unblock", { method:"POST", headers: headers(), body: JSON.stringify({}) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ปลดบล็อคสมาชิกสำเร็จ";
+      await load();
+    }catch(e){ state.message = "ปลดบล็อคไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function walletOf(r){
+    var w = (r && (r.walletAccount || r.wallet)) || {};
+    var b = w.balance != null ? w.balance : (r && r.balance);
+    return b != null ? b : "-";
+  }
+
+  function filtered(){
+    var q = String(state.search || "").trim().toLowerCase();
+    if (!q) return state.rows;
+    return state.rows.filter(function(r){
+      return String(r.username||"").toLowerCase().indexOf(q) >= 0
+        || String(r.phone||"").toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🚫 สมาชิกที่ถูกบล็อค</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อดูรายการสมาชิกที่ถูกบล็อค</div></section>';
+    }
+    var rows = filtered();
+    var body = rows.length ? rows.map(function(r){
+      return '<tr>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05)">' + esc(r.username||"-") + '</td>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05)">' + esc(r.phone||"-") + '</td>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05)"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(220,38,38,.18);color:#f87171;font-size:12px;border:1px solid rgba(220,38,38,.4)">บล็อค</span></td>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right">' + esc(String(walletOf(r))) + '</td>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05)"><small>' + esc(String(r.createdAt||"").slice(0,10)) + '</small></td>'
+        + '<td style="padding:8px;border-bottom:1px solid rgba(255,255,255,.05)"><button class="btn btn-green btn-small" data-blocked-unblock="' + esc(r.id||"") + '" ' + (state.busy?"disabled":"") + '>ปลดบล็อค</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:16px;text-align:center;color:#8a94a6">ไม่มีสมาชิกที่ถูกบล็อค</td></tr>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🚫 สมาชิกที่ถูกบล็อค (จาก Admin API)</h3><div class="meta">แสดง ' + rows.length + ' รายการ · ปลดบล็อคเพื่อให้สมาชิกกลับมาใช้งานได้</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-blocked-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div style="margin:10px 0"><input class="search-input" style="max-width:280px" placeholder="ค้นหา username หรือเบอร์" value="' + esc(state.search) + '" data-blocked-search /></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['Username','เบอร์','สถานะ','ยอดเงิน','สมัครเมื่อ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
+  }
+
+  function isBlockedPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "members-blocked" || location.hash.indexOf("members-blocked") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("blocked-members-panel");
+    if (!isBlockedPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "blocked-members-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isBlockedPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var ub = t.closest && t.closest("[data-blocked-unblock]");
+    if (ub){ unblock(ub.getAttribute("data-blocked-unblock")); return; }
+    if (t.closest && t.closest("[data-blocked-refresh]")){ state.loaded=false; load(); return; }
+    var nav = t.closest && t.closest('[data-page="members-blocked"]');
+    if (nav){ state.loaded=false; setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var s = event.target.closest && event.target.closest("[data-blocked-search]");
+    if (s){ state.search = s.value || ""; render(); var el=document.querySelector("[data-blocked-search]"); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2400);
+})();
+
+
+/* =====================================================================
+ * wireRealRegisterPolicy()
+ * Real "ตั้งค่าสมัคร" (settings-register) panel wired to /admin/auth/policy.
+ * Controls signup + login policy: phone signup on/off, signup OTP required,
+ * phone login mode, and social login (google/line/telegram) enable flags.
+ * Injected into the settings-register page. GET on load, PUT on save.
+ * ===================================================================== */
+(function wireRealRegisterPolicy(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null && (p.data.phoneLoginMode!=null || p.data.phoneSignupEnabled!=null || p.data.signupOtpMode!=null)) ? p.data : (p||{}); }
+
+  var state = {
+    loaded:false, busy:false, message:"",
+    form:{ phoneSignupEnabled:true, signupOtpMode:"DISABLED", phoneLoginMode:"PASSWORD",
+      googleEnabled:false, lineEnabled:false, telegramEnabled:false, profileCompletionRequired:false }
+  };
+
+  function apply(cfg){
+    var c = cfg || {};
+    state.form.phoneSignupEnabled = c.phoneSignupEnabled !== false;
+    state.form.signupOtpMode = c.signupOtpMode === "REQUIRED" ? "REQUIRED" : "DISABLED";
+    state.form.phoneLoginMode = ["PASSWORD","OTP","PASSWORD_OR_OTP"].indexOf(c.phoneLoginMode) >= 0 ? c.phoneLoginMode : "PASSWORD";
+    state.form.googleEnabled = !!c.googleEnabled;
+    state.form.lineEnabled = !!c.lineEnabled;
+    state.form.telegramEnabled = !!c.telegramEnabled;
+    state.form.profileCompletionRequired = !!c.profileCompletionRequired;
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/auth/policy", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      apply(unwrap(json)); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดค่าไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = {
+        phoneSignupEnabled: state.form.phoneSignupEnabled,
+        signupOtpMode: state.form.signupOtpMode,
+        phoneLoginMode: state.form.phoneLoginMode,
+        googleEnabled: state.form.googleEnabled,
+        lineEnabled: state.form.lineEnabled,
+        telegramEnabled: state.form.telegramEnabled,
+        profileCompletionRequired: state.form.profileCompletionRequired,
+        reason: "admin update via ตั้งค่าสมัคร panel"
+      };
+      var res = await fetch(apiBase() + "/admin/auth/policy", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      apply(unwrap(json)); state.message = "บันทึกการตั้งค่าสมัครสำเร็จ ✓";
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function toggle(field){
+    var v = state.form[field] ? "0" : "1";
+    return '<button class="btn btn-small ' + (state.form[field]?"btn-green":"btn-ghost") + '" data-regpol-toggle="' + field + '" ' + (state.busy?"disabled":"") + '>' + (state.form[field]?"เปิด":"ปิด") + '</button>';
+  }
+  function selectField(field, opts){
+    return '<select class="select" data-regpol-select="' + field + '" ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (state.form[field]===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+      + '</select>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่าสมัคร/เข้าสู่ระบบ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อแก้ไขนโยบายการสมัคร</div></section>';
+    }
+    function rowLabel(txt, ctrl){
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)"><span>' + esc(txt) + '</span><span>' + ctrl + '</span></div>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⚙️ ตั้งค่าสมัคร/เข้าสู่ระบบ (จาก Admin API)</h3><div class="meta">บันทึกลงนโยบายจริง (/admin/auth/policy) — หน้าสมาชิกอ่านค่านี้</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-regpol-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + '<div style="max-width:640px;margin-top:6px">'
+      + rowLabel("เปิดให้สมัครด้วยเบอร์โทร", toggle("phoneSignupEnabled"))
+      + rowLabel("บังคับ OTP ตอนสมัคร", selectField("signupOtpMode", [["DISABLED","ไม่บังคับ"],["REQUIRED","บังคับ OTP"]]))
+      + rowLabel("วิธีเข้าสู่ระบบด้วยเบอร์", selectField("phoneLoginMode", [["PASSWORD","รหัสผ่าน"],["OTP","OTP"],["PASSWORD_OR_OTP","รหัสผ่าน หรือ OTP"]]))
+      + rowLabel("เข้าสู่ระบบด้วย Google", toggle("googleEnabled"))
+      + rowLabel("เข้าสู่ระบบด้วย LINE", toggle("lineEnabled"))
+      + rowLabel("เข้าสู่ระบบด้วย Telegram", toggle("telegramEnabled"))
+      + rowLabel("บังคับกรอกโปรไฟล์ให้ครบ", toggle("profileCompletionRequired"))
+      + '</div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-top:12px">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-regpol-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่าสมัคร</button></div>'
+      + '<div class="lineprov-help" style="margin-top:8px">หมายเหตุ: การเปิด LINE/Telegram ที่นี่เป็นการเปิด "นโยบาย" เท่านั้น ต้องตั้งค่า provider (channel/secret) ที่หน้าตั้งค่าเว็บไซต์ให้ ACTIVE ด้วย ปุ่มถึงจะแสดงบนหน้าสมาชิก</div>'
+      + '</section>';
+  }
+
+  function isRegisterPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "settings-register" || location.hash.indexOf("settings-register") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("regpol-panel");
+    if (!isRegisterPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "regpol-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isRegisterPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var tg = t.closest && t.closest("[data-regpol-toggle]");
+    if (tg){ var f = tg.getAttribute("data-regpol-toggle"); state.form[f] = !state.form[f]; render(); return; }
+    if (t.closest && t.closest("[data-regpol-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-regpol-refresh]")){ state.loaded=false; load(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-register"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("change", function(event){
+    var s = event.target.closest && event.target.closest("[data-regpol-select]");
+    if (s){ state.form[s.getAttribute("data-regpol-select")] = s.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2500);
+})();
+
+
+/* =====================================================================
+ * wireRealReportSummary()
+ * Injects a REAL summary panel (from /admin/reports/summary) into the
+ * "report-system" page (รายงาน > ระบบ). Shows live member count, total
+ * approved deposits/paid withdrawals/bonus, pending counts. The rest of
+ * the report renderers stay mock; this gives real headline numbers.
+ * ===================================================================== */
+(function wireRealReportSummary(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data && p.data.member_count != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+
+  var state = { loaded:false, busy:false, message:"", data:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.data = unwrap(json); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function card(label, value, accent){
+    return '<article class="panel panel-body" style="padding:14px 16px">'
+      + '<div class="stat-label" style="color:#8a94a6;font-size:12px">' + esc(label) + '</div>'
+      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>'
+      + '</article>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📊 สรุปยอดจริง (Admin API)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อดูตัวเลขจริง</div></section>';
+    }
+    var d = state.data || {};
+    var cards = ''
+      + card("สมาชิกทั้งหมด", intf(d.member_count))
+      + card("ยอดฝากรวม (อนุมัติ)", money(d.total_deposit), "#4ade80")
+      + card("ยอดถอนรวม (จ่ายแล้ว)", money(d.total_withdraw), "#fbbf24")
+      + card("โบนัส/คืนยอดรวม", money(d.total_bonus), "#60a5fa")
+      + card("กำไร/ขาดทุน (mock)", money(d.total_profit_mock))
+      + card("ฝากรอตรวจสอบ", intf(d.pending_deposit_count), (Number(d.pending_deposit_count)>0?"#f87171":"#e6eaf2"))
+      + card("ถอนรอตรวจสอบ", intf(d.pending_withdraw_count), (Number(d.pending_withdraw_count)>0?"#f87171":"#e6eaf2"));
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📊 สรุปยอดจริง (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · ส่วนกราฟด้านล่างยังเป็นตัวอย่าง</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-rptsum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
+      + '</section>';
+  }
+
+  function isReportPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "report-system" || location.hash.indexOf("report-system") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("rptsum-panel");
+    if (!isReportPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "rptsum-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isReportPage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rptsum-refresh]")){ state.loaded=false; load(); return; }
+    var nav = t.closest && t.closest('[data-page="report-system"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2600);
+})();
