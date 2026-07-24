@@ -25,6 +25,7 @@ const shopController = require("../controllers/shop.controller");
 const mysteryBoxController = require("../controllers/mysteryBox.controller");
 const wheelController = require("../controllers/wheel.controller");
 const codeCenterController = require("../controllers/codeCenter.controller");
+const adminExpenseController = require("../controllers/adminExpense.controller");
 const { adminHasPermission } = require("../services/adminPermission.service");
 const { asyncHandler } = require("../middleware/errorHandler");
 const { fail } = require("../utils/response");
@@ -295,5 +296,11 @@ router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asy
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));
 router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminGenerateCodes));
 router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminRedeemLogs));
+
+// Expenses (รายจ่าย). Finance/report roles may view + manage. Reuses the same
+// permission gate as the report endpoints (members.view OR admin.manage).
+router.get("/expenses", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.listExpenses));
+router.post("/expenses", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.createExpense));
+router.delete("/expenses/:id", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminExpenseController.deleteExpense));
 
 module.exports = router;

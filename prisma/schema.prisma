@@ -73,6 +73,7 @@ model Site {
   bankSmsDevices            BankSmsDevice[]
   bankSmsAccounts           BankSmsAccount[]
   bankSmsEvents             BankSmsEvent[]
+  expenses                  Expense[]
 
   @@map("sites")
 }
@@ -645,6 +646,29 @@ model Article {
   @@unique([siteId, slug])
   @@index([siteId])
   @@map("articles")
+}
+
+// Expense record (รายจ่าย). Admin logs operational expenses (marketing, system,
+// bank fees, etc.) with an optional line-item breakdown. amount is the total.
+// Read/aggregate for the finance รายจ่าย page. status void = soft-cancel.
+model Expense {
+  id          String   @id @default(cuid())
+  siteId      String   @map("site_id")
+  title       String
+  category    String   @default("ทั่วไป") // ทั่วไป | การตลาด | ระบบ | ธนาคาร (free string)
+  note        String?
+  amount      Decimal  @default(0.00) @db.Decimal(18, 2)
+  items       Json?    // line-items [{name, detail, price}]
+  expenseDate DateTime @map("expense_date")
+  status      String   @default("recorded") // recorded | void
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site     @relation(fields: [siteId], references: [id])
+
+  @@index([siteId])
+  @@index([siteId, expenseDate])
+  @@map("expenses")
 }
 
 // Commission claim (คอมมิชชั่น). A referrer earns commissionPercent of their

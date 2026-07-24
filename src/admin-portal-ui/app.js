@@ -14453,3 +14453,161 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2800);
 })();
+
+/* =====================================================================
+ * wireRealExpenses()
+ * Real "รายจ่าย" (ledger-expenses) admin panel. Record operational expenses
+ * (marketing/system/bank fees) with title/category/date/amount/note, list them
+ * with a running total, and delete. Backed by /admin/expenses (Expense model).
+ * Injected at top of the ledger-expenses page (#expenses-panel).
+ * ===================================================================== */
+(function wireRealExpenses(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function today(){ var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+
+  var CATS = ["ทั่วไป","การตลาด","ระบบ","ธนาคาร","เงินเดือน","อื่นๆ"];
+  function blankForm(){ return { title:"", category:"ทั่วไป", expenseDate:today(), amount:"", note:"" }; }
+  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/expenses?limit=100", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.list = unwrap(json); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายจ่ายไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    var f = state.form;
+    if (!String(f.title || "").trim()){ state.message = "กรุณากรอกหัวข้อรายจ่าย"; render(); return; }
+    if (!String(f.amount || "").trim() || Number(f.amount) <= 0){ state.message = "กรุณากรอกจำนวนเงิน (มากกว่า 0)"; render(); return; }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var body = { title: f.title, category: f.category, expenseDate: f.expenseDate, amount: String(f.amount), note: f.note };
+      var res = await fetch(apiBase() + "/admin/expenses", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.form = blankForm(); state.message = "บันทึกรายจ่ายสำเร็จ ✓"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function del(id){
+    if (!token() || state.busy || !id) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบรายการรายจ่ายนี้?")) return;
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/expenses/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ลบรายจ่ายแล้ว"; await load(); return;
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  function formHtml(){
+    var f = state.form;
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<h4 style="margin:0 0 10px">➕ บันทึกรายจ่ายใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หัวข้อรายจ่าย *</span><input class="search-input" style="width:100%" data-exp-f="title" value="' + esc(f.title) + '" placeholder="เช่น ค่าโฆษณา Facebook / ค่าธรรมเนียมธนาคาร" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภท</span><select class="select" data-exp-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(c){ return '<option value="' + esc(c) + '" ' + (f.category===c?"selected":"") + '>' + esc(c) + '</option>'; }).join("") + '</select></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">วันที่</span><input class="search-input" type="date" data-exp-f="expenseDate" value="' + esc(f.expenseDate) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำนวนเงิน (บาท) *</span><input class="search-input" type="number" step="0.01" min="0" data-exp-f="amount" value="' + esc(f.amount) + '" placeholder="0.00" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รายละเอียด</span><textarea class="textarea-input" style="width:100%;min-height:70px" data-exp-f="note" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)" ' + (state.busy?"disabled":"") + '>' + esc(f.note) + '</textarea></label>'
+      + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-exp-save ' + (state.busy?"disabled":"") + '>💾 บันทึกรายจ่าย</button><button class="btn btn-ghost" data-exp-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
+      + '</div>';
+  }
+
+  function listHtml(){
+    var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
+    var body = rows.length ? rows.map(function(r){
+      var isVoid = r.status === "void";
+      return '<tr' + (isVoid?' style="opacity:.5"':'') + '>'
+        + '<td style="padding:6px"><small>' + esc(String(r.expenseDate||"").slice(0,10)) + '</small></td>'
+        + '<td style="padding:6px">' + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + esc(r.category) + '</td>'
+        + '<td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td>'
+        + '<td style="padding:6px;text-align:right;color:#f87171;font-weight:600">' + money(r.amount) + '</td>'
+        + '<td style="padding:6px"><button class="btn btn-danger btn-small" data-exp-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการรายจ่าย</td></tr>';
+    return '<div style="display:flex;gap:16px;margin:8px 0;color:#8a94a6;font-size:13px">'
+      + '<span>จำนวนรายการ: <strong style="color:#e6eaf2">' + (s.count||0) + '</strong></span>'
+      + '<span>รวมรายจ่ายทั้งหมด: <strong style="color:#f87171;font-size:15px">' + money(s.total||0) + '</strong></span></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['วันที่','หัวข้อ','ประเภท','รายละเอียด','จำนวนเงิน','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(){
+    if (!token()){
+      return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🧾 รายจ่าย (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อบันทึกรายจ่าย</div></section>';
+    }
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🧾 รายจ่าย (จาก Admin API)</h3><div class="meta">บันทึก/ลบรายจ่ายของระบบ · ข้อมูลจริงจากฐานข้อมูล</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-exp-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + formHtml()
+      + listHtml()
+      + '</section>';
+  }
+
+  function isExpensePage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "ledger-expenses" || location.hash.indexOf("ledger-expenses") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function render(){
+    var existing = document.getElementById("expenses-panel");
+    if (!isExpensePage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "expenses-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isExpensePage()){ render(); return; }
+    render();
+    if (!state.loaded && token()) await load();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-exp-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-exp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-exp-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    var dl = t.closest && t.closest("[data-exp-del]");
+    if (dl){ del(dl.getAttribute("data-exp-del")); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-expenses"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-exp-f]");
+    if (f){ state.form[f.getAttribute("data-exp-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var f = event.target.closest && event.target.closest("[data-exp-f]");
+    if (f){ state.form[f.getAttribute("data-exp-f")] = f.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3000);
+})();
