@@ -682,21 +682,33 @@ function syncBankAccounts(data) {
   }
 }
 function normalizePromotion(item, index) {
+  // Admin-configured extra detail lives in metadata (description, image,
+  // maxBonus, tags, days, games, brands).
+  const meta = (item.metadata && typeof item.metadata === "object") ? item.metadata : {};
   const min = item.minDeposit ?? item.min_deposit ?? item.min ?? "0.00";
-  const max = item.maxBonus ?? item.max_bonus ?? item.max ?? "-";
+  const maxBonusRaw = meta.maxBonus ?? item.maxBonus ?? item.max_bonus ?? item.max ?? "-";
   const bonus = item.bonusType === "percent" ? `รับโบนัส ${money(item.bonusValue).replace(".00", "")}%` : item.bonusValue ? `รับโบนัส ${money(item.bonusValue)}` : "ตามเงื่อนไข";
+  const imageUrl = meta.image || meta.imageUrl || "";
+  const arr = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : [];
   return {
     id: item.id || item.code || `promotion-${index}`,
     title: item.title || item.name || `โปรโมชั่น ${index + 1}`,
     min: money(min),
-    max: max === "-" ? "-" : money(max),
-    detail: item.description || item.detail || item.conditions || "ไม่มีรายละเอียดเพิ่มเติม",
+    max: (maxBonusRaw === "-" || maxBonusRaw == null || maxBonusRaw === "") ? "-" : money(maxBonusRaw),
+    detail: meta.description || item.description || item.detail || item.conditions || "ไม่มีรายละเอียดเพิ่มเติม",
+    imageUrl,
     image: item.code || `PROMO ${index + 1}`,
     badge: normalizeStatus(item.status || "active"),
     tone: ["gold", "pink", "blue", "mint"][index % 4],
     bonus,
     turnover: item.turnoverMultiplier ? `ทำเทิร์น ${money(item.turnoverMultiplier).replace(".00", "")} เท่า` : "ตามเงื่อนไข",
     withdraw: item.maxWithdraw ? `ถอนได้สูงสุด ${money(item.maxWithdraw)}` : "ตามเงื่อนไข",
+    tags: arr(meta.tags),
+    days: arr(meta.days),
+    games: arr(meta.games),
+    brands: arr(meta.brands),
+    startAt: item.startAt || "",
+    endAt: item.endAt || "",
     status: normalizeStatus(item.status || "active")
   };
 }
@@ -2897,6 +2909,10 @@ function promotionDropdownHtml() {
   return `<div class="promotion-select-card"><label class="field-label">โปรโมชั่น</label><div class="select-shell promotion-select-shell"><select class="select-input" data-field="promotionSelect">${promotionOptions().map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div></div>`;
 }
 function promoThumbHtml(item, size = "") {
+  // Show the admin-uploaded promotion image when available, else the colored fallback.
+  if (item && item.imageUrl) {
+    return `<div class="promo-thumb-large ${text(size)}" style="border-radius:14px;overflow:hidden;background:#0b0b17"><img src="${text(item.imageUrl)}" alt="${text(item.title)}" style="width:100%;height:100%;object-fit:cover;display:block" loading="lazy" onerror="this.parentNode.innerHTML='<div class=\\'promo-thumb-large promo-mock-thumb ${text(item.tone || "gold")}\\'><span>${text(item.badge || "Promo")}</span><strong>${text(item.title)}</strong></div>'"></div>`;
+  }
   return `<div class="promo-thumb-large promo-mock-thumb ${text(item.tone || "gold")} ${text(size)}"><span>${text(item.badge || "Promo")}</span><strong>${text(item.title)}</strong></div>`;
 }
 function promotionCardHtml(item) {
@@ -2911,8 +2927,18 @@ function promotionDetailModalHtml() {
   const promotion = mock.promotions.find((item) => item.id === state.promotionDetailId) || mock.promotions[0];
   if (!promotion) return modalShell("รายละเอียดโปรโมชัน", '<div class="empty-box promotion-empty">ยังไม่มีโปรโมชั่น</div>', { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
   const selected = state.selectedPromotionId === promotion.id;
-  const conditions = [["ฝากขั้นต่ำ", promotion.min], ["รับโบนัส", promotion.bonus], ["เทิร์น", promotion.turnover], ["ถอนสูงสุด", promotion.withdraw]];
-  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div><div class="helper-text">${text(promotion.detail)}</div></div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div>${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
+  const conditions = [["ฝากขั้นต่ำ", promotion.min], ["รับโบนัส", promotion.bonus]];
+  if (promotion.max && promotion.max !== "-") conditions.push(["โบนัสสูงสุด", promotion.max]);
+  conditions.push(["เทิร์น", promotion.turnover], ["ถอนสูงสุด", promotion.withdraw]);
+  // Extra detail rows (only shown when the admin filled them in).
+  const dateRange = (promotion.startAt || promotion.endAt)
+    ? `<div class="promotion-condition-card" style="grid-column:1/-1"><span>ช่วงเวลาโปรโมชั่น</span><strong>${text(String(promotion.startAt || "").slice(0, 10) || "-")} ถึง ${text(String(promotion.endAt || "").slice(0, 10) || "-")}</strong></div>`
+    : "";
+  const chipRow = (label, items) => (Array.isArray(items) && items.length)
+    ? `<div style="margin-top:8px"><div class="helper-text" style="margin-bottom:4px">${text(label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${items.map((x) => `<span class="status-pill primary" style="font-size:12px">${text(x)}</span>`).join("")}</div></div>`
+    : "";
+  const extraChips = chipRow("วันที่ใช้ได้", promotion.days) + chipRow("เกมที่ร่วมรายการ", promotion.games) + chipRow("ค่ายที่ร่วมรายการ", promotion.brands) + chipRow("แท็ก", promotion.tags);
+  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div><div class="helper-text" style="white-space:pre-line">${text(promotion.detail)}</div></div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}${dateRange}</div>${extraChips}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
 }
 
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }
