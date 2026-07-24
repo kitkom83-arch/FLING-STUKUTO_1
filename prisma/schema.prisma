@@ -70,6 +70,9 @@ model Site {
   articles                  Article[]
   tournaments               Tournament[]
   tournamentClaims          TournamentClaim[]
+  bankSmsDevices            BankSmsDevice[]
+  bankSmsAccounts           BankSmsAccount[]
+  bankSmsEvents             BankSmsEvent[]
 
   @@map("sites")
 }
@@ -483,6 +486,79 @@ model User {
   @@unique([siteId, username])
   @@index([siteId])
   @@map("users")
+}
+
+// ---- Bank SMS Auto-Deposit ------------------------------------------------
+// An enrolled Android device that reads bank SMS and forwards HMAC-signed
+// events. secretHash stores the signing secret (encrypted/hashed). Admin binds
+// bank accounts to devices; the device sends deposit-notification SMS which we
+// parse and auto-match to pending PG77 deposits.
+model BankSmsDevice {
+  id           String   @id @default(cuid())
+  siteId       String   @map("site_id")
+  name         String
+  status       String   @default("PENDING") // PENDING | ACTIVE | REVOKED
+  secret       String   // per-device HMAC signing secret (store encrypted in prod)
+  appVersion   String?  @map("app_version")
+  lastHeartbeat DateTime? @map("last_heartbeat")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  site         Site     @relation(fields: [siteId], references: [id])
+  accounts     BankSmsAccount[]
+  events       BankSmsEvent[]
+
+  @@index([siteId])
+  @@map("bank_sms_devices")
+}
+
+// A bank account registered for SMS deposit matching. Bound to a device.
+model BankSmsAccount {
+  id            String   @id @default(cuid())
+  siteId        String   @map("site_id")
+  deviceId      String?  @map("device_id")
+  bankCode      String   @map("bank_code") // KBANK | SCB
+  accountAlias  String   @map("account_alias")
+  accountLast4  String   @map("account_last4")
+  allowedSender String?  @map("allowed_sender")
+  status        String   @default("SHADOW") // PENDING | SHADOW | ACTIVE | RETIRED
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  site          Site           @relation(fields: [siteId], references: [id])
+  device        BankSmsDevice? @relation(fields: [deviceId], references: [id])
+  events        BankSmsEvent[]
+
+  @@unique([siteId, bankCode, accountLast4])
+  @@index([siteId])
+  @@map("bank_sms_accounts")
+}
+
+// A parsed SMS deposit-notification event. bodyHash dedupes; status tracks
+// matching outcome. We store only redacted body (PDPA data-minimisation).
+model BankSmsEvent {
+  id            String   @id @default(cuid())
+  siteId        String   @map("site_id")
+  deviceId      String   @map("device_id")
+  bankAccountId String   @map("bank_account_id")
+  bankCode      String   @map("bank_code")
+  sender        String
+  amountCents   Int?     @map("amount_cents")
+  currency      String   @default("THB")
+  accountLast4  String?  @map("account_last4")
+  bodyHash      String   @map("body_hash")
+  redactedBody  String?  @map("redacted_body")
+  parseConfidence String @default("LOW") @map("parse_confidence") // HIGH | LOW
+  status        String   @default("PENDING") // PENDING | MATCHED | NO_MATCH | AMBIGUOUS | SPOOF
+  matchedDepositId String? @map("matched_deposit_id")
+  receivedAtDevice DateTime? @map("received_at_device")
+  createdAt     DateTime @default(now()) @map("created_at")
+  site          Site           @relation(fields: [siteId], references: [id])
+  device        BankSmsDevice  @relation(fields: [deviceId], references: [id])
+  account       BankSmsAccount @relation(fields: [bankAccountId], references: [id])
+
+  @@unique([deviceId, bodyHash])
+  @@index([siteId])
+  @@index([bankAccountId])
+  @@map("bank_sms_events")
 }
 
 // Tournament (ทัวร์นาเมนต์). A leaderboard competition over [startAt, endAt].

@@ -63,7 +63,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "1mb" }));
+// Capture the raw request body so Bank SMS device requests can be HMAC-verified
+// over the exact bytes the device signed.
+app.use(express.json({ limit: "1mb", verify: (req, _res, buf) => { req.rawBody = buf && buf.length ? buf.toString("utf8") : ""; } }));
 app.use(express.urlencoded({ extended: false }));
 app.get(["/health", "/api/health"], asyncHandler(healthController.health));
 

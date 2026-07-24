@@ -18,6 +18,7 @@ const promotionAdminController = require("../controllers/promotionAdmin.controll
 const activityConfigController = require("../controllers/activityConfig.controller");
 const articleAdminController = require("../controllers/articleAdmin.controller");
 const tournamentAdminController = require("../controllers/tournamentAdmin.controller");
+const bankSmsAdminController = require("../controllers/bankSmsAdmin.controller");
 const authPolicyAdminController = require("../controllers/authPolicyAdmin.controller");
 const authProviderAdminController = require("../controllers/authProviderAdmin.controller");
 const shopController = require("../controllers/shop.controller");
@@ -260,6 +261,15 @@ router.get("/tournaments", protectedSite, canAny(["settings.website.view", "admi
 router.post("/tournaments", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.create));
 router.put("/tournaments/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.update));
 router.delete("/tournaments/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(tournamentAdminController.remove));
+// Bank SMS auto-deposit - devices, accounts, events, manual review.
+router.get("/bank-sms/devices", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listDevices));
+router.patch("/bank-sms/devices/:id/status", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.setDeviceStatus));
+router.get("/bank-sms/accounts", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listAccounts));
+router.post("/bank-sms/accounts", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.createAccount));
+router.put("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.updateAccount));
+router.delete("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.removeAccount));
+router.get("/bank-sms/events", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listEvents));
+router.post("/bank-sms/events/:id/review", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.reviewEvent));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));
