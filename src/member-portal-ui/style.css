@@ -119,6 +119,37 @@ body.home-v2-active .deposit-modal-panel .modal-content,
   white-space: nowrap;
 }
 
+.deposit-collapse-head {
+  width: 100%;
+  cursor: pointer;
+  border: 1px solid rgba(120, 210, 255, .14);
+  background: rgba(9, 26, 37, .55);
+  border-radius: 14px;
+  padding: 10px 14px;
+  min-height: 44px;
+  transition: background .15s ease;
+}
+
+.deposit-collapse-head:active {
+  background: rgba(9, 26, 37, .85);
+}
+
+.deposit-collapse-head span:not(.deposit-collapse-caret) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deposit-collapse-caret {
+  margin-left: auto;
+  color: #7ee7b4;
+  font-size: 13px;
+  flex: 0 0 auto;
+}
+
+.deposit-collapse-head.is-collapsed {
+  background: rgba(9, 26, 37, .35);
+}
+
 .method-carousel,
 .account-carousel {
   display: flex;
@@ -410,18 +441,32 @@ button.account-card {
   }
 
   body.home-v2-active .deposit-modal-panel,
-  .deposit-modal-panel.mobile-sheet {
+  .deposit-modal-panel.mobile-sheet,
+  .deposit-modal-panel {
     width: 100%;
     height: 100dvh;
     max-height: 100dvh;
     border-width: 0;
     border-radius: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .deposit-modal-panel .modal-head {
+    flex: 0 0 auto;
   }
 
   body.home-v2-active .deposit-modal-panel .modal-content,
+  .deposit-modal-panel.mobile-sheet .modal-content,
   .deposit-modal-panel .modal-content {
-    max-height: calc(100dvh - 62px);
+    flex: 1 1 auto;
+    max-height: none;
+    min-height: 0;
     padding: 12px;
+    padding-bottom: 28px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
   }
 
   .method-carousel,

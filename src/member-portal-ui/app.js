@@ -454,6 +454,8 @@ const state = {
   selectedDepositMethod: "auto",
   selectedDepositAccount: "kbank",
   selectedWithdrawAccount: "bio",
+  // Collapsible deposit sections (method/account pickers). key -> collapsed bool.
+  depositCollapse: {},
   promotionClaimResult: null,
   claimedRewards: { credits: {}, diamonds: {} },
   rewardClaimResult: null,
@@ -2741,6 +2743,14 @@ function depositAccountsForMethod(methodId = state.selectedDepositMethod) { cons
 function selectedDepositAccount() { return depositAccountPool().find((account) => account.id === state.selectedDepositAccount) || depositAccountsForMethod()[0] || null; }
 function sectionTitle(label, sub = "") { return `<div class="deposit-section-head"><h4>${text(label)}</h4>${sub ? `<span>${text(sub)}</span>` : ""}</div>`; }
 
+// A collapsible section head. Clicking it toggles state.depositCollapse[key].
+// Used so the member can fold away the method/account pickers once chosen.
+function collapsibleSectionHead(key, label, sub = "") {
+  const collapsed = state.depositCollapse && state.depositCollapse[key];
+  return `<button type="button" class="deposit-section-head deposit-collapse-head${collapsed ? " is-collapsed" : ""}" data-action="deposit-collapse" data-collapse="${text(key)}" aria-expanded="${collapsed ? "false" : "true"}"><h4>${text(label)}</h4>${sub ? `<span>${text(sub)}</span>` : ""}<span class="deposit-collapse-caret">${collapsed ? "▸" : "▾"}</span></button>`;
+}
+function isSectionCollapsed(key) { return Boolean(state.depositCollapse && state.depositCollapse[key]); }
+
 function amountButtons(field) {
   const values = field === "qrAmount" ? depositData().qrQuickAmounts : depositData().quickAmounts;
   return `<div class="amount-chip-row">${values.map((item) => `<button class="amount-chip ${state.form[field] === item ? "active" : ""}" data-action="amount-pick" data-field-key="${field}" data-value="${text(item)}">${Number(item).toLocaleString("en-US")}</button>`).join("")}</div>`;
@@ -2758,7 +2768,11 @@ function availableDepositMethods() {
       case "qr-pay": return Boolean(state.omiseEnabled);
       case "truemoney-wallet": return Boolean(state.truemoneyEnabled || state.truemoneyWebhookEnabled);
       case "true-wallet-gift": return Boolean(state.truemoneyGiftEnabled);
-      case "slip": return hasRealBank || Boolean(state.slipAutoEnabled);
+      // แนบสลิป: ALWAYS available. Works with or without an auto API — if slip
+      // auto-verify (EasySlip) is on it auto-credits, otherwise it goes to admin
+      // for manual top-up. This is the safety net that keeps deposits open even
+      // when no bank is bound. (Never hidden.)
+      case "slip": return true;
       // Bank-transfer flows need a real receiving account.
       case "auto":
       case "decimal":
@@ -2773,14 +2787,22 @@ function availableDepositMethods() {
 function depositMethodCarouselHtml() {
   const items = availableDepositMethods();
   if (!items.length) return `<section class="deposit-section">${sectionTitle("ช่องทางแนะนำ", "เลื่อนเพื่อเลือกช่องทาง")}<div class="notice-alert danger">ยังไม่มีช่องทางฝากเปิดให้บริการ กรุณาติดต่อฝ่ายบริการลูกค้า</div></section>`;
+  const collapsed = isSectionCollapsed("methods");
+  const current = currentDepositMethod();
+  const sub = collapsed && current ? `เลือกอยู่: ${current.label}` : "เลื่อนเพื่อเลือกช่องทาง";
   // Real methods are all live; drop the "Mock" chips since we only show real ones.
-  return `<section class="deposit-section">${sectionTitle("ช่องทางแนะนำ", "เลื่อนเพื่อเลือกช่องทาง")}<div class="method-carousel" data-testid="deposit-method-list">${items.map((item) => `<button type="button" class="method-card ${state.selectedDepositMethod === item.id ? "active" : ""}" data-action="select-deposit-method" data-method="${text(item.id)}" data-testid="${depositMethodTestId(item.id)}" aria-pressed="${state.selectedDepositMethod === item.id ? "true" : "false"}"><div class="method-card-top"><span class="method-icon">${text(item.icon)}</span><span class="method-badge">${text(item.badge)}</span></div><strong>${text(item.label)}</strong><p>${text(item.text)}</p><div class="method-status success">เปิดใช้งาน</div></button>`).join("")}</div></section>`;
+  const body = collapsed ? "" : `<div class="method-carousel" data-testid="deposit-method-list">${items.map((item) => `<button type="button" class="method-card ${state.selectedDepositMethod === item.id ? "active" : ""}" data-action="select-deposit-method" data-method="${text(item.id)}" data-testid="${depositMethodTestId(item.id)}" aria-pressed="${state.selectedDepositMethod === item.id ? "true" : "false"}"><div class="method-card-top"><span class="method-icon">${text(item.icon)}</span><span class="method-badge">${text(item.badge)}</span></div><strong>${text(item.label)}</strong><p>${text(item.text)}</p><div class="method-status success">เปิดใช้งาน</div></button>`).join("")}</div>`;
+  return `<section class="deposit-section">${collapsibleSectionHead("methods", "ช่องทางแนะนำ", sub)}${body}</section>`;
 }
 
 function depositAccountCarouselHtml() {
   const accounts = depositAccountsForMethod();
   if (!accounts.length) return `<section class="deposit-section">${sectionTitle("บัญชี / Payment ที่สะดวกที่สุด", "ตามช่องทางที่เลือก")}<div class="notice-alert danger">ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้</div></section>`;
-  return `<section class="deposit-section">${sectionTitle("บัญชี / Payment ที่สะดวกที่สุด", "เลือกบัญชีรับฝาก")}<div class="account-carousel">${accounts.map((account) => `<article class="account-card ${state.selectedDepositAccount === account.id ? "active" : ""}"><div class="account-card-head"><div><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div><em>${text(account.badge)}</em></div><div class="account-number">${text(account.masked)}</div><div class="account-actions"><button class="secondary-btn" data-action="copy-deposit-account" data-account="${text(account.id)}">คัดลอก</button><button class="primary-btn" data-action="select-deposit-account" data-account="${text(account.id)}">เลือกบัญชีนี้</button></div></article>`).join("")}</div></section>`;
+  const collapsed = isSectionCollapsed("accounts");
+  const selected = selectedDepositAccount();
+  const sub = collapsed && selected ? `${selected.bank} · ${selected.masked}` : "เลือกบัญชีรับฝาก";
+  const body = collapsed ? "" : `<div class="account-carousel">${accounts.map((account) => `<article class="account-card ${state.selectedDepositAccount === account.id ? "active" : ""}"><div class="account-card-head"><div><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div><em>${text(account.badge)}</em></div><div class="account-number">${text(account.masked)}</div><div class="account-actions"><button class="secondary-btn" data-action="copy-deposit-account" data-account="${text(account.id)}">คัดลอก</button><button class="primary-btn" data-action="select-deposit-account" data-account="${text(account.id)}">เลือกบัญชีนี้</button></div></article>`).join("")}</div>`;
+  return `<section class="deposit-section">${collapsibleSectionHead("accounts", "บัญชี / Payment ที่สะดวกที่สุด", sub)}${body}</section>`;
 }
 
 function depositAutoFormHtml(method) {
@@ -2908,8 +2930,21 @@ function giftFormHtml() {
   return `${depositPromoField()}<div><label class="field-label">ซองของขวัญ</label><div class="field-shell"><input class="field-input" data-field="giftCode" value="${text(state.form.giftCode)}" placeholder="วางลิงก์ซองของขวัญ"></div>${validationText(state.errors.gift)}</div><button class="${hasGift ? "auth-submit" : "disabled-btn"}" data-action="submit-gift" ${hasGift ? "" : "disabled"}>ยืนยันรับยอด</button>`;
 }
 
+// Real receiving accounts (from backoffice) as slip target options; fall back to
+// mock targets only if none configured.
+function slipTargetOptions() {
+  const real = Array.isArray(state.siteBankAccounts) ? state.siteBankAccounts : [];
+  if (real.length) return real.map((a) => `${a.bank} / ${a.owner} / ${a.masked}`);
+  return depositData().depositTargets;
+}
+
 function slipFormHtml() {
-  return `<div class="notice-alert warning">ใช้ในกรณีที่ธนาคารมีปัญหาหรือยอดฝากไม่เข้า</div><div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีธนาคารที่ฝากเงินเข้า", "slipTargetBank", state.form.slipTargetBank, depositData().depositTargets, false)}${validationText(state.errors.slip.targetBank)}</div>${depositAmountBlock("slipAmount", "จำนวนเงิน", state.errors.slip.amount)}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">อัปโหลดสลิป mock ${state.form.slipUploaded ? "<br>อัปโหลดแล้ว" : ""}</div>${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">อัปโหลดสลิป</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
+  const autoOn = Boolean(state.slipAutoEnabled);
+  const headNote = autoOn
+    ? '<div class="notice-alert">แนบสลิปเพื่อฝากอัตโนมัติ — ระบบตรวจสลิปและเข้าเครดิตให้ทันทีเมื่อถูกต้อง</div>'
+    : '<div class="notice-alert warning">แนบสลิปได้ตลอด แม้ไม่ได้เชื่อมระบบอัตโนมัติ — โอนแล้วแนบสลิป แอดมินจะตรวจสอบและเติมเครดิตให้</div>';
+  const uploadedLabel = state.form.slipUploaded ? '<br>แนบสลิปแล้ว ✓' : '';
+  return `${headNote}<div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีที่โอนเข้า", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>${depositAmountBlock("slipAmount", "จำนวนเงิน", state.errors.slip.amount)}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">แตะเพื่อแนบสลิป${uploadedLabel}</div>${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">อัปโหลดสลิป</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
 }
 
 function confirmFormHtml() {
@@ -4078,7 +4113,7 @@ async function submitSlipDeposit() {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
     amount: !state.form.slipAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
-    file: state.form.slipUploaded ? "" : "กรุณาอัปโหลดสลิป mock"
+    file: state.form.slipUploaded ? "" : "กรุณาแนบสลิป"
   };
   if (Object.values(state.errors.slip).some(Boolean)) { render(); return; }
   state.loading.depositSubmit = true;
@@ -4643,9 +4678,20 @@ function handleAction(action, element) {
     "deposit-method": () => selectDepositMethod(element),
     "deposit-method-select": () => selectDepositMethod(element),
     "select-deposit-method": () => selectDepositMethod(element),
+    "deposit-collapse": () => {
+      const key = element.getAttribute("data-collapse");
+      if (!key) return;
+      if (!state.depositCollapse) state.depositCollapse = {};
+      state.depositCollapse[key] = !state.depositCollapse[key];
+      updateDepositModalBody();
+    },
     "select-deposit-account": () => {
       state.selectedDepositAccount = element.getAttribute("data-account") || "";
+      // Fold the account picker after choosing, to keep the form compact.
+      if (!state.depositCollapse) state.depositCollapse = {};
+      state.depositCollapse.accounts = true;
       addToast("เลือกบัญชีแล้ว");
+      updateDepositModalBody();
     },
     "copy-deposit-account": () => {
       const accountId = element.getAttribute("data-account") || state.selectedDepositAccount;
