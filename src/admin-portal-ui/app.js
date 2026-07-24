@@ -11781,3 +11781,327 @@ function requireAdminLogin(){
   setTimeout(ensureLoaded, 2100);
 })();
 
+/* =====================================================================
+ * wireMysteryBoxAdminPanel()
+ * Real config panel for "กล่องสุ่ม" (service-lootbox). GET /admin/mystery-boxes,
+ * create with a weighted prize table, toggle status. Members open with points.
+ * ===================================================================== */
+(function wireMysteryBoxAdminPanel(){
+  "use strict";
+  function token(){ return sessionStorage.getItem("pg77_admin_token") || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "Content-Type":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = { rows:[], editing:null, msg:"", busy:false };
+
+  async function load(){
+    try {
+      var res = await fetch("/admin/mystery-boxes", { headers: headers() });
+      var payload = await res.json();
+      state.rows = (payload && payload.data) ? payload.data : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await load(); render(); }
+
+  function blankForm(){ return { id:null, name:"", pricePoints:"", status:"active", sortOrder:"", prizes:[{ label:"", rewardType:"point", rewardValue:"", weight:"1" }] }; }
+
+  async function save(){
+    if (state.busy) return;
+    var f = state.editing; if (!f || !f.name.trim()) { state.msg = "กรุณากรอกชื่อกล่อง"; render(); return; }
+    var prizes = f.prizes.filter(function(p){ return p.label.trim(); }).map(function(p){ return { label:p.label.trim(), rewardType:p.rewardType, rewardValue:p.rewardValue===""?0:p.rewardValue, weight:p.weight===""?1:p.weight }; });
+    if (!prizes.length) { state.msg = "ต้องมีรางวัลอย่างน้อย 1 รายการ"; render(); return; }
+    state.busy = true; render();
+    var body = { name: f.name.trim(), pricePoints: f.pricePoints===""?0:f.pricePoints, status: f.status, prizes: prizes };
+    if (f.sortOrder !== "") body.sortOrder = f.sortOrder;
+    try {
+      var url = f.id ? "/admin/mystery-boxes/" + encodeURIComponent(f.id) : "/admin/mystery-boxes";
+      var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
+      if (!res.ok) { var e = await res.json().catch(function(){return{};}); throw new Error((e && e.message) || ("HTTP " + res.status)); }
+      state.msg = f.id ? "บันทึกแล้ว ✓" : "สร้างกล่องสุ่มแล้ว ✓"; state.editing = null;
+    } catch (err) { state.msg = "บันทึกไม่สำเร็จ: " + err.message; }
+    state.busy = false; await refresh();
+  }
+
+  async function toggleStatus(id, current){
+    if (state.busy) return;
+    state.busy = true; render();
+    var next = current === "active" ? "inactive" : "active";
+    try {
+      await fetch("/admin/mystery-boxes/" + encodeURIComponent(id), { method:"PUT", headers: headers(), body: JSON.stringify({ status: next }) });
+      state.msg = next === "active" ? "เปิดใช้งานแล้ว" : "ปิดใช้งานแล้ว";
+    } catch (err) { state.msg = "เปลี่ยนสถานะไม่สำเร็จ"; }
+    state.busy = false; await refresh();
+  }
+
+  function prizeRowsHtml(){
+    var f = state.editing;
+    return f.prizes.map(function(p, i){
+      return '<div style="display:grid;grid-template-columns:2fr 1.2fr 1fr 0.8fr auto;gap:6px;margin-bottom:6px;align-items:center">'
+        + '<input data-box-prize="' + i + ':label" placeholder="ชื่อรางวัล" value="' + esc(p.label) + '" style="padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
+        + '<select data-box-prize="' + i + ':rewardType" style="padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+        + [["point","แต้ม"],["credit","เครดิต"],["diamond","เพชร"]].map(function(o){ return '<option value="' + o[0] + '"' + (p.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select>'
+        + '<input data-box-prize="' + i + ':rewardValue" type="number" placeholder="มูลค่า" value="' + esc(p.rewardValue) + '" style="padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
+        + '<input data-box-prize="' + i + ':weight" type="number" placeholder="น้ำหนัก" value="' + esc(p.weight) + '" style="padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
+        + '<button data-box-prize-del="' + i + '" style="padding:4px 8px;border-radius:6px;border:none;background:#b3261e;color:#fff;cursor:pointer">✕</button>'
+        + '</div>';
+    }).join("");
+  }
+
+  function formHtml(){
+    if (!state.editing) return '';
+    var f = state.editing;
+    return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
+      + '<h4 style="margin:0 0 10px">' + (f.id ? "แก้ไขกล่องสุ่ม" : "สร้างกล่องสุ่มใหม่") + '</h4>'
+      + '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px">'
+      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ชื่อกล่อง<input data-box-field="name" value="' + esc(f.name) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ราคา (แต้ม)<input data-box-field="pricePoints" type="number" value="' + esc(f.pricePoints) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ลำดับ<input data-box-field="sortOrder" type="number" value="' + esc(f.sortOrder) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">สถานะ<select data-box-field="status" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"><option value="active"' + (f.status==="active"?" selected":"") + '>เปิด</option><option value="inactive"' + (f.status==="inactive"?" selected":"") + '>ปิด</option></select></label>'
+      + '</div>'
+      + '<div style="font-size:12px;color:#aab;margin-bottom:6px">รางวัลในกล่อง (น้ำหนัก = โอกาสสัมพัทธ์)</div>'
+      + prizeRowsHtml()
+      + '<button data-box-prize-add style="padding:4px 12px;border-radius:6px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:#aab;cursor:pointer;font-size:12px;margin-top:4px">＋ เพิ่มรางวัล</button>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-box-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-box-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  function rowsHtml(){
+    if (!state.rows.length) return '<div style="padding:16px;color:#8a94a6;text-align:center">ยังไม่มีกล่องสุ่ม กด "＋ สร้างกล่องสุ่ม"</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อ','ราคา(แต้ม)','จำนวนรางวัล','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>'
+      + state.rows.map(function(r){
+        var on = r.status === "active";
+        var prizeCount = (r.prizes || []).length;
+        return '<tr>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.pricePoints) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + prizeCount + ' รางวัล</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-box-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
+          + '<button data-box-toggle="' + esc(r.id) + '" data-box-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '</tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎁 กล่องสุ่ม (ใช้งานจริง)</h3><div class="meta">กล่องที่เปิดใช้งาน สมาชิกเปิดด้วยแต้ม สุ่มรางวัลตามน้ำหนัก</div></div>'
+      + '<button data-box-new style="padding:6px 14px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer">＋ สร้างกล่องสุ่ม</button></div>'
+      + (state.msg ? '<div style="margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border-radius:8px;font-size:13px">' + esc(state.msg) + '</div>' : "")
+      + formHtml()
+      + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isBoxPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "service-lootbox" || location.hash.indexOf("service-lootbox") >= 0;
+  }
+  function render(){
+    var existing = document.getElementById("boxadmin-panel");
+    if (!isBoxPage()) { if (existing) existing.remove(); return; }
+    var host = document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "boxadmin-panel"; host.insertBefore(existing, host.firstChild); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isBoxPage()) { render(); return; }
+    if (!token()) return;
+    await refresh();
+  }
+
+  document.addEventListener("input", function(event){
+    var el = event.target;
+    var bf = el.closest && el.closest("[data-box-field]");
+    if (bf && state.editing){ state.editing[bf.getAttribute("data-box-field")] = bf.value; return; }
+    var bp = el.closest && el.closest("[data-box-prize]");
+    if (bp && state.editing){ var parts = bp.getAttribute("data-box-prize").split(":"); var idx = Number(parts[0]); if (state.editing.prizes[idx]) state.editing.prizes[idx][parts[1]] = bp.value; }
+  });
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-box-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
+    var ed = t.closest && t.closest("[data-box-edit]");
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-box-edit"); }); if (r) { state.editing = { id:r.id, name:r.name||"", pricePoints:r.pricePoints==null?"":String(r.pricePoints), status:r.status||"active", sortOrder:r.sortOrder==null?"":String(r.sortOrder), prizes:(r.prizes||[]).map(function(p){ return { label:p.label||"", rewardType:p.rewardType||"point", rewardValue:p.rewardValue==null?"":String(p.rewardValue), weight:p.weight==null?"1":String(p.weight) }; }) }; if (!state.editing.prizes.length) state.editing.prizes=[{ label:"", rewardType:"point", rewardValue:"", weight:"1" }]; render(); } return; }
+    if (t.closest && t.closest("[data-box-prize-add]")){ if (state.editing){ state.editing.prizes.push({ label:"", rewardType:"point", rewardValue:"", weight:"1" }); render(); } return; }
+    var pd = t.closest && t.closest("[data-box-prize-del]");
+    if (pd && state.editing){ state.editing.prizes.splice(Number(pd.getAttribute("data-box-prize-del")), 1); if (!state.editing.prizes.length) state.editing.prizes=[{ label:"", rewardType:"point", rewardValue:"", weight:"1" }]; render(); return; }
+    if (t.closest && t.closest("[data-box-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-box-cancel]")){ state.editing = null; render(); return; }
+    var tg = t.closest && t.closest("[data-box-toggle]");
+    if (tg){ toggleStatus(tg.getAttribute("data-box-toggle"), tg.getAttribute("data-box-cur")); return; }
+    var nav = t.closest && t.closest('[data-page="service-lootbox"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2200);
+})();
+
+/* =====================================================================
+ * wireCodeCenterAdminPanel()
+ * Real panel for the "สร้างโค้ด" (service-code) page. Lists code campaigns from
+ * GET /admin/code-center/campaigns, create a campaign, and generate redeemable
+ * codes (POST .../:id/codes). Members redeem these for coupon/box/diamond.
+ * ===================================================================== */
+(function wireCodeCenterAdminPanel(){
+  "use strict";
+  function token(){ return sessionStorage.getItem("pg77_admin_token") || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "Content-Type":"application/json", "X-Site-Code":"PG77" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null };
+  var RT = { coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
+
+  async function load(){
+    try {
+      var res = await fetch("/admin/code-center/campaigns", { headers: headers() });
+      var payload = await res.json();
+      var d = payload && payload.data;
+      state.rows = Array.isArray(d) ? d : (d && d.campaigns) ? d.campaigns : (d && d.rows) ? d.rows : [];
+    } catch (_e) { state.rows = []; }
+  }
+  async function refresh(){ await load(); render(); }
+
+  function blankForm(){ return { name:"", rewardType:"coupon", amount:"", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active" }; }
+
+  async function save(){
+    if (state.busy) return;
+    var f = state.editing; if (!f || !f.name.trim()) { state.msg = "กรุณากรอกชื่อแคมเปญ"; render(); return; }
+    state.busy = true; render();
+    var body = {
+      name: f.name.trim(), status: f.status,
+      reward: { type: f.rewardType, amount: f.amount === "" ? 0 : Number(f.amount), label: f.label || RT[f.rewardType] },
+      maxRedemptions: f.maxRedemptions === "" ? 0 : Number(f.maxRedemptions),
+      perMemberLimit: f.perMemberLimit === "" ? 1 : Number(f.perMemberLimit),
+    };
+    try {
+      var res = await fetch("/admin/code-center/campaigns", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      if (!res.ok) { var e = await res.json().catch(function(){return{};}); throw new Error((e && e.message) || ("HTTP " + res.status)); }
+      state.msg = "สร้างแคมเปญแล้ว ✓"; state.editing = null;
+    } catch (err) { state.msg = "สร้างไม่สำเร็จ: " + err.message; }
+    state.busy = false; await refresh();
+  }
+
+  async function generateCodes(campaignId){
+    if (state.busy) return;
+    var count = window.prompt("จำนวนโค้ดที่ต้องการสร้าง (1-100):", "10");
+    if (count === null) return;
+    var n = Math.min(Math.max(Number(count) || 1, 1), 100);
+    state.busy = true; render();
+    try {
+      var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n }) });
+      var payload = await res.json();
+      if (!res.ok) throw new Error((payload && payload.message) || ("HTTP " + res.status));
+      var codes = (payload.data && payload.data.codes) ? payload.data.codes : [];
+      state.generatedCodes = codes.map(function(c){ return c.code || c; });
+      state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว ✓";
+    } catch (err) { state.msg = "สร้างโค้ดไม่สำเร็จ: " + err.message; }
+    state.busy = false; await refresh();
+  }
+
+  function formHtml(){
+    if (!state.editing) return '';
+    var f = state.editing;
+    function inp(label, key, type){ return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label) + '<input data-cc-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'; }
+    return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
+      + '<h4 style="margin:0 0 10px">สร้างแคมเปญโค้ดใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+      + inp("ชื่อแคมเปญ","name")
+      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ประเภทรางวัล<select data-cc-field="rewardType" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+      + [["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
+      + inp("มูลค่ารางวัล","amount","number")
+      + inp("จำกัดใช้รวม (0=ไม่จำกัด)","maxRedemptions","number") + inp("จำกัดต่อคน","perMemberLimit","number") + inp("ป้ายกำกับ","label")
+      + '</div>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-cc-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-cc-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '</div>';
+  }
+
+  function codesHtml(){
+    if (!state.generatedCodes || !state.generatedCodes.length) return '';
+    return '<div style="border:1px solid rgba(15,123,61,.4);border-radius:10px;padding:12px;margin:10px 0;background:rgba(15,123,61,.06)">'
+      + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด (คัดลอกไปแจกสมาชิกได้):</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#1b1f27;padding:3px 8px;border-radius:6px;font-size:12px">' + esc(c) + '</code>'; }).join("") + '</div>'
+      + '<button data-cc-clearcodes style="margin-top:8px;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button></div>';
+  }
+
+  function rowsHtml(){
+    if (!state.rows.length) return '<div style="padding:16px;color:#8a94a6;text-align:center">ยังไม่มีแคมเปญ กด "＋ สร้างแคมเปญ"</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ชื่อ','รางวัล','โค้ดทั้งหมด','ใช้ไปแล้ว','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>'
+      + state.rows.map(function(r){
+        var on = r.status === "active";
+        var rt = r.reward && r.reward.type ? (RT[r.reward.type]||r.reward.type) : "-";
+        var amt = r.reward && r.reward.amount != null ? r.reward.amount : "";
+        return '<tr>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(rt) + ' ' + esc(amt) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.codeCount != null ? r.codeCount : 0) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.redeemedCount != null ? r.redeemedCount : 0) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + esc(r.status||"-") + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-cc-gen="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px">＋ สร้างโค้ด</button></td>'
+          + '</tr>';
+      }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🎟️ โค้ด/คูปอง (ใช้งานจริง)</h3><div class="meta">สร้างแคมเปญ + โค้ดแลกรางวัล สมาชิกกรอกโค้ดเพื่อรับคูปอง/เพชร/กล่อง</div></div>'
+      + '<button data-cc-new style="padding:6px 14px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer">＋ สร้างแคมเปญ</button></div>'
+      + (state.msg ? '<div style="margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border-radius:8px;font-size:13px">' + esc(state.msg) + '</div>' : "")
+      + formHtml()
+      + codesHtml()
+      + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isCodePage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "code-center" || location.hash.indexOf("code-center") >= 0;
+  }
+  function render(){
+    var existing = document.getElementById("ccadmin-panel");
+    if (!isCodePage()) { if (existing) existing.remove(); return; }
+    var host = document.querySelector(".page-grid") || document.querySelector("main") || document.body;
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "ccadmin-panel"; host.insertBefore(existing, host.firstChild); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isCodePage()) { render(); return; }
+    if (!token()) return;
+    await refresh();
+  }
+
+  document.addEventListener("input", function(event){
+    var el = event.target.closest && event.target.closest("[data-cc-field]");
+    if (el && state.editing){ state.editing[el.getAttribute("data-cc-field")] = el.value; }
+  });
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-cc-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
+    if (t.closest && t.closest("[data-cc-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-cc-cancel]")){ state.editing = null; render(); return; }
+    if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
+    var g = t.closest && t.closest("[data-cc-gen]");
+    if (g){ generateCodes(g.getAttribute("data-cc-gen")); return; }
+    var nav = t.closest && t.closest('[data-page="code-center"]');
+    if (nav) setTimeout(ensureLoaded, 500);
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2300);
+})();
+
