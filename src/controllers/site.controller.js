@@ -32,6 +32,34 @@ async function helpLinks(req, res) {
   });
 }
 
+// Public site-wide alerts / announcements (member home banner). Returns only
+// enabled items that are within their display window (empty window = always).
+async function webAlerts(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "web_alerts");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const items = Array.isArray(value.items) ? value.items : [];
+  const now = Date.now();
+  const inWindow = (it) => {
+    const s = it.startAt ? Date.parse(it.startAt) : NaN;
+    const e = it.endAt ? Date.parse(it.endAt) : NaN;
+    if (!isNaN(s) && now < s) return false;
+    if (!isNaN(e) && now > e) return false;
+    return true;
+  };
+  return success(res, {
+    enabled: cfg.enabled !== false,
+    name: value.name || "แจ้งเตือนหน้าเว็บ",
+    items: items
+      .filter((it) => it && it.enabled !== false && inWindow(it))
+      .map((it) => ({
+        id: it.id,
+        title: String(it.title || ""),
+        detail: String(it.detail || ""),
+        url: safeUrl(it.url),
+      })),
+  });
+}
+
 // Public featured game sections for the member home page. Admin picks games
 // (vendorCode + gameCode); we join with the DB catalog to return name/thumbnail
 // so the member home can render real game cards without extra lookups.
@@ -211,6 +239,7 @@ async function articleBySlug(req, res) {
 module.exports = {
   config,
   helpLinks,
+  webAlerts,
   featuredSections,
   profileGates,
   depositConfig,

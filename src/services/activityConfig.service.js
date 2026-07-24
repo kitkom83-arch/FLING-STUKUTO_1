@@ -131,6 +131,17 @@ const DEFAULTS = {
   //  - embed: shows raw `html` inside a modal (iframe / embedded content)
   //  - text:  shows `text` content inside a modal
   //  - modal: internal action (contact form etc.)
+  // Site-wide on-page alerts / announcements shown to members (banner strip on
+  // the home page). Admin toggles + edits the list. Each item has a title, body
+  // detail, an optional link, a display window (startAt/endAt ISO or empty), and
+  // an enabled flag. Members read the sanitized, enabled+in-window subset.
+  web_alerts: {
+    enabled: true,
+    name: "แจ้งเตือนหน้าเว็บ",
+    items: [
+      { id: 1, title: "ยินดีต้อนรับ", detail: "โปรโมชั่นใหม่ทุกวัน อย่าลืมรับโบนัส", url: "", enabled: true, startAt: "", endAt: "" },
+    ],
+  },
   help_links: {
     enabled: true,
     name: "เมนูช่วยเหลือ / ลิงก์ติดต่อ",

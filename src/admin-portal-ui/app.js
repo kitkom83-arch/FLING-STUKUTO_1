@@ -15605,3 +15605,110 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3100);
 })();
+
+/* =====================================================================
+ * wireRealWebAlert()
+ * Real "แจ้งเตือนหน้าเว็บ" (settings-web-alert). Edits the web_alerts activity
+ * config: enable/disable + alert items (title/detail/url/enabled/window). The
+ * member home banner reads the public /site/web-alerts endpoint. Uses GET/PUT
+ * /admin/activity-configs/web_alerts. Panel #webalert-panel.
+ * ===================================================================== */
+(function wireRealWebAlert(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", items:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "แจ้งเตือนหน้าเว็บ";
+      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", enabled:it.enabled!==false, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, items: items } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกแจ้งเตือนหน้าเว็บสำเร็จ ✓ (สมาชิกเห็นทันที)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", enabled:true, startAt:"", endAt:"" }); render(); }
+  function delItem(idx){ state.items.splice(idx, 1); render(); }
+
+  function itemsHtml(){
+    if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความแจ้งเตือน กด "+ เพิ่มข้อความ"</div>';
+    return state.items.map(function(it, i){
+      return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงข้อความนี้</label><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รายละเอียด</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์ (ถ้ามี)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':url" value="' + esc(it.url) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '</div></div>';
+    }).join("");
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📢 แจ้งเตือนหน้าเว็บ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📢 แจ้งเตือนหน้าเว็บ (จาก Admin API)</h3><div class="meta">ข้อความแจ้งเตือน/ประกาศที่แสดงบนหน้าสมาชิก (แถบแบนเนอร์)</div></div><button class="btn btn-ghost btn-small" data-wa-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-wa-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานแจ้งเตือนหน้าเว็บ (ปิด = ซ่อนทั้งหมด)</label></div>'
+      + itemsHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-wa-add ' + (state.busy?"disabled":"") + '>+ เพิ่มข้อความ</button><button class="btn btn-green" data-wa-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-web-alert" || location.hash.indexOf("settings-web-alert") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("webalert-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "webalert-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-wa-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-wa-add]")){ addItem(); return; }
+    if (t.closest && t.closest("[data-wa-save]")){ save(); return; }
+    var dl = t.closest && t.closest("[data-wa-del]");
+    if (dl){ delItem(Number(dl.getAttribute("data-wa-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="settings-web-alert"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-wa-i]");
+    if (f){ var p = f.getAttribute("data-wa-i").split(":"); var idx = Number(p[0]); if (state.items[idx]){ state.items[idx][p[1]] = f.value; } }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-wa-enabled]")){ state.enabled = t.checked; return; }
+    var f = t.closest && t.closest("[data-wa-i]");
+    if (f){ var p = f.getAttribute("data-wa-i").split(":"); var idx = Number(p[0]); if (state.items[idx]){ state.items[idx][p[1]] = (f.type === "checkbox") ? f.checked : f.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3100);
+})();

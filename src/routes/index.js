@@ -48,6 +48,7 @@ router.post("/webhooks/omise/:siteCode", asyncHandler(omiseDepositController.web
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));
+router.get("/site/web-alerts", asyncHandler(siteController.webAlerts));
 router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));
 router.get("/site/profile-gates", asyncHandler(siteController.profileGates));
 router.get("/site/deposit-config", asyncHandler(siteController.depositConfig));
