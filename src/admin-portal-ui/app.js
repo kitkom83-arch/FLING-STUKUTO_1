@@ -14853,3 +14853,152 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
+
+/* =====================================================================
+ * wireRealCreditManagement()
+ * Real "จัดการเครดิต" (ledger-credit-management). Search a member, see their
+ * current balance + points, then add/remove credit and add/remove points for
+ * real. Uses GET /admin/members?search=, POST /admin/members/:id/credit/add|
+ * remove, POST /admin/members/:id/points/add|remove. Panel #creditmgmt-panel.
+ * ===================================================================== */
+(function wireRealCreditManagement(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function balOf(u){ return (u && u.walletAccount && u.walletAccount.balance != null) ? u.walletAccount.balance : "0.00"; }
+
+  var state = { loaded:true, busy:false, message:"", search:"", results:null, selected:null, creditAmt:"", creditNote:"", pointAmt:"", pointReason:"" };
+
+  async function doSearch(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    if (!String(state.search||"").trim()){ state.message = "กรุณากรอกยูส/เบอร์เพื่อค้นหา"; render(); return; }
+    state.busy = true; state.message = "กำลังค้นหา..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members?search=" + encodeURIComponent(state.search) + "&limit=20", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.results = Array.isArray(d) ? d : (d.rows || d.items || []);
+      state.message = state.results.length ? "" : "ไม่พบสมาชิก";
+    }catch(e){ state.message = "ค้นหาไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function reloadSelected(){
+    if (!state.selected) return;
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id), { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (res.ok){ state.selected = unwrap(json); }
+    }catch(_e){}
+  }
+
+  async function doCredit(sign){
+    if (!token() || state.busy || !state.selected) return;
+    var amt = Number(state.creditAmt);
+    if (!isFinite(amt) || amt <= 0){ state.message = "กรุณากรอกจำนวนเครดิต (มากกว่า 0)"; render(); return; }
+    var action = sign > 0 ? "add" : "remove";
+    if (typeof window !== "undefined" && window.confirm && !window.confirm((sign>0?"เพิ่ม":"ลบ") + "เครดิต " + amt + " ให้ " + nameOf(state.selected) + "?")) return;
+    state.busy = true; state.message = "กำลังทำรายการ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id) + "/credit/" + action, { method:"POST", headers: headers(), body: JSON.stringify({ amount: String(amt), note: state.creditNote || ("admin " + action + " credit") }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.creditAmt = ""; state.creditNote = ""; state.message = "ทำรายการเครดิตสำเร็จ ✓"; await reloadSelected();
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function doPoints(sign){
+    if (!token() || state.busy || !state.selected) return;
+    var amt = Number(state.pointAmt);
+    if (!isFinite(amt) || amt <= 0){ state.message = "กรุณากรอกจำนวนแต้ม (มากกว่า 0)"; render(); return; }
+    if (!String(state.pointReason||"").trim()){ state.message = "กรุณากรอกเหตุผล (สำหรับแต้ม)"; render(); return; }
+    var action = sign > 0 ? "add" : "remove";
+    if (typeof window !== "undefined" && window.confirm && !window.confirm((sign>0?"เพิ่ม":"ลบ") + "แต้ม " + amt + " ให้ " + nameOf(state.selected) + "?")) return;
+    state.busy = true; state.message = "กำลังทำรายการ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id) + "/points/" + action, { method:"POST", headers: headers(), body: JSON.stringify({ amount: String(amt), reason: state.pointReason }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.pointAmt = ""; state.pointReason = ""; state.message = "ทำรายการแต้มสำเร็จ ✓"; await reloadSelected();
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function resultsHtml(){
+    var rows = state.results || [];
+    if (!rows.length) return "";
+    return '<div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ยูสเซอร์','เบอร์','เครดิต','แต้ม','เลือก'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + rows.map(function(r){
+        return '<tr><td style="padding:6px">' + esc(r.username||"-") + '</td><td style="padding:6px">' + esc(r.phone||"-") + '</td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td><td style="padding:6px;text-align:right">' + intf(r.points||0) + '</td>'
+          + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-cm-select="' + esc(r.id) + '">เลือก</button></td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+
+  function selectedHtml(){
+    var m = state.selected; if (!m) return "";
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px"><div><strong style="font-size:16px">' + esc(nameOf(m)) + '</strong> <span style="color:#8a94a6">' + esc(m.phone||"") + '</span></div>'
+      + '<div style="display:flex;gap:16px"><div>เครดิต: <strong style="color:#4ade80">' + money(balOf(m)) + '</strong></div><div>แต้ม: <strong style="color:#60a5fa">' + intf(m.points||0) + '</strong></div></div></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
+      // credit block
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:12px"><h5 style="margin:0 0 8px">💰 เครดิต</h5>'
+      + '<input class="search-input" style="width:100%;margin-bottom:6px" type="number" step="0.01" min="0" data-cm-f="creditAmt" value="' + esc(state.creditAmt) + '" placeholder="จำนวนเครดิต" ' + (state.busy?"disabled":"") + ' />'
+      + '<input class="search-input" style="width:100%;margin-bottom:8px" data-cm-f="creditNote" value="' + esc(state.creditNote) + '" placeholder="หมายเหตุ (ถ้ามี)" ' + (state.busy?"disabled":"") + ' />'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-green btn-small" data-cm-credit-add ' + (state.busy?"disabled":"") + '>➕ เพิ่ม</button><button class="btn btn-danger btn-small" data-cm-credit-remove ' + (state.busy?"disabled":"") + '>➖ ลบ</button></div></div>'
+      // points block
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:12px"><h5 style="margin:0 0 8px">⭐ แต้ม</h5>'
+      + '<input class="search-input" style="width:100%;margin-bottom:6px" type="number" step="1" min="0" data-cm-f="pointAmt" value="' + esc(state.pointAmt) + '" placeholder="จำนวนแต้ม" ' + (state.busy?"disabled":"") + ' />'
+      + '<input class="search-input" style="width:100%;margin-bottom:8px" data-cm-f="pointReason" value="' + esc(state.pointReason) + '" placeholder="เหตุผล *" ' + (state.busy?"disabled":"") + ' />'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-green btn-small" data-cm-point-add ' + (state.busy?"disabled":"") + '>➕ เพิ่ม</button><button class="btn btn-danger btn-small" data-cm-point-remove ' + (state.busy?"disabled":"") + '>➖ ลบ</button></div></div>'
+      + '</div>'
+      + '<div style="margin-top:10px"><button class="btn btn-ghost btn-small" data-cm-clear>ปิด/เลือกคนใหม่</button></div>'
+      + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>💳 จัดการเครดิต/แต้ม (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>💳 จัดการเครดิต/แต้ม (จาก Admin API)</h3><div class="meta">ค้นหาสมาชิก → เพิ่ม/ลบ เครดิตหรือแต้ม (มีผลจริงต่อกระเป๋าเงิน)</div></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:flex;gap:8px;margin-bottom:12px"><input class="search-input" style="flex:1" data-cm-f="search" value="' + esc(state.search) + '" placeholder="ค้นหา ยูสเซอร์ / เบอร์โทร" ' + (state.busy?"disabled":"") + ' /><button class="btn btn-blue" data-cm-search ' + (state.busy?"disabled":"") + '>🔍 ค้นหา</button></div>'
+      + (state.selected ? selectedHtml() : resultsHtml())
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "ledger-credit-management" || location.hash.indexOf("ledger-credit-management") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("creditmgmt-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "creditmgmt-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  function ensureLoaded(){ render(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-cm-search]")){ doSearch(); return; }
+    var sel = t.closest && t.closest("[data-cm-select]");
+    if (sel){ var id = sel.getAttribute("data-cm-select"); state.selected = (state.results||[]).filter(function(r){ return r.id === id; })[0] || null; state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-cm-clear]")){ state.selected = null; state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-cm-credit-add]")){ doCredit(1); return; }
+    if (t.closest && t.closest("[data-cm-credit-remove]")){ doCredit(-1); return; }
+    if (t.closest && t.closest("[data-cm-point-add]")){ doPoints(1); return; }
+    if (t.closest && t.closest("[data-cm-point-remove]")){ doPoints(-1); return; }
+    var nav = t.closest && t.closest('[data-page="ledger-credit-management"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-cm-f]");
+    if (f){ state[f.getAttribute("data-cm-f")] = f.value; }
+  });
+  document.addEventListener("keydown", function(event){
+    if (event.key === "Enter"){ var f = event.target.closest && event.target.closest('[data-cm-f="search"]'); if (f){ doSearch(); } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3000);
+})();
