@@ -17468,9 +17468,9 @@ function requireAdminLogin(){
   function bankLine(b){ if (!b) return "-"; return ((b.bankCode || b.bankName || "") + " " + (b.accountNumber || "") + (b.accountName ? (" (" + b.accountName + ")") : "")).trim() || "-"; }
 
   function statCard(icon, label, value, tone){
-    return '<article class="panel" style="padding:14px;border-radius:16px;background:' + (tone || "rgba(255,255,255,.03)") + ';border:1px solid rgba(255,255,255,.06)">'
-      + '<div style="display:flex;align-items:center;gap:8px;color:#8a94a6;font-size:12px"><span style="font-weight:700">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
-      + '<div style="font-size:20px;font-weight:700;color:#e8eef6;margin-top:6px">' + value + '</div></article>';
+    return '<article class="panel" style="padding:14px;border-radius:16px;background:' + (tone || "#f5f8fc") + ';border:1px solid #d8e2f0">'
+      + '<div style="display:flex;align-items:center;gap:8px;color:#52607a;font-size:13px;font-weight:600"><span style="font-weight:800">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
+      + '<div style="font-size:22px;font-weight:800;color:#12203a;margin-top:6px">' + value + '</div></article>';
   }
 
   function profileCard(m){
@@ -17488,13 +17488,13 @@ function requireAdminLogin(){
       ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
       ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
     ];
-    if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#fbbf24">' + esc(meta.blockReason) + '</span>']);
+    if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#c2410c;font-weight:700">' + esc(meta.blockReason) + '</span>']);
     var isBlocked = m && m.status === "blocked";
     return '<aside class="panel panel-body" style="align-self:start">'
       + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">'
       + '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#1b4d9b,#163e7d);display:grid;place-items:center;color:#fff;font-weight:700">' + esc(String(nameOf(m)).slice(0,2).toUpperCase()) + '</div>'
-      + '<div><strong style="color:#e8eef6;font-size:16px">' + esc(nameOf(m)) + '</strong><div style="color:#8a94a6;font-size:12px">' + esc((m && m.username) || "") + '</div></div></div>'
-      + '<div style="display:grid;gap:8px;font-size:13px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#8a94a6">' + r[0] + '</span><span style="color:#e8eef6;text-align:right">' + r[1] + '</span></div>'; }).join("") + '</div>'
+      + '<div><strong style="color:#12203a;font-size:17px">' + esc(nameOf(m)) + '</strong><div style="color:#52607a;font-size:12px;font-weight:600">' + esc((m && m.username) || "") + '</div></div></div>'
+      + '<div style="display:grid;gap:9px;font-size:14px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#52607a;font-weight:600">' + r[0] + '</span><span style="color:#12203a;text-align:right;font-weight:700">' + r[1] + '</span></div>'; }).join("") + '</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">'
       + '<button class="btn btn-blue btn-small" data-md-credit="add">+ เครดิต</button>'
       + '<button class="btn btn-ghost btn-small" data-md-credit="remove">- เครดิต</button>'
@@ -17524,8 +17524,8 @@ function requireAdminLogin(){
     return tableWrap(["เวลา","ประเภท","รายละเอียด","จำนวน"], body);
   }
   function tableWrap(cols, body){
-    return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + cols.map(function(h){ return '<th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.08);color:#8a94a6">' + esc(h) + '</th>'; }).join("")
+    return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:14px;color:#12203a"><thead><tr>'
+      + cols.map(function(h){ return '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a;font-weight:700">' + esc(h) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
