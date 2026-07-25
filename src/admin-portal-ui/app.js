@@ -9614,6 +9614,12 @@ function requireAdminLogin(){
       event.stopImmediatePropagation();
       const [setName,indexText]=safeText(detail.dataset.realDetail,'').split(':');
       const row=raDataSet(setName)[safeNumber(indexText)]||{};
+      // For a member row, open the pretty member-detail hub (profile + stats +
+      // history + reason-gated actions) instead of the raw-JSON modal.
+      if(setName==='members'&&typeof window!=='undefined'&&typeof window.pg77OpenMemberDetail==='function'){
+        const memberId=row&&(row.id||row.userId||row.userIdRaw);
+        if(memberId){window.pg77OpenMemberDetail(memberId);return;}
+      }
       raSetModal('detail',{title:setName==='logs'?'Admin log detail':'Row detail',kind:setName==='logs'?'log':'row',row});
       return;
     }
@@ -17493,6 +17499,9 @@ function requireAdminLogin(){
     if (!state.loaded && token() && !state.busy) load(id);
   }
   function close(){ state.id = null; render(); }
+  // Exposed so the real members table's Detail handler can open this hub instead
+  // of the raw-JSON modal (see renderRealMembersPage data-real-detail handler).
+  window.pg77OpenMemberDetail = open;
 
   // ---- actions (all reason-gated) ----
   async function creditAction(mode){
@@ -17542,37 +17551,19 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (!t || !t.closest) return;
-
-    // Intercept the real members table "Detail" button (data-real-detail=
-    // "members:<index>") BEFORE the raw-JSON modal handler runs, and open our
-    // pretty hub instead. Other data-real-detail sets (deposits/logs/…) are left
-    // alone.
-    var rd = t.closest('[data-real-detail]');
-    if (rd && !document.getElementById("member-detail-real")) {
-      var parts = String(rd.getAttribute("data-real-detail") || "").split(":");
-      if (parts[0] === "members") {
-        var row = memberRowByIndex(parts[1]);
-        var id = idOfRow(row);
-        if (id) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          open(id);
-          return;
-        }
-      }
-    }
-
-    // When the hub is open, handle its own controls.
-    if (document.getElementById("member-detail-real")) {
-      var tab = t.closest("[data-md-tab]");
-      if (tab){ event.preventDefault(); event.stopImmediatePropagation(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
-      if (t.closest("[data-md-refresh]")){ event.preventDefault(); event.stopImmediatePropagation(); state.loaded = false; load(state.id); return; }
-      if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
-      var cr = t.closest("[data-md-credit]");
-      if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
-      var stt = t.closest("[data-md-status]");
-      if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
-      if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
-    }
+    // Only handle our own hub controls (the hub is opened via
+    // window.pg77OpenMemberDetail, called from the members table Detail handler).
+    if (!document.getElementById("member-detail-real")) return;
+    // Click on the dimmed backdrop (outside the inner card) closes the hub.
+    if (t.id === "member-detail-real"){ event.preventDefault(); close(); return; }
+    var tab = t.closest("[data-md-tab]");
+    if (tab){ event.preventDefault(); event.stopImmediatePropagation(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
+    if (t.closest("[data-md-refresh]")){ event.preventDefault(); event.stopImmediatePropagation(); state.loaded = false; load(state.id); return; }
+    if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
+    var cr = t.closest("[data-md-credit]");
+    if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
+    var stt = t.closest("[data-md-status]");
+    if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
+    if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
   }, true);
 })();
