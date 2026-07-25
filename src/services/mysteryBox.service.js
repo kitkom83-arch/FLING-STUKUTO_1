@@ -9,8 +9,10 @@ const { createWalletMovement } = require("./wallet.service");
 // prizes pay to the wallet; diamond/point prizes go to user.points.
 
 async function listBoxes(siteId, { includeInactive = false } = {}) {
+  // Admin (includeInactive) sees active+inactive but NOT archived (deleted) boxes.
+  const statusWhere = includeInactive ? { status: { not: "archived" } } : { status: "active" };
   return prisma.mysteryBox.findMany({
-    where: { siteId, ...(includeInactive ? {} : { status: "active" }) },
+    where: { siteId, ...statusWhere },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
 }
@@ -170,4 +172,22 @@ async function listOpens(siteId, { limit = 100 } = {}) {
   };
 }
 
-module.exports = { listBoxes, open, createBox, updateBox, listOpens };
+// Admin delete: hard-delete when the box has no open history; else archive it
+// (status "archived") so past open logs remain intact.
+async function deleteBox(siteId, id) {
+  const existing = await prisma.mysteryBox.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("ไม่พบกล่องสุ่ม");
+    error.statusCode = 404;
+    throw error;
+  }
+  const used = await prisma.boxOpenLog.count({ where: { boxId: id } });
+  if (used > 0) {
+    await prisma.mysteryBox.update({ where: { id }, data: { status: "archived" } });
+    return { deleted: false, archived: true, reason: "มีประวัติการเปิดแล้ว จึงเก็บเป็นประวัติ" };
+  }
+  await prisma.mysteryBox.delete({ where: { id } });
+  return { deleted: true, archived: false };
+}
+
+module.exports = { listBoxes, open, createBox, updateBox, listOpens, deleteBox };

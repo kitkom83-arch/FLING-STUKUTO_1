@@ -43,7 +43,7 @@ async function listPromotions(siteId) {
 
 async function listAdminPromotionConfigs(siteId) {
   return prisma.promotion.findMany({
-    where: { siteId },
+    where: { siteId, status: { not: "archived" } },
     select: {
       id: true,
       title: true,
@@ -224,6 +224,26 @@ async function setPromotionStatus(siteId, id, status) {
   return prisma.promotion.update({ where: { id }, data: { status }, select: PROMOTION_SELECT });
 }
 
+// Admin delete: hard-delete when the promotion has no claims; else archive it
+// (status "archived") so claim history stays intact. Archived promotions are
+// excluded from the public + admin active lists.
+async function deletePromotion(siteId, id) {
+  const existing = await prisma.promotion.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("Promotion not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  let claims = 0;
+  try { claims = await prisma.promotionClaim.count({ where: { promotionId: id } }); } catch (_e) { claims = 0; }
+  if (claims > 0) {
+    await prisma.promotion.update({ where: { id }, data: { status: "archived" } });
+    return { deleted: false, archived: true, reason: "มีประวัติการรับโปรแล้ว จึงเก็บเป็นประวัติ" };
+  }
+  await prisma.promotion.delete({ where: { id } });
+  return { deleted: true, archived: false };
+}
+
 /**
  * Calculate the bonus for a deposit-linked promotion using the REAL deposit
  * amount (not minDeposit). Percent → amount × value / 100, fixed → value.
@@ -345,4 +365,5 @@ module.exports = {
   getPromotion,
   updatePromotion,
   setPromotionStatus,
+  deletePromotion,
 };

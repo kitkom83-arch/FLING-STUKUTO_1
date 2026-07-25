@@ -121,6 +121,18 @@ function createCodeCenterPrismaStore(prisma) {
       return { campaigns };
     },
 
+    async deleteCampaign({ siteId, campaignId }) {
+      const campaign = await prisma.codeCampaign.findFirst({ where: { siteId, id: campaignId } });
+      if (!campaign) throw codeCenterService.error("Campaign not found", 404);
+      // Remove redeem logs + codes + campaign atomically (no cascade in schema).
+      await prisma.$transaction(async (tx) => {
+        await tx.codeRedeemLog.deleteMany({ where: { campaignId } });
+        await tx.codeCenterCode.deleteMany({ where: { campaignId } });
+        await tx.codeCampaign.delete({ where: { id: campaignId } });
+      });
+      return { deleted: true };
+    },
+
     async generateCodes({ siteId, campaignId, admin = null, body = {} }) {
       const campaign = await prisma.codeCampaign.findFirst({ where: { siteId, id: campaignId } });
       if (!campaign) throw codeCenterService.error("Campaign not found", 404);

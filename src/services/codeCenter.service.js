@@ -153,6 +153,16 @@ function createMemoryStore() {
       };
     },
 
+    async deleteCampaign({ siteId, campaignId }) {
+      const idx = campaigns.findIndex((row) => row.siteId === siteId && row.id === campaignId);
+      if (idx < 0) throw error("Campaign not found", 404);
+      // Remove the campaign and its codes/redeem logs from memory.
+      campaigns.splice(idx, 1);
+      for (let i = codes.length - 1; i >= 0; i -= 1) { if (codes[i].campaignId === campaignId) codes.splice(i, 1); }
+      for (let i = redeemLogs.length - 1; i >= 0; i -= 1) { if (redeemLogs[i].campaignId === campaignId) redeemLogs.splice(i, 1); }
+      return { deleted: true };
+    },
+
     async generateCodes({ siteId, campaignId, admin = null, body = {} }) {
       const campaign = campaigns.find((row) => row.siteId === siteId && row.id === campaignId);
       if (!campaign) throw error("Campaign not found", 404);
@@ -256,6 +266,13 @@ async function listCampaigns(input) {
   return store.listCampaigns(input);
 }
 
+async function deleteCampaign(input) {
+  if (typeof store.deleteCampaign !== "function") {
+    throw error("Delete not supported by current store", 400);
+  }
+  return store.deleteCampaign(input);
+}
+
 async function generateCodes(input) {
   return store.generateCodes(input);
 }
@@ -280,6 +297,7 @@ function resetForSmoke() {
 module.exports = {
   createCampaign,
   listCampaigns,
+  deleteCampaign,
   generateCodes,
   redeemCode,
   listRedeemLogs,

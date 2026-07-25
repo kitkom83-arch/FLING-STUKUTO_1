@@ -56,4 +56,10 @@ async function adminOpens(req, res) {
   return success(res, await boxService.listOpens(req.siteId, { limit: req.query.limit }));
 }
 
-module.exports = { list, open, adminList, adminCreate, adminUpdate, adminOpens };
+async function adminDelete(req, res) {
+  const result = await boxService.deleteBox(req.siteId, req.params.id);
+  await logAdminAction({ admin: req.admin, action: "box.delete", targetType: "mystery_box", targetId: req.params.id, req, siteId: req.siteId });
+  return success(res, result);
+}
+
+module.exports = { list, open, adminList, adminCreate, adminUpdate, adminOpens, adminDelete };

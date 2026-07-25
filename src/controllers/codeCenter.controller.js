@@ -40,6 +40,11 @@ async function adminRedeemLogs(req, res) {
   return success(res, await codeCenterService.listRedeemLogs({ siteId: req.siteId, query: req.query }));
 }
 
+async function adminDeleteCampaign(req, res) {
+  ensureRuntimeStores();
+  return success(res, await codeCenterService.deleteCampaign({ siteId: req.siteId, campaignId: req.params.id }));
+}
+
 async function redeem(req, res) {
   ensureRuntimeStores();
   return success(
@@ -69,6 +74,7 @@ module.exports = {
   adminCreateCampaign,
   adminGenerateCodes,
   adminRedeemLogs,
+  adminDeleteCampaign,
   redeem,
   myRedeemLogs,
 };

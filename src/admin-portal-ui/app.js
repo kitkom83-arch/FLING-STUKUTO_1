@@ -11543,6 +11543,20 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
+  async function deleteRow(id){
+    if (state.busy) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบโปรโมชั่นนี้? (ถ้ามีคนรับโปรแล้วจะเก็บเป็นประวัติ)")) return;
+    state.busy = true; render();
+    try {
+      var res = await fetch("/admin/promotions/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) || {};
+      state.msg = d.archived ? "เก็บเป็นประวัติแล้ว (มีคนรับโปรแล้ว)" : "ลบโปรโมชั่นแล้ว";
+    } catch (err) { state.msg = "ลบไม่สำเร็จ: " + String(err && err.message || err); }
+    state.busy = false; await refresh();
+  }
+
   function inp(label, key, type){
     var f = state.editing;
     return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
@@ -11639,7 +11653,8 @@ function requireAdminLogin(){
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.turnoverMultiplier || "0") + 'x</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-promo-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
-          + '<button data-promo-toggle="' + esc(r.id) + '" data-promo-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '<button data-promo-toggle="' + esc(r.id) + '" data-promo-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px;margin-right:4px">' + (on?"ปิด":"เปิด") + '</button>'
+          + '<button data-promo-del="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #b3261e;background:transparent;color:#ff6b6b;cursor:pointer;font-size:12px">ลบ</button></td>'
           + '</tr>';
       }).join("")
       + '</tbody></table>';
@@ -11687,6 +11702,8 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-promo-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-promo-toggle"), tg.getAttribute("data-promo-cur")); return; }
+    var pdl = t.closest && t.closest("[data-promo-del]");
+    if (pdl){ deleteRow(pdl.getAttribute("data-promo-del")); return; }
     var nav = t.closest && t.closest('[data-page="settings-promo"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
@@ -11755,6 +11772,20 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
+  async function deleteRow(id){
+    if (state.busy) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบสินค้านี้? (ถ้ามีประวัติการแลกจะถูกเก็บเป็นประวัติแทน)")) return;
+    state.busy = true; render();
+    try {
+      var res = await fetch("/admin/shop/items/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) || {};
+      state.msg = d.archived ? "เก็บเป็นประวัติแล้ว (มีการแลกไปแล้ว)" : "ลบสินค้าแล้ว";
+    } catch (err) { state.msg = "ลบไม่สำเร็จ: " + String(err && err.message || err); }
+    state.busy = false; await refresh();
+  }
+
   function inp(label, key, type){
     var f = state.editing;
     return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
@@ -11798,7 +11829,8 @@ function requireAdminLogin(){
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.stock == null || Number(r.stock) < 0 ? "ไม่จำกัด" : esc(r.stock)) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-shop-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
-          + '<button data-shop-toggle="' + esc(r.id) + '" data-shop-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '<button data-shop-toggle="' + esc(r.id) + '" data-shop-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px;margin-right:4px">' + (on?"ปิด":"เปิด") + '</button>'
+          + '<button data-shop-del="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #b3261e;background:transparent;color:#ff6b6b;cursor:pointer;font-size:12px">ลบ</button></td>'
           + '</tr>';
       }).join("")
       + '</tbody></table>';
@@ -11845,6 +11877,8 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-shop-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-shop-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-shop-toggle"), tg.getAttribute("data-shop-cur")); return; }
+    var dl = t.closest && t.closest("[data-shop-del]");
+    if (dl){ deleteRow(dl.getAttribute("data-shop-del")); return; }
     var nav = t.closest && t.closest('[data-page="service-shop"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
@@ -11908,6 +11942,20 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
+  async function deleteRow(id){
+    if (state.busy) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบกล่องสุ่มนี้? (ถ้ามีประวัติการเปิดจะถูกเก็บเป็นประวัติ)")) return;
+    state.busy = true; render();
+    try {
+      var res = await fetch("/admin/mystery-boxes/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) || {};
+      state.msg = d.archived ? "เก็บเป็นประวัติแล้ว (มีการเปิดไปแล้ว)" : "ลบกล่องสุ่มแล้ว";
+    } catch (err) { state.msg = "ลบไม่สำเร็จ: " + String(err && err.message || err); }
+    state.busy = false; await refresh();
+  }
+
   function prizeRowsHtml(){
     var f = state.editing;
     return f.prizes.map(function(p, i){
@@ -11955,7 +12003,8 @@ function requireAdminLogin(){
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + prizeCount + ' รางวัล</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-box-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
-          + '<button data-box-toggle="' + esc(r.id) + '" data-box-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px">' + (on?"ปิด":"เปิด") + '</button></td>'
+          + '<button data-box-toggle="' + esc(r.id) + '" data-box-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px;margin-right:4px">' + (on?"ปิด":"เปิด") + '</button>'
+          + '<button data-box-del="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #b3261e;background:transparent;color:#ff6b6b;cursor:pointer;font-size:12px">ลบ</button></td>'
           + '</tr>';
       }).join("")
       + '</tbody></table>';
@@ -12008,6 +12057,8 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-box-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-box-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-box-toggle"), tg.getAttribute("data-box-cur")); return; }
+    var bdl = t.closest && t.closest("[data-box-del]");
+    if (bdl){ deleteRow(bdl.getAttribute("data-box-del")); return; }
     var nav = t.closest && t.closest('[data-page="service-lootbox"]');
     if (nav) setTimeout(ensureLoaded, 500);
   });
@@ -12661,6 +12712,20 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
+  async function deleteReward(rewardId){
+    if (!token() || state.busy || !rewardId) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบรางวัลนี้ออกจากกงล้อ? (ถ้าเคยมีคนหมุนได้จะเก็บเป็นประวัติ)")) return;
+    state.busy = true; state.message = "กำลังลบรางวัล..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/wheel/rewards/" + encodeURIComponent(rewardId), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) || {};
+      state.message = d.archived ? "เก็บเป็นประวัติแล้ว (มีคนหมุนได้แล้ว)" : "ลบรางวัลแล้ว"; await load(); return;
+    }catch(e){ state.message = "ลบรางวัลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   async function createReward(){
     if (!token() || state.busy || !state.newReward) return;
     state.busy = true; state.message = "กำลังเพิ่มรางวัล..."; render();
@@ -12715,7 +12780,7 @@ function requireAdminLogin(){
       + '<td style="padding:6px">' + inp(rw.stockLimit, 'data-wheel-r="' + i + ':stockLimit"', "number") + '<small style="color:#8a94a6">ใช้ ' + (rw.stockUsed||0) + '</small></td>'
       + '<td style="padding:6px"><input type="color" value="' + esc(rw.segmentColor) + '" data-wheel-r="' + i + ':segmentColor" ' + (state.busy?"disabled":"") + ' style="width:40px;height:28px;border:none;background:none" /></td>'
       + '<td style="padding:6px">' + sel(rw.status, REWARD_STATUS, 'data-wheel-r="' + i + ':status"') + '</td>'
-      + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-wheel-save-reward="' + i + '" ' + (state.busy?"disabled":"") + '>บันทึก</button></td>'
+      + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-blue btn-small" data-wheel-save-reward="' + i + '" ' + (state.busy?"disabled":"") + ' style="margin-right:4px">บันทึก</button><button class="btn btn-small" data-wheel-del-reward="' + esc(rw.id) + '" ' + (state.busy?"disabled":"") + ' style="border:1px solid #b3261e;background:transparent;color:#ff6b6b">ลบ</button></td>'
       + '</tr>';
   }
 
@@ -12783,6 +12848,8 @@ function requireAdminLogin(){
     if (tg){ var f = tg.getAttribute("data-wheel-toggle"); state.campaign[f] = !state.campaign[f]; render(); return; }
     var sr = t.closest && t.closest("[data-wheel-save-reward]");
     if (sr){ saveReward(state.rewards[Number(sr.getAttribute("data-wheel-save-reward"))]); return; }
+    var dr = t.closest && t.closest("[data-wheel-del-reward]");
+    if (dr){ deleteReward(dr.getAttribute("data-wheel-del-reward")); return; }
     if (t.closest && t.closest("[data-wheel-new-reward]")){ state.newReward = { label:"", rewardType:"credit", rewardValue:"0", displayValue:"", probabilityWeight:"1", segmentColor:"#8b5cf6" }; render(); return; }
     if (t.closest && t.closest("[data-wheel-cancel-reward]")){ state.newReward = null; render(); return; }
     if (t.closest && t.closest("[data-wheel-create-reward]")){ createReward(); return; }
@@ -13817,6 +13884,19 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
+  async function deleteCampaign(campaignId){
+    if (!token() || state.busy) return;
+    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบคูปองนี้? โค้ดทั้งหมดในคูปองจะถูกลบด้วย")) return;
+    state.busy = true; state.msg = "กำลังลบ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/code-center/campaigns/" + encodeURIComponent(campaignId), { method:"DELETE", headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.msg = "ลบคูปองแล้ว"; await load(); return;
+    }catch(e){ state.msg = "ลบไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   function inp(value, key, type){ return '<input class="search-input" style="max-width:150px" type="' + (type||"text") + '" data-cp-f="' + key + '" value="' + esc(value) + '" ' + (state.busy?"disabled":"") + ' />'; }
   function sel(value, opts, key){
     return '<select class="select" data-cp-f="' + key + '" ' + (state.busy?"disabled":"") + '>'
@@ -13854,7 +13934,7 @@ function requireAdminLogin(){
         + '<td style="padding:6px">' + (c.status === "active" ? '<span style="color:#4ade80">เปิด</span>' : '<span style="color:#aab">' + esc(c.status) + '</span>') + '</td>'
         + '<td style="padding:6px;text-align:center">' + (c.codeCount||0) + '</td>'
         + '<td style="padding:6px;text-align:center">' + (c.redeemedCount||0) + '</td>'
-        + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-cp-gen="' + esc(c.id) + '">＋ สร้างโค้ด</button></td>'
+        + '<td style="padding:6px"><button class="btn btn-blue btn-small" data-cp-gen="' + esc(c.id) + '" style="margin-right:4px">＋ สร้างโค้ด</button><button class="btn btn-small" data-cp-del="' + esc(c.id) + '" style="border:1px solid #b3261e;background:transparent;color:#ff6b6b">ลบ</button></td>'
         + '</tr>';
     }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีคูปอง</td></tr>';
     return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
@@ -13920,6 +14000,8 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cp-clearcodes]")){ state.generated = null; render(); return; }
     var g = t.closest && t.closest("[data-cp-gen]");
     if (g){ generate(g.getAttribute("data-cp-gen")); return; }
+    var cdl = t.closest && t.closest("[data-cp-del]");
+    if (cdl){ deleteCampaign(cdl.getAttribute("data-cp-del")); return; }
     var nav = t.closest && t.closest('[data-page="service-coupon"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });

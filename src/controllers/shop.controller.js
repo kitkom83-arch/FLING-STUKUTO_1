@@ -53,4 +53,10 @@ async function adminRedemptions(req, res) {
   return success(res, await shopService.listRedemptions(req.siteId, { limit: req.query.limit }));
 }
 
-module.exports = { list, redeem, adminList, adminCreate, adminUpdate, adminRedemptions };
+async function adminDelete(req, res) {
+  const result = await shopService.deleteItem(req.siteId, req.params.id);
+  await logAdminAction({ admin: req.admin, action: "shop.item.delete", targetType: "shop_item", targetId: req.params.id, req, siteId: req.siteId });
+  return success(res, result);
+}
+
+module.exports = { list, redeem, adminList, adminCreate, adminUpdate, adminRedemptions, adminDelete };

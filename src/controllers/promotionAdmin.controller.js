@@ -90,4 +90,21 @@ async function setStatus(req, res) {
   return success(res, promotion);
 }
 
-module.exports = { list, create, update, setStatus };
+async function remove(req, res) {
+  const before = await promotionService.getPromotion(req.siteId, req.params.id);
+  if (!before) return fail(res, "Promotion not found", 404);
+  const result = await promotionService.deletePromotion(req.siteId, req.params.id);
+  await logAdminAction({
+    admin: req.admin,
+    action: "promotion.delete",
+    targetType: "promotion",
+    targetId: req.params.id,
+    before: { title: before.title, status: before.status },
+    after: result,
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, result);
+}
+
+module.exports = { list, create, update, setStatus, remove };

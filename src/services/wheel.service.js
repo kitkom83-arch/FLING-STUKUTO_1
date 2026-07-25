@@ -926,6 +926,34 @@ async function updateReward({ siteId, siteCode, admin, rewardId, body, req }) {
   });
 }
 
+// Admin delete a wheel reward: hard-delete when it was never won (no spins);
+// else archive (status "archived") so spin history stays intact.
+async function deleteReward({ siteId, siteCode, admin, rewardId, req }) {
+  assertWheelSafeRuntime();
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.wheelReward.findFirst({ where: { id: rewardId, campaign: { siteId } } });
+    if (!before) {
+      const error = new Error("Wheel reward not found");
+      error.statusCode = 404;
+      throw error;
+    }
+    const spins = await tx.wheelSpin.count({ where: { rewardId } });
+    let result;
+    if (spins > 0) {
+      await tx.wheelReward.update({ where: { id: rewardId }, data: { status: "archived" } });
+      result = { deleted: false, archived: true, reason: "มีประวัติการหมุนแล้ว จึงเก็บเป็นประวัติ" };
+    } else {
+      await tx.wheelReward.delete({ where: { id: rewardId } });
+      result = { deleted: true, archived: false };
+    }
+    await logAdminAction({
+      tx, admin, action: "wheel.reward.delete", targetType: "wheel_reward", targetId: rewardId,
+      before: adminReward(before), metadata: { archived: result.archived, siteCode }, req, siteId,
+    });
+    return result;
+  });
+}
+
 async function listAdminSpins({ siteId, siteCode = null, query = {} }) {
   assertWheelSafeRuntime();
   const { skip, take } = pagination(query, { limit: 50, maxLimit: 100 });
@@ -1149,6 +1177,7 @@ module.exports = {
   updateCampaign,
   createReward,
   updateReward,
+  deleteReward,
   listAdminSpins,
   listAdminMemberRewards,
   updateMemberRewardStatus,

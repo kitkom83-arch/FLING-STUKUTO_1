@@ -8,8 +8,10 @@ const { createWalletMovement } = require("./wallet.service");
 // pay out to the wallet/points; item rewards are recorded as fulfilled.
 
 async function listItems(siteId, { includeInactive = false } = {}) {
+  // Admin (includeInactive) sees active+inactive but NOT archived (deleted) items.
+  const statusWhere = includeInactive ? { status: { not: "archived" } } : { status: "active" };
   return prisma.shopItem.findMany({
-    where: { siteId, ...(includeInactive ? {} : { status: "active" }) },
+    where: { siteId, ...statusWhere },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
 }
@@ -169,4 +171,23 @@ async function updateItem(siteId, id, data) {
   return prisma.shopItem.update({ where: { id }, data: patch });
 }
 
-module.exports = { listItems, redeem, createItem, updateItem, listRedemptions };
+// Admin delete: hard-delete when the item has no redemption history; otherwise
+// archive it (status "archived") so past redemption records stay intact. Either
+// way it disappears from the member shop + admin active list.
+async function deleteItem(siteId, id) {
+  const existing = await prisma.shopItem.findFirst({ where: { id, siteId } });
+  if (!existing) {
+    const error = new Error("ไม่พบสินค้า");
+    error.statusCode = 404;
+    throw error;
+  }
+  const used = await prisma.shopRedemption.count({ where: { shopItemId: id } });
+  if (used > 0) {
+    await prisma.shopItem.update({ where: { id }, data: { status: "archived" } });
+    return { deleted: false, archived: true, reason: "มีประวัติการแลกแล้ว จึงเก็บเป็นประวัติ (ปิดจากหน้าเว็บ)" };
+  }
+  await prisma.shopItem.delete({ where: { id } });
+  return { deleted: true, archived: false };
+}
+
+module.exports = { listItems, redeem, createItem, updateItem, listRedemptions, deleteItem };

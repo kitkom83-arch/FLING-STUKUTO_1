@@ -92,6 +92,19 @@ async function updateReward(req, res) {
   );
 }
 
+async function deleteReward(req, res) {
+  return success(
+    res,
+    await wheelService.deleteReward({
+      siteId: req.siteId,
+      siteCode: req.siteCode,
+      admin: req.admin,
+      rewardId: req.params.id,
+      req,
+    })
+  );
+}
+
 async function adminSpins(req, res) {
   return success(
     res,
@@ -137,6 +150,7 @@ module.exports = {
   updateCampaign,
   createReward,
   updateReward,
+  deleteReward,
   adminSpins,
   adminMemberRewards,
   updateMemberRewardStatus,

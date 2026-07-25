@@ -173,6 +173,7 @@ router.get("/wheel/config", protectedSite, canAny(["wheel.view", "wheel.campaign
 router.patch("/wheel/campaign", protectedSite, can("wheel.campaign.update"), asyncHandler(wheelController.updateCampaign));
 router.post("/wheel/rewards", protectedSite, canAny(["wheel.reward.create", "wheel.rewards.create"]), asyncHandler(wheelController.createReward));
 router.patch("/wheel/rewards/:id", protectedSite, canWheelRewardUpdate, asyncHandler(wheelController.updateReward));
+router.delete("/wheel/rewards/:id", protectedSite, canWheelRewardUpdate, asyncHandler(wheelController.deleteReward));
 router.get("/wheel/spins", protectedSite, canAny(["wheel.spin.view", "wheel.spins.view"]), asyncHandler(wheelController.adminSpins));
 router.get("/wheel/member-rewards", protectedSite, can("wheel.claims.view"), asyncHandler(wheelController.adminMemberRewards));
 router.patch(
@@ -245,6 +246,7 @@ router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotio
 router.post("/promotions", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.create));
 router.put("/promotions/:id", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.update));
 router.put("/promotions/:id/status", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.setStatus));
+router.delete("/promotions/:id", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminController.remove));
 // Activity config (check-in / free-credit / ranking) - admin managed, member reads.
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
@@ -290,10 +292,12 @@ router.post("/auth/providers/:provider/status", protectedSite, canAny(["settings
 router.get("/shop/items", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminList));
 router.post("/shop/items", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminCreate));
 router.put("/shop/items/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminUpdate));
+router.delete("/shop/items/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(shopController.adminDelete));
 // Mystery box admin CRUD
 router.get("/mystery-boxes", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(mysteryBoxController.adminList));
 router.post("/mystery-boxes", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminCreate));
 router.put("/mystery-boxes/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminUpdate));
+router.delete("/mystery-boxes/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminDelete));
 
 // Activity history views (read-only) + free-credit config.
 router.get("/shop/redemptions", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminRedemptions));
@@ -306,6 +310,7 @@ router.put("/free-credit/config", protectedSite, canAny(["settings.website.updat
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));
 router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminGenerateCodes));
+router.delete("/code-center/campaigns/:id", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminDeleteCampaign));
 router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminRedeemLogs));
 
 // Expenses (รายจ่าย). Finance/report roles may view + manage. Reuses the same
