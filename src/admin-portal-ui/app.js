@@ -17145,26 +17145,43 @@ function requireAdminLogin(){
   });
 
   // Re-apply the overlay whenever the settings-games page is (re)built. The app
-  // lazily creates appState.settingsGames on first getSettingsGamesState() call,
-  // so we poll briefly and apply once, then re-apply on hash changes.
-  var appliedOnce = false;
-  function tryApply(){
+  // lazily creates appState.settingsGames on first getSettingsGamesState() call.
+  // We must FORCE that state to exist before applying, otherwise the overlay is
+  // never replayed (the app only builds the state when the page is opened).
+  function onSettingsGamesPage(){
+    try {
+      if (typeof appState !== "undefined" && appState && String(appState.currentPage||"") === "settings-games") return true;
+    } catch (_e) {}
+    return (location.hash || "").indexOf("settings-games") >= 0;
+  }
+  // Re-apply is idempotent (overlay always wins over the freshly built default),
+  // so it is safe to run every time we (re)enter the page.
+  function tryApply(force){
     if (!hasState()) return;
-    if (!appState || !appState.settingsGames) return; // not created yet
-    if (appliedOnce) return;
+    if (!force && !onSettingsGamesPage()) return;
+    // Force-create the lazy state so apply() has something to write onto.
+    var st = getSettingsGamesState();
+    if (!st) return;
     apply();
-    appliedOnce = true;
     if (typeof renderPage === "function") { try { renderPage(); } catch (_e) {} }
   }
-  window.addEventListener("hashchange", function(){
-    // allow re-apply when navigating back into the page
-    if ((location.hash || "").indexOf("settings-games") >= 0) { appliedOnce = false; setTimeout(tryApply, 120); }
+  // Apply as soon as the user navigates to the settings-games menu item, BEFORE
+  // its first paint, so the restored values show immediately.
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (!t || !t.closest) return;
+    var nav = t.closest('[data-page="settings-games"]');
+    if (nav) { setTimeout(function(){ tryApply(true); }, 60); }
   });
+  window.addEventListener("hashchange", function(){
+    if (onSettingsGamesPage()) setTimeout(function(){ tryApply(true); }, 120);
+  });
+  // Boot poll: apply once the page is showing (covers deep-link / reload onto it).
   var tries = 0;
   var iv = setInterval(function(){
     tries++;
-    tryApply();
-    if (appliedOnce || tries > 40) clearInterval(iv);
+    if (onSettingsGamesPage()) tryApply(true);
+    if (tries > 60) clearInterval(iv);
   }, 250);
-  setTimeout(tryApply, 300);
+  setTimeout(function(){ tryApply(false); }, 300);
 })();
