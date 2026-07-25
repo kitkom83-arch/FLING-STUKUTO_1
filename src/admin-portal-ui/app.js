@@ -17310,6 +17310,99 @@ function requireAdminLogin(){
 })();
 
 /* ============================================================================
+ * window.pg77AskAmountReason(options) -> Promise<{amount:number, reason:string}|null>
+ * A single modal that collects BOTH an amount and a reason (e.g. +เครดิต: กรอก
+ * จำนวน + เหตุผล + ยืนยัน in ONE dialog). Resolves null on cancel. Both fields
+ * are required and validated inline.
+ * options: { title, message, amountLabel, amountPlaceholder, unit,
+ *            confirmLabel, confirmClass }
+ * ==========================================================================*/
+(function(){
+  "use strict";
+  if (window.pg77AskAmountReason) return;
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  window.pg77AskAmountReason = function(options){
+    var opt = options || {};
+    return new Promise(function(resolve){
+      var stale = document.getElementById("pg77-amount-reason-modal");
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+
+      var overlay = document.createElement("div");
+      overlay.id = "pg77-amount-reason-modal";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+
+      overlay.innerHTML =
+        '<div style="width:100%;max-width:460px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:space-between;gap:12px">'
+        + '<strong style="color:#e8eef6;font-size:16px">' + esc(opt.title || "ทำรายการ") + '</strong>'
+        + '<button type="button" data-ar-cancel style="background:none;border:none;color:#8a94a6;font-size:20px;cursor:pointer;line-height:1">×</button>'
+        + '</div>'
+        + '<div style="padding:16px 18px">'
+        + (opt.message ? '<div style="color:#b8c2d0;font-size:13px;margin-bottom:12px">' + esc(opt.message) + '</div>' : "")
+        + '<label style="display:block;color:#8a94a6;font-size:13px;margin-bottom:6px">' + esc(opt.amountLabel || "จำนวน") + ' <span style="color:#f87171">*</span></label>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">'
+        + '<input data-ar-amount type="number" min="0" step="0.01" inputmode="decimal" placeholder="' + esc(opt.amountPlaceholder || "เช่น 500") + '" style="flex:1;box-sizing:border-box;background:#0b121c;border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#e8eef6;padding:10px 12px;font-size:15px;font-family:inherit" />'
+        + (opt.unit ? '<span style="color:#8a94a6;font-size:13px">' + esc(opt.unit) + '</span>' : "")
+        + '</div>'
+        + '<label style="display:block;color:#8a94a6;font-size:13px;margin-bottom:6px">เหตุผล / หมายเหตุ <span style="color:#f87171">*</span></label>'
+        + '<textarea data-ar-reason rows="3" placeholder="ระบุเหตุผลของการทำรายการนี้" style="width:100%;box-sizing:border-box;background:#0b121c;border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#e8eef6;padding:10px 12px;font-size:14px;resize:vertical;font-family:inherit"></textarea>'
+        + '<div data-ar-error style="color:#f87171;font-size:12px;margin-top:6px;min-height:14px"></div>'
+        + '</div>'
+        + '<div style="padding:12px 18px 16px;display:flex;gap:10px;justify-content:flex-end">'
+        + '<button type="button" data-ar-cancel class="btn btn-ghost" style="padding:9px 16px">ยกเลิก</button>'
+        + '<button type="button" data-ar-confirm class="btn ' + (opt.confirmClass || "btn-blue") + '" style="padding:9px 18px">' + esc(opt.confirmLabel || "ยืนยัน") + '</button>'
+        + '</div>'
+        + '</div>';
+
+      document.body.appendChild(overlay);
+      var amountInput = overlay.querySelector("[data-ar-amount]");
+      var reasonInput = overlay.querySelector("[data-ar-reason]");
+      var errBox = overlay.querySelector("[data-ar-error]");
+      if (amountInput) amountInput.focus();
+
+      var settled = false;
+      function done(value){
+        if (settled) return;
+        settled = true;
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        document.removeEventListener("keydown", onKey, true);
+        resolve(value);
+      }
+      function confirm(){
+        var amt = amountInput ? Number(String(amountInput.value || "").replace(/[^0-9.]/g, "")) : NaN;
+        var reason = reasonInput ? String(reasonInput.value || "").trim() : "";
+        if (!isFinite(amt) || amt <= 0){
+          if (errBox) errBox.textContent = "กรุณากรอกจำนวนให้ถูกต้อง (มากกว่า 0)";
+          if (amountInput) amountInput.focus();
+          return;
+        }
+        if (!reason){
+          if (errBox) errBox.textContent = "กรุณากรอกเหตุผลก่อนยืนยัน";
+          if (reasonInput) reasonInput.focus();
+          return;
+        }
+        done({ amount: amt, reason: reason });
+      }
+      function onKey(e){
+        if (e.key === "Escape"){ e.preventDefault(); done(null); }
+        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); confirm(); }
+      }
+      document.addEventListener("keydown", onKey, true);
+
+      overlay.addEventListener("click", function(e){
+        var t = e.target;
+        if (t === overlay){ done(null); return; }
+        if (t.closest && t.closest("[data-ar-cancel]")){ done(null); return; }
+        if (t.closest && t.closest("[data-ar-confirm]")){ confirm(); return; }
+      });
+    });
+  };
+})();
+
+/* ============================================================================
  * wireRealMemberDetail()
  * A pretty (blueprint-style) member DETAIL hub fed by REAL data. When the admin
  * opens a member on the จัดการสมาชิก page (appState.memberState.screen==='detail'),
@@ -17506,13 +17599,19 @@ function requireAdminLogin(){
   // ---- actions (all reason-gated) ----
   async function creditAction(mode){
     var id = state.id; if (!id) return;
-    var amtStr = await window.pg77AskReason({ title: (mode==="add"?"เพิ่ม":"ลด") + "เครดิต", message: "กรอกจำนวนเครดิตที่ต้องการ" + (mode==="add"?"เพิ่ม":"ลด"), placeholder: "จำนวน เช่น 500", confirmLabel: "ถัดไป", confirmClass: "btn-blue" });
-    if (amtStr == null) return;
-    var amt = Number(String(amtStr).replace(/[^0-9.]/g, ""));
-    if (!isFinite(amt) || amt <= 0){ state.message = "จำนวนเครดิตไม่ถูกต้อง"; render(); return; }
-    var note = await window.pg77AskReason({ title: (mode==="add"?"เพิ่ม":"ลด") + "เครดิต " + amt, message: "ระบุเหตุผลของการปรับเครดิต", confirmLabel: "ยืนยัน", confirmClass: "btn-blue" });
-    if (note == null) return;
-    await post("/admin/members/" + encodeURIComponent(id) + "/credit/" + mode, { amount: String(amt), note: note }, "ปรับเครดิตสำเร็จ");
+    var isAdd = mode === "add";
+    // ONE modal: amount + reason + confirm together.
+    var res = await window.pg77AskAmountReason({
+      title: (isAdd ? "เพิ่ม" : "ลด") + "เครดิต",
+      message: "กรอกจำนวนเครดิตที่ต้องการ" + (isAdd ? "เพิ่ม" : "ลด") + " พร้อมเหตุผล",
+      amountLabel: "จำนวนเครดิต",
+      amountPlaceholder: "เช่น 500",
+      unit: "บาท",
+      confirmLabel: "ยืนยัน",
+      confirmClass: isAdd ? "btn-green" : "btn-danger"
+    });
+    if (res == null) return;
+    await post("/admin/members/" + encodeURIComponent(id) + "/credit/" + mode, { amount: String(res.amount), note: res.reason }, "ปรับเครดิตสำเร็จ");
   }
   async function statusAction(mode){
     var id = state.id; if (!id) return;
