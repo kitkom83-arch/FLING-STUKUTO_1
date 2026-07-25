@@ -17523,6 +17523,65 @@ function requireAdminLogin(){
     var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td>' + esc(r.eventType || "-") + '</td><td>' + esc(r.gameName || r.provider || "-") + '</td><td style="text-align:right">' + (r.amount != null ? money(r.amount) : "-") + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
     return tableWrap(["เวลา","ประเภท","รายละเอียด","จำนวน"], body);
   }
+  // Translate a wallet-ledger `type` into a readable Thai label + a direction
+  // (in = credit added, out = credit removed) so the money trail is legible.
+  function ledgerTypeLabel(t){
+    var s = String(t || "");
+    var map = {
+      deposit: ["ฝากเข้า", "in"],
+      withdraw: ["ถอนออก", "out"],
+      admin_add_credit: ["แอดมินเพิ่มเครดิต", "in"],
+      admin_remove_credit: ["แอดมินลดเครดิต", "out"],
+      game_debit_mock: ["โอนเข้าเกม", "out"],
+      game_credit_mock: ["ดึงออกจากเกม", "in"],
+      bonus: ["โบนัส", "in"],
+      promotion_bonus: ["โบนัสโปรโมชั่น", "in"],
+      free_credit: ["เครดิตฟรี", "in"],
+      point_redeem: ["แลกแต้ม", "in"],
+      rebate: ["คืนยอดเสีย", "in"],
+      commission: ["คอมมิชชั่น", "in"],
+      referral_bonus: ["โบนัสแนะนำเพื่อน", "in"]
+    };
+    return map[s] || [s || "-", ""];
+  }
+  function ledgerTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      var info = ledgerTypeLabel(r.type);
+      var dir = info[1];
+      var amtColor = dir === "in" ? "#059669" : (dir === "out" ? "#dc2626" : "#12203a");
+      var sign = dir === "in" ? "+" : (dir === "out" ? "-" : "");
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td><span style="font-weight:700">' + esc(info[0]) + '</span></td>'
+        + '<td style="text-align:right;color:' + amtColor + ';font-weight:700">' + sign + money(r.amount) + '</td>'
+        + '<td style="text-align:right;color:#52607a">' + money(r.balanceBefore) + '</td>'
+        + '<td style="text-align:right;font-weight:700">' + money(r.balanceAfter) + '</td>'
+        + '<td style="color:#52607a">' + esc(r.note || r.referenceType || "-") + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูลการเดินเงิน</td></tr>';
+    return tableWrap(["เวลา","ประเภท","จำนวน","ยอดก่อน","ยอดหลัง","หมายเหตุ"], body);
+  }
+  function gameTransferTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      // eventType from publicGameTransfer is "game_transfer_<type>"; type is
+      // usually "in" (credit into game) or "out" (credit back to wallet).
+      var t = String(r.eventType || "").replace("game_transfer_", "");
+      var isIn = t === "in" || /debit|transfer_in/.test(String(r.referenceType||"")+t);
+      var label = isIn ? "โอนเข้าเกม" : "ดึงออกจากเกม";
+      var color = isIn ? "#dc2626" : "#059669"; // เข้าเกม = เงินออกจากกระเป๋า (แดง)
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td>' + esc(r.provider || "-") + '</td>'
+        + '<td><span style="font-weight:700;color:' + color + '">' + esc(label) + '</span></td>'
+        + '<td style="text-align:right;font-weight:700">' + money(r.amount) + '</td>'
+        + '<td>' + esc(r.status || "-") + '</td>'
+        + '<td style="color:#52607a">' + esc(r.referenceId || r.id || "-") + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:12px">ไม่มีการโอนเข้า-ออกเกม</td></tr>';
+    return tableWrap(["เวลา","ค่ายเกม","ทิศทาง","จำนวน","สถานะ","อ้างอิง"], body);
+  }
   function tableWrap(cols, body){
     return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:14px;color:#12203a"><thead><tr>'
       + cols.map(function(h){ return '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a;font-weight:700">' + esc(h) + '</th>'; }).join("")
@@ -17543,9 +17602,16 @@ function requireAdminLogin(){
     var plays = h.playRows || [];
     var usage = h.usageRows || [];
     var debts = h.debtRows || [];
+    var ledger = h.walletLedgerRows || [];
+    var transfers = h.gameTransferRows || [];
     var bal = (m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var turnoverRemaining = sum(debts, "remainingAmount");
-    var tabTable = state.tab === "deposits" ? depTable(deps) : state.tab === "withdrawals" ? wdTable(wds) : state.tab === "play" ? playTable(plays) : usageTable(usage);
+    var tabTable = state.tab === "deposits" ? depTable(deps)
+      : state.tab === "withdrawals" ? wdTable(wds)
+      : state.tab === "play" ? playTable(plays)
+      : state.tab === "ledger" ? ledgerTable(ledger)
+      : state.tab === "game" ? gameTransferTable(transfers)
+      : usageTable(usage);
     return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
       + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
@@ -17563,6 +17629,8 @@ function requireAdminLogin(){
       + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
       + tabBtn("deposits","รายการฝาก", (deps||[]).length)
       + tabBtn("withdrawals","รายการถอน", (wds||[]).length)
+      + tabBtn("ledger","💰 เดินเงิน", (ledger||[]).length)
+      + tabBtn("game","🎮 เข้า-ออกเกม", (transfers||[]).length)
       + tabBtn("play","การเล่น", (plays||[]).length)
       + tabBtn("usage","กิจกรรม", (usage||[]).length)
       + '<button class="btn btn-ghost btn-small" data-export-mock style="margin-left:auto">Export to Excel</button>'

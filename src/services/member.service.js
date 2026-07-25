@@ -228,6 +228,7 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     gameTransfers,
     pointLedgers,
     playRows,
+    walletLedgers,
   ] = await Promise.all([
     prisma.depositTransaction.findMany({
       where: memberWhere,
@@ -364,6 +365,26 @@ async function getMemberHistory(id, query = {}, siteId = null) {
         playedAt: true,
       },
     }),
+    // The wallet ledger is the money "trail": every movement with the exact
+    // balance BEFORE and AFTER, so an operator can trace where credit went
+    // (deposit -> เข้าเกม game_debit -> ออกจากเกม game_credit -> ถอน ...).
+    prisma.walletLedger.findMany({
+      where: memberWhere,
+      orderBy: { createdAt: "desc" },
+      take,
+      select: {
+        id: true,
+        transactionId: true,
+        type: true,
+        amount: true,
+        balanceBefore: true,
+        balanceAfter: true,
+        referenceType: true,
+        referenceId: true,
+        note: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
   const usageRows = sortNewestRows([
@@ -389,13 +410,19 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     },
     usageRows,
     debtRows: turnoverRequirements.map(publicTurnoverRequirement),
+    // Money trail: full wallet ledger (before/after balances) + game transfers
+    // (credit moving in/out of the game provider). Lets an operator trace where
+    // a member's credit went, step by step.
+    walletLedgerRows: walletLedgers,
+    gameTransferRows: gameTransfers.map(publicGameTransfer),
     sources: {
       readOnly: true,
       noWriteActions: true,
       noLiveProviderCalls: true,
       playRows: "game_bet_history_mock local table",
       wheelRows: "existing guarded wheel history endpoints",
-      walletLedgerRows: "existing guarded reports wallet-ledger endpoint",
+      walletLedgerRows: "wallet_ledgers table (before/after balances)",
+      gameTransferRows: "game_transfers table (into/out of game provider)",
     },
     totals: {
       deposits: deposits.length,
@@ -404,6 +431,8 @@ async function getMemberHistory(id, query = {}, siteId = null) {
       prePromotionRows: prePromotionRows.length,
       usageRows: usageRows.length,
       debtRows: turnoverRequirements.length,
+      walletLedgerRows: walletLedgers.length,
+      gameTransferRows: gameTransfers.length,
       referralRows: 0,
     },
   };
