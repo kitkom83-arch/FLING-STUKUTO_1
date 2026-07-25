@@ -629,6 +629,16 @@ button.account-card {
   box-sizing: border-box;
 }
 
+/* Solid dark backstop on the root element so no white ever shows through on
+   overscroll/bounce or in in-app WebViews that don't honour body gradients or
+   :has(). This is the last layer behind everything. */
+html {
+  background-color: #0f0e0d;
+  /* Prevent the mobile rubber-band bounce that reveals the browser's default
+     white background when scrolling past the top/bottom. */
+  overscroll-behavior: none;
+}
+
 html,
 body {
   margin: 0;
@@ -642,6 +652,10 @@ body {
     radial-gradient(circle at top left, rgba(224, 161, 22, 0.18), transparent 32%),
     radial-gradient(circle at bottom right, rgba(114, 138, 124, 0.18), transparent 28%),
     linear-gradient(180deg, #161412 0%, #1c1a17 36%, #0f0e0d 100%);
+}
+
+body {
+  overscroll-behavior: none;
 }
 
 body::before {
@@ -11494,9 +11508,15 @@ body.home-v2-active {
     linear-gradient(180deg, #050b12 0%, #071521 44%, #03070d 100%);
 }
 
-body.home-v2-active #app,
-html:has(body.home-v2-active) {
-  background: transparent;
+/* #app inherits the body gradient visually but must NOT be transparent —
+   otherwise scrolling/overscroll reveals the root white in WebViews that
+   don't support :has(). Give it the same solid dark base as the body. */
+body.home-v2-active #app {
+  background: #050b12;
+}
+/* Root backstop for home-v2 (works even without :has() support). */
+html {
+  background-color: #050b12;
 }
 
 .home-v2 {
