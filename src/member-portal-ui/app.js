@@ -406,6 +406,9 @@ const state = {
   checkinStatus: null,
   rankingBoard: null,
   freeCreditStatus: null,
+  // Real reward wallet entries (GET /member/rewards): rewards the member already
+  // received from coupons/boxes/promos. Replaces the demo mock.memberRewards cards.
+  rewardWallet: null,
   pointRewards: null,
   shopItems: null,
   mysteryBoxes: null,
@@ -3186,7 +3189,8 @@ function revenueModalHtml() {
 }
 
 function shopTabsHtml() {
-  const tabs = [["rewards", "แลกรางวัล"], ["credit", "แลกเครดิต"], ["cash", "แลกเงินสด"], ["history", "ประวัติการแลก"]];
+  // Only real tabs: redeem catalog (แลกรางวัล) + real history (ประวัติการแลก).
+  const tabs = [["rewards", "แลกรางวัล"], ["history", "ประวัติการแลก"]];
   return `<div class="auth-tabs shop-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="auth-toggle ${state.modalTabs.shop === id ? "active" : ""}" data-action="shop-tab" data-tab="${text(id)}" role="tab">${text(label)}</button>`).join("")}</div>`;
 }
 function shopHeroHtml() {
@@ -3195,10 +3199,31 @@ function shopHeroHtml() {
 function shopSearchField(key, label) {
   return `<div class="search-row"><div class="search-shell"><input class="search-input" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"></div></div>`;
 }
+// Map a real shop item (from GET /member/shop/items) to the pretty reward-card
+// shape used by the blueprint UI.
+function shopItemIcon(rewardType) {
+  return rewardType === "credit" ? "💰" : rewardType === "diamond" ? "💎" : "🎁";
+}
+function shopItemTone(i) {
+  const tones = ["gold", "violet", "aqua", "pink", "mint", "sky"];
+  return tones[i % tones.length];
+}
 function shopRewardsHtml() {
   const query = state.form.shopSearch.trim().toLowerCase();
-  const rewards = mock.shop.rewards.filter((item) => !query || `${item.title} ${item.points}`.toLowerCase().includes(query));
-  return `<div class="field-stack shop-tab-panel">${shopSearchField("shopSearch", "ค้นหารางวัล")}${validationText(state.errors.shopReward)}${rewards.length ? `<div class="shop-reward-grid">${rewards.map((item) => { const enough = state.shopPointBalance >= item.points; return `<div class="shop-reward-card"><div class="shop-reward-cover ${text(item.tone || "gold")}"><span>${text(item.icon)}</span></div><div class="shop-reward-body"><div class="menu-title">${text(item.title)}</div><div class="shop-reward-meta"><span>ใช้ ${money(item.points)} แต้ม</span><span class="status-pill ${enough ? "success" : "warning"}">${enough ? "พร้อมแลก" : "แต้มไม่พอ"}</span></div></div><button class="${enough ? "primary-btn" : "disabled-btn"}" data-action="redeem-shop-reward" data-id="${text(item.id)}" ${enough ? "" : "disabled"}>แลกรางวัล</button></div>`; }).join("")}</div>` : '<div class="empty-box">ไม่พบข้อมูล</div>'}</div>`;
+  const items = Array.isArray(state.shopItems) ? state.shopItems : null;
+  if (!items) return `<div class="field-stack shop-tab-panel">${shopSearchField("shopSearch", "ค้นหารางวัล")}<div class="empty-box">กำลังโหลดร้านค้า...</div></div>`;
+  // Real catalog items rendered in the pretty card grid.
+  const cards = items
+    .map((it, i) => ({
+      id: it.id,
+      title: it.name,
+      points: it.pricePoints,
+      icon: shopItemIcon(it.rewardType),
+      tone: shopItemTone(i),
+      desc: it.description || (it.rewardType === "credit" ? `รับเครดิต ฿${money(it.rewardValue)}` : it.rewardType === "diamond" ? `รับเพชร ${money(it.rewardValue)}` : it.name),
+    }))
+    .filter((item) => !query || `${item.title} ${item.points}`.toLowerCase().includes(query));
+  return `<div class="field-stack shop-tab-panel">${shopSearchField("shopSearch", "ค้นหารางวัล")}${validationText(state.errors.shopReward)}${cards.length ? `<div class="shop-reward-grid">${cards.map((item) => { const enough = state.shopPointBalance >= item.points; return `<div class="shop-reward-card"><div class="shop-reward-cover ${text(item.tone)}"><span>${text(item.icon)}</span></div><div class="shop-reward-body"><div class="menu-title">${text(item.title)}</div><div class="helper-text">${text(item.desc)}</div><div class="shop-reward-meta"><span>ใช้ ${money(item.points)} แต้ม</span><span class="status-pill ${enough ? "success" : "warning"}">${enough ? "พร้อมแลก" : "แต้มไม่พอ"}</span></div></div><button class="${enough ? "primary-btn" : "disabled-btn"}" data-action="redeem-shop-item" data-item="${text(item.id)}" ${enough ? "" : "disabled"}>แลกรางวัล</button></div>`; }).join("")}</div>` : '<div class="empty-box">ยังไม่มีสินค้าในร้านค้า</div>'}</div>`;
 }
 function shopExchangeHtml(type) {
   const isCredit = type === "credit";
@@ -3216,8 +3241,9 @@ function shopExchangeHtml(type) {
 }
 function shopHistoryHtml() {
   const query = state.form.shopHistorySearch.trim().toLowerCase();
-  const histories = [...state.shopHistories, ...mock.shop.histories].filter((item) => !query || `${item.datetime} ${item.reward} ${item.status}`.toLowerCase().includes(query));
-  return `<div class="field-stack shop-tab-panel">${shopSearchField("shopHistorySearch", "ค้นหาประวัติการแลก")}${histories.length ? `<div class="table-list shop-history-list">${histories.map((item) => `<div class="table-row shop-history-row"><div><div class="helper-text">${text(item.datetime)}</div><div class="menu-title">${text(item.reward)}</div></div><span class="status-pill success">${text(item.status)}</span></div>`).join("")}</div>` : '<div class="empty-box shop-empty-state">ไม่พบข้อมูล</div>'}</div>`;
+  // Real redemptions the member made this session (mock demo history removed).
+  const histories = (state.shopHistories || []).filter((item) => !query || `${item.datetime} ${item.reward} ${item.status}`.toLowerCase().includes(query));
+  return `<div class="field-stack shop-tab-panel">${shopSearchField("shopHistorySearch", "ค้นหาประวัติการแลก")}${histories.length ? `<div class="table-list shop-history-list">${histories.map((item) => `<div class="table-row shop-history-row"><div><div class="helper-text">${text(item.datetime)}</div><div class="menu-title">${text(item.reward)}</div></div><span class="status-pill success">${text(item.status)}</span></div>`).join("")}</div>` : '<div class="empty-box shop-empty-state">ยังไม่มีประวัติการแลก</div>'}</div>`;
 }
 function shopReceiptHtml() { const receipt = state.shopReceipt; return receipt ? resultCardHtml("แลกรางวัลสำเร็จ", [["ชื่อรางวัล", receipt.title], ["แต้มที่ใช้", money(receipt.points)], ["แต้มก่อนแลก", money(receipt.before)], ["แต้มหลังแลก", money(receipt.after)], ["วันที่แลก", receipt.datetime], ["สถานะ", receipt.status, true]]) : ""; }
 // Real point shop (redeem items with points) rendered inside the shop modal.
@@ -3232,9 +3258,11 @@ function shopRealItemsHtml() {
   return `<div class="shop-real-box"><div class="menu-title shop-real-title">🛍️ แลกด้วยแต้ม (จริง)</div>${rows}</div>`;
 }
 function shopModalHtml() {
-  const tab = state.modalTabs.shop;
-  const body = tab === "credit" ? shopExchangeHtml("credit") : tab === "cash" ? shopExchangeHtml("cash") : tab === "history" ? shopHistoryHtml() : shopRewardsHtml();
-  return modalShell("ร้านค้า", `<div class="shop-modal field-stack">${shopHeroHtml()}${shopReceiptHtml()}${shopRealItemsHtml()}${shopTabsHtml()}${body}</div>`, { panelClass: "modal-panel-wide shop-modal-panel" });
+  // Coerce any stale credit/cash tab to a real tab.
+  let tab = state.modalTabs.shop;
+  if (tab === "credit" || tab === "cash") tab = "rewards";
+  const body = tab === "history" ? shopHistoryHtml() : shopRewardsHtml();
+  return modalShell("ร้านค้า", `<div class="shop-modal field-stack">${shopHeroHtml()}${shopReceiptHtml()}${shopTabsHtml()}${body}</div>`, { panelClass: "modal-panel-wide shop-modal-panel" });
 }
 async function loadShopItems() {
   if (!getAuthHeaders().Authorization) return;
@@ -3318,13 +3346,35 @@ function dailyFreeCreditHtml() {
     : `<button class="primary-btn" data-action="claim-daily-free-credit"${state.loading.freeCredit ? " disabled" : ""}>${state.loading.freeCredit ? "กำลังรับ..." : `รับ ฿${money(st.amount)}`}</button>`;
   return `<div class="freebies-daily-card"><div class="freebies-daily-info"><div class="menu-title">🎁 เครดิตฟรีรายวัน</div><div class="helper-text">รับเครดิตฟรีได้วันละ 1 ครั้ง</div></div>${btn}</div>`;
 }
+// A real reward-wallet card (rewards the member already earned from coupon/box/promo).
+function rewardWalletCardHtml(item) {
+  const isDiamond = item.type === "diamond";
+  const amt = money(item.amount);
+  const label = item.label || (isDiamond ? `เพชร ${amt}` : `เครดิต ${amt}`);
+  const statusMap = { pending: ["success", "พร้อมใช้"], granted: ["claimed", "รับแล้ว"], claimed: ["claimed", "รับแล้ว"], expired: ["warning", "หมดอายุ"], cancelled: ["warning", "ยกเลิก"] };
+  const st = statusMap[item.status] || ["success", item.status || "พร้อมใช้"];
+  const srcMap = { coupon: "จากคูปอง", box: "จากกล่องสุ่ม", mystery_box: "จากกล่องสุ่ม", wheel: "จากกงล้อ", promotion: "จากโปรโมชั่น", checkin: "จากเช็คอิน" };
+  const src = srcMap[item.source] || "รางวัล";
+  return `<article class="freebies-reward-card ${isDiamond ? "diamond" : "credit"}"><div class="freebies-reward-icon">${isDiamond ? "💎" : "🪙"}</div><div class="freebies-reward-body"><div class="menu-title">${text(label)}</div><div class="helper-text">${text(src)}</div><span class="status-pill ${st[0]}">${text(st[1])}</span></div></article>`;
+}
 function freebiesModalHtml() {
   const tab = state.modalTabs.freebies;
-  const list = tab === "credits" ? mock.memberRewards.credits : mock.memberRewards.diamonds;
   const title = tab === "credits" ? "เครดิตฟรี" : "รับเพชรฟรี";
   const balance = tab === "diamonds" ? `<div class="diamond-pill freebies-balance">💎 เพชรคงเหลือ ${money(mock.user.diamonds)}</div>` : "";
   const dailyCard = tab === "credits" ? dailyFreeCreditHtml() + pointRewardsHtml() : "";
-  const cards = list.length ? `<div class="freebies-reward-grid">${list.map((item, index) => freebiesRewardCard(item, index, tab)).join("")}</div>` : '<div class="empty-box freebies-empty">ไม่พบข้อมูล</div>';
+  // Real reward wallet filtered by tab type (credit vs diamond).
+  const wallet = Array.isArray(state.rewardWallet) ? state.rewardWallet : null;
+  let cards;
+  if (wallet === null) {
+    cards = `<div class="empty-box freebies-empty">กำลังโหลดรางวัล...</div>`;
+  } else {
+    const wantType = tab === "diamonds" ? "diamond" : "credit";
+    const list = wallet.filter((r) => (wantType === "diamond" ? r.type === "diamond" : r.type !== "diamond"));
+    const heading = list.length ? `<div class="menu-title freebies-wallet-title">🎁 รางวัลของฉัน</div>` : "";
+    cards = list.length
+      ? `${heading}<div class="freebies-reward-grid">${list.map(rewardWalletCardHtml).join("")}</div>`
+      : `<div class="empty-box freebies-empty">ยังไม่มีรางวัลในกระเป๋า รับได้จากคูปอง/กล่องสุ่ม/โปรโมชั่น</div>`;
+  }
   return modalShell(title, `<div class="freebies-modal field-stack"><div class="modal-block field-stack freebies-shell-card"><div class="reward-head freebies-head">${freebiesTabsHtml(tab)}${balance}</div>${dailyCard}${cards}</div></div>`, { panelClass: "modal-panel-wide freebies-modal-panel" });
 }
 async function loadFreeCreditStatus() {
@@ -3338,6 +3388,19 @@ async function loadFreeCreditStatus() {
     const pr = await apiGet("/member/point-rewards/status");
     if (pr) { state.pointRewards = pr; render(); }
   } catch (_e) { /* ignore */ }
+  // And the real reward wallet (rewards the member already earned).
+  loadRewardWallet();
+}
+
+// Load the member's real reward wallet (coupons/box/promo rewards they hold).
+async function loadRewardWallet() {
+  if (!getAuthHeaders().Authorization) { state.rewardWallet = null; return; }
+  try {
+    const data = await apiGet("/member/rewards");
+    const rows = (data && (data.rewards || data.items || data)) || [];
+    state.rewardWallet = Array.isArray(rows) ? rows : [];
+    render();
+  } catch (_e) { /* keep null -> shows empty */ }
 }
 
 // Interval point reward cards (กิจกรรมแจกแต้ม) inside the freebies modal.
@@ -3431,11 +3494,13 @@ function realBoxesHtml() {
   return `<div class="real-box-wrap"><div class="menu-title real-box-title">🎲 กล่องสุ่มจริง (ลุ้นรางวัล)</div>${result}${rows}</div>`;
 }
 function randomBoxModalHtml() {
-  // Prefer real boxes rendered in the pretty card layout; fall back to mock cards.
+  // Real boxes only (mock demo boxes removed to stay coherent with backoffice).
   const real = realBoxCards();
-  const list = real.length ? real : mock.randomBoxes.boxes;
-  const cards = list.length ? `<div class="random-box-grid">${list.map(randomBoxCardHtml).join("")}</div>` : '<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่ม</div>';
-  const points = state.mysteryBoxes ? money(mock.user.points) : money(mock.user.points);
+  const loading = !Array.isArray(state.mysteryBoxes);
+  const cards = real.length
+    ? `<div class="random-box-grid">${real.map(randomBoxCardHtml).join("")}</div>`
+    : (loading ? '<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>' : '<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่ม</div>');
+  const points = money(mock.user.points);
   const resultBanner = state.boxOpenResult ? `<div class="random-box-win-banner">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
   return modalShell("กิจกรรมกล่องสุ่ม", `<div class="random-box-modal field-stack"><div class="modal-block field-stack random-box-shell-card"><div class="random-box-summary"><div><div class="menu-title">กล่องสุ่มรางวัล</div><div class="helper-text">แต้มคงเหลือ: ${points}</div></div><span class="status-pill primary">Reward Box</span></div>${resultBanner}${cards}</div></div>`, { panelClass: "modal-panel-wide random-box-modal-panel" });
 }
@@ -3507,11 +3572,9 @@ function wheelDiscHtml() {
   return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}<span class="wheel-center-icon">🎡</span></div>`;
 }
 function wheelModalHtml() {
-  const amount = Number(state.form.wheelExchangeAmount || "0");
-  const showError = state.wheelSubmitted && state.form.wheelExchangeAmount && amount < 1;
-  const canExchange = state.form.wheelExchangeAmount.trim() && Number.isFinite(amount) && amount >= 1;
   const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card"><div class="wheel-stage"><div class="wheel-pointer"></div>${wheelDiscHtml()}</div><div class="wheel-info-grid"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${money(mock.wheel.costPerSpin).replace(".00", "")} ฝาหอย</strong></div><div class="wheel-info-card"><span>เครดิตกงล้อ</span><strong>${money(mock.wheel.credit)}</strong></div><div class="wheel-info-card"><span>ขั้นต่ำแลกเครดิต</span><strong>${money(1)}</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${money(mock.wheel.costPerSpin).replace(".00", "")} ฝาหอย เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-exchange-panel"><div><div class="menu-title">แลกเงินเข้าเครดิต</div><div class="helper-text">ขั้นต่ำ ${money(1)} / เครดิตกงล้อ ${money(mock.wheel.credit)}</div></div><div class="wheel-exchange-grid"><div><label class="field-label">กรอกเงิน</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="wheelExchangeAmount" value="${text(state.form.wheelExchangeAmount)}" placeholder="0.00"><span class="input-suffix">บาท</span></div>${showError ? '<div class="validation">ขั้นต่ำ 1.00</div>' : ""}</div><button class="${canExchange ? "secondary-btn" : "disabled-btn"} wheel-exchange-btn" data-action="exchange-wheel-credit" ${canExchange ? "" : "disabled"}>แลกเงินเข้าเครดิต</button></div></div><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  const cost = money(mock.wheel.costPerSpin).replace(".00", "");
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card"><div class="wheel-stage"><div class="wheel-pointer"></div>${wheelDiscHtml()}</div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -4373,14 +4436,34 @@ async function claimPromotion(id) {
   }
   const promotion = mock.promotions.find((item) => item.id === id) || mock.promotions[0];
   if (!promotion) return;
-  state.loading.promotionClaim = true;
-  render();
   state.selectedPromotionId = promotion.id;
   state.form.depositPromo = promotion.title;
   state.form.promotionSelect = promotion.title;
-  state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "รับแล้ว" };
-  state.loading.promotionClaim = false;
-  addToast("รับโปรโมชั่นสำเร็จ");
+  // Real claim against the backend (creates a PromotionClaim, pays bonus, sets
+  // a turnover requirement, blocks duplicate claims). Falls back to a soft
+  // "selected" state when not logged in with a real token.
+  if (getAuthHeaders().Authorization && promotion.id) {
+    if (state.loading.promotionClaim) return;
+    state.loading.promotionClaim = true; render();
+    try {
+      const data = await apiPost(`/promotions/${encodeURIComponent(promotion.id)}/claim`, {});
+      const bonus = data && (data.claim && data.claim.bonusAmount != null ? data.claim.bonusAmount : data.bonusAmount);
+      state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "รับแล้ว" };
+      if (data && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; }
+      await loadWallet().catch(() => {});
+      addToast(bonus && Number(bonus) > 0 ? `รับโปรโมชั่นสำเร็จ +${money(bonus)}` : "รับโปรโมชั่นสำเร็จ");
+    } catch (error) {
+      const msg = apiErrorMessage(error) || "รับโปรโมชั่นไม่สำเร็จ";
+      // Duplicate claim / conditions not met -> show the reason instead of a fake success.
+      state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: msg, status: "ไม่สำเร็จ" };
+      addToast(msg);
+    } finally {
+      state.loading.promotionClaim = false; render();
+    }
+    return;
+  }
+  state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "เลือกแล้ว" };
+  addToast("เลือกโปรโมชั่นแล้ว");
   render();
 }
 
