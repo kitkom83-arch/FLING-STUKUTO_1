@@ -17940,15 +17940,19 @@ function requireAdminLogin(){
 
   var PAGES = {
     "oroplay-dashboard": "แดชบอร์ด",
+    "oroplay-stats": "สถิติ & ต้นทุน",
     "oroplay-vendors": "ค่ายเกม & เกม",
     "oroplay-players": "ผู้ใช้ในเกม",
-    "oroplay-history": "ประวัติเกม"
+    "oroplay-history": "ประวัติเกม",
+    "oroplay-settings": "ตั้งค่า OroPlay"
   };
   var st = {
     dashboard: { loaded:false, busy:false, msg:"", agent:null },
+    stats:     { loaded:false, busy:false, msg:"", totals:null, byDay:null, days:7 },
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
-    history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 }
+    history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendors:null }
   };
 
   function ensureMenu(){
@@ -17998,6 +18002,84 @@ function requireAdminLogin(){
       + kv("สถานะการเชื่อมต่อ", disabled ? "ปิด (mock)" : "เชื่อมต่อจริง", disabled ? "#dc2626" : "#059669")
       + '</div>'
       + '<div style="margin-top:14px;color:#52607a;font-size:13px">ยอดนี้คือเครดิตคงเหลือในบัญชี Agent ที่ OroPlay — ใช้คำนวณต้นทุน/ส่วนแบ่งแต่ละสายได้</div>'
+      + '</section>';
+  }
+
+  // ---------- Stats & cost report ----------
+  async function loadStats(){
+    var s = st.stats; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    s.busy = true; render();
+    try { var d = await getJson("/admin/oroplay/stats?days=" + (s.days||7)); s.totals = d && d.totals; s.byDay = (d && d.byDay) || []; s.loaded = true; s.msg = ""; }
+    catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    s.busy = false; render();
+  }
+  function statsHtml(){
+    var s = st.stats; var t = s.totals || {};
+    var rows = s.byDay || [];
+    var body = rows.length ? rows.slice().reverse().map(function(r){
+      var p = Number(r.profit);
+      return '<tr><td>' + esc(r.date) + '</td><td style="text-align:right">' + money(r.into) + '</td><td style="text-align:right">' + money(r.out) + '</td><td style="text-align:right;font-weight:700;color:' + (p>=0?"#059669":"#dc2626") + '">' + money(r.profit) + '</td></tr>';
+    }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่มีข้อมูล</td></tr>';
+    return heroBar("🎮 OroPlay · สถิติ & ต้นทุน", "กำไร/ต้นทุนเกมทั้งระบบ (จากบัญชีเดินเงินของเรา) — ใช้คิดส่วนแบ่งสาย", "oro-stats-refresh", s.busy)
+      + '<section class="panel panel-body">'
+      + (s.msg ? warn(s.msg) : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">'
+      + kv("เงินเข้าเกมรวม", money(t.totalIntoGame) + " ฿", "#1f61c4")
+      + kv("เงินออกจากเกมรวม", money(t.totalOutOfGame) + " ฿", "#d97706")
+      + kv("กำไรบ้านรวม", money(t.houseProfit) + " ฿", Number(t.houseProfit)>=0?"#059669":"#dc2626")
+      + kv("โอนเข้า/ออก (ครั้ง)", intf(t.transfersIn) + " / " + intf(t.transfersOut))
+      + '</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="color:#52607a;font-size:13px">ช่วง:</span>'
+      + '<select data-oro-stats-days style="padding:6px;border-radius:8px;border:1px solid #d8e2f0"><option value="7"' + (s.days==7?" selected":"") + '>7 วัน</option><option value="30"' + (s.days==30?" selected":"") + '>30 วัน</option><option value="90"' + (s.days==90?" selected":"") + '>90 วัน</option></select></div>'
+      + '<strong style="color:#12203a">กำไรรายวัน</strong>'
+      + tbl(["วันที่","เงินเข้าเกม","เงินออกจากเกม","กำไรบ้าน"], body)
+      + '<div style="margin-top:12px;color:#52607a;font-size:13px">* กำไรบ้าน = เงินที่สมาชิกโอนเข้าเกม − เงินที่ดึงกลับ (ยังไม่หักส่วนแบ่ง provider)</div>'
+      + '</section>';
+  }
+
+  // ---------- Settings (vendor on/off) ----------
+  async function loadSettings(){
+    var s = st.settings; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    s.busy = true; render();
+    try {
+      var cfg = await getJson("/admin/oroplay/settings");
+      s.disabledVendors = (cfg && cfg.disabledVendors) || [];
+      // also load the vendor list so we can toggle each one
+      var v = await getJson("/admin/oroplay/vendors");
+      s.vendors = (v && v.vendors) || [];
+      s.loaded = true; s.msg = "";
+    } catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    s.busy = false; render();
+  }
+  async function toggleVendor(code){
+    var s = st.settings;
+    var idx = s.disabledVendors.indexOf(code);
+    if (idx >= 0) s.disabledVendors.splice(idx, 1); else s.disabledVendors.push(code);
+    s.busy = true; render();
+    try {
+      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      s.msg = "บันทึกแล้ว ✓";
+    } catch(e){ s.msg = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    s.busy = false; render();
+  }
+  function settingsHtml(){
+    var s = st.settings;
+    var vlist = s.vendors || [];
+    var cards = vlist.length ? vlist.map(function(v){
+      var code = v.code || v.vendorCode || v.id || v;
+      var name = v.name || v.vendorName || code;
+      var off = s.disabledVendors.indexOf(code) >= 0;
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
+        + '<div><strong style="color:#12203a">' + esc(name) + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
+        + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>';
+    }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
+    return heroBar("🎮 OroPlay · ตั้งค่า", "เปิด/ปิดค่ายเกมที่แสดงให้สมาชิก (ปิดแล้วสมาชิกจะเข้าเล่นค่ายนั้นไม่ได้)", "oro-settings-refresh", s.busy)
+      + '<section class="panel panel-body">'
+      + (s.msg ? warn(s.msg) : "")
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
       + '</section>';
   }
 
@@ -18167,9 +18249,11 @@ function requireAdminLogin(){
   function pageHtml(){
     var p = currentPage();
     var inner = p === "oroplay-dashboard" ? dashboardHtml()
+      : p === "oroplay-stats" ? statsHtml()
       : p === "oroplay-vendors" ? vendorsHtml()
       : p === "oroplay-players" ? playersHtml()
       : p === "oroplay-history" ? historyHtml()
+      : p === "oroplay-settings" ? settingsHtml()
       : "";
     return '<div class="page-grid">' + inner + '</div>';
   }
@@ -18187,12 +18271,17 @@ function requireAdminLogin(){
     render();
     if (!token()) return;
     if (p === "oroplay-dashboard" && !st.dashboard.loaded && !st.dashboard.busy) loadDashboard();
+    if (p === "oroplay-stats" && !st.stats.loaded && !st.stats.busy) loadStats();
     if (p === "oroplay-vendors" && !st.vendors.loaded && !st.vendors.busy) loadVendors();
+    if (p === "oroplay-settings" && !st.settings.loaded && !st.settings.busy) loadSettings();
   }
 
   document.addEventListener("click", function(event){
     var t = event.target; if (!t || !t.closest) return;
     if (t.closest("[data-oro-dash-refresh]")){ event.preventDefault(); st.dashboard.loaded=false; loadDashboard(); return; }
+    if (t.closest("[data-oro-stats-refresh]")){ event.preventDefault(); st.stats.loaded=false; loadStats(); return; }
+    if (t.closest("[data-oro-settings-refresh]")){ event.preventDefault(); st.settings.loaded=false; loadSettings(); return; }
+    var vt = t.closest("[data-oro-vtoggle]"); if (vt){ event.preventDefault(); toggleVendor(vt.getAttribute("data-oro-vtoggle")); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
     if (t.closest("[data-oro-psearch-btn]")){ event.preventDefault(); searchMembers("players"); return; }
@@ -18210,6 +18299,7 @@ function requireAdminLogin(){
   document.addEventListener("change", function(event){
     var t = event.target; if (!t || !t.closest) return;
     var hd = t.closest("[data-oro-hdays]"); if (hd){ st.history.days = Number(t.value)||1; loadHistory(); return; }
+    var sd = t.closest("[data-oro-stats-days]"); if (sd){ st.stats.days = Number(t.value)||7; st.stats.loaded=false; loadStats(); return; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
   setTimeout(ensureMenu, 1300);

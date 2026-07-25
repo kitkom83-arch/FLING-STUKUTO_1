@@ -14,6 +14,7 @@
  */
 
 const oroplayLive = require("./oroplayLiveGame.service");
+const prisma = require("../config/prisma");
 const { toDecimal } = require("../utils/money");
 
 function enabled() {
@@ -112,6 +113,80 @@ async function bettingHistory({ userCode, startDate, endDate, page, limit } = {}
   }, { userCode, rows: [], totals: { bet: "0.00", win: "0.00", profit: "0.00", count: 0 } });
 }
 
+// SYSTEM STATS (house profit) from OUR wallet ledger — no OroPlay round-trip, so
+// it's fast and rate-limit-safe. Credit into the game (game_debit_mock) is what
+// the members risked; credit returned (game_credit_mock) is what came back. The
+// house's gross game result over a period = totalIntoGame - totalOutOfGame.
+// (This is the money that left the members' wallets into games minus what they
+// pulled back — i.e. net game losses = house profit, before provider share.)
+async function systemStats({ siteId, startDate, endDate } = {}) {
+  const where = { siteId };
+  if (startDate || endDate) {
+    where.createdAt = {};
+    if (startDate) where.createdAt.gte = new Date(startDate);
+    if (endDate) where.createdAt.lte = new Date(endDate);
+  }
+  const [intoAgg, outAgg, intoCount, outCount] = await Promise.all([
+    prisma.walletLedger.aggregate({ where: { ...where, type: "game_debit_mock" }, _sum: { amount: true } }),
+    prisma.walletLedger.aggregate({ where: { ...where, type: "game_credit_mock" }, _sum: { amount: true } }),
+    prisma.walletLedger.count({ where: { ...where, type: "game_debit_mock" } }),
+    prisma.walletLedger.count({ where: { ...where, type: "game_credit_mock" } }),
+  ]);
+  // amounts: game_debit_mock is stored negative (credit removed), game_credit_mock
+  // positive. Use absolute values for the totals.
+  const into = toDecimal(intoAgg._sum.amount || "0.00").abs();
+  const out = toDecimal(outAgg._sum.amount || "0.00").abs();
+  const profit = into.minus(out); // house gross game profit (before provider share)
+  return {
+    totalIntoGame: into.toFixed(2),
+    totalOutOfGame: out.toFixed(2),
+    houseProfit: profit.toFixed(2),
+    transfersIn: intoCount,
+    transfersOut: outCount,
+  };
+}
+
+// Per-day breakdown of house game profit for the last N days (for the report).
+async function statsByDay({ siteId, days = 7 } = {}) {
+  const n = Math.max(1, Math.min(Number(days) || 7, 90));
+  const rows = [];
+  const now = new Date();
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 0, 0, 0);
+    const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 23, 59, 59);
+    // eslint-disable-next-line no-await-in-loop
+    const s = await systemStats({ siteId, startDate: dayStart, endDate: dayEnd });
+    rows.push({
+      date: dayStart.toISOString().slice(0, 10),
+      into: s.totalIntoGame,
+      out: s.totalOutOfGame,
+      profit: s.houseProfit,
+    });
+  }
+  return rows;
+}
+
+// ---- Vendor on/off settings (stored in SiteSetting.metadata.oroplay.vendors) ----
+async function getVendorSettings(siteId) {
+  const setting = await prisma.siteSetting.findFirst({ where: { siteId } });
+  const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+  const oro = (meta.oroplay && typeof meta.oroplay === "object") ? meta.oroplay : {};
+  // disabledVendors = array of vendorCodes that are turned OFF.
+  return { disabledVendors: Array.isArray(oro.disabledVendors) ? oro.disabledVendors : [] };
+}
+async function setVendorSettings(siteId, disabledVendors) {
+  const setting = await prisma.siteSetting.findFirst({ where: { siteId } });
+  const baseMeta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
+  const oro = (baseMeta.oroplay && typeof baseMeta.oroplay === "object") ? baseMeta.oroplay : {};
+  const nextMeta = { ...baseMeta, oroplay: { ...oro, disabledVendors: Array.isArray(disabledVendors) ? disabledVendors : [] } };
+  if (setting) {
+    await prisma.siteSetting.update({ where: { id: setting.id }, data: { metadata: nextMeta } });
+  } else {
+    await prisma.siteSetting.create({ data: { siteId, metadata: nextMeta } });
+  }
+  return { disabledVendors: nextMeta.oroplay.disabledVendors };
+}
+
 module.exports = {
   enabled,
   agentBalance,
@@ -119,4 +194,8 @@ module.exports = {
   games,
   playerBalance,
   bettingHistory,
+  systemStats,
+  statsByDay,
+  getVendorSettings,
+  setVendorSettings,
 };

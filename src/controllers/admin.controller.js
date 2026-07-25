@@ -354,6 +354,34 @@ async function oroplayPlayerHistory(req, res) {
     limit: req.query.limit,
   }));
 }
+// System-wide house game profit (from our wallet ledger) + per-day breakdown.
+async function oroplayStats(req, res) {
+  const days = Number(req.query.days) || 7;
+  const [totals, byDay] = await Promise.all([
+    oroplayAdmin.systemStats({ siteId: req.siteId }),
+    oroplayAdmin.statsByDay({ siteId: req.siteId, days }),
+  ]);
+  return success(res, { totals, byDay, days });
+}
+// Vendor on/off settings.
+async function oroplayGetSettings(req, res) {
+  return success(res, await oroplayAdmin.getVendorSettings(req.siteId));
+}
+async function oroplaySetSettings(req, res) {
+  const schema = z.object({ disabledVendors: z.array(z.string()).default([]) });
+  const { disabledVendors } = schema.parse(req.body);
+  const result = await oroplayAdmin.setVendorSettings(req.siteId, disabledVendors);
+  await logAdminAction({
+    admin: req.admin,
+    action: "oroplay.vendor_settings",
+    targetType: "site",
+    targetId: req.siteId,
+    metadata: { disabledVendors },
+    req,
+    siteId: req.siteId,
+  }).catch(() => {});
+  return success(res, result);
+}
 
 async function addCredit(req, res) {
   const data = amountSchema.parse(req.body);
@@ -525,6 +553,9 @@ module.exports = {
   oroplayGames,
   oroplayPlayerBalance,
   oroplayPlayerHistory,
+  oroplayStats,
+  oroplayGetSettings,
+  oroplaySetSettings,
   addCredit,
   removeCredit,
   addPoints,
