@@ -10578,16 +10578,21 @@ body.home-v2-active .provider-game-thumb,
   .deposit-top-tabs,
   .auth-modal-panel .modal-head,
   .notification-panel .modal-head,
-  .provider-modal-panel .modal-head {
+  .provider-modal-panel .modal-head,
+  .home-v2-hero-nav,
+  .overlay,
+  .modal-wrap {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Trim GPU layers: only animate transform where we truly need it. */
+  /* Trim GPU layers: only animate transform where we truly need it.
+     !important to beat the base .home-v2-card { will-change: transform } rule. */
   .home-v2-card,
   .home-v2-marquee,
+  .home-v2-announcement-track,
   .wheel-disc {
-    will-change: auto;
+    will-change: auto !important;
   }
 
   /* Card entrance animation retriggers on every re-render while scrolling,
