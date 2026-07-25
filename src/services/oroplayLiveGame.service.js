@@ -404,4 +404,9 @@ module.exports = {
   liveBettingHistory,
   checkLiveBalance,
   accrueTurnoverFromHistory,
+  // Shared token + client so the admin OroPlay dashboard reuses the SAME cached
+  // token (OroPlay rate-limits createtoken to 5/30s — never mint a second cache).
+  getSharedToken: token,
+  clearSharedToken: clearToken,
+  getSharedClient: client,
 };

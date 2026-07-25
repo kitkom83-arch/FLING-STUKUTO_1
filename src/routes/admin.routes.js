@@ -185,6 +185,12 @@ router.patch(
 
 router.get("/sites", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.listSites));
 router.get("/senior/overview", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
+// OroPlay admin dashboard (second control panel over the live agent)
+router.get("/oroplay/dashboard", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayDashboard));
+router.get("/oroplay/vendors", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayVendors));
+router.get("/oroplay/games", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayGames));
+router.get("/oroplay/players/:id/balance", protectedSite, can("members.view"), asyncHandler(adminController.oroplayPlayerBalance));
+router.get("/oroplay/players/:id/history", protectedSite, can("members.view"), asyncHandler(adminController.oroplayPlayerHistory));
 router.get("/sites/current/config", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.currentConfig));
 router.get("/sites/:id", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.getSite));
 router.post("/sites/:id/settings", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateSettings));

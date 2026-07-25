@@ -17,6 +17,7 @@ const memberService = require("../services/member.service");
 const walletService = require("../services/wallet.service");
 const pointService = require("../services/point.service");
 const oroplayLiveGame = require("../services/oroplayLiveGame.service");
+const oroplayAdmin = require("../services/oroplayAdmin.service");
 const reportService = require("../services/report.service");
 const referralService = require("../services/referral.service");
 const rebateService = require("../services/rebate.service");
@@ -321,6 +322,39 @@ async function reclaimMemberGameCredit(req, res) {
   return success(res, { ...result, live: true });
 }
 
+// ---- OroPlay admin dashboard (second control panel over the live agent) ----
+async function oroplayDashboard(req, res) {
+  const balance = await oroplayAdmin.agentBalance();
+  return success(res, { agent: balance });
+}
+async function oroplayVendors(req, res) {
+  return success(res, await oroplayAdmin.vendors());
+}
+async function oroplayGames(req, res) {
+  return success(res, await oroplayAdmin.games(req.query.vendor || req.query.vendorCode));
+}
+// Player balance/history keyed by a MEMBER id (we resolve the OroPlay playerCode
+// from the member the same way the launch flow does), so the operator can look a
+// member up directly.
+async function oroplayPlayerBalance(req, res) {
+  const member = await loadMemberForGame(req);
+  const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
+  const userCode = oroplayLiveGame.playerCodeFor(member, siteCode);
+  return success(res, await oroplayAdmin.playerBalance(userCode));
+}
+async function oroplayPlayerHistory(req, res) {
+  const member = await loadMemberForGame(req);
+  const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
+  const userCode = oroplayLiveGame.playerCodeFor(member, siteCode);
+  return success(res, await oroplayAdmin.bettingHistory({
+    userCode,
+    startDate: req.query.startDate,
+    endDate: req.query.endDate,
+    page: req.query.page,
+    limit: req.query.limit,
+  }));
+}
+
 async function addCredit(req, res) {
   const data = amountSchema.parse(req.body);
   const result = await prisma.$transaction(async (tx) => {
@@ -486,6 +520,11 @@ module.exports = {
   deleteMember,
   checkMemberGameBalance,
   reclaimMemberGameCredit,
+  oroplayDashboard,
+  oroplayVendors,
+  oroplayGames,
+  oroplayPlayerBalance,
+  oroplayPlayerHistory,
   addCredit,
   removeCredit,
   addPoints,
