@@ -53,7 +53,9 @@ async function listAdminPromotionConfigs(siteId) {
       bonusType: true,
       bonusValue: true,
       turnoverMultiplier: true,
+      turnoverMethod: true,
       maxWithdraw: true,
+      maxWithdrawMultiplier: true,
       status: true,
       startAt: true,
       endAt: true,
@@ -140,7 +142,8 @@ async function claimPromotion(userId, siteId, promotionId) {
 
 const PROMOTION_SELECT = {
   id: true, title: true, type: true, minDeposit: true, maxDeposit: true,
-  bonusType: true, bonusValue: true, turnoverMultiplier: true, maxWithdraw: true,
+  bonusType: true, bonusValue: true, turnoverMultiplier: true, turnoverMethod: true,
+  maxWithdraw: true, maxWithdrawMultiplier: true,
   status: true, startAt: true, endAt: true, metadata: true, createdAt: true, updatedAt: true,
 };
 
@@ -167,6 +170,16 @@ function nullableDecimal(value) {
   return toDecimal(value);
 }
 
+// Turnover base: "credit" (เทิร์นเครดิต = wager total = credit×N) or
+// "overturn" (เทิร์นโอเวอร์). Any other/empty value falls back to null (use default).
+function normalizeTurnoverMethod(value) {
+  const raw = String(value == null ? "" : value).trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === "credit" || raw === "เทิร์นเครดิต" || raw === "turn_credit") return "credit";
+  if (raw === "overturn" || raw === "เทิร์นโอเวอร์" || raw === "turn_over" || raw === "turnover") return "overturn";
+  return null;
+}
+
 function nullableDate(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -184,7 +197,9 @@ function buildPromotionData(input) {
   if (input.maxDeposit !== undefined) data.maxDeposit = nullableDecimal(input.maxDeposit);
   if (input.bonusValue !== undefined) data.bonusValue = nullableDecimal(input.bonusValue);
   if (input.turnoverMultiplier !== undefined) data.turnoverMultiplier = toDecimal(input.turnoverMultiplier || "0.00");
+  if (input.turnoverMethod !== undefined) data.turnoverMethod = normalizeTurnoverMethod(input.turnoverMethod);
   if (input.maxWithdraw !== undefined) data.maxWithdraw = nullableDecimal(input.maxWithdraw);
+  if (input.maxWithdrawMultiplier !== undefined) data.maxWithdrawMultiplier = nullableDecimal(input.maxWithdrawMultiplier);
   if (input.startAt !== undefined) data.startAt = nullableDate(input.startAt);
   if (input.endAt !== undefined) data.endAt = nullableDate(input.endAt);
   if (input.metadata !== undefined) data.metadata = buildPromotionMetadata(input.metadata);

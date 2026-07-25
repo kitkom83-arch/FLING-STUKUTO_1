@@ -935,15 +935,18 @@ model AdminLog {
 }
 
 model WalletAccount {
-  id        String   @id @default(cuid())
-  siteId    String
-  userId    String   @unique
-  balance   Decimal  @default(0.00) @db.Decimal(18, 2)
-  currency  String   @default("THB")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  site      Site     @relation(fields: [siteId], references: [id])
-  user      User     @relation(fields: [userId], references: [id])
+  id                String   @id @default(cuid())
+  siteId            String
+  userId            String   @unique
+  balance           Decimal  @default(0.00) @db.Decimal(18, 2)
+  cashBalance       Decimal  @default(0.00) @db.Decimal(18, 2)
+  bonusBalance      Decimal  @default(0.00) @db.Decimal(18, 2)
+  frozenCashBalance Decimal  @default(0.00) @db.Decimal(18, 2)
+  currency          String   @default("THB")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  site              Site     @relation(fields: [siteId], references: [id])
+  user              User     @relation(fields: [userId], references: [id])
 
   @@index([siteId])
   @@map("wallet_accounts")
@@ -955,6 +958,7 @@ model WalletLedger {
   transactionId String   @unique @map("transaction_id")
   userId        String   @map("user_id")
   type          String
+  walletKind    String   @default("cash") @map("wallet_kind")
   amount        Decimal  @db.Decimal(18, 2)
   balanceBefore Decimal  @map("before_balance") @db.Decimal(18, 2)
   balanceAfter  Decimal  @map("after_balance") @db.Decimal(18, 2)
@@ -1038,7 +1042,9 @@ model Promotion {
   bonusType            String?
   bonusValue           Decimal?              @db.Decimal(18, 2)
   turnoverMultiplier   Decimal               @default(0.00) @db.Decimal(18, 2)
+  turnoverMethod       String?
   maxWithdraw          Decimal?              @db.Decimal(18, 2)
+  maxWithdrawMultiplier Decimal?             @db.Decimal(18, 2)
   status               String                @default("active")
   startAt              DateTime?
   endAt                DateTime?
