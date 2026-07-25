@@ -16736,3 +16736,139 @@ function requireAdminLogin(){
   setInterval(function(){ try{ ensureAll(); }catch(_e){} }, 1600);
   setTimeout(ensureAll, 3000);
 })();
+
+/* ============================================================================
+ * Universal real Export (CSV) — turns every [data-export-mock] button (and any
+ * "Export to Excel" button) into a real download of the table currently shown
+ * on screen. Runs on the CAPTURE phase + stopImmediatePropagation so it fires
+ * BEFORE the various mock handlers that would otherwise just toast "Export mock".
+ * No backend needed: it reads the rendered <table> next to the button.
+ * ==========================================================================*/
+(function(){
+  "use strict";
+  if (window.__pg77RealExportWired) return;
+  window.__pg77RealExportWired = true;
+
+  function pad2(n){ return n < 10 ? "0" + n : "" + n; }
+  function stamp(){
+    var d = new Date();
+    return d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) + "-" +
+      pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+  // Escape one CSV cell (RFC 4180): wrap in quotes if it has comma/quote/newline.
+  function csvCell(text){
+    var s = (text == null ? "" : String(text));
+    s = s.replace(/\u00a0/g, " ")           // nbsp -> space
+         .replace(/[\r\n]+/g, " ")          // flatten newlines
+         .replace(/\s{2,}/g, " ")           // collapse runs of whitespace
+         .trim();
+    if (/[",;]/.test(s)) {
+      s = '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+  // Pull visible text from a cell, ignoring action buttons / icons.
+  function cellText(cell){
+    var clone = cell.cloneNode(true);
+    // drop interactive/no-data-value elements so exported text is clean
+    var kill = clone.querySelectorAll("button, .btn, input, select, textarea, svg, .icon-btn, .toggle, .switch");
+    for (var i = 0; i < kill.length; i++) {
+      if (kill[i].parentNode) kill[i].parentNode.removeChild(kill[i]);
+    }
+    return (clone.textContent || "").trim();
+  }
+  function tableToCsv(table){
+    var rows = table.querySelectorAll("tr");
+    var lines = [];
+    for (var r = 0; r < rows.length; r++) {
+      var cells = rows[r].querySelectorAll("th, td");
+      if (!cells.length) continue;
+      var out = [];
+      for (var c = 0; c < cells.length; c++) {
+        out.push(csvCell(cellText(cells[c])));
+      }
+      // skip fully-empty rows
+      if (out.join("").length) lines.push(out.join(","));
+    }
+    return lines.join("\r\n");
+  }
+  // Find the most relevant table for the clicked export button:
+  // 1) a table inside the same panel/section/card as the button,
+  // 2) else the next table that appears after the button in the DOM,
+  // 3) else the first visible table on the page.
+  function findTableFor(btn){
+    var scope = btn.closest(".panel, .stack-block, section, .page-grid, .table-wrap, .card, main, body") || document.body;
+    var t = scope.querySelector("table");
+    if (t) return t;
+    // walk forward siblings
+    var node = btn;
+    while (node) {
+      if (node.querySelector) {
+        var found = node.querySelector("table");
+        if (found) return found;
+      }
+      node = node.nextElementSibling || (node.parentElement && node.parentElement.nextElementSibling);
+      if (node === document.body) break;
+    }
+    var all = document.querySelectorAll("table");
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].offsetParent !== null) return all[i]; // visible
+    }
+    return all[0] || null;
+  }
+  function download(csv, name){
+    // BOM so Excel reads UTF-8 (Thai) correctly
+    var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+  }
+  function pageName(){
+    var h = (location.hash || "").replace(/^#\/?/, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+    return h || "export";
+  }
+  function toast(msg){
+    try { if (typeof showToast === "function") showToast(msg); } catch (_e) {}
+  }
+  function isExportBtn(btn){
+    if (!btn) return false;
+    if (btn.hasAttribute("data-export-mock")) return true;
+    // article/coupon/point/games/promo mock export hooks
+    var attrs = ["data-service-article-export","data-service-coupon-export",
+      "data-service-coupon-detail-export","data-service-point-export",
+      "data-settings-games-export","data-settings-promo-export"];
+    for (var i = 0; i < attrs.length; i++) { if (btn.hasAttribute(attrs[i])) return true; }
+    var label = (btn.textContent || "").trim();
+    return /Export/i.test(label);
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (!t || !t.closest) return;
+    var btn = t.closest("button, .btn, a");
+    if (!isExportBtn(btn)) return;
+
+    var table = findTableFor(btn);
+    if (!table) {
+      // nothing to export — let original handler (toast) run
+      return;
+    }
+    var csv = tableToCsv(table);
+    if (!csv || csv.replace(/[\s,]/g, "").length === 0) {
+      toast("ไม่มีข้อมูลให้ Export");
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    // We have real rows: block the mock handlers and download.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    var name = "pg77-" + pageName() + "-" + stamp() + ".csv";
+    download(csv, name);
+    toast("Export สำเร็จ (" + name + ")");
+  }, true); // capture = true so we run before the mock listeners
+})();
