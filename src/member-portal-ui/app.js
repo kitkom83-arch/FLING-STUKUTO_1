@@ -492,7 +492,7 @@ const state = {
   form: {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
     registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
-    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipUploaded: false, confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
+    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipTime: "", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
     revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
   errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "" }
@@ -1028,7 +1028,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -2999,8 +2999,16 @@ function slipFormHtml() {
   const headNote = autoOn
     ? '<div class="notice-alert">แนบสลิปเพื่อฝากอัตโนมัติ — ระบบตรวจสลิปและเข้าเครดิตให้ทันทีเมื่อถูกต้อง</div>'
     : '<div class="notice-alert warning">แนบสลิปได้ตลอด แม้ไม่ได้เชื่อมระบบอัตโนมัติ — โอนแล้วแนบสลิป แอดมินจะตรวจสอบและเติมเครดิตให้</div>';
-  const uploadedLabel = state.form.slipUploaded ? '<br>แนบสลิปแล้ว ✓' : '';
-  return `${headNote}<div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีที่โอนเข้า", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>${depositAmountBlock("slipAmount", "จำนวนเงิน", state.errors.slip.amount)}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">แตะเพื่อแนบสลิป${uploadedLabel}</div>${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">อัปโหลดสลิป</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
+  // Amount accepts decimals (e.g. 12.50). Time is what's printed on the slip (e.g. 10:25).
+  const amountField = `<div><label class="field-label">จำนวนเงินตามสลิป (ใส่ทศนิยมได้ เช่น 12.50)</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div></div>${validationText(state.errors.slip.amount)}`;
+  const timeField = `<div><label class="field-label">เวลาที่โอนตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="เช่น 10:25 น."><span class="input-suffix">น.</span></div></div>${validationText(state.errors.slip.time)}`;
+  // Preview: show the uploaded slip image inline so the member can double-check
+  // before submitting (no need to re-open the picker).
+  const preview = state.form.slipUploaded && state.form.slipImageData
+    ? `<div class="slip-preview" style="margin-top:8px;border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;background:#0b121c"><img src="${text(state.form.slipImageData)}" alt="สลิป" style="display:block;width:100%;max-height:260px;object-fit:contain"></div>`
+    : "";
+  const uploadBoxText = state.form.slipUploaded ? "แนบสลิปแล้ว ✓ (แตะปุ่มด้านล่างเพื่อเปลี่ยนรูป)" : "แตะปุ่ม \"เลือกรูปสลิป\" ด้านล่างเพื่อแนบ";
+  return `${headNote}<div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีที่โอนเข้า", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>${amountField}${timeField}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
 }
 
 function confirmFormHtml() {
@@ -4322,13 +4330,41 @@ function simulateQrPaid() {
     });
 }
 
+// Open a REAL file picker, read the chosen image as a base64 data URL so we can
+// (a) prove a file was actually selected and (b) show a preview to the member.
+function pickSlipImage() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.onchange = () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) { // 6MB guard
+      state.errors.slip.file = "ไฟล์ใหญ่เกินไป (สูงสุด 6MB)";
+      render();
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.form.slipImageData = String(reader.result || "");
+      state.form.slipUploaded = true;
+      state.errors.slip.file = "";
+      render();
+    };
+    reader.onerror = () => { state.errors.slip.file = "อ่านไฟล์ไม่สำเร็จ ลองใหม่"; render(); };
+    reader.readAsDataURL(file);
+  };
+  input.click();
+}
+
 async function submitSlipDeposit() {
   if (state.loading.depositSubmit) return;
   const amount = Number(state.form.slipAmount || "0");
   state.errors.slip = {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
-    amount: !state.form.slipAmount.trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    amount: !String(state.form.slipAmount || "").trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    time: !String(state.form.slipTime || "").trim() ? "กรุณากรอกเวลาตามสลิป" : "",
     file: state.form.slipUploaded ? "" : "กรุณาแนบสลิป"
   };
   if (Object.values(state.errors.slip).some(Boolean)) { render(); return; }
@@ -4352,7 +4388,7 @@ async function submitSlipDeposit() {
       await loadDeposits(true);
       addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "ส่งสลิปแล้ว ระบบกำลังตรวจสอบ");
     } else {
-      const created = await createDepositRequest("ฝากแนบสลิป", amount, `member-demo: slip_upload_mock; from=${state.form.slipOwnBank}; to=${state.form.slipTargetBank}`);
+      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; เวลาตามสลิป=${state.form.slipTime || "-"}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`);
       const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
       state.lastDepositTicket = item;
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
@@ -4997,7 +5033,7 @@ function handleAction(action, element) {
     "submit-withdraw": submitWithdrawRequest,
     "check-gift": checkGiftLink,
     "submit-gift": submitGiftDeposit,
-    "upload-slip": () => { state.form.slipUploaded = true; state.errors.slip.file = ""; render(); },
+    "upload-slip": pickSlipImage,
     "submit-slip": submitSlipDeposit,
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "omise-create-qr": submitOmisePromptPay,
