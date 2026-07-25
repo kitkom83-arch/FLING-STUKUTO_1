@@ -377,11 +377,31 @@ async function liveBettingHistory({ user, siteCode }) {
   return result.history || [];
 }
 
+/**
+ * READ-ONLY: how much credit is currently parked in OroPlay for this member.
+ * Used by the admin "check game balance" button — never moves money.
+ * Returns { enabled, playerCode, balance } (balance "0.00" when disabled/error).
+ */
+async function checkLiveBalance({ user, siteCode }) {
+  if (!liveLaunchEnabled()) {
+    return { enabled: false, playerCode: playerCodeFor(user, siteCode), balance: "0.00" };
+  }
+  const playerCode = playerCodeFor(user, siteCode);
+  const player = { username: playerCode };
+  let tok;
+  try { tok = await token(); } catch (_e) { clearToken(); tok = await token(true).catch(() => null); }
+  if (!tok) return { enabled: true, playerCode, balance: "0.00", error: "token_failed" };
+  const r = await client().getUserBalance(tok, player).catch(() => null);
+  const balance = r ? toDecimal(r.balance || "0.00").toFixed(2) : "0.00";
+  return { enabled: true, playerCode, balance };
+}
+
 module.exports = {
   liveLaunchEnabled,
   playerCodeFor,
   launchLiveGame,
   settleLiveGame,
   liveBettingHistory,
+  checkLiveBalance,
   accrueTurnoverFromHistory,
 };

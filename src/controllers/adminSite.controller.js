@@ -337,8 +337,69 @@ function throwNotFound(message) {
   throw error;
 }
 
+// SENIOR AGENT overview: every "system" (Site) the admin can access, each with a
+// rolled-up summary (members / deposits / withdrawals / wallet / pending). This
+// is the multi-system dashboard for running 2-5 brands from one place. Each Site
+// is fully isolated (users/wallet/deposits keyed by siteId), so numbers never mix.
+async function seniorOverview(req, res) {
+  // Which sites can this admin see? super_admin = all, else its granted sites.
+  let sites;
+  if (req.admin.role === "super_admin") {
+    sites = await prisma.site.findMany({ orderBy: { code: "asc" }, include: { setting: true } });
+  } else {
+    const accesses = await prisma.adminSiteAccess.findMany({
+      where: { adminId: req.admin.id },
+      include: { site: { include: { setting: true } } },
+      orderBy: { site: { code: "asc" } },
+    });
+    sites = accesses.map((a) => a.site).filter(Boolean);
+  }
+
+  const rows = await Promise.all(
+    sites.map(async (site) => {
+      const sid = site.id;
+      const [
+        memberTotal,
+        memberActive,
+        depositAgg,
+        withdrawAgg,
+        walletAgg,
+        pendingDeposits,
+        pendingWithdrawals,
+      ] = await Promise.all([
+        prisma.user.count({ where: { siteId: sid } }),
+        prisma.user.count({ where: { siteId: sid, status: "active" } }),
+        prisma.depositTransaction.aggregate({ where: { siteId: sid, status: "approved" }, _sum: { amount: true } }),
+        prisma.withdrawTransaction.aggregate({ where: { siteId: sid, status: { in: ["approved", "paid"] } }, _sum: { amount: true } }),
+        prisma.walletAccount.aggregate({ where: { siteId: sid }, _sum: { balance: true } }),
+        prisma.depositTransaction.count({ where: { siteId: sid, status: { in: ["pending", "checking"] } } }),
+        prisma.withdrawTransaction.count({ where: { siteId: sid, status: "pending" } }),
+      ]);
+      const dec = (v) => (v == null ? "0.00" : String(v));
+      return {
+        id: site.id,
+        code: site.code,
+        name: site.name,
+        brandName: site.brandName,
+        status: site.status,
+        maintenanceMode: !!(site.setting && site.setting.maintenanceMode),
+        memberTotal,
+        memberActive,
+        totalDeposit: dec(depositAgg._sum.amount),
+        totalWithdraw: dec(withdrawAgg._sum.amount),
+        walletBalance: dec(walletAgg._sum.balance),
+        pendingDeposits,
+        pendingWithdrawals,
+      };
+    })
+  );
+
+  return success(res, { count: rows.length, systems: rows });
+}
+
 module.exports = {
   listSites,
+  seniorOverview,
   getSite,
   currentConfig,
   updateSettings,

@@ -16,6 +16,7 @@ const {
 const memberService = require("../services/member.service");
 const walletService = require("../services/wallet.service");
 const pointService = require("../services/point.service");
+const oroplayLiveGame = require("../services/oroplayLiveGame.service");
 const reportService = require("../services/report.service");
 const referralService = require("../services/referral.service");
 const rebateService = require("../services/rebate.service");
@@ -273,6 +274,53 @@ async function deleteMember(req, res) {
   return success(res, await memberService.deleteMember({ id: req.params.id, reason, admin: req.admin, req, siteId: req.siteId }));
 }
 
+// Load a member (with the site relation) so OroPlay live-game helpers can build
+// the deterministic playerCode. 404 if not found in this site.
+async function loadMemberForGame(req) {
+  const member = await prisma.user.findFirst({
+    where: { id: req.params.id, siteId: req.siteId },
+    include: { site: true },
+  });
+  if (!member) {
+    const error = new Error("Member not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  return member;
+}
+
+// GET /admin/members/:id/game-balance — READ-ONLY: how much credit is parked in
+// OroPlay for this member right now (helps trace "credit stuck in game").
+async function checkMemberGameBalance(req, res) {
+  const member = await loadMemberForGame(req);
+  const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
+  const result = await oroplayLiveGame.checkLiveBalance({ user: member, siteCode });
+  return success(res, result);
+}
+
+// POST /admin/members/:id/game-reclaim — pull ALL credit back from OroPlay into
+// the member's wallet (settleLiveGame). Money-critical: only credits what
+// actually left OroPlay. Records the reason in the audit log.
+async function reclaimMemberGameCredit(req, res) {
+  const { reason } = reasonSchema.parse(req.body);
+  const member = await loadMemberForGame(req);
+  const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
+  if (!oroplayLiveGame.liveLaunchEnabled()) {
+    return success(res, { returned: "0.00", live: false, message: "OroPlay live mode is disabled" });
+  }
+  const result = await oroplayLiveGame.settleLiveGame({ user: member, siteId: req.siteId, siteCode });
+  await logAdminAction({
+    admin: req.admin,
+    action: "member.game_reclaim",
+    targetType: "user",
+    targetId: member.id,
+    metadata: { reason, returned: result && result.returned },
+    req,
+    siteId: req.siteId,
+  }).catch(() => {});
+  return success(res, { ...result, live: true });
+}
+
 async function addCredit(req, res) {
   const data = amountSchema.parse(req.body);
   const result = await prisma.$transaction(async (tx) => {
@@ -436,6 +484,8 @@ module.exports = {
   blockMember,
   unblockMember,
   deleteMember,
+  checkMemberGameBalance,
+  reclaimMemberGameCredit,
   addCredit,
   removeCredit,
   addPoints,

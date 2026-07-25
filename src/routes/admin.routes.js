@@ -184,6 +184,7 @@ router.patch(
 );
 
 router.get("/sites", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.listSites));
+router.get("/senior/overview", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
 router.get("/sites/current/config", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.currentConfig));
 router.get("/sites/:id", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.getSite));
 router.post("/sites/:id/settings", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateSettings));
@@ -213,6 +214,8 @@ router.post("/members/:id/credit/remove", protectedSite, can("members.update"), 
 router.post("/members/:id/points/add", protectedSite, can("members.update"), asyncHandler(adminController.addPoints));
 router.post("/members/:id/points/remove", protectedSite, can("members.update"), asyncHandler(adminController.removePoints));
 router.delete("/members/:id", protectedSite, can("members.update"), asyncHandler(adminController.deleteMember));
+router.get("/members/:id/game-balance", protectedSite, can("members.view"), asyncHandler(adminController.checkMemberGameBalance));
+router.post("/members/:id/game-reclaim", protectedSite, can("members.update"), asyncHandler(adminController.reclaimMemberGameCredit));
 
 router.get("/bank-accounts/pending", protectedSite, can("members.bank.view"), asyncHandler(bankAccountController.pending));
 router.post("/bank-accounts/:id/approve", protectedSite, can("members.bank.approve"), asyncHandler(bankAccountController.approve));

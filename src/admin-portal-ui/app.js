@@ -17606,11 +17606,18 @@ function requireAdminLogin(){
     var transfers = h.gameTransferRows || [];
     var bal = (m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var turnoverRemaining = sum(debts, "remainingAmount");
+    var gameActionBar = state.tab === "game" ? (
+      '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;padding:12px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
+      + '<button class="btn btn-blue btn-small" data-md-gamecheck ' + (state.busy?"disabled":"") + '>🔍 เช็คเงินค้างในเกม (OroPlay)</button>'
+      + '<button class="btn btn-green btn-small" data-md-gamereclaim ' + (state.busy?"disabled":"") + '>↩️ ดึงเงินคืนจากเกม</button>'
+      + (state.gameBalance != null ? '<span style="font-weight:700;color:' + (Number(state.gameBalance)>0?"#dc2626":"#059669") + '">เงินค้างในเกม: ' + money(state.gameBalance) + ' บาท</span>' : '<span style="color:#52607a">กด "เช็คเงินค้างในเกม" เพื่อดูยอดจริงใน OroPlay</span>')
+      + '</div>'
+    ) : "";
     var tabTable = state.tab === "deposits" ? depTable(deps)
       : state.tab === "withdrawals" ? wdTable(wds)
       : state.tab === "play" ? playTable(plays)
       : state.tab === "ledger" ? ledgerTable(ledger)
-      : state.tab === "game" ? gameTransferTable(transfers)
+      : state.tab === "game" ? (gameActionBar + gameTransferTable(transfers))
       : usageTable(usage);
     return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
@@ -17715,6 +17722,39 @@ function requireAdminLogin(){
     }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
   }
 
+  // READ-ONLY: ask OroPlay how much credit is parked in the game for this member.
+  async function checkGameBalance(){
+    var id = state.id; if (!id || !token()) return;
+    state.busy = true; state.message = "กำลังเช็คเงินในเกม..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/game-balance", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) ? json.data : json;
+      state.gameBalance = d && d.balance != null ? d.balance : "0.00";
+      state.message = (d && d.enabled === false) ? "OroPlay live ปิดอยู่ (โหมด mock) — ไม่มีเงินค้างจริง" : "เช็คเงินในเกมสำเร็จ ✓";
+    }catch(e){ state.message = "เช็คไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+  // Pull ALL credit back from OroPlay into the member's wallet.
+  async function reclaimGame(){
+    var id = state.id; if (!id) return;
+    var reason = await window.pg77AskReason({ title: "ดึงเงินคืนจากเกม", message: "ดึงเครดิตทั้งหมดที่ค้างใน OroPlay กลับเข้ากระเป๋าสมาชิก — ระบุเหตุผล", confirmLabel: "ดึงเงินคืน", confirmClass: "btn-green" });
+    if (reason == null) return;
+    if (!token()) return;
+    state.busy = true; state.message = "กำลังดึงเงินคืนจากเกม..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/game-reclaim", { method:"POST", headers: headers(), body: JSON.stringify({ reason: reason }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) ? json.data : json;
+      var returned = d && d.returned != null ? d.returned : "0.00";
+      state.gameBalance = "0.00";
+      state.message = "ดึงเงินคืนแล้ว " + money(returned) + " บาท ✓";
+      state.loaded = false; await load(state.id);
+    }catch(e){ state.message = "ดึงเงินคืนไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
   document.addEventListener("click", function(event){
     var t = event.target;
     if (!t || !t.closest) return;
@@ -17732,5 +17772,146 @@ function requireAdminLogin(){
     var stt = t.closest("[data-md-status]");
     if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
     if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
+    if (t.closest("[data-md-gamecheck]")){ event.preventDefault(); event.stopImmediatePropagation(); checkGameBalance(); return; }
+    if (t.closest("[data-md-gamereclaim]")){ event.preventDefault(); event.stopImmediatePropagation(); reclaimGame(); return; }
   }, true);
+})();
+
+/* ============================================================================
+ * wireSeniorAgent()
+ * "ซีเนียร์เอเจ้น" — a multi-system overview. Adds a top menu item and a page
+ * that lists every SYSTEM (Site) the admin can access, each with a rolled-up
+ * summary (members / deposits / withdrawals / wallet / pending). This is the
+ * base for running 2-5 brands from one dashboard; every Site is isolated by
+ * siteId so numbers never mix. Data: GET /admin/senior/overview.
+ * ==========================================================================*/
+(function wireSeniorAgent(){
+  "use strict";
+  if (window.__pg77SeniorAgentWired) return;
+  window.__pg77SeniorAgentWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"0":v); return n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ var n = Number(v); return isFinite(n) ? n.toLocaleString("th-TH") : "0"; }
+
+  var PAGE_ID = "senior-overview";
+  var state = { loaded:false, busy:false, message:"", systems:null };
+
+  // Inject the menu item at the very top of menuConfig (idempotent).
+  function ensureMenu(){
+    try {
+      if (typeof menuConfig === "undefined" || !Array.isArray(menuConfig)) return;
+      if (menuConfig.some(function(m){ return m && m.id === PAGE_ID; })) return;
+      menuConfig.unshift({ id: PAGE_ID, label: "🏢 ซีเนียร์เอเจ้น" });
+      if (typeof renderLayout === "function") { try { renderLayout(); } catch(_e){} }
+    } catch (_e) {}
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/overview", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.systems = (d && d.systems) || [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function statusChip(s){
+    var map = { active:["#059669","เปิดใช้งาน"], disabled:["#dc2626","ปิด"], suspended:["#d97706","พักใช้งาน"] };
+    var m = map[s] || ["#52607a", s || "-"];
+    return '<span style="color:' + m[0] + ';font-weight:700">' + esc(m[1]) + '</span>';
+  }
+
+  function systemCard(s){
+    var pend = (s.pendingDeposits || 0) + (s.pendingWithdrawals || 0);
+    return '<article class="panel" style="padding:16px;border-radius:16px;background:#fff;border:1px solid #d8e2f0;box-shadow:0 8px 20px rgba(18,53,105,.06)">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">'
+      + '<div><strong style="color:#12203a;font-size:17px">' + esc(s.brandName || s.name || s.code) + '</strong>'
+      + '<div style="color:#52607a;font-size:12px;font-weight:600">รหัสระบบ: ' + esc(s.code) + '</div></div>'
+      + statusChip(s.status) + '</div>'
+      + (s.maintenanceMode ? '<div style="background:#fef3c7;color:#92400e;font-size:12px;padding:6px 10px;border-radius:8px;margin-bottom:10px;font-weight:700">🚧 กำลังปิดปรับปรุง</div>' : "")
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + kv("สมาชิกทั้งหมด", intf(s.memberTotal) + " คน")
+      + kv("ใช้งานอยู่", intf(s.memberActive) + " คน")
+      + kv("ยอดฝากรวม", money(s.totalDeposit), "#059669")
+      + kv("ยอดถอนรวม", money(s.totalWithdraw), "#dc2626")
+      + kv("เครดิตในระบบ", money(s.walletBalance), "#1f61c4")
+      + kv("รอตรวจสอบ", intf(pend) + " รายการ", pend>0?"#d97706":"#52607a")
+      + '</div></article>';
+  }
+  function kv(label, value, color){
+    return '<div style="background:#f5f8fc;border:1px solid #eef3f9;border-radius:10px;padding:8px 10px">'
+      + '<div style="color:#52607a;font-size:11px;font-weight:600">' + esc(label) + '</div>'
+      + '<div style="color:' + (color||"#12203a") + ';font-size:16px;font-weight:800">' + value + '</div></div>';
+  }
+
+  function totalsBar(list){
+    var t = { members:0, dep:0, wd:0, wallet:0, pend:0 };
+    (list||[]).forEach(function(s){
+      t.members += Number(s.memberTotal||0);
+      t.dep += Number(s.totalDeposit||0);
+      t.wd += Number(s.totalWithdraw||0);
+      t.wallet += Number(s.walletBalance||0);
+      t.pend += Number(s.pendingDeposits||0) + Number(s.pendingWithdrawals||0);
+    });
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px">'
+      + kv("ระบบทั้งหมด", intf((list||[]).length) + " ระบบ", "#1f61c4")
+      + kv("สมาชิกรวมทุกระบบ", intf(t.members) + " คน")
+      + kv("ยอดฝากรวม", money(t.dep), "#059669")
+      + kv("ยอดถอนรวม", money(t.wd), "#dc2626")
+      + kv("เครดิตรวม", money(t.wallet), "#1f61c4")
+      + kv("รอตรวจสอบรวม", intf(t.pend) + " รายการ", t.pend>0?"#d97706":"#52607a")
+      + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>🏢 ซีเนียร์เอเจ้น</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var list = state.systems || [];
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>🏢 ซีเนียร์เอเจ้น</h2><div class="meta">ภาพรวมทุกระบบ (Site) ที่คุณดูแล · แต่ละระบบแยกข้อมูลกันอิสระ</div></div>'
+      + '<div class="report-hero-actions"><button class="btn btn-ghost btn-small" data-senior-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + '<section class="panel panel-body">'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + totalsBar(list)
+      + (list.length
+          ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px">' + list.map(systemCard).join("") + '</div>'
+          : '<div style="text-align:center;color:#52607a;padding:24px">ยังไม่มีระบบอื่น — ตอนนี้มีระบบเดียว (เพิ่มระบบใหม่ผ่านการสร้าง Site + มอบสิทธิ์แอดมิน)</div>')
+      + '</section></div>';
+  }
+
+  function isPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === PAGE_ID || location.hash.indexOf(PAGE_ID) >= 0;
+  }
+  function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  function render(){
+    var existing = document.getElementById("senior-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "senior-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token() && !state.busy) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-senior-refresh]")){ event.preventDefault(); state.loaded = false; load(); return; }
+    var nav = t.closest('[data-page="' + PAGE_ID + '"]');
+    if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
+  // Register the menu + a watchdog to keep the panel present while on the page.
+  setTimeout(ensureMenu, 1200);
+  setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("senior-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2600);
 })();
