@@ -5206,6 +5206,23 @@ const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "
 // is never rebuilt and the caret never jumps. Their preview/buttons don't need
 // to react on every keystroke, so this is safe.
 const noRerenderFieldKeys = new Set(["slipAmount", "slipTime"]);
+// Bank/date <select> + date fields whose new value is already shown natively by
+// the control and that nothing else in the form reacts to. Changing them used to
+// trigger a full overlay re-render, which rebuilt the whole modal and made it
+// visibly jump/scroll to the top ("พิมพ์เด้ง"). We now skip the re-render for
+// these and just drop their inline validation message in place.
+const noRerenderChangeKeys = new Set(["slipOwnBank", "slipTargetBank", "confirmOwnBank", "confirmTargetBank", "confirmDate"]);
+// Remove the inline `<div class="validation">` tied to a <select>/date control
+// without a full re-render. The node sits as a sibling a level or two above the
+// control depending on the field markup, so walk a few ancestors to find it.
+function removeFieldValidationNode(target) {
+  let node = target.closest(".select-shell") || target.closest("div");
+  for (let depth = 0; depth < 3 && node; depth++) {
+    const sibling = node.nextElementSibling;
+    if (sibling && sibling.classList && sibling.classList.contains("validation")) { sibling.remove(); return; }
+    node = node.parentElement;
+  }
+}
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;
@@ -5265,7 +5282,9 @@ document.addEventListener("input", (event) => {
   if (key === "musicType") addToast(`เปลี่ยนเพลงเป็น ${value}`);
   // Skip the full re-render for auth fields AND for the slip amount/time fields
   // so the caret stays put while the member types (normal online-form feel).
-  if (!authFieldKeys.has(key) && !noRerenderFieldKeys.has(key)) render();
+  // <select>/date controls fire `input` too — skip them here so they don't
+  // bounce the modal (their `change` handler does the in-place cleanup instead).
+  if (!authFieldKeys.has(key) && !noRerenderFieldKeys.has(key) && !noRerenderChangeKeys.has(key)) render();
 });
 
 // When an input/select gains focus (mobile keyboard opens), scroll it into
@@ -5292,7 +5311,13 @@ document.addEventListener("change", (event) => {
   if (key === "confirmOwnBank") state.errors.confirm.ownBank = "";
   if (key === "confirmTargetBank") state.errors.confirm.targetBank = "";
   if (key === "confirmDate") state.errors.confirm.date = "";
-  if (!authFieldKeys.has(key)) render();
+  if (authFieldKeys.has(key)) return;
+  // Bank/date selects already show their chosen value and nothing else in the
+  // form depends on it — skip the full overlay rebuild (which makes the modal
+  // jump) and just remove the inline validation message in place. Invalidate the
+  // overlay cache so any later render stays consistent with the mutated DOM.
+  if (noRerenderChangeKeys.has(key)) { removeFieldValidationNode(target); _lastOverlayHtml = ""; return; }
+  render();
 });
 document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (state.sharePopupOpen) { state.sharePopupOpen = false; render(); return; } if (state.drawerOpen) { closeDrawer(); return; } if (state.activeModal) { if (hasModalParent()) return; closeModal(); return; } if (state.newsOpen) { state.newsOpen = false; render(); } });
 window.addEventListener("hashchange", () => {
