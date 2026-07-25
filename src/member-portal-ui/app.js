@@ -3522,7 +3522,8 @@ function wheelHistoryModalHtml() {
   return modalShell("ประวัติการหมุน", `<div class="modal-block field-stack wheel-history-card"><div class="table-shell wheel-history-table"><div class="table-header-row"><div class="table-header-cell">วันที่/เวลา</div><div class="table-header-cell">รางวัล</div><div class="table-header-cell">สถานะ</div></div>${rows.map((row) => `<div class="table-row wheel-history-row"><div class="helper-text">${text(row.datetime)}</div><div class="menu-title">${text(row.reward)}</div><span class="status-pill success">${text(row.status)}</span></div>`).join("")}</div></div>`, { backAction: "back-wheel", panelClass: "wheel-modal-panel wheel-history-panel" });
 }
 function wheelRulesModalHtml() {
-  const rules = ["ใช้ 10 แต้มต่อการหมุน 1 ครั้ง", "รางวัลเป็น mock", "ระบบยังไม่ต่อ API"];
+  const cost = money(mock.wheel.costPerSpin).replace(".00", "");
+  const rules = [`ใช้ ${cost} แต้มต่อการหมุน 1 ครั้ง`, "รางวัลสุ่มจากระบบ กำหนดโดยแอดมิน", "รางวัลที่ได้จะเข้าบัญชีอัตโนมัติ"];
   return modalShell("กฎกติกากงล้อ", `<div class="modal-block field-stack wheel-rules-card">${rules.map((item, index) => `<div class="table-row wheel-rule-row"><span class="wheel-rule-index">${index + 1}</span><div class="menu-title">${text(item)}</div></div>`).join("")}<button class="primary-btn" data-action="back-wheel">กลับไปกงล้อ</button></div>`, { backAction: "back-wheel", panelClass: "wheel-modal-panel wheel-rules-panel" });
 }
 function checkinTodayDay() {
