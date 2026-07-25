@@ -91,12 +91,15 @@ function saveAuth(token = "") {
   } else {
     localStorage.setItem(DEMO_LOGIN_STORAGE_KEY, "true");
   }
+  // Start the 30-min idle countdown for this fresh session.
+  try { if (typeof resetIdleTimer === "function") resetIdleTimer(); } catch (_e) {}
 }
 
 function clearAuth() {
   localStorage.removeItem(DEMO_LOGIN_STORAGE_KEY);
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   clearLegacyAuth();
+  try { if (typeof stopIdleTimer === "function") stopIdleTimer(); } catch (_e) {}
 }
 
 function isLoggedIn() {
@@ -578,7 +581,8 @@ function isAuthExpiredError(error) {
   const message = String(error && error.message || "").toLowerCase();
   return error && (error.status === 401 || error.status === 403 || message.includes("authentication required") || message.includes("unauthorized"));
 }
-function handleAuthExpired() {
+function handleAuthExpired(message) {
+  stopIdleTimer();
   clearAuth();
   state.loggedIn = false;
   state.member = {};
@@ -588,8 +592,46 @@ function handleAuthExpired() {
   state.withdrawHistory = [];
   state.drawerOpen = false;
   state.activeModal = "";
-  addToast("กรุณาเข้าสู่ระบบใหม่");
+  addToast(message || "กรุณาเข้าสู่ระบบใหม่");
   render();
+}
+
+/* ---------------------------------------------------------------------------
+ * Idle auto-logout: log the member out after 30 minutes with no interaction.
+ * The timer is (re)started on login/activity and cleared on logout.
+ * ------------------------------------------------------------------------- */
+var IDLE_LOGOUT_MS = 30 * 60 * 1000; // 30 minutes
+var idleLogoutTimer = null;
+var idleListenersBound = false;
+
+function stopIdleTimer() {
+  if (idleLogoutTimer) { clearTimeout(idleLogoutTimer); idleLogoutTimer = null; }
+}
+function resetIdleTimer() {
+  // Only track idleness while logged in.
+  if (!isLoggedIn || typeof isLoggedIn !== "function" || !isLoggedIn()) { stopIdleTimer(); return; }
+  stopIdleTimer();
+  idleLogoutTimer = setTimeout(function () {
+    handleAuthExpired("หมดเวลาการใช้งาน (ไม่มีการใช้งานเกิน 30 นาที) กรุณาเข้าสู่ระบบใหม่");
+  }, IDLE_LOGOUT_MS);
+}
+function bindIdleActivityListeners() {
+  if (idleListenersBound) return;
+  idleListenersBound = true;
+  var events = ["mousedown", "keydown", "touchstart", "scroll", "click"];
+  // Throttle: reset at most once every 5s to avoid churning the timer.
+  var lastReset = 0;
+  var onActivity = function () {
+    var now = Date.now();
+    if (now - lastReset < 5000) return;
+    lastReset = now;
+    resetIdleTimer();
+  };
+  events.forEach(function (ev) {
+    try { window.addEventListener(ev, onActivity, { passive: true }); } catch (_e) { window.addEventListener(ev, onActivity); }
+  });
+  // When returning to the tab, treat it as activity (and re-check).
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) resetIdleTimer(); });
 }
 function extractAuthToken(data = {}) {
   return data.token || data.accessToken || data.access_token || data.jwt || data.authToken || (data.auth && (data.auth.token || data.auth.accessToken)) || "";
@@ -4190,44 +4232,21 @@ async function launchCatalogGame(vendorCode, gameCode, element = null) {
     setModal("auth");
     return;
   }
-  if (!requireProfile("launchGame")) return;
-  state.loading.launchGame = true;
-  render();
+  // Per site owner: click a game and go STRAIGHT into it — no profile gate, no
+  // loading screen, no intermediate modal. We fetch the (server-generated)
+  // launch URL and immediately navigate the whole page to it.
   try {
     const data = await apiPost("/games/launch", { vendorCode, gameCode, language: "th" });
     const launchUrl = String((data && (data.launchUrl || data.launch_url)) || "").trim();
     if (!launchUrl) throw new Error("API ไม่ได้ส่ง launch URL กลับมา");
-    if (data.live || data.openMode === "new-tab" || /^https?:\/\//i.test(launchUrl)) {
-      // Real OroPlay game: open in a new tab. No modal — the member just plays.
-      // Credit stays in the game (nothing auto-settles). When they finish, they
-      // tap the ↻ button next to the balance to pull the remaining credit back.
-      const gameName = element ? (element.getAttribute("data-name") || gameCode) : gameCode;
-      const provider = element ? (element.getAttribute("data-provider-name") || vendorCode) : vendorCode;
-      state.liveGame = {
-        active: true,
-        name: gameName,
-        provider,
-        launchUrl,
-        transferred: data.transferred || "0.00",
-      };
-      state.loading.launchGame = false;
-      window.open(launchUrl, "_blank", "noopener");
-      addToast(`เปิดเกม ${gameName} 🎮 เล่นเสร็จกดปุ่ม ↻ ข้างยอดเงินเพื่อดึงเครดิตกลับ`);
-      // Refresh wallet balance only (loadWallet no longer settles) so the debit
-      // shows while the credit stays in the game.
-      refreshWalletBalanceOnly().catch(() => {});
-      render();
-      return;
-    }
-    // Local mock game (same tab).
-    window.location.assign(launchUrl);
+    // Leave the site and enter the game in the SAME tab (dodges popup blockers).
+    window.location.href = launchUrl;
     return;
   } catch (error) {
     state.playMessage = apiErrorMessage(error);
     addToast(state.playMessage);
+    render();
   }
-  state.loading.launchGame = false;
-  render();
 }
 
 async function submitDepositSuccess(channel, amountValue, status = "pending") {
@@ -5250,6 +5269,9 @@ async function initApp() {
     state.lobbyLimit = 60;
   }
   renderNow();
+  // Idle auto-logout (30 min): bind activity listeners once, and start the
+  // countdown now if the member is already logged in from a restored session.
+  try { bindIdleActivityListeners(); if (state.loggedIn) resetIdleTimer(); } catch (_e) {}
   await checkApiHealth(true);
   loadAuthConfig();
   if (state.loggedIn) loadMemberData(true);

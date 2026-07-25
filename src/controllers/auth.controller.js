@@ -6,6 +6,7 @@ const { success } = require("../utils/response");
 const { hashPassword, verifyPassword } = require("../utils/password");
 const { ensureWallet, getWalletSummary } = require("../services/wallet.service");
 const { publicUser } = require("../services/member.service");
+const { signMemberToken, rotateAndSignMemberToken } = require("../services/session.service");
 const authPolicyService = require("../services/authPolicy.service");
 const otpService = require("../services/otp.service");
 const authEventLog = require("../services/authEventLog.service");
@@ -54,14 +55,6 @@ function clientIp(req) {
     req.ip ||
     (req.connection && req.connection.remoteAddress) ||
     null
-  );
-}
-
-function signMemberToken(user) {
-  return jwt.sign(
-    { sub: user.id, type: "member", phone: user.phone, siteId: user.siteId, siteCode: user.site && user.site.code },
-    env.jwtSecret,
-    { expiresIn: env.jwtExpiresIn }
   );
 }
 
@@ -204,10 +197,8 @@ async function login(req, res) {
     throw error;
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { lastLoginAt: new Date() },
-  });
+  // SINGLE-SESSION: rotate tokenVersion (kicks any other device) + write lastLoginAt.
+  const token = await rotateAndSignMemberToken(user);
   await ensureWallet(user.id, prisma, req.siteId);
 
   await authEventLog.record({
@@ -219,7 +210,7 @@ async function login(req, res) {
   });
 
   return success(res, {
-    token: signMemberToken(user),
+    token,
     user: publicUser(user),
     wallet: await getWalletSummary(user.id, req.siteId),
   });
@@ -386,7 +377,8 @@ async function loginOtpVerify(req, res) {
     throw error;
   }
 
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  // SINGLE-SESSION: rotate tokenVersion (kicks any other device) + write lastLoginAt.
+  const token = await rotateAndSignMemberToken(user);
   await ensureWallet(user.id, prisma, req.siteId);
   await authEventLog.record({
     siteId: req.siteId, phone: data.phone, event: "login_otp_verify", status: "success",
@@ -394,7 +386,7 @@ async function loginOtpVerify(req, res) {
   });
 
   return success(res, {
-    token: signMemberToken(user),
+    token,
     user: publicUser(user),
     wallet: await getWalletSummary(user.id, req.siteId),
   });

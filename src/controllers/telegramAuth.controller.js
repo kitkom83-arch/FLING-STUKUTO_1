@@ -4,7 +4,7 @@ const prisma = require("../config/prisma");
 const { success, fail } = require("../utils/response");
 const { publicUser } = require("../services/member.service");
 const { getWalletSummary, ensureWallet } = require("../services/wallet.service");
-const { signMemberToken } = require("../services/session.service");
+const { rotateAndSignMemberToken } = require("../services/session.service");
 const authProviderService = require("../services/authProvider.service");
 const identityService = require("../services/identity.service");
 const authEventLog = require("../services/authEventLog.service");
@@ -125,7 +125,7 @@ async function verify(req, res) {
   });
 
   return success(res, {
-    token: signMemberToken(fullUser),
+    token: await rotateAndSignMemberToken(fullUser),
     user: publicUser(fullUser),
     wallet: await getWalletSummary(fullUser.id, siteId),
     created,
@@ -171,7 +171,7 @@ async function otpVerify(req, res) {
       detail: created ? "created" : "linked", ip: clientIp(req),
     });
     return success(res, {
-      token: signMemberToken(fullUser),
+      token: await rotateAndSignMemberToken(fullUser),
       user: publicUser(fullUser),
       wallet: await getWalletSummary(fullUser.id, siteId),
       created,
