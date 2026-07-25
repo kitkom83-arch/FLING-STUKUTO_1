@@ -5167,6 +5167,11 @@ document.addEventListener("touchstart", (event) => { if (event.target.closest("i
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
 const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
 const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2"]);
+// Fields that must keep the cursor / focus while typing (like a normal online
+// form). Typing here updates state silently — NO full re-render — so the input
+// is never rebuilt and the caret never jumps. Their preview/buttons don't need
+// to react on every keystroke, so this is safe.
+const noRerenderFieldKeys = new Set(["slipAmount", "slipTime"]);
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;
@@ -5180,6 +5185,12 @@ function clearFieldValidation(target) {
   if (fieldBlock) fieldBlock.querySelectorAll(".validation").forEach((item) => item.remove());
   const panel = target.closest(".auth-modal-panel");
   if (panel) panel.querySelectorAll(".auth-error-summary").forEach((item) => item.remove());
+  // Slip fields render their <div class="validation"> as a SIBLING right after
+  // the input's wrapper div, so also drop the sibling error node (if any) while
+  // typing — without this the caret-preserving path can't clear the message.
+  const wrap = target.closest("div");
+  const sibling = wrap && wrap.nextElementSibling;
+  if (sibling && sibling.classList && sibling.classList.contains("validation")) sibling.remove();
 }
 function clearFieldError(key) {
   const registerMap = { registerPhone: "phone", registerEmail: "email", registerPassword: "password", registerConfirmPassword: "confirmPassword", registerBank: "bank", registerAccount: "account", registerName: "name", registerSource: "source", registerAccepted: "accepted" };
@@ -5190,6 +5201,7 @@ function clearFieldError(key) {
   if (key === "walletAmount") state.errors.walletAmount = "";
   if (key === "qrPayment" || key === "qrAccount" || key === "qrAmount") state.errors.qr = "";
   if (key === "slipAmount") state.errors.slip.amount = "";
+  if (key === "slipTime") state.errors.slip.time = "";
   if (key === "giftCode") { state.errors.gift = ""; state.giftCheckResult = null; }
   if (key === "confirmAmount") state.errors.confirm.amount = "";
   if (key === "couponCode") { state.errors.coupon = ""; state.couponResult = null; }
@@ -5208,7 +5220,7 @@ function updateFieldFromEvent(target, key) {
     if (account) state.selectedWithdrawAccount = account.id;
   }
   clearFieldError(key);
-  if (authFieldKeys.has(key)) clearFieldValidation(target);
+  if (authFieldKeys.has(key) || noRerenderFieldKeys.has(key)) clearFieldValidation(target);
   return value;
 }
 document.addEventListener("input", (event) => {
@@ -5217,7 +5229,9 @@ document.addEventListener("input", (event) => {
   if (!key) return;
   const value = updateFieldFromEvent(target, key);
   if (key === "musicType") addToast(`เปลี่ยนเพลงเป็น ${value}`);
-  if (!authFieldKeys.has(key)) render();
+  // Skip the full re-render for auth fields AND for the slip amount/time fields
+  // so the caret stays put while the member types (normal online-form feel).
+  if (!authFieldKeys.has(key) && !noRerenderFieldKeys.has(key)) render();
 });
 
 // When an input/select gains focus (mobile keyboard opens), scroll it into
