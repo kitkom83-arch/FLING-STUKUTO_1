@@ -2975,6 +2975,9 @@ function updateDepositModalBody() {
   const content = panel ? panel.querySelector(".modal-content") : null;
   if (!content) { render(); return; }
   content.innerHTML = state.modalTabs.deposit === "withdraw" ? withdrawHtml() : depositMainHtml();
+  // We just mutated the overlay DOM directly, so invalidate the cached overlay
+  // HTML to keep the render diff-cache consistent with the real DOM.
+  _lastOverlayHtml = "";
 }
 
 function selectDepositMethod(element) {
@@ -4036,22 +4039,45 @@ function playPageHtml() {
   const success = Boolean(state.playMessage);
   return `<div class="play-page"><div class="play-wrap"><div class="topbar-card"><div class="top-row"><button class="icon-btn" data-action="back-home">←</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">PG77</span></div><button class="icon-btn" data-action="open-contact">?</button></div></div><div class="play-panel"><div class="play-card">${brandLogoHtml("error-logo")}<div class="play-icon">${success ? "✓" : "!"}</div><h2>${success ? "Launch mock สำเร็จ" : "มีบางอย่างผิดพลาด ไม่สามารถเชื่อมต่อได้"}</h2><p>${text(state.playMessage || "เกมทั้งหมดในระบบนี้เป็น mock data และไม่มีการเชื่อมต่อออกเว็บจริง")}</p>${state.playUrl ? `<div class="helper-text">${text(state.playUrl)}</div>` : ""}<button class="auth-submit" data-action="back-home">กลับหน้าแรก</button></div></div></div></div>`;
 }
+// --- Render scheduler -------------------------------------------------------
+// The app re-renders by replacing innerHTML. render() is called from ~250 call
+// sites (and background loaders), so calling it synchronously each time causes
+// visible stutter, image flicker and scroll jumps. Instead we BATCH all render()
+// requests into a single paint per animation frame, and SKIP the DOM write when
+// the produced HTML is identical to what's already on screen (no-op renders are
+// the main cause of the "ติ๊กๆ" flicker). This keeps the same public render() API.
+let _renderScheduled = false;
+let _lastAppHtml = "";
+let _lastOverlayHtml = "";
 function render() {
+  if (_renderScheduled) return;
+  _renderScheduled = true;
+  const raf = (typeof requestAnimationFrame === "function") ? requestAnimationFrame : ((cb) => setTimeout(cb, 16));
+  raf(() => { _renderScheduled = false; renderNow(); });
+}
+
+// Force a synchronous render (used where the DOM must exist immediately after).
+function renderNow() {
   const app = document.getElementById("app");
   const overlayRoot = document.getElementById("overlay-root");
+  if (!app || !overlayRoot) return;
   // Full-screen reset-password page (from the Telegram recovery link).
   if (state.resetPassword) {
     document.body.classList.remove("home-v2-active");
-    app.innerHTML = resetPasswordPageHtml();
-    overlayRoot.innerHTML = `<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+    const rpHtml = resetPasswordPageHtml();
+    if (rpHtml !== _lastAppHtml) { app.innerHTML = rpHtml; _lastAppHtml = rpHtml; }
+    const rpOverlay = `<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+    if (rpOverlay !== _lastOverlayHtml) { overlayRoot.innerHTML = rpOverlay; _lastOverlayHtml = rpOverlay; }
     return;
   }
   const inPlay = location.hash === "#/playgame";
   document.body.classList.toggle("home-v2-active", isHomeV2() && !inPlay);
-  app.innerHTML = inPlay ? playPageHtml() : (isHomeV2() ? homeV2PageHtml() : homePageHtml());
-  overlayRoot.innerHTML = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
-  // Mount the Telegram widget once its modal is on screen.
-
+  const appHtml = inPlay ? playPageHtml() : (isHomeV2() ? homeV2PageHtml() : homePageHtml());
+  // Only touch the DOM when the markup actually changed — this eliminates the
+  // constant repaint from background timers/loaders that produce the same HTML.
+  if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
+  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  if (overlayHtml !== _lastOverlayHtml) { overlayRoot.innerHTML = overlayHtml; _lastOverlayHtml = overlayHtml; }
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
 function handleDrawerItem(item) {
@@ -5218,7 +5244,7 @@ async function initApp() {
     state.lobbyCategory = lobbyFromHash;
     state.lobbyLimit = 60;
   }
-  render();
+  renderNow();
   await checkApiHealth(true);
   loadAuthConfig();
   if (state.loggedIn) loadMemberData(true);
