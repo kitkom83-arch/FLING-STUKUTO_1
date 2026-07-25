@@ -17007,3 +17007,164 @@ function requireAdminLogin(){
     toast("Export สำเร็จ (" + name + ")");
   }, true); // capture = true so we run before the mock listeners
 })();
+
+/* ============================================================================
+ * wireSettingsGamesPersistence()
+ * The "ตั้งค่าเกมส์" (settings-games) page is a full UI but every toggle / save
+ * only mutates the in-memory appState.settingsGames (lost on reload, and the
+ * "บันทึกข้อมูลสำเร็จ" toast was a lie). This IIFE makes it truthful by
+ * persisting the user's changes to localStorage as a small OVERLAY (only the
+ * fields a human edits) and re-applying it over the freshly-built default state
+ * on every load. Nothing here touches the backend.
+ *
+ * Persisted:
+ *  - provider on/off + edited provider fields (name/code/limits/apiMode/...)
+ *  - game on/off (per provider)
+ *  - apiConfig (defaultMode/callbackUrl/timeout/retry/schedule/toggles)
+ *  - special categories (name/icon/enabled/order)
+ * ==========================================================================*/
+(function(){
+  "use strict";
+  if (window.__pg77SettingsGamesPersistWired) return;
+  window.__pg77SettingsGamesPersistWired = true;
+
+  var KEY = "pg77_settings_games_overlay_v1";
+  // provider fields a human can edit in the provider-config modal
+  var PROVIDER_FIELDS = ["name","code","enabled","apiMode","baseUrl","callbackUrl",
+    "maintenance","hideFrontend","weight","maxBet","minBet","note"];
+
+  function hasState(){
+    return typeof getSettingsGamesState === "function" &&
+           typeof SETTINGS_GAMES_CATEGORIES !== "undefined";
+  }
+
+  // Build the overlay = only edited fields, keyed by provider/game/category id.
+  // NOTE: game on/off already has a REAL backend path (PUT /admin/games/:id/status)
+  // that runs when state.liveLoaded===true. In that mode the backend is the source
+  // of truth, so we must NOT persist/replay game.enabled locally (it would replay a
+  // stale value over the server state on reload). We only persist games as a local
+  // fallback for the blueprint/offline (not-logged-in) case.
+  function buildOverlay(){
+    if (!hasState()) return null;
+    var st = getSettingsGamesState();
+    var persistGames = !st.liveLoaded;
+    var overlay = { providers:{}, games:{}, apiConfig:null, specials:{} };
+    (SETTINGS_GAMES_CATEGORIES || []).forEach(function(cat){
+      var list = (st.categories && st.categories[cat]) || [];
+      list.forEach(function(p){
+        if (!p || !p.id) return;
+        var pv = {};
+        PROVIDER_FIELDS.forEach(function(f){ if (p[f] !== undefined) pv[f] = p[f]; });
+        overlay.providers[p.id] = pv;
+        if (persistGames) {
+          (p.games || []).forEach(function(g){
+            if (g && g.id) overlay.games[g.id] = { enabled: !!g.enabled };
+          });
+        }
+      });
+    });
+    if (st.apiConfig) overlay.apiConfig = Object.assign({}, st.apiConfig);
+    (st.specialCategories || []).forEach(function(s){
+      if (s && s.id) overlay.specials[s.id] = { name:s.name, icon:s.icon, enabled:!!s.enabled, order:s.order };
+    });
+    return overlay;
+  }
+
+  function save(){
+    try {
+      var o = buildOverlay();
+      if (o) localStorage.setItem(KEY, JSON.stringify(o));
+    } catch (_e) {}
+  }
+
+  function readOverlay(){
+    try {
+      var raw = localStorage.getItem(KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_e) { return null; }
+  }
+
+  // Apply the saved overlay over the freshly built default state.
+  function apply(){
+    if (!hasState()) return;
+    var o = readOverlay();
+    if (!o) return;
+    var st = getSettingsGamesState();
+    var applyGames = !st.liveLoaded; // backend is source of truth when live
+    (SETTINGS_GAMES_CATEGORIES || []).forEach(function(cat){
+      var list = (st.categories && st.categories[cat]) || [];
+      list.forEach(function(p){
+        if (!p || !p.id) return;
+        var pv = o.providers && o.providers[p.id];
+        if (pv) PROVIDER_FIELDS.forEach(function(f){ if (pv[f] !== undefined) p[f] = pv[f]; });
+        if (applyGames) {
+          (p.games || []).forEach(function(g){
+            if (!g || !g.id) return;
+            var gv = o.games && o.games[g.id];
+            if (gv && gv.enabled !== undefined) g.enabled = !!gv.enabled;
+          });
+        }
+      });
+    });
+    if (o.apiConfig && st.apiConfig) st.apiConfig = Object.assign({}, st.apiConfig, o.apiConfig);
+    if (o.specials && Array.isArray(st.specialCategories)) {
+      st.specialCategories.forEach(function(s){
+        var sv = o.specials[s.id];
+        if (sv) { if (sv.name!==undefined) s.name=sv.name; if (sv.icon!==undefined) s.icon=sv.icon; if (sv.enabled!==undefined) s.enabled=!!sv.enabled; if (sv.order!==undefined) s.order=sv.order; }
+      });
+    }
+  }
+
+  // Any click that changes settings-games state should be followed by a save.
+  // We save on the NEXT tick (after the app's own handler has mutated state
+  // and re-rendered), for any element carrying a settings-games data hook.
+  function isSettingsGamesAction(el){
+    if (!el || !el.attributes) return false;
+    for (var i = 0; i < el.attributes.length; i++) {
+      var n = el.attributes[i].name;
+      if (n.indexOf("data-settings-games") === 0) return true;
+    }
+    return false;
+  }
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (!t || !t.closest) return;
+    var el = t.closest("[data-settings-games-provider-toggle-row],[data-settings-games-provider-save],[data-settings-games-api-save],[data-settings-games-game-toggle],[data-settings-games-special-save],[data-settings-games-special-toggle],[data-settings-games-special-delete-confirm],[data-settings-games-game-status]");
+    if (el || isSettingsGamesAction(t.closest("[data-settings-games-provider-toggle-row]"))) {
+      // defer past the app's own handler + render
+      setTimeout(save, 0);
+    }
+  }); // bubble phase → runs AFTER the app's mutating handler
+
+  // Also persist on change (selects/inputs inside the config modals).
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t && t.closest && (t.closest("[data-settings-games-provider-field]") || t.closest("[data-settings-games-api-field]"))) {
+      setTimeout(save, 0);
+    }
+  });
+
+  // Re-apply the overlay whenever the settings-games page is (re)built. The app
+  // lazily creates appState.settingsGames on first getSettingsGamesState() call,
+  // so we poll briefly and apply once, then re-apply on hash changes.
+  var appliedOnce = false;
+  function tryApply(){
+    if (!hasState()) return;
+    if (!appState || !appState.settingsGames) return; // not created yet
+    if (appliedOnce) return;
+    apply();
+    appliedOnce = true;
+    if (typeof renderPage === "function") { try { renderPage(); } catch (_e) {} }
+  }
+  window.addEventListener("hashchange", function(){
+    // allow re-apply when navigating back into the page
+    if ((location.hash || "").indexOf("settings-games") >= 0) { appliedOnce = false; setTimeout(tryApply, 120); }
+  });
+  var tries = 0;
+  var iv = setInterval(function(){
+    tries++;
+    tryApply();
+    if (appliedOnce || tries > 40) clearInterval(iv);
+  }, 250);
+  setTimeout(tryApply, 300);
+})();
