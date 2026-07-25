@@ -9162,6 +9162,46 @@ function requireAdminLogin(){
     return `<div class="modal modal-xl" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>${title}</h3></div><button class="close-btn" data-real-modal-close>×</button></div><div class="modal-body"><pre class="core-json-cell real-json-pre">${raJson(row)}</pre></div><div class="modal-foot"><button class="btn btn-blue" data-real-modal-close>ปิด</button></div></div>`;
   }
 
+  // Slip review modal: big slip image on the left + the customer's verification
+  // data (member, amount, time, source/target bank) on the right, plus quick
+  // Approve/Reject buttons so the admin can verify and act in one place.
+  function raSlipModal(payload){
+    const row=(payload&&payload.row)||{};
+    const url=safeText(raRawValue(row,['slipFileUrl','slipUrl','slip_file_url'],''),'').trim();
+    const s=raSlipInfo(row);
+    const uname=raUser(row);
+    const amount=formatMoney(raNumberValue(row,'amount'));
+    const txn=raValue(row,['transactionId','id'],'-');
+    const status=raStatus(row);
+    const id=raId(row);
+    const canAct=status==='pending'||status==='checking';
+    const infoLine=(label,val)=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07)"><span style="color:#9aa4b2">'+label+'</span><strong style="text-align:right">'+raEscape(val||'-')+'</strong></div>';
+    const imgHtml=url
+      ? '<a href="'+raEscape(url)+'" target="_blank" rel="noopener" title="เปิดรูปในแท็บใหม่"><img src="'+raEscape(url)+'" alt="สลิป" style="display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:12px;background:#0b121c"></a>'
+      : '<div style="padding:40px;text-align:center;color:#9aa4b2;border:1px dashed rgba(255,255,255,.18);border-radius:12px">ไม่มีรูปสลิปแนบมา</div>';
+    const actionHtml=canAct
+      ? '<div class="core-row-actions" style="margin-top:14px;display:flex;gap:8px">'
+        + '<button class="btn btn-green" data-real-action="deposit:approve:'+raEscape(id)+'" data-real-modal-close>✓ อนุมัติ</button>'
+        + '<button class="btn btn-red" data-real-action="deposit:reject:'+raEscape(id)+'" data-real-modal-close>✕ ปฏิเสธ</button>'
+        + '</div>'
+      : '';
+    return '<div class="modal modal-xl" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>🧾 ตรวจสลิปฝากเงิน</h3><p>'+raEscape(txn)+'</p></div><button class="close-btn" data-real-modal-close>×</button></div>'
+      + '<div class="modal-body" style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">'
+      + '<div style="flex:1;min-width:280px">'+imgHtml+'</div>'
+      + '<div style="flex:1;min-width:260px">'
+      + '<h4 style="margin:0 0 8px">ข้อมูลสำหรับตรวจสอบ</h4>'
+      + infoLine('สมาชิก',uname)
+      + infoLine('ยอดที่แจ้ง','฿'+amount)
+      + infoLine('เวลาตามสลิป',s.time)
+      + infoLine('บัญชีลูกค้า (ต้นทาง)',s.fromBank)
+      + infoLine('บัญชีที่โอนเข้า (ปลายทาง)',s.toBank)
+      + infoLine('สถานะ',status)
+      + '<div class="bo-warning-note" style="margin-top:12px">ตรวจว่าชื่อ/บัญชีต้นทางตรงกับสมาชิก และยอด/เวลาตรงกับสลิปก่อนอนุมัติ</div>'
+      + actionHtml
+      + '</div></div>'
+      + '<div class="modal-foot"><button class="btn btn-blue" data-real-modal-close>ปิด</button></div></div>';
+  }
+
   function raConfirmModal(action){
     const needsReason=action&&(action.type==='bank'||action.mode==='reject');
     const needsNote=action&&(action.mode==='approve'||action.mode==='mark-paid')&&action.type!=='bank';
@@ -9177,6 +9217,7 @@ function requireAdminLogin(){
       let inner='';
       if(modal.type==='login')inner=raLoginModal();
       if(modal.type==='detail')inner=raDetailModal(modal.payload||{});
+      if(modal.type==='slip')inner=raSlipModal(modal.payload||{});
       if(modal.type==='confirm')inner=raConfirmModal(appState.realAdmin.action||{});
       if(inner){
         dom.modalLayer.classList.add('open');
@@ -9242,11 +9283,37 @@ function requireAdminLogin(){
     return `<div class="line-tabs">${['all','pending','approved','rejected'].map((status)=>`<button class="line-tab ${active===status?'active':''}" data-real-deposit-status="${status}">${status}</button>`).join('')}</div>`;
   }
 
+  // Parse the customer-supplied slip note ("เวลาตามสลิป=..; จาก=..; เข้า=..") into
+  // structured fields so the admin can eyeball the source/target bank + time
+  // without opening a modal. Returns { time, fromBank, toBank } (may be blank).
+  function raSlipInfo(row){
+    const note=safeText(raRawValue(row,'note',''),'');
+    const pick=(re)=>{ const m=note.match(re); return m?safeText(m[1],'').trim():''; };
+    return {
+      time: pick(/เวลาตามสลิป=([^;]+)/),
+      fromBank: pick(/จาก=([^;]+)/),
+      toBank: pick(/เข้า=([^;]+)/)
+    };
+  }
+  // Slip image cell: a thumbnail that opens the full slip in a modal. When no
+  // slip was attached, show a muted "ไม่มีสลิป".
+  function raSlipCell(row,index){
+    const url=safeText(raRawValue(row,['slipFileUrl','slipUrl','slip_file_url'],''),'').trim();
+    if(!url)return '<span style="color:#9aa4b2;font-size:12px">ไม่มีสลิป</span>';
+    return '<button class="ra-slip-thumb" data-real-slip="deposits:'+index+'" title="ดูสลิปเต็ม" style="padding:0;border:1px solid rgba(255,255,255,.14);border-radius:8px;overflow:hidden;background:#0b121c;cursor:pointer;width:52px;height:52px"><img src="'+raEscape(url)+'" alt="สลิป" style="display:block;width:52px;height:52px;object-fit:cover"></button>';
+  }
+  function raVerifyCell(row){
+    const s=raSlipInfo(row);
+    const line=(label,val)=>val?('<div style="font-size:12px;line-height:1.5"><span style="color:#9aa4b2">'+label+':</span> <strong>'+raEscape(val)+'</strong></div>'):'';
+    const body=line('เวลา',s.time)+line('จากบช.',s.fromBank)+line('เข้าบช.',s.toBank);
+    return body||'<span style="color:#9aa4b2;font-size:12px">-</span>';
+  }
+
   function renderRealDepositsPage(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderLedgerHeader('รายการฝาก')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.deposits||[];
     const rows=raQuickFilterRows('ledger-deposits',allRows);
-    return `<div class="page-grid">${renderLedgerHeader('รายการฝากจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการฝาก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="ledger-deposits">Reload Deposits</button></div>${raCountBadges(['pendingDeposits'])}${renderDepositStatusTabs()}${renderRealQuickSearch('ledger-deposits')}${raLoading('ledger-deposits')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ยอดฝาก','channel','promotion','status','approvedBy','approvedAt','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raValue(row,['channel','method'],'-')}</td><td>${raValue(row,['promotion.name','promotionCode','promotionId'],'-')}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td>${raDate(raRawValue(row,'approvedAt',''))}</td><td><div class="core-row-actions">${raActionButton(row,'deposit','approve','Approve','btn-green')}${raActionButton(row,'deposit','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="deposits:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderLedgerHeader('รายการฝากจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการฝาก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ · แตะรูปสลิปเพื่อดูเต็ม</div></div><button class="btn btn-ghost btn-small" data-real-refresh="ledger-deposits">Reload Deposits</button></div>${raCountBadges(['pendingDeposits'])}${renderDepositStatusTabs()}${renderRealQuickSearch('ledger-deposits')}${raLoading('ledger-deposits')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ยอดฝาก','สลิป','ข้อมูลตรวจสอบ','channel','promotion','status','approvedBy','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raSlipCell(row,item.index)}</td><td>${raVerifyCell(row)}</td><td>${raValue(row,['channel','method'],'-')}</td><td>${raValue(row,['promotion.name','promotionCode','promotionId'],'-')}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td><div class="core-row-actions">${raActionButton(row,'deposit','approve','Approve','btn-green')}${raActionButton(row,'deposit','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="deposits:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   function renderWithdrawalStatusTabs(){
@@ -9497,7 +9564,12 @@ function requireAdminLogin(){
   },true);
 
   document.addEventListener('click',async(event)=>{
-    if(event.target.closest('[data-real-modal-close]')){
+    const closeBtn=event.target.closest('[data-real-modal-close]');
+    // A button can carry BOTH data-real-action and data-real-modal-close (e.g.
+    // the approve/reject buttons inside the slip-review modal). In that case the
+    // action handler below opens the confirm modal (replacing this one), so we
+    // must NOT close here — let the event fall through to the action handler.
+    if(closeBtn&&!closeBtn.closest('[data-real-action]')){
       event.preventDefault();
       event.stopImmediatePropagation();
       raCloseModal();
@@ -9606,6 +9678,15 @@ function requireAdminLogin(){
       appState.realAdmin.filters.withdrawStatus=safeText(withdrawStatus.dataset.realWithdrawStatus,'all');
       renderPage();
       await raLoadPage('ledger-withdraw',{silent:true});
+      return;
+    }
+    const slipBtn=event.target.closest('[data-real-slip]');
+    if(slipBtn){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const [setName,indexText]=safeText(slipBtn.dataset.realSlip,'').split(':');
+      const row=raDataSet(setName)[safeNumber(indexText)]||{};
+      raSetModal('slip',{row});
       return;
     }
     const detail=event.target.closest('[data-real-detail]');

@@ -1945,12 +1945,43 @@ function apiDepositChannel(channel) {
   if (channel === "QR PAY") return "qr_pay_mock";
   return "bank_transfer";
 }
-async function createDepositRequest(channel, amount, note = "") {
+async function createDepositRequest(channel, amount, note = "", slipFileUrl = "") {
   const promotionId = promotionIdFromSelection();
   const payload = { amount, channel: apiDepositChannel(channel), note };
   if (promotionId) payload.promotion_id = promotionId;
+  // Attach the slip image (compressed data URL) so the admin can view the
+  // actual slip while approving — this is what makes manual review fast & safe.
+  if (slipFileUrl) payload.slip_file_url = slipFileUrl;
   const data = await apiPost("/deposits", payload);
   return normalizeDeposit(data.deposit || data.transaction || data);
+}
+// Shrink a slip data URL before upload so the payload stays small (admins only
+// need it legible, not full-res). Falls back to the original on any failure.
+function compressSlipDataUrl(dataUrl, maxDim = 1280, quality = 0.72) {
+  return new Promise((resolve) => {
+    try {
+      if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image")) { resolve(dataUrl || ""); return; }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width; canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          const out = canvas.toDataURL("image/jpeg", quality);
+          resolve(out && out.length < dataUrl.length ? out : dataUrl);
+        } catch (_e) { resolve(dataUrl); }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    } catch (_e) { resolve(dataUrl); }
+  });
 }
 function turnoverBar() { const data = depositData(); return `<div class="turnover-bar">ทำเทิร์น ${money(data.balance)} / ${money(data.withdrawMin)} ถอนสูงสุด</div>`; }
 function modalParent(name) { if (name === "promotion-detail") return "promotions"; if (name === "commission-detail") return "rebates"; if (name === "revenue-detail") return "revenue"; if (name === "notification-detail") return "notifications"; if (name === "random-box-open" || name === "random-box-history" || name === "random-box-result") return "random-box"; if (name === "wheel-result" || name === "wheel-history" || name === "wheel-rules") return "wheel"; return ""; }
@@ -4388,7 +4419,10 @@ async function submitSlipDeposit() {
       await loadDeposits(true);
       addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "ส่งสลิปแล้ว ระบบกำลังตรวจสอบ");
     } else {
-      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; เวลาตามสลิป=${state.form.slipTime || "-"}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`);
+      // Manual (no-API) flow: send the slip image + the customer's own bank,
+      // the target bank and the printed time so the admin can verify quickly.
+      const slipUrl = await compressSlipDataUrl(state.form.slipImageData || "");
+      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; เวลาตามสลิป=${state.form.slipTime || "-"}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`, slipUrl);
       const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
       state.lastDepositTicket = item;
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
