@@ -17334,13 +17334,22 @@ function requireAdminLogin(){
 
   var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"" };
 
-  function selectedId(){
-    try { if (typeof appState !== "undefined" && appState.memberState && appState.memberState.screen === "detail") return appState.memberState.selectedUser || null; } catch (_e) {}
-    return null;
+  // The hub opens when the operator clicks a member's "Detail" button. The real
+  // members table (renderRealMembersPage) marks that button with
+  // data-real-detail="members:<index>" and keeps the rows in
+  // appState.realAdmin.data.members. We resolve the clicked row -> member id and
+  // open this pretty hub as a full-screen overlay instead of the raw-JSON modal.
+  function selectedId(){ return state.id || null; }
+  function onDetail(){ return !!state.id; }
+  function memberRowByIndex(idx){
+    try {
+      var rows = (appState.realAdmin && appState.realAdmin.data && appState.realAdmin.data.members) || [];
+      return rows[Number(idx)] || null;
+    } catch (_e) { return null; }
   }
-  function onDetail(){
-    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
-    return (cp === "members-info" || location.hash.indexOf("members-info") >= 0) && !!selectedId();
+  function idOfRow(row){
+    if (!row) return null;
+    return row.id || row.userId || row.userIdRaw || (row.user && row.user.id) || null;
   }
 
   async function load(id){
@@ -17463,27 +17472,27 @@ function requireAdminLogin(){
       + '</div></div></section>';
   }
 
-  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  // Render as a full-screen overlay so it works regardless of the current page
+  // layout (the real members table lives on members-info; we float above it).
   function render(){
     var existing = document.getElementById("member-detail-real");
     if (!onDetail()){ if (existing) existing.remove(); return; }
-    var host = mountPoint(); if (!host) return;
-    if (!existing){ existing = document.createElement("div"); existing.id = "member-detail-real"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
-    existing.innerHTML = panelHtml();
-    // Hide the plain coreAdmin detail body (leave our pretty panel as the UI).
-    try {
-      var plain = host.querySelectorAll(".page-grid > section, .page-grid > .panel");
-      for (var i = 0; i < plain.length; i++) { if (plain[i].id !== "member-detail-real" && !plain[i].closest("#member-detail-real")) { /* keep report-hero, hide the rest handled by app */ } }
-    } catch (_e) {}
+    if (!existing){
+      existing = document.createElement("div");
+      existing.id = "member-detail-real";
+      existing.style.cssText = "position:fixed;inset:0;z-index:9000;overflow-y:auto;background:rgba(6,12,20,.72);padding:20px 16px";
+      document.body.appendChild(existing);
+    }
+    existing.innerHTML = '<div style="max-width:1100px;margin:0 auto">' + panelHtml() + '</div>';
   }
 
-  async function ensure(){
-    var id = selectedId();
-    if (!id){ render(); return; }
-    if (id !== state.id){ state.id = id; state.loaded = false; state.tab = "deposits"; }
+  function open(id){
+    if (!id) return;
+    if (id !== state.id){ state.id = id; state.loaded = false; state.tab = "deposits"; state.member = null; state.history = null; state.message = ""; }
     render();
-    if (!state.loaded && token() && !state.busy) await load(id);
+    if (!state.loaded && token() && !state.busy) load(id);
   }
+  function close(){ state.id = null; render(); }
 
   // ---- actions (all reason-gated) ----
   async function creditAction(mode){
@@ -17514,9 +17523,9 @@ function requireAdminLogin(){
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       if (typeof showToast === "function") showToast("ลบสมาชิกแล้ว");
-      // go back to the list
-      try { if (appState.memberState) appState.memberState.screen = "list"; if (typeof renderLayout === "function") renderLayout(); } catch (_e) {}
-      state.id = null; render();
+      // Close the hub and refresh the underlying real members list.
+      close();
+      try { if (typeof renderPage === "function") renderPage(); } catch (_e) {}
     }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
   }
   async function post(path, body, okMsg){
@@ -17533,23 +17542,37 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (!t || !t.closest) return;
-    if (!document.getElementById("member-detail-real")) {
-      var navToDetail = t.closest("[data-member-open], [data-core-member-detail]");
-      if (navToDetail) { setTimeout(ensure, 350); }
-      return;
-    }
-    var tab = t.closest("[data-md-tab]");
-    if (tab){ event.preventDefault(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
-    if (t.closest("[data-md-refresh]")){ event.preventDefault(); state.loaded = false; load(state.id); return; }
-    if (t.closest("[data-md-back]")){ event.preventDefault(); try { if (appState.memberState) appState.memberState.screen = "list"; if (typeof renderLayout === "function") renderLayout(); } catch(_e){} state.id = null; render(); return; }
-    var cr = t.closest("[data-md-credit]");
-    if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
-    var stt = t.closest("[data-md-status]");
-    if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
-    if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
-  }, true);
 
-  window.addEventListener("hashchange", function(){ setTimeout(ensure, 300); });
-  setInterval(function(){ try { if (onDetail() && !document.getElementById("member-detail-real")) ensure(); } catch (_e) {} }, 1500);
-  setTimeout(ensure, 2600);
+    // Intercept the real members table "Detail" button (data-real-detail=
+    // "members:<index>") BEFORE the raw-JSON modal handler runs, and open our
+    // pretty hub instead. Other data-real-detail sets (deposits/logs/…) are left
+    // alone.
+    var rd = t.closest('[data-real-detail]');
+    if (rd && !document.getElementById("member-detail-real")) {
+      var parts = String(rd.getAttribute("data-real-detail") || "").split(":");
+      if (parts[0] === "members") {
+        var row = memberRowByIndex(parts[1]);
+        var id = idOfRow(row);
+        if (id) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          open(id);
+          return;
+        }
+      }
+    }
+
+    // When the hub is open, handle its own controls.
+    if (document.getElementById("member-detail-real")) {
+      var tab = t.closest("[data-md-tab]");
+      if (tab){ event.preventDefault(); event.stopImmediatePropagation(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
+      if (t.closest("[data-md-refresh]")){ event.preventDefault(); event.stopImmediatePropagation(); state.loaded = false; load(state.id); return; }
+      if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
+      var cr = t.closest("[data-md-credit]");
+      if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
+      var stt = t.closest("[data-md-status]");
+      if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
+      if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
+    }
+  }, true);
 })();
