@@ -128,6 +128,53 @@ async function run() {
     assertInvariant(account, "bust-clear");
   }
 
+  // 5) activatePromotionWallet: deposit 100 landed on top of 500 old cash,
+  //    promo locks the 100 deposit into bonus and freezes ALL remaining cash.
+  {
+    const { tx, account } = createTxMock({ userId, balances: { balance: "600", cashBalance: "600" } });
+    const result = await walletService.activatePromotionWallet({
+      tx,
+      userId,
+      depositPortion: "100.00",
+      ...ref,
+    });
+    assert.strictEqual(result.moved.toFixed(2), "100.00");
+    assert.strictEqual(result.frozen.toFixed(2), "500.00");
+    assert.strictEqual(account.cashBalance.toFixed(2), "0.00", "no free cash during promo");
+    assert.strictEqual(account.bonusBalance.toFixed(2), "100.00");
+    assert.strictEqual(account.frozenCashBalance.toFixed(2), "500.00");
+    assert.strictEqual(account.balance.toFixed(2), "600.00");
+    assertInvariant(account, "activate-promo");
+  }
+
+  // 6) Withdraw cap settlement: turnover met, bonus ballooned to 10000, cap 600,
+  //    200 cash still frozen. Pay 600, forfeit 9400 excess, release 200 cash.
+  {
+    const { tx, account } = createTxMock({
+      userId,
+      balances: { balance: "10200", bonusBalance: "10000", frozenCashBalance: "200" },
+    });
+    // approve debits the capped payout from the bonus wallet
+    await walletService.createWalletMovement({
+      tx,
+      userId,
+      type: "withdraw",
+      amount: "600.00",
+      walletKind: "bonus",
+      ...ref,
+      createdByType: "admin",
+    });
+    const forfeit = await walletService.forfeitBonus({ tx, userId, ...ref });
+    assert.strictEqual(forfeit.forfeited.toFixed(2), "9400.00", "excess above cap forfeited");
+    const unfreeze = await walletService.unfreezeAllCash({ tx, userId, ...ref });
+    assert.strictEqual(unfreeze.released.toFixed(2), "200.00");
+    assert.strictEqual(account.bonusBalance.toFixed(2), "0.00");
+    assert.strictEqual(account.frozenCashBalance.toFixed(2), "0.00");
+    assert.strictEqual(account.cashBalance.toFixed(2), "200.00", "back to free state with old cash");
+    assert.strictEqual(account.balance.toFixed(2), "200.00");
+    assertInvariant(account, "withdraw-cap");
+  }
+
   console.log("two-wallet safety: PASS");
 }
 

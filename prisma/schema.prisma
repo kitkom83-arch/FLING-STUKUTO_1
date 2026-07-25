@@ -1088,6 +1088,8 @@ model TurnoverRequirement {
   promotionClaimId String?
   requiredAmount   Decimal         @default(0.00) @db.Decimal(18, 2)
   currentAmount    Decimal         @default(0.00) @db.Decimal(18, 2)
+  creditBase       Decimal?        @db.Decimal(18, 2)
+  maxWithdrawCap   Decimal?        @db.Decimal(18, 2)
   status           String          @default("active")
   note             String?
   createdAt        DateTime        @default(now())

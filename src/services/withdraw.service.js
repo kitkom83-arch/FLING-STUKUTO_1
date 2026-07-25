@@ -1,7 +1,12 @@
 const prisma = require("../config/prisma");
-const { assertPositiveAmount } = require("../utils/money");
+const { assertPositiveAmount, toDecimal } = require("../utils/money");
 const { transactionId } = require("../utils/ids");
-const { createWalletMovement, ensureWallet } = require("./wallet.service");
+const {
+  createWalletMovement,
+  ensureWallet,
+  forfeitBonus,
+  unfreezeAllCash,
+} = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
 const { cleanSearch, pagination } = require("../utils/query");
 const turnoverService = require("./turnover.service");
@@ -34,10 +39,33 @@ async function createWithdrawal(userId, siteId, data) {
   // Block withdrawals while the member still has unmet turnover requirements.
   await turnoverService.assertWithdrawAllowed(userId, siteId);
 
+  // Two-wallet payout resolution.
+  // - In a promotion (turnover already met, since assertWithdrawAllowed passed):
+  //   this is a bonus cash-out. Payout is fixed at min(bonusBalance, cap); any
+  //   excess bonus is forfeited and frozen cash is released on approval.
+  // - Otherwise it is a normal free-cash withdrawal from the cash wallet.
+  const wallet = await ensureWallet(userId, prisma, siteId);
+  const promoState = await turnoverService.getPromotionWithdrawState(userId, siteId);
+  let effectiveAmount = amount;
+  if (promoState.inPromo) {
+    const bonus = toDecimal(wallet.bonusBalance);
+    const payout = promoState.cap && promoState.cap.lt(bonus) ? promoState.cap : bonus;
+    if (payout.lte(0)) {
+      const error = new Error("ไม่มียอดโบนัสให้ถอน");
+      error.statusCode = 400;
+      throw error;
+    }
+    effectiveAmount = payout;
+  } else if (toDecimal(wallet.cashBalance).lt(amount)) {
+    const error = new Error("Insufficient wallet balance");
+    error.statusCode = 400;
+    throw error;
+  }
+
   // Enforce admin-configured min/max amount + per-day count limits (server-side,
   // so the frontend hints can't be bypassed).
   const limits = await getSystemLimits(siteId);
-  const amountNum = Number(amount);
+  const amountNum = Number(effectiveAmount);
   if (limits.minWithdraw > 0 && amountNum < limits.minWithdraw) {
     const error = new Error(`ถอนขั้นต่ำ ${limits.minWithdraw.toFixed(2)} บาท`);
     error.statusCode = 400;
@@ -68,20 +96,13 @@ async function createWithdrawal(userId, siteId, data) {
     }
   }
 
-  const wallet = await ensureWallet(userId, prisma, siteId);
-  if (wallet.balance.lt(amount)) {
-    const error = new Error("Insufficient wallet balance");
-    error.statusCode = 400;
-    throw error;
-  }
-
   return prisma.withdrawTransaction.create({
     data: {
       siteId,
       transactionId: transactionId("PGW"),
       userId,
       userBankAccountId: account.id,
-      amount,
+      amount: effectiveAmount,
       note: data.note || null,
       status: "pending",
     },
@@ -166,12 +187,19 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       throw error;
     }
 
+    // Route the debit to the correct wallet. If a promotion is in effect this is
+    // a bonus cash-out: pay from the bonus wallet, then forfeit any remaining
+    // bonus (excess above the cap), release the frozen cash, and end the promo.
+    const inPromo = await turnoverService.hasActivePromotion(before.userId, before.siteId, tx);
+    const walletKind = inPromo ? "bonus" : "cash";
+
     const movement = await createWalletMovement({
       tx,
       userId: before.userId,
       siteId: before.siteId,
       type: "withdraw",
       amount: before.amount,
+      walletKind,
       referenceType: "withdraw",
       referenceId: before.id,
       createdByType: "admin",
@@ -179,6 +207,32 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       note: note || `Withdrawal approved ${before.transactionId}`,
       transactionPrefix: "WLG",
     });
+
+    let promoSettlement = null;
+    if (inPromo) {
+      const forfeit = await forfeitBonus({
+        tx,
+        userId: before.userId,
+        siteId: before.siteId,
+        referenceType: "withdraw",
+        referenceId: before.id,
+        note: "Forfeit bonus above withdraw cap",
+      });
+      const unfreeze = await unfreezeAllCash({
+        tx,
+        userId: before.userId,
+        siteId: before.siteId,
+        referenceType: "withdraw",
+        referenceId: before.id,
+        note: "Release frozen cash after promo cash-out",
+      });
+      const cleared = await turnoverService.clearPromotion(before.userId, before.siteId, tx, "paid");
+      promoSettlement = {
+        forfeited: forfeit.forfeited.toFixed(2),
+        cashReleased: unfreeze.released.toFixed(2),
+        requirementsCleared: cleared,
+      };
+    }
 
     const after = await tx.withdrawTransaction.update({
       where: { id },
@@ -196,13 +250,13 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       targetType: "withdraw",
       targetId: id,
       before,
-      after: { withdrawal: after, ledger: movement.ledger },
+      after: { withdrawal: after, ledger: movement.ledger, promoSettlement },
       metadata: { reason: note || null },
       req,
       siteId: before.siteId,
     });
 
-    return { withdrawal: after, wallet: movement.wallet, ledger: movement.ledger };
+    return { withdrawal: after, wallet: movement.wallet, ledger: movement.ledger, promoSettlement };
   });
 }
 

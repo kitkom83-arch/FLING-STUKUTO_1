@@ -15,3 +15,9 @@ ALTER TABLE "wallet_ledgers" ADD COLUMN     "wallet_kind" TEXT NOT NULL DEFAULT 
 -- AlterTable: promotions — turnover method + withdraw-cap multiplier
 ALTER TABLE "promotions" ADD COLUMN     "turnoverMethod" TEXT;
 ALTER TABLE "promotions" ADD COLUMN     "maxWithdrawMultiplier" DECIMAL(18,2);
+
+-- AlterTable: turnover_requirements — snapshot credit base + resolved withdraw cap
+-- creditBase   = deposit + bonus at claim time (audit + cap base)
+-- maxWithdrawCap = resolved withdraw ceiling in baht (NULL = ไม่อั้น / unlimited)
+ALTER TABLE "turnover_requirements" ADD COLUMN     "creditBase" DECIMAL(18,2);
+ALTER TABLE "turnover_requirements" ADD COLUMN     "maxWithdrawCap" DECIMAL(18,2);

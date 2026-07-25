@@ -291,6 +291,50 @@ async function forfeitBonus({ tx, userId, siteId = null, referenceType, referenc
   return { wallet: movement.wallet, forfeited: bonus, ledger: movement.ledger };
 }
 
+// Activate a promotion on the wallet: move the deposit portion that enters the
+// promo into the bonus pocket, then freeze every remaining baht of cash so the
+// player can only wager from the bonus wallet until the promo resolves.
+// The granted bonus itself is credited separately by the caller (walletKind:"bonus").
+async function activatePromotionWallet({
+  tx,
+  userId,
+  siteId = null,
+  depositPortion,
+  referenceType,
+  referenceId,
+  note = null,
+}) {
+  const wallet = await ensureWallet(userId, tx, siteId);
+  const cash = toDecimal(wallet.cashBalance);
+  const requested = toDecimal(depositPortion || "0.00");
+  const moveAmount = requested.gt(cash) ? cash : requested;
+
+  let moved = toDecimal("0.00");
+  if (moveAmount.gt(0)) {
+    await moveCashToBonus({ tx, userId, siteId, amount: moveAmount, referenceType, referenceId, note });
+    moved = moveAmount;
+  }
+
+  const afterMove = await ensureWallet(userId, tx, siteId);
+  const remainingCash = toDecimal(afterMove.cashBalance);
+  let frozen = toDecimal("0.00");
+  if (remainingCash.gt(0)) {
+    const result = await freezeCash({
+      tx,
+      userId,
+      siteId,
+      amount: remainingCash,
+      referenceType,
+      referenceId,
+      note,
+    });
+    frozen = remainingCash;
+    return { wallet: result.wallet, moved, frozen };
+  }
+
+  return { wallet: afterMove, moved, frozen };
+}
+
 // Release all frozen cash back to the cash pocket (promo ended).
 async function unfreezeAllCash({ tx, userId, siteId = null, referenceType, referenceId, note = null }) {
   const wallet = await ensureWallet(userId, tx, siteId);
@@ -317,4 +361,5 @@ module.exports = {
   unfreezeAllCash,
   moveCashToBonus,
   forfeitBonus,
+  activatePromotionWallet,
 };
