@@ -18009,7 +18009,7 @@ function requireAdminLogin(){
   async function loadStats(){
     var s = st.stats; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
     s.busy = true; render();
-    try { var d = await getJson("/admin/oroplay/stats?days=" + (s.days||7)); s.totals = d && d.totals; s.byDay = (d && d.byDay) || []; s.loaded = true; s.msg = ""; }
+    try { var d = await getJson("/admin/oroplay/stats?days=" + (s.days||7)); s.totals = d && d.totals; s.byDay = (d && d.byDay) || []; s.byVendor = (d && d.byVendor) || []; s.loaded = true; s.msg = ""; }
     catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
@@ -18033,8 +18033,18 @@ function requireAdminLogin(){
       + '<select data-oro-stats-days style="padding:6px;border-radius:8px;border:1px solid #d8e2f0"><option value="7"' + (s.days==7?" selected":"") + '>7 วัน</option><option value="30"' + (s.days==30?" selected":"") + '>30 วัน</option><option value="90"' + (s.days==90?" selected":"") + '>90 วัน</option></select></div>'
       + '<strong style="color:#12203a">กำไรรายวัน</strong>'
       + tbl(["วันที่","เงินเข้าเกม","เงินออกจากเกม","กำไรบ้าน"], body)
+      + vendorStatsHtml()
       + '<div style="margin-top:12px;color:#52607a;font-size:13px">* กำไรบ้าน = เงินที่สมาชิกโอนเข้าเกม − เงินที่ดึงกลับ (ยังไม่หักส่วนแบ่ง provider)</div>'
       + '</section>';
+  }
+  function vendorStatsHtml(){
+    var s = st.stats; var v = s.byVendor || [];
+    if (!v.length) return "";
+    var body = v.map(function(r){
+      return '<tr><td>' + esc(r.vendorCode) + '</td><td style="text-align:right;font-weight:700">' + money(r.into) + '</td><td style="text-align:right">' + intf(r.count) + ' ครั้ง</td></tr>';
+    }).join("");
+    return '<div style="margin-top:16px"><strong style="color:#12203a">ยอดเล่นแยกตามค่าย (Top ' + v.length + ')</strong>'
+      + tbl(["ค่ายเกม","เงินเข้าเกม","จำนวนครั้ง"], body) + '</div>';
   }
 
   // ---------- Settings (vendor on/off) ----------
@@ -18047,6 +18057,8 @@ function requireAdminLogin(){
       // also load the vendor list so we can toggle each one
       var v = await getJson("/admin/oroplay/vendors");
       s.vendors = (v && v.vendors) || [];
+      // agent config (read-only, masked)
+      s.agentConfig = await getJson("/admin/oroplay/agent-config").catch(function(){ return null; });
       s.loaded = true; s.msg = "";
     } catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
@@ -18075,10 +18087,23 @@ function requireAdminLogin(){
         + '<div><strong style="color:#12203a">' + esc(name) + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
         + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
-    return heroBar("🎮 OroPlay · ตั้งค่า", "เปิด/ปิดค่ายเกมที่แสดงให้สมาชิก (ปิดแล้วสมาชิกจะเข้าเล่นค่ายนั้นไม่ได้)", "oro-settings-refresh", s.busy)
+    var cfg = s.agentConfig || {};
+    var configCard = '<div style="margin-bottom:16px;padding:14px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
+      + '<strong style="color:#12203a">ข้อมูลการเชื่อมต่อ OroPlay (Agent)</strong>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px">'
+      + kv("Agent Code", esc(cfg.agentCode || "-"))
+      + kv("สถานะ", cfg.enabled ? "เชื่อมต่อจริง" : "ปิด (mock)", cfg.enabled ? "#059669" : "#dc2626")
+      + kv("โหมด", esc(cfg.mode || "-"))
+      + kv("สกุลเงิน", esc(cfg.currency || "-"))
+      + '</div>'
+      + '<div style="margin-top:8px;color:#52607a;font-size:12px;word-break:break-all">Base URL: ' + esc(cfg.baseUrl || "-") + '</div>'
+      + '<div style="margin-top:6px;color:#8a94a6;font-size:12px">🔒 Client ID/Secret ถูกซ่อนเพื่อความปลอดภัย — แก้ไขได้ที่ไฟล์ .env บนเซิร์ฟเวอร์เท่านั้น</div>'
+      + '</div>';
+    return heroBar("🎮 OroPlay · ตั้งค่า", "ข้อมูลเชื่อมต่อ Agent + เปิด/ปิดค่ายเกมที่แสดงให้สมาชิก", "oro-settings-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
-      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย</div>'
+      + configCard
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิดแล้วสมาชิกจะไม่เห็นค่ายนั้นในหน้าเล่น)</div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
       + '</section>';
   }

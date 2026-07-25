@@ -35,6 +35,23 @@ async function withToken(fn, fallback) {
   return fn(client, tok);
 }
 
+// Read-only view of the current OroPlay agent config (credentials come from env
+// and are masked). Editing real credentials must be done on the server (.env) —
+// we never store/return secrets in the DB or over the wire.
+function agentConfig() {
+  const client = oroplayLive.getSharedClient();
+  const c = (client && client.config) || {};
+  return {
+    enabled: enabled(),
+    agentCode: c.agentCode || process.env.OROPLAY_AGENT_CODE || "MAHA289",
+    baseUrl: c.baseUrl || process.env.OROPLAY_BASE_URL || "",
+    currency: c.currency || process.env.OROPLAY_CURRENCY || "THB",
+    mode: process.env.OROPLAY_MODE || "transfer",
+    clientId: c.clientId || "***",       // already masked by the client
+    clientSecret: c.clientSecret || "***", // already masked by the client
+  };
+}
+
 // Agent (MAHA289) wallet balance — the top-line number on the dashboard.
 async function agentBalance() {
   return withToken(async (client, tok) => {
@@ -146,6 +163,38 @@ async function systemStats({ siteId, startDate, endDate } = {}) {
   };
 }
 
+// Breakdown of money-into-game by VENDOR, parsed from the ledger note
+// "Transfer to OroPlay game <vendorCode>/<gameCode>". Gives a per-studio view of
+// how much credit members pushed into each vendor (turnover proxy) over a period.
+async function statsByVendor({ siteId, startDate, endDate, limit = 20 } = {}) {
+  const where = { siteId, type: "game_debit_mock" };
+  if (startDate || endDate) {
+    where.createdAt = {};
+    if (startDate) where.createdAt.gte = new Date(startDate);
+    if (endDate) where.createdAt.lte = new Date(endDate);
+  }
+  const rows = await prisma.walletLedger.findMany({
+    where,
+    select: { amount: true, note: true },
+    take: 5000,
+    orderBy: { createdAt: "desc" },
+  });
+  const byVendor = {};
+  for (const r of rows) {
+    // note e.g. "Transfer to OroPlay game slot-pgsoft/cocktail-nite"
+    const m = /game\s+([a-z0-9-]+)\//i.exec(String(r.note || ""));
+    const vendor = m ? m[1] : "unknown";
+    if (!byVendor[vendor]) byVendor[vendor] = { vendorCode: vendor, into: toDecimal("0.00"), count: 0 };
+    byVendor[vendor].into = byVendor[vendor].into.plus(toDecimal(r.amount || "0.00").abs());
+    byVendor[vendor].count += 1;
+  }
+  const list = Object.keys(byVendor)
+    .map((k) => ({ vendorCode: k, into: byVendor[k].into.toFixed(2), count: byVendor[k].count }))
+    .sort((a, b) => Number(b.into) - Number(a.into))
+    .slice(0, Number(limit) || 20);
+  return list;
+}
+
 // Per-day breakdown of house game profit for the last N days (for the report).
 async function statsByDay({ siteId, days = 7 } = {}) {
   const n = Math.max(1, Math.min(Number(days) || 7, 90));
@@ -196,6 +245,8 @@ module.exports = {
   bettingHistory,
   systemStats,
   statsByDay,
+  statsByVendor,
+  agentConfig,
   getVendorSettings,
   setVendorSettings,
 };

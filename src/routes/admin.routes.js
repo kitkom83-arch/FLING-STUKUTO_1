@@ -192,6 +192,7 @@ router.get("/oroplay/games", protectedSite, can("settings.website.view"), asyncH
 router.get("/oroplay/players/:id/balance", protectedSite, can("members.view"), asyncHandler(adminController.oroplayPlayerBalance));
 router.get("/oroplay/players/:id/history", protectedSite, can("members.view"), asyncHandler(adminController.oroplayPlayerHistory));
 router.get("/oroplay/stats", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayStats));
+router.get("/oroplay/agent-config", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayAgentConfig));
 router.get("/oroplay/settings", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayGetSettings));
 router.post("/oroplay/settings", protectedSite, can("settings.website.update"), asyncHandler(adminController.oroplaySetSettings));
 router.get("/sites/current/config", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.currentConfig));

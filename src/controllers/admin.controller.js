@@ -357,11 +357,17 @@ async function oroplayPlayerHistory(req, res) {
 // System-wide house game profit (from our wallet ledger) + per-day breakdown.
 async function oroplayStats(req, res) {
   const days = Number(req.query.days) || 7;
-  const [totals, byDay] = await Promise.all([
+  const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const [totals, byDay, byVendor] = await Promise.all([
     oroplayAdmin.systemStats({ siteId: req.siteId }),
     oroplayAdmin.statsByDay({ siteId: req.siteId, days }),
+    oroplayAdmin.statsByVendor({ siteId: req.siteId, startDate: start }),
   ]);
-  return success(res, { totals, byDay, days });
+  return success(res, { totals, byDay, byVendor, days });
+}
+// Read-only OroPlay agent config (masked credentials).
+async function oroplayAgentConfig(req, res) {
+  return success(res, oroplayAdmin.agentConfig());
 }
 // Vendor on/off settings.
 async function oroplayGetSettings(req, res) {
@@ -554,6 +560,7 @@ module.exports = {
   oroplayPlayerBalance,
   oroplayPlayerHistory,
   oroplayStats,
+  oroplayAgentConfig,
   oroplayGetSettings,
   oroplaySetSettings,
   addCredit,

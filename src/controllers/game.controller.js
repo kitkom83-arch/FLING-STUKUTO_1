@@ -6,6 +6,7 @@ const OroplayTestGameProviderAdapter = require("../adapters/game/OroplayTestGame
 const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/OroplayProductionReadOnlyCatalogAdapter");
 const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 const oroplayLiveGame = require("../services/oroplayLiveGame.service");
+const oroplayAdmin = require("../services/oroplayAdmin.service");
 
 const adapter = new MockGameProviderAdapter();
 let productionReadOnlyAdapter = null;
@@ -106,17 +107,28 @@ async function listDbCatalog() {
   }));
 }
 
-async function catalog(_req, res) {
+async function catalog(req, res) {
+  // Vendors turned OFF by the admin (OroPlay settings) must not appear in the
+  // member lobby. disabledVendors is a list of vendorCodes.
+  let disabled = [];
+  try {
+    if (req && req.siteId) {
+      const cfg = await oroplayAdmin.getVendorSettings(req.siteId);
+      disabled = (cfg && cfg.disabledVendors) || [];
+    }
+  } catch (_e) { disabled = []; }
+  const isOff = (g) => disabled.length && disabled.indexOf(g.vendorCode || g.provider) >= 0;
+
   // Production read-only catalog mode uses its dedicated adapter.
   if (usingProductionReadOnlyCatalog()) {
     const games = await memberGameAdapter().listCatalog();
-    return success(res, games.map(safeCatalogGame));
+    return success(res, games.filter((g) => !isOff(g)).map(safeCatalogGame));
   }
   // Everywhere else (including live transfer mode) the catalog source of truth
   // is the DB, which already holds the synced OroPlay games. This keeps the full
   // 3000+ game catalog visible even when OROPLAY_ENABLED=1 for live launches.
   const games = await listDbCatalog();
-  return success(res, games.map(safeCatalogGame));
+  return success(res, games.filter((g) => !isOff(g)).map(safeCatalogGame));
 }
 
 function controlledLaunchLoopbackOnly(req, _res, next) {
