@@ -409,7 +409,8 @@ async function getMemberHistory(id, query = {}, siteId = null) {
   };
 }
 
-async function setBlocked({ id, blocked, admin, req, siteId = null }) {
+async function setBlocked({ id, blocked, reason, admin, req, siteId = null }) {
+  const trimmedReason = String(reason || "").trim();
   return prisma.$transaction(async (tx) => {
     const before = await tx.user.findFirst({ where: { id, ...(siteId ? { siteId } : {}) } });
     if (!before) {
@@ -418,9 +419,19 @@ async function setBlocked({ id, blocked, admin, req, siteId = null }) {
       throw error;
     }
 
+    // Keep the last block reason on the user record so it can be shown on the
+    // member card, alongside recording it in the audit trail metadata.
+    const baseMeta = (before.metadata && typeof before.metadata === "object" && !Array.isArray(before.metadata)) ? before.metadata : {};
+    const nextMeta = {
+      ...baseMeta,
+      blockReason: blocked ? trimmedReason : (baseMeta.blockReason || null),
+      unblockReason: blocked ? (baseMeta.unblockReason || null) : trimmedReason,
+      statusChangedAt: new Date().toISOString(),
+    };
+
     const after = await tx.user.update({
       where: { id },
-      data: { status: blocked ? "blocked" : "active" },
+      data: { status: blocked ? "blocked" : "active", metadata: nextMeta },
     });
 
     await logAdminAction({
@@ -431,11 +442,59 @@ async function setBlocked({ id, blocked, admin, req, siteId = null }) {
       targetId: id,
       before,
       after,
+      metadata: { reason: trimmedReason },
       req,
       siteId: before.siteId,
     });
 
     return after;
+  });
+}
+
+// Soft delete: mark the member status "deleted" (+ record the reason) so the
+// account disappears from active lists but its financial history is preserved.
+// A hard delete would orphan ledger/deposit/withdraw records, so we never do it.
+async function deleteMember({ id, reason, admin, req, siteId = null }) {
+  const trimmedReason = String(reason || "").trim();
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.user.findFirst({ where: { id, ...(siteId ? { siteId } : {}) } });
+    if (!before) {
+      const error = new Error("Member not found");
+      error.statusCode = 404;
+      throw error;
+    }
+    if (before.status === "deleted") {
+      const error = new Error("Member already deleted");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const baseMeta = (before.metadata && typeof before.metadata === "object" && !Array.isArray(before.metadata)) ? before.metadata : {};
+    const nextMeta = {
+      ...baseMeta,
+      deleteReason: trimmedReason,
+      deletedAt: new Date().toISOString(),
+    };
+
+    const after = await tx.user.update({
+      where: { id },
+      data: { status: "deleted", metadata: nextMeta },
+    });
+
+    await logAdminAction({
+      tx,
+      admin,
+      action: "user.delete",
+      targetType: "user",
+      targetId: id,
+      before,
+      after,
+      metadata: { reason: trimmedReason },
+      req,
+      siteId: before.siteId,
+    });
+
+    return { id, status: "deleted", deleted: true, reason: trimmedReason };
   });
 }
 
@@ -445,4 +504,5 @@ module.exports = {
   getMember,
   getMemberHistory,
   setBlocked,
+  deleteMember,
 };

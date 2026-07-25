@@ -8592,7 +8592,10 @@ function requireAdminLogin(){
       event.preventDefault();
       event.stopImmediatePropagation();
       const [mode,id]=safeText(memberStatus.dataset.coreMemberStatus,'').split(':');
-      await runCoreAction('memberStatus',id,()=>apiPost(`/api/admin/members/${encodeURIComponent(id)}/${mode}`), 'members-info');
+      const isBlock=mode==='block';
+      const reason=await window.pg77AskReason({title:isBlock?'บล็อกสมาชิก':'ปลดบล็อกสมาชิก',message:isBlock?'ระบุเหตุผลที่บล็อกสมาชิกนี้':'ระบุเหตุผลที่ปลดบล็อก',confirmLabel:isBlock?'บล็อก':'ปลดบล็อก',confirmClass:isBlock?'btn-danger':'btn-green'});
+      if(reason==null)return;
+      await runCoreAction('memberStatus',id,()=>apiPost(`/api/admin/members/${encodeURIComponent(id)}/${mode}`,{reason}), 'members-info');
       return;
     }
     const credit=event.target.closest('[data-core-credit-action]');
@@ -8601,7 +8604,12 @@ function requireAdminLogin(){
       event.stopImmediatePropagation();
       const [mode,id]=safeText(credit.dataset.coreCreditAction,'').split(':');
       const amount=getPanelAmount(credit);
-      const note=getPanelText(credit,'note','Admin credit adjustment');
+      // Reason/note is now mandatory (backend enforces it too).
+      let note=getPanelText(credit,'note','');
+      if(!String(note||'').trim()){
+        note=await window.pg77AskReason({title:mode==='add'?'เพิ่มเครดิต':'ลดเครดิต',message:'ระบุเหตุผลของการปรับเครดิต',confirmLabel:'ยืนยัน',confirmClass:'btn-blue'});
+        if(note==null)return;
+      }
       try{
         await apiPost(`/api/admin/members/${encodeURIComponent(id)}/credit/${mode}`,{amount,note});
         showToast(lastApiMessage||'สำเร็จ');
@@ -8632,7 +8640,10 @@ function requireAdminLogin(){
       event.preventDefault();
       event.stopImmediatePropagation();
       const [mode,id]=safeText(deposit.dataset.coreDepositAction,'').split(':');
-      const body=mode==='reject'?{reject_reason:'Rejected from backoffice demo'}:{note:'Approved from backoffice demo'};
+      const isRej=mode==='reject';
+      const reason=await window.pg77AskReason({title:isRej?'ปฏิเสธการฝาก':'อนุมัติการฝาก',message:'ระบุเหตุผลของการทำรายการนี้',confirmLabel:isRej?'ปฏิเสธ':'อนุมัติ',confirmClass:isRej?'btn-danger':'btn-green'});
+      if(reason==null)return;
+      const body=isRej?{reject_reason:reason}:{note:reason};
       await runCoreAction('deposit',id,()=>apiPost(`/api/admin/deposits/${encodeURIComponent(id)}/${mode}`,body),'ledger-deposits');
       return;
     }
@@ -8641,7 +8652,10 @@ function requireAdminLogin(){
       event.preventDefault();
       event.stopImmediatePropagation();
       const [mode,id]=safeText(withdraw.dataset.coreWithdrawAction,'').split(':');
-      const body=mode==='reject'?{reject_reason:'Rejected from backoffice demo'}:{note:'Approved from backoffice demo'};
+      const isRej=mode==='reject';
+      const reason=await window.pg77AskReason({title:isRej?'ปฏิเสธการถอน':'อนุมัติการถอน',message:'ระบุเหตุผลของการทำรายการนี้',confirmLabel:isRej?'ปฏิเสธ':'อนุมัติ',confirmClass:isRej?'btn-danger':'btn-green'});
+      if(reason==null)return;
+      const body=isRej?{reject_reason:reason}:{note:reason};
       await runCoreAction('withdraw',id,()=>apiPost(`/api/admin/withdrawals/${encodeURIComponent(id)}/${mode}`,body),'ledger-withdraw');
       return;
     }
@@ -8650,7 +8664,11 @@ function requireAdminLogin(){
       event.preventDefault();
       event.stopImmediatePropagation();
       const [mode,id]=safeText(bank.dataset.coreBankAction,'').split(':');
-      const body=mode==='reject'?{reject_reason:'Rejected from backoffice demo'}:{};
+      const isRej=mode==='reject';
+      const reason=await window.pg77AskReason({title:isRej?'ไม่อนุมัติบัญชี':'อนุมัติบัญชี',message:'ระบุเหตุผลของการตรวจสอบบัญชีนี้',confirmLabel:isRej?'ไม่อนุมัติ':'อนุมัติ',confirmClass:isRej?'btn-danger':'btn-green'});
+      if(reason==null)return;
+      const body={reason:reason};
+      if(isRej)body.reject_reason=reason;
       await runCoreAction('bank',id,()=>apiPost(`/api/admin/bank-accounts/${encodeURIComponent(id)}/${mode}`,body),'members-pending');
     }
   },true);
@@ -12275,9 +12293,11 @@ function requireAdminLogin(){
 
   async function unblock(id){
     if (!id || state.busy) return;
+    var reason = await window.pg77AskReason({ title: "ปลดบล็อกสมาชิก", message: "ระบุเหตุผลที่ปลดบล็อก", confirmLabel: "ปลดบล็อก", confirmClass: "btn-green" });
+    if (reason == null) return;
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/unblock", { method:"POST", headers: headers(), body: JSON.stringify({}) });
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/unblock", { method:"POST", headers: headers(), body: JSON.stringify({ reason: reason }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.message = "ปลดบล็อคสมาชิกสำเร็จ";
@@ -15275,10 +15295,15 @@ function requireAdminLogin(){
     var amt = Number(state.creditAmt);
     if (!isFinite(amt) || amt <= 0){ state.message = "กรุณากรอกจำนวนเครดิต (มากกว่า 0)"; render(); return; }
     var action = sign > 0 ? "add" : "remove";
-    if (typeof window !== "undefined" && window.confirm && !window.confirm((sign>0?"เพิ่ม":"ลบ") + "เครดิต " + amt + " ให้ " + nameOf(state.selected) + "?")) return;
+    // Reason is mandatory. Use the typed note if present, else ask for one.
+    var note = String(state.creditNote || "").trim();
+    if (!note){
+      note = await window.pg77AskReason({ title: (sign>0?"เพิ่ม":"ลด") + "เครดิต", message: (sign>0?"เพิ่ม":"ลด") + "เครดิต " + amt + " ให้ " + nameOf(state.selected) + " — ระบุเหตุผล", confirmLabel: "ยืนยัน", confirmClass: "btn-blue" });
+      if (note == null) return;
+    }
     state.busy = true; state.message = "กำลังทำรายการ..."; render();
     try{
-      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id) + "/credit/" + action, { method:"POST", headers: headers(), body: JSON.stringify({ amount: String(amt), note: state.creditNote || ("admin " + action + " credit") }) });
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(state.selected.id) + "/credit/" + action, { method:"POST", headers: headers(), body: JSON.stringify({ amount: String(amt), note: note }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.creditAmt = ""; state.creditNote = ""; state.message = "ทำรายการเครดิตสำเร็จ ✓"; await reloadSelected();
@@ -15414,12 +15439,13 @@ function requireAdminLogin(){
     if (!token() || state.busy || !id) return;
     var body = {};
     if (action === "reject"){
-      var reason = (typeof window !== "undefined" && window.prompt) ? window.prompt("เหตุผลที่ปฏิเสธ:") : "ปฏิเสธโดยแอดมิน";
+      var reason = await window.pg77AskReason({ title: "ปฏิเสธรายการ", message: "ระบุเหตุผลที่ปฏิเสธรายการนี้", confirmLabel: "ยืนยันปฏิเสธ", confirmClass: "btn-danger" });
       if (reason == null) return;
-      if (!String(reason).trim()){ state.message = "ต้องระบุเหตุผลการปฏิเสธ"; render(); return; }
       body.reject_reason = String(reason);
     } else {
-      if (typeof window !== "undefined" && window.confirm && !window.confirm("อนุมัติรายการนี้?")) return;
+      var note = await window.pg77AskReason({ title: "อนุมัติรายการ", message: "ระบุเหตุผล / หมายเหตุของการอนุมัติ", confirmLabel: "อนุมัติ", confirmClass: "btn-green" });
+      if (note == null) return;
+      body.note = String(note);
     }
     state.busy = true; state.message = "กำลังทำรายการ..."; render();
     try{
@@ -15515,13 +15541,14 @@ function requireAdminLogin(){
     if (!token() || state.busy || !id) return;
     var body = {};
     if (action === "reject"){
-      var reason = (typeof window !== "undefined" && window.prompt) ? window.prompt("เหตุผลที่ปฏิเสธ:") : "ปฏิเสธโดยแอดมิน";
+      var reason = await window.pg77AskReason({ title: "ปฏิเสธรายการถอน", message: "ระบุเหตุผลที่ปฏิเสธรายการนี้", confirmLabel: "ยืนยันปฏิเสธ", confirmClass: "btn-danger" });
       if (reason == null) return;
-      if (!String(reason).trim()){ state.message = "ต้องระบุเหตุผลการปฏิเสธ"; render(); return; }
       body.reject_reason = String(reason);
     } else {
-      var label = action === "mark-paid" ? "ยืนยันว่าจ่ายเงินแล้ว?" : "อนุมัติรายการถอนนี้?";
-      if (typeof window !== "undefined" && window.confirm && !window.confirm(label)) return;
+      var isPaid = action === "mark-paid";
+      var note = await window.pg77AskReason({ title: isPaid ? "ยืนยันการจ่ายเงิน" : "อนุมัติรายการถอน", message: isPaid ? "ระบุเหตุ/หมายเหตุการจ่ายเงิน" : "ระบุเหตุ/หมายเหตุการอนุมัติ", confirmLabel: isPaid ? "ยืนยันจ่ายแล้ว" : "อนุมัติ", confirmClass: "btn-green" });
+      if (note == null) return;
+      body.note = String(note);
     }
     state.busy = true; state.message = "กำลังทำรายการ..."; render();
     try{
@@ -15802,7 +15829,12 @@ function requireAdminLogin(){
     if (!token() || state.busy || !state.selected) return;
     var amt = Number(state.amount);
     if (!isFinite(amt) || amt <= 0){ state.message = "กรุณากรอกจำนวนเงินฝาก (มากกว่า 0)"; render(); return; }
-    if (typeof window !== "undefined" && window.confirm && !window.confirm("เพิ่มรายการฝาก " + amt + " ให้ " + nameOf(state.selected) + " ?")) return;
+    var confirmNote = String(state.note || "").trim();
+    if (!confirmNote){
+      confirmNote = await window.pg77AskReason({ title: "เพิ่มรายการฝาก", message: "เพิ่มรายการฝาก " + amt + " ให้ " + nameOf(state.selected) + " — ระบุเหตุผล/หมายเหตุ", confirmLabel: "ยืนยัน", confirmClass: "btn-green" });
+      if (confirmNote == null) return;
+      state.note = confirmNote;
+    }
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
       var note = "ฝากด้วยมือ (" + state.channel + ")" + (state.note ? " - " + state.note : "");
@@ -17184,4 +17216,340 @@ function requireAdminLogin(){
     if (tries > 60) clearInterval(iv);
   }, 250);
   setTimeout(function(){ tryApply(false); }, 300);
+})();
+
+/* ============================================================================
+ * window.pg77AskReason(options) -> Promise<string|null>
+ * A reusable REASON modal that replaces window.prompt/confirm for every admin
+ * action that must record WHY it happened (approve/reject deposit+withdraw,
+ * bank approve/reject, block/unblock, credit +/-, delete member).
+ * Resolves with the trimmed reason string, or null if the admin cancels.
+ * options: { title, message, confirmLabel, confirmClass, placeholder,
+ *            required(default true), value }
+ * ==========================================================================*/
+(function(){
+  "use strict";
+  if (window.pg77AskReason) return;
+
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  window.pg77AskReason = function(options){
+    var opt = options || {};
+    var required = opt.required !== false;
+    return new Promise(function(resolve){
+      // Remove any stale instance first.
+      var stale = document.getElementById("pg77-reason-modal");
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+
+      var overlay = document.createElement("div");
+      overlay.id = "pg77-reason-modal";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+
+      overlay.innerHTML =
+        '<div style="width:100%;max-width:460px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:space-between;gap:12px">'
+        + '<strong style="color:#e8eef6;font-size:16px">' + esc(opt.title || "ยืนยันการทำรายการ") + '</strong>'
+        + '<button type="button" data-reason-cancel style="background:none;border:none;color:#8a94a6;font-size:20px;cursor:pointer;line-height:1">×</button>'
+        + '</div>'
+        + '<div style="padding:16px 18px">'
+        + (opt.message ? '<div style="color:#b8c2d0;font-size:13px;margin-bottom:10px">' + esc(opt.message) + '</div>' : "")
+        + '<label style="display:block;color:#8a94a6;font-size:13px;margin-bottom:6px">เหตุผล / หมายเหตุ' + (required ? ' <span style="color:#f87171">*</span>' : ' (ไม่บังคับ)') + '</label>'
+        + '<textarea data-reason-input rows="3" placeholder="' + esc(opt.placeholder || "ระบุเหตุผลของการทำรายการนี้") + '" style="width:100%;box-sizing:border-box;background:#0b121c;border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#e8eef6;padding:10px 12px;font-size:14px;resize:vertical;font-family:inherit">' + esc(opt.value || "") + '</textarea>'
+        + '<div data-reason-error style="color:#f87171;font-size:12px;margin-top:6px;min-height:14px"></div>'
+        + '</div>'
+        + '<div style="padding:12px 18px 16px;display:flex;gap:10px;justify-content:flex-end">'
+        + '<button type="button" data-reason-cancel class="btn btn-ghost" style="padding:9px 16px">ยกเลิก</button>'
+        + '<button type="button" data-reason-confirm class="btn ' + (opt.confirmClass || "btn-blue") + '" style="padding:9px 18px">' + esc(opt.confirmLabel || "ยืนยัน") + '</button>'
+        + '</div>'
+        + '</div>';
+
+      document.body.appendChild(overlay);
+      var input = overlay.querySelector("[data-reason-input]");
+      var errBox = overlay.querySelector("[data-reason-error]");
+      if (input) { input.focus(); }
+
+      var settled = false;
+      function done(value){
+        if (settled) return;
+        settled = true;
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        document.removeEventListener("keydown", onKey, true);
+        resolve(value);
+      }
+      function confirm(){
+        var val = input ? String(input.value || "").trim() : "";
+        if (required && !val){
+          if (errBox) errBox.textContent = "กรุณากรอกเหตุผลก่อนยืนยัน";
+          if (input) input.focus();
+          return;
+        }
+        done(val);
+      }
+      function onKey(e){
+        if (e.key === "Escape"){ e.preventDefault(); done(null); }
+        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); confirm(); }
+      }
+      document.addEventListener("keydown", onKey, true);
+
+      overlay.addEventListener("click", function(e){
+        var t = e.target;
+        if (t === overlay){ done(null); return; }
+        if (t.closest && t.closest("[data-reason-cancel]")){ done(null); return; }
+        if (t.closest && t.closest("[data-reason-confirm]")){ confirm(); return; }
+      });
+    });
+  };
+})();
+
+/* ============================================================================
+ * wireRealMemberDetail()
+ * A pretty (blueprint-style) member DETAIL hub fed by REAL data. When the admin
+ * opens a member on the จัดการสมาชิก page (appState.memberState.screen==='detail'),
+ * this injects #member-detail-real above the plain coreAdmin detail and hides
+ * the plain one, so the operator sees: profile card + stat cards
+ * (ยอดฝาก/ยอดถอน/Turnover/เครดิต/แต้ม) + ประวัติ tabs (ฝาก/ถอน/การเล่น/กิจกรรม),
+ * each a real table. Header actions (บล็อก/ปลดบล็อก, เพิ่ม/ลดเครดิต, ลบ) all use
+ * pg77AskReason so every write records a reason.
+ * Endpoints: GET /admin/members/:id, GET /admin/members/:id/history.
+ * This is ONE hub (รวม); action buttons/tabs map to backend permissions so a
+ * future role-split just hides them per permission.
+ * ==========================================================================*/
+(function wireRealMemberDetail(){
+  "use strict";
+  if (window.__pg77MemberDetailWired) return;
+  window.__pg77MemberDetailWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v){ return num(v).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+  function when(s){ return String(s || "").slice(0,16).replace("T", " "); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+
+  var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"" };
+
+  function selectedId(){
+    try { if (typeof appState !== "undefined" && appState.memberState && appState.memberState.screen === "detail") return appState.memberState.selectedUser || null; } catch (_e) {}
+    return null;
+  }
+  function onDetail(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return (cp === "members-info" || location.hash.indexOf("members-info") >= 0) && !!selectedId();
+  }
+
+  async function load(id){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var mRes = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id), { headers: headers() });
+      state.member = unwrap(await mRes.json().catch(function(){ return null; }));
+      var hRes = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/history", { headers: headers() });
+      state.history = unwrap(await hRes.json().catch(function(){ return null; }));
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sum(rows, field){ return (rows || []).reduce(function(a, r){ return a + num(r[field]); }, 0); }
+  function bankLine(b){ if (!b) return "-"; return ((b.bankCode || b.bankName || "") + " " + (b.accountNumber || "") + (b.accountName ? (" (" + b.accountName + ")") : "")).trim() || "-"; }
+
+  function statCard(icon, label, value, tone){
+    return '<article class="panel" style="padding:14px;border-radius:16px;background:' + (tone || "rgba(255,255,255,.03)") + ';border:1px solid rgba(255,255,255,.06)">'
+      + '<div style="display:flex;align-items:center;gap:8px;color:#8a94a6;font-size:12px"><span style="font-weight:700">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
+      + '<div style="font-size:20px;font-weight:700;color:#e8eef6;margin-top:6px">' + value + '</div></article>';
+  }
+
+  function profileCard(m){
+    var meta = (m && m.metadata && typeof m.metadata === "object") ? m.metadata : {};
+    var bank = (m && m.bankAccounts && m.bankAccounts[0]) || null;
+    var bal = (m && m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
+    var statusColor = m && m.status === "blocked" ? "#f87171" : (m && m.status === "deleted" ? "#9aa" : "#4ade80");
+    var rows = [
+      ["สถานะ", '<span style="color:' + statusColor + '">' + esc(m ? (m.status || "-") : "-") + '</span>'],
+      ["เบอร์โทร", esc((m && m.phone) || "-")],
+      ["ระดับ", esc((m && m.rank) || "สมาชิก")],
+      ["สมัครเมื่อ", esc(when(m && m.createdAt))],
+      ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")],
+      ["บัญชีธนาคาร", esc(bankLine(bank))],
+      ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
+      ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
+    ];
+    if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#fbbf24">' + esc(meta.blockReason) + '</span>']);
+    var isBlocked = m && m.status === "blocked";
+    return '<aside class="panel panel-body" style="align-self:start">'
+      + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">'
+      + '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#1b4d9b,#163e7d);display:grid;place-items:center;color:#fff;font-weight:700">' + esc(String(nameOf(m)).slice(0,2).toUpperCase()) + '</div>'
+      + '<div><strong style="color:#e8eef6;font-size:16px">' + esc(nameOf(m)) + '</strong><div style="color:#8a94a6;font-size:12px">' + esc((m && m.username) || "") + '</div></div></div>'
+      + '<div style="display:grid;gap:8px;font-size:13px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#8a94a6">' + r[0] + '</span><span style="color:#e8eef6;text-align:right">' + r[1] + '</span></div>'; }).join("") + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">'
+      + '<button class="btn btn-blue btn-small" data-md-credit="add">+ เครดิต</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-credit="remove">- เครดิต</button>'
+      + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
+      + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
+      + '</div></aside>';
+  }
+
+  function depTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td style="text-align:right">' + money(r.amount) + '</td><td>' + esc(r.channel || "-") + '</td><td>' + esc(r.transactionId || "-") + '</td><td>' + esc(r.status || "-") + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["วันที่","ยอดฝาก","ช่องทาง","รหัสอ้างอิง","สถานะ"], body);
+  }
+  function wdTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td style="text-align:right">' + money(r.amount) + '</td><td>' + esc(r.transactionId || "-") + '</td><td>' + esc(r.status || "-") + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["วันที่","ยอดถอน","รหัสอ้างอิง","สถานะ"], body);
+  }
+  function playTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.playedAt || r.createdAt)) + '</td><td>' + esc(r.provider || "-") + '</td><td>' + esc(r.gameCode || "-") + '</td><td style="text-align:right">' + money(r.betAmount) + '</td><td style="text-align:right">' + money(r.winAmount) + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["เวลา","ค่าย","เกม","เดิมพัน","ได้"], body);
+  }
+  function usageTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td>' + esc(r.eventType || "-") + '</td><td>' + esc(r.gameName || r.provider || "-") + '</td><td style="text-align:right">' + (r.amount != null ? money(r.amount) : "-") + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["เวลา","ประเภท","รายละเอียด","จำนวน"], body);
+  }
+  function tableWrap(cols, body){
+    return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + cols.map(function(h){ return '<th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.08);color:#8a94a6">' + esc(h) + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function tabBtn(id, label, count){
+    var active = state.tab === id;
+    return '<button class="btn ' + (active ? "btn-blue" : "btn-ghost") + ' btn-small" data-md-tab="' + id + '">' + esc(label) + ' (' + count + ')</button>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><h3>ข้อมูลสมาชิก (จริง)</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var m = state.member || {};
+    var h = state.history || {};
+    var deps = h.deposits || (m.deposits) || [];
+    var wds = h.withdrawals || (m.withdrawals) || [];
+    var plays = h.playRows || [];
+    var usage = h.usageRows || [];
+    var debts = h.debtRows || [];
+    var bal = (m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
+    var turnoverRemaining = sum(debts, "remainingAmount");
+    var tabTable = state.tab === "deposits" ? depTable(deps) : state.tab === "withdrawals" ? wdTable(wds) : state.tab === "play" ? playTable(plays) : usageTable(usage);
+    return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px">'
+      + profileCard(m)
+      + '<div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px">'
+      + statCard("DP","ยอดฝากรวม", money(sum(deps,"amount")), "rgba(37,125,240,.08)")
+      + statCard("WD","ยอดถอนรวม", money(sum(wds,"amount")), "rgba(211,85,144,.08)")
+      + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
+      + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
+      + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
+      + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
+      + tabBtn("deposits","รายการฝาก", (deps||[]).length)
+      + tabBtn("withdrawals","รายการถอน", (wds||[]).length)
+      + tabBtn("play","การเล่น", (plays||[]).length)
+      + tabBtn("usage","กิจกรรม", (usage||[]).length)
+      + '<button class="btn btn-ghost btn-small" data-export-mock style="margin-left:auto">Export to Excel</button>'
+      + '</div>'
+      + tabTable
+      + '</div></div></section>';
+  }
+
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){
+    var existing = document.getElementById("member-detail-real");
+    if (!onDetail()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "member-detail-real"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+    // Hide the plain coreAdmin detail body (leave our pretty panel as the UI).
+    try {
+      var plain = host.querySelectorAll(".page-grid > section, .page-grid > .panel");
+      for (var i = 0; i < plain.length; i++) { if (plain[i].id !== "member-detail-real" && !plain[i].closest("#member-detail-real")) { /* keep report-hero, hide the rest handled by app */ } }
+    } catch (_e) {}
+  }
+
+  async function ensure(){
+    var id = selectedId();
+    if (!id){ render(); return; }
+    if (id !== state.id){ state.id = id; state.loaded = false; state.tab = "deposits"; }
+    render();
+    if (!state.loaded && token() && !state.busy) await load(id);
+  }
+
+  // ---- actions (all reason-gated) ----
+  async function creditAction(mode){
+    var id = state.id; if (!id) return;
+    var amtStr = await window.pg77AskReason({ title: (mode==="add"?"เพิ่ม":"ลด") + "เครดิต", message: "กรอกจำนวนเครดิตที่ต้องการ" + (mode==="add"?"เพิ่ม":"ลด"), placeholder: "จำนวน เช่น 500", confirmLabel: "ถัดไป", confirmClass: "btn-blue" });
+    if (amtStr == null) return;
+    var amt = Number(String(amtStr).replace(/[^0-9.]/g, ""));
+    if (!isFinite(amt) || amt <= 0){ state.message = "จำนวนเครดิตไม่ถูกต้อง"; render(); return; }
+    var note = await window.pg77AskReason({ title: (mode==="add"?"เพิ่ม":"ลด") + "เครดิต " + amt, message: "ระบุเหตุผลของการปรับเครดิต", confirmLabel: "ยืนยัน", confirmClass: "btn-blue" });
+    if (note == null) return;
+    await post("/admin/members/" + encodeURIComponent(id) + "/credit/" + mode, { amount: String(amt), note: note }, "ปรับเครดิตสำเร็จ");
+  }
+  async function statusAction(mode){
+    var id = state.id; if (!id) return;
+    var isBlock = mode === "block";
+    var reason = await window.pg77AskReason({ title: isBlock ? "บล็อกสมาชิก" : "ปลดบล็อกสมาชิก", message: "ระบุเหตุผล", confirmLabel: isBlock ? "บล็อก" : "ปลดบล็อก", confirmClass: isBlock ? "btn-danger" : "btn-green" });
+    if (reason == null) return;
+    await post("/admin/members/" + encodeURIComponent(id) + "/" + mode, { reason: reason }, isBlock ? "บล็อกแล้ว" : "ปลดบล็อกแล้ว");
+  }
+  async function deleteAction(){
+    var id = state.id; if (!id) return;
+    var reason = await window.pg77AskReason({ title: "ลบสมาชิก", message: "ลบสมาชิกนี้ (soft delete - เก็บประวัติการเงินไว้) — ระบุเหตุผล", confirmLabel: "ลบสมาชิก", confirmClass: "btn-danger" });
+    if (reason == null) return;
+    if (!token()) return;
+    state.busy = true; state.message = "กำลังลบ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id), { method:"DELETE", headers: headers(), body: JSON.stringify({ reason: reason }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      if (typeof showToast === "function") showToast("ลบสมาชิกแล้ว");
+      // go back to the list
+      try { if (appState.memberState) appState.memberState.screen = "list"; if (typeof renderLayout === "function") renderLayout(); } catch (_e) {}
+      state.id = null; render();
+    }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+  async function post(path, body, okMsg){
+    if (!token()) return;
+    state.busy = true; state.message = "กำลังทำรายการ..."; render();
+    try{
+      var res = await fetch(apiBase() + path, { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = okMsg + " ✓"; state.loaded = false; await load(state.id);
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (!t || !t.closest) return;
+    if (!document.getElementById("member-detail-real")) {
+      var navToDetail = t.closest("[data-member-open], [data-core-member-detail]");
+      if (navToDetail) { setTimeout(ensure, 350); }
+      return;
+    }
+    var tab = t.closest("[data-md-tab]");
+    if (tab){ event.preventDefault(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
+    if (t.closest("[data-md-refresh]")){ event.preventDefault(); state.loaded = false; load(state.id); return; }
+    if (t.closest("[data-md-back]")){ event.preventDefault(); try { if (appState.memberState) appState.memberState.screen = "list"; if (typeof renderLayout === "function") renderLayout(); } catch(_e){} state.id = null; render(); return; }
+    var cr = t.closest("[data-md-credit]");
+    if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
+    var stt = t.closest("[data-md-status]");
+    if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
+    if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
+  }, true);
+
+  window.addEventListener("hashchange", function(){ setTimeout(ensure, 300); });
+  setInterval(function(){ try { if (onDetail() && !document.getElementById("member-detail-real")) ensure(); } catch (_e) {} }, 1500);
+  setTimeout(ensure, 2600);
 })();

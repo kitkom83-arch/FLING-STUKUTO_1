@@ -35,6 +35,15 @@ const rejectSchema = z.object({
   reject_reason: z.string().min(1),
 });
 
+// Approving a deposit now REQUIRES a reason/note so the audit trail records why.
+const approveSchema = z.object({
+  note: z.string().trim().min(1, "กรุณากรอกเหตุผล").optional(),
+  reason: z.string().trim().min(1, "กรุณากรอกเหตุผล").optional(),
+}).refine((d) => Boolean((d.note && d.note.trim()) || (d.reason && d.reason.trim())), {
+  message: "กรุณากรอกเหตุผล",
+  path: ["note"],
+});
+
 async function create(req, res) {
   const data = createSchema.parse(req.body);
   return success(res, await depositService.createDeposit(req.user.id, req.siteId, data), 201);
@@ -61,13 +70,14 @@ async function reconcileAdmin(req, res) {
 }
 
 async function approve(req, res) {
+  const data = approveSchema.parse(req.body);
   return success(
     res,
     await depositService.approveDeposit({
       id: req.params.id,
       admin: req.admin,
       req,
-      note: req.body && req.body.note,
+      note: data.note || data.reason,
       siteId: req.siteId,
     })
   );

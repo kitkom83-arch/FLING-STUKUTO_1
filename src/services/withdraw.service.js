@@ -197,6 +197,7 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       targetId: id,
       before,
       after: { withdrawal: after, ledger: movement.ledger },
+      metadata: { reason: note || null },
       req,
       siteId: before.siteId,
     });
@@ -248,7 +249,7 @@ async function rejectWithdrawal({ id, rejectReason, admin, req, siteId = null })
   });
 }
 
-async function markWithdrawalPaid({ id, admin, req, siteId = null }) {
+async function markWithdrawalPaid({ id, admin, req, note, siteId = null }) {
   return prisma.$transaction(async (tx) => {
     const before = await tx.withdrawTransaction.findFirst({
       where: { id, ...(siteId ? { siteId } : {}) },
@@ -281,6 +282,7 @@ async function markWithdrawalPaid({ id, admin, req, siteId = null }) {
       targetId: id,
       before,
       after,
+      metadata: { reason: note || null },
       req,
       siteId: before.siteId,
     });

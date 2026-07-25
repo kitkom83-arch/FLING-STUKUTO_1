@@ -452,6 +452,7 @@ model User {
   status                    String                    @default("active")
   rank                      String?
   points                    Decimal                   @default(0.00) @db.Decimal(18, 2)
+  metadata                  Json?
   lastLoginAt               DateTime?
   createdAt                 DateTime                  @default(now())
   updatedAt                 DateTime                  @updatedAt

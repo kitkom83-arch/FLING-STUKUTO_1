@@ -37,7 +37,13 @@ const INVALID_ADMIN_LOGIN_MESSAGE = "Invalid admin credentials";
 
 const amountSchema = z.object({
   amount: z.union([z.string(), z.number()]),
-  note: z.string().optional(),
+  // Reason is now MANDATORY for every credit adjustment so the audit trail always
+  // records WHY money moved. Accept either `note` or `reason` (min 1 char).
+  note: z.string().trim().min(1, "กรุณากรอกเหตุผล").optional(),
+  reason: z.string().trim().min(1, "กรุณากรอกเหตุผล").optional(),
+}).refine((data) => Boolean((data.note && data.note.trim()) || (data.reason && data.reason.trim())), {
+  message: "กรุณากรอกเหตุผล",
+  path: ["note"],
 });
 
 const pointSchema = z.object({
@@ -45,6 +51,11 @@ const pointSchema = z.object({
   reason: z.string().min(1),
   reference_type: z.string().optional(),
   reference_id: z.string().optional(),
+});
+
+// A single required-reason schema reused by block / unblock / delete member.
+const reasonSchema = z.object({
+  reason: z.string().trim().min(1, "กรุณากรอกเหตุผล"),
 });
 
 function publicAdmin(admin) {
@@ -248,11 +259,18 @@ async function getMemberHistory(req, res) {
 }
 
 async function blockMember(req, res) {
-  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: true, admin: req.admin, req, siteId: req.siteId }));
+  const { reason } = reasonSchema.parse(req.body);
+  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: true, reason, admin: req.admin, req, siteId: req.siteId }));
 }
 
 async function unblockMember(req, res) {
-  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: false, admin: req.admin, req, siteId: req.siteId }));
+  const { reason } = reasonSchema.parse(req.body);
+  return success(res, await memberService.setBlocked({ id: req.params.id, blocked: false, reason, admin: req.admin, req, siteId: req.siteId }));
+}
+
+async function deleteMember(req, res) {
+  const { reason } = reasonSchema.parse(req.body);
+  return success(res, await memberService.deleteMember({ id: req.params.id, reason, admin: req.admin, req, siteId: req.siteId }));
 }
 
 async function addCredit(req, res) {
@@ -274,7 +292,7 @@ async function addCredit(req, res) {
       referenceId: req.admin.id,
       createdByType: "admin",
       createdById: req.admin.id,
-      note: data.note || "Admin add credit",
+      note: data.note || data.reason || "Admin add credit",
     });
     await logAdminAction({
       tx,
@@ -284,6 +302,7 @@ async function addCredit(req, res) {
       targetId: req.params.id,
       before,
       after: movement,
+      metadata: { reason: data.note || data.reason },
       req,
       siteId: req.siteId,
     });
@@ -311,7 +330,7 @@ async function removeCredit(req, res) {
       referenceId: req.admin.id,
       createdByType: "admin",
       createdById: req.admin.id,
-      note: data.note || "Admin remove credit",
+      note: data.note || data.reason || "Admin remove credit",
     });
     await logAdminAction({
       tx,
@@ -321,6 +340,7 @@ async function removeCredit(req, res) {
       targetId: req.params.id,
       before,
       after: movement,
+      metadata: { reason: data.note || data.reason },
       req,
       siteId: req.siteId,
     });
@@ -415,6 +435,7 @@ module.exports = {
   getMemberHistory,
   blockMember,
   unblockMember,
+  deleteMember,
   addCredit,
   removeCredit,
   addPoints,

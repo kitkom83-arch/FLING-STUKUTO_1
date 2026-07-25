@@ -178,6 +178,7 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       targetId: id,
       before,
       after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult },
+      metadata: { reason: note || null },
       req,
       siteId: before.siteId,
     });
