@@ -7252,6 +7252,19 @@ body.home-v2-active .wallet-quick-card {
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
+/* In the dark mobile (home-v2) theme the success/account cards get a dark
+   background above, but the inner rows still inherited the light-theme dark
+   text (var(--ink)) and became unreadable. Force readable light text here. */
+body.home-v2-active .success-row strong,
+body.home-v2-active .mock-account-card strong {
+  color: var(--v2-text);
+}
+
+body.home-v2-active .success-row span,
+body.home-v2-active .mock-account-card span {
+  color: var(--v2-muted);
+}
+
 body.home-v2-active .modal-block::before,
 body.home-v2-active .promo-card::before,
 body.home-v2-active .table-row::before,
