@@ -14,6 +14,33 @@ async function listItems(siteId, { includeInactive = false } = {}) {
   });
 }
 
+// Admin: redemption history (who redeemed what, with points spent + reward).
+async function listRedemptions(siteId, { limit = 100 } = {}) {
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const rows = await prisma.shopRedemption.findMany({
+    where: { siteId },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: {
+      user: { select: { username: true, phone: true } },
+      shopItem: { select: { name: true } },
+    },
+  });
+  return {
+    summary: { count: rows.length },
+    rows: rows.map((r) => ({
+      id: r.id,
+      member: r.user ? (r.user.username || r.user.phone || "-") : "-",
+      itemName: r.shopItem ? r.shopItem.name : "-",
+      pricePoints: r.pricePoints,
+      rewardType: r.rewardType,
+      rewardValue: r.rewardValue,
+      status: r.status,
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
 async function redeem(userId, siteId, shopItemId) {
   return prisma.$transaction(async (tx) => {
     const item = await tx.shopItem.findFirst({ where: { id: shopItemId, siteId } });
@@ -142,4 +169,4 @@ async function updateItem(siteId, id, data) {
   return prisma.shopItem.update({ where: { id }, data: patch });
 }
 
-module.exports = { listItems, redeem, createItem, updateItem };
+module.exports = { listItems, redeem, createItem, updateItem, listRedemptions };

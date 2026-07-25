@@ -16523,3 +16523,134 @@ function requireAdminLogin(){
   setInterval(function(){ blankMockRenderers(); pruneNavMenus(); }, 1500);
   document.addEventListener("DOMContentLoaded", function(){ blankMockRenderers(); pruneNavMenus(); });
 })();
+
+/* =====================================================================
+ * wireActivityHistoryPanels()
+ * Read-only HISTORY panels for the 5 activity features, injected UNDER each
+ * feature's settings page so admins can see the real records:
+ *   - service-shop     -> ประวัติการแลกร้านค้า   (GET /admin/shop/redemptions)
+ *   - service-lootbox  -> ประวัติการเปิดกล่องสุ่ม (GET /admin/mystery-boxes/opens)
+ *   - service-checkin  -> ประวัติการเช็คอิน       (GET /admin/checkin/records)
+ *   - service-rewards  -> ประวัติรับเครดิตฟรี     (GET /admin/free-credit/claims)
+ * Plus a free-credit amount config editor on service-rewards
+ * (GET/PUT /admin/free-credit/config). All backed by existing DB tables.
+ * ===================================================================== */
+(function wireActivityHistoryPanels(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(json){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; if (json) h["Content-Type"] = "application/json"; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function dt(v){ return String(v||"").slice(0,16).replace("T"," "); }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function onPage(pageId){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === pageId || location.hash.indexOf(pageId) >= 0; }
+
+  // Generic read-only history panel factory.
+  function makeHistoryPanel(opts){
+    // opts: { panelId, pageId, title, endpoint, columns:[{h,key,fmt}] }
+    var state = { loaded:false, busy:false, message:"", rows:null };
+    async function load(){
+      if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+      state.busy = true; render();
+      try{
+        var res = await fetch(apiBase() + opts.endpoint, { headers: headers() });
+        var json = await res.json().catch(function(){ return null; });
+        if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+        var d = unwrap(json); state.rows = (d && d.rows) || []; state.summary = (d && d.summary) || { count: state.rows.length }; state.loaded = true; state.message = "";
+      }catch(e){ state.message = "โหลดประวัติไม่สำเร็จ: " + String(e && e.message || e); }
+      state.busy = false; render();
+    }
+    function panelHtml(){
+      if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>' + esc(opts.title) + '</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+      var rows = state.rows || [];
+      var body = rows.length ? rows.map(function(r){
+        return '<tr>' + opts.columns.map(function(c){
+          var v = c.fmt ? c.fmt(r[c.key], r) : r[c.key];
+          return '<td style="padding:6px">' + (v == null ? "-" : v) + '</td>';
+        }).join("") + '</tr>';
+      }).join("") : '<tr><td colspan="' + opts.columns.length + '" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีประวัติ</td></tr>';
+      return '<section class="panel panel-body" style="margin-bottom:16px">'
+        + '<div class="section-head"><div><h3>' + esc(opts.title) + '</h3><div class="meta">ข้อมูลจริงจากฐานข้อมูล · ล่าสุด ' + ((state.summary && state.summary.count) || 0) + ' รายการ</div></div><button class="btn btn-ghost btn-small" data-ah-refresh="' + opts.panelId + '" ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+        + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+        + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + opts.columns.map(function(c){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + esc(c.h) + '</th>'; }).join("")
+        + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
+    }
+    function render(){ var existing = document.getElementById(opts.panelId); if (!onPage(opts.pageId)){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = opts.panelId; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+    async function ensureLoaded(){ if (!onPage(opts.pageId)){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+    return { state: state, load: load, render: render, ensureLoaded: ensureLoaded, panelId: opts.panelId, pageId: opts.pageId };
+  }
+
+  var panels = [
+    makeHistoryPanel({ panelId:"ah-shop-panel", pageId:"service-shop", title:"🛍️ ประวัติการแลกร้านค้า (จริง)", endpoint:"/admin/shop/redemptions?limit=100",
+      columns:[ {h:"เวลา",key:"createdAt",fmt:function(v){return '<small>'+esc(dt(v))+'</small>';}}, {h:"สมาชิก",key:"member",fmt:function(v){return esc(v);}}, {h:"สินค้า",key:"itemName",fmt:function(v){return esc(v);}}, {h:"ใช้แต้ม",key:"pricePoints",fmt:function(v){return esc(v);}}, {h:"รางวัล",key:"rewardValue",fmt:function(v,r){return esc((r.rewardType||"")+" "+v);}}, {h:"สถานะ",key:"status",fmt:function(v){return esc(v);}} ] }),
+    makeHistoryPanel({ panelId:"ah-box-panel", pageId:"service-lootbox", title:"🎁 ประวัติการเปิดกล่องสุ่ม (จริง)", endpoint:"/admin/mystery-boxes/opens?limit=100",
+      columns:[ {h:"เวลา",key:"createdAt",fmt:function(v){return '<small>'+esc(dt(v))+'</small>';}}, {h:"สมาชิก",key:"member",fmt:function(v){return esc(v);}}, {h:"กล่อง",key:"boxName",fmt:function(v){return esc(v);}}, {h:"ใช้แต้ม",key:"pricePoints",fmt:function(v){return esc(v);}}, {h:"รางวัลที่ได้",key:"prizeLabel",fmt:function(v){return esc(v);}} ] }),
+    makeHistoryPanel({ panelId:"ah-checkin-panel", pageId:"service-checkin", title:"📅 ประวัติการเช็คอิน (จริง)", endpoint:"/admin/checkin/records?limit=100",
+      columns:[ {h:"เวลา",key:"createdAt",fmt:function(v){return '<small>'+esc(dt(v))+'</small>';}}, {h:"สมาชิก",key:"member",fmt:function(v){return esc(v);}}, {h:"วันที่",key:"checkinDate",fmt:function(v){return esc(v);}}, {h:"วันที่ในรอบ",key:"dayIndex",fmt:function(v){return esc(v);}}, {h:"รางวัล",key:"rewardAmount",fmt:function(v,r){return esc((r.rewardType||"")+" "+v);}} ] }),
+    makeHistoryPanel({ panelId:"ah-freecredit-panel", pageId:"service-rewards", title:"🎫 ประวัติรับเครดิตฟรี (จริง)", endpoint:"/admin/free-credit/claims?limit=100",
+      columns:[ {h:"เวลา",key:"createdAt",fmt:function(v){return '<small>'+esc(dt(v))+'</small>';}}, {h:"สมาชิก",key:"member",fmt:function(v){return esc(v);}}, {h:"จำนวน",key:"amount",fmt:function(v){return money(v);}}, {h:"หมายเหตุ",key:"note",fmt:function(v){return esc(v);}} ] }),
+  ];
+
+  // Free-credit amount config editor (on service-rewards, above the history).
+  var cfg = { loaded:false, busy:false, message:"", amount:"", enabled:true };
+  async function loadCfg(){
+    if (!token()){ return; }
+    cfg.busy = true; renderCfg();
+    try{
+      var res = await fetch(apiBase() + "/admin/free-credit/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); cfg.amount = (d && d.amount != null) ? String(d.amount) : ""; cfg.enabled = !(d && d.enabled === false); cfg.loaded = true; cfg.message = "";
+    }catch(e){ cfg.message = "โหลดค่าเครดิตฟรีไม่สำเร็จ: " + String(e && e.message || e); }
+    cfg.busy = false; renderCfg();
+  }
+  async function saveCfg(){
+    if (!token() || cfg.busy) return;
+    cfg.busy = true; cfg.message = "กำลังบันทึก..."; renderCfg();
+    try{
+      var res = await fetch(apiBase() + "/admin/free-credit/config", { method:"PUT", headers: headers(true), body: JSON.stringify({ amount: cfg.amount, enabled: cfg.enabled }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      cfg.message = "บันทึกค่าเครดิตฟรีสำเร็จ ✓"; await loadCfg(); return;
+    }catch(e){ cfg.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    cfg.busy = false; renderCfg();
+  }
+  function cfgHtml(){
+    if (!token()) return '';
+    return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎫 ตั้งค่าเครดิตฟรีรายวัน (จริง)</h3><div class="meta">จำนวนเครดิตที่สมาชิกกดรับได้วันละครั้ง</div></div><button class="btn btn-ghost btn-small" data-fc-refresh ' + (cfg.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (cfg.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(cfg.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำนวนเครดิต/วัน (บาท)</span><input class="search-input" type="number" step="0.01" min="0" data-fc-amount value="' + esc(cfg.amount) + '" placeholder="5.00" ' + (cfg.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" data-fc-enabled ' + (cfg.enabled?"checked":"") + ' ' + (cfg.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">เปิดใช้งาน</span></label>'
+      + '</div><div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-fc-save ' + (cfg.busy?"disabled":"") + '>💾 บันทึก</button></div></section>';
+  }
+  function renderCfg(){ var existing = document.getElementById("fc-config-panel"); if (!onPage("service-rewards")){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "fc-config-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = cfgHtml(); }
+  async function ensureCfg(){ if (!onPage("service-rewards")){ renderCfg(); return; } renderCfg(); if (!cfg.loaded && token()) await loadCfg(); }
+
+  function ensureAll(){ panels.forEach(function(p){ p.ensureLoaded(); }); ensureCfg(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var r = t.closest && t.closest("[data-ah-refresh]");
+    if (r){ var id = r.getAttribute("data-ah-refresh"); var p = panels.filter(function(x){ return x.panelId === id; })[0]; if (p){ p.state.loaded = false; p.load(); } return; }
+    if (t.closest && t.closest("[data-fc-refresh]")){ cfg.loaded = false; loadCfg(); return; }
+    if (t.closest && t.closest("[data-fc-save]")){ saveCfg(); return; }
+    var nav = t.closest && t.closest('[data-page]');
+    if (nav){ setTimeout(ensureAll, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var a = event.target.closest && event.target.closest("[data-fc-amount]");
+    if (a){ cfg.amount = a.value; }
+  });
+  document.addEventListener("change", function(event){
+    var e = event.target.closest && event.target.closest("[data-fc-enabled]");
+    if (e){ cfg.enabled = e.checked; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureAll, 400); });
+  setInterval(function(){ try{ ensureAll(); }catch(_e){} }, 1600);
+  setTimeout(ensureAll, 3000);
+})();

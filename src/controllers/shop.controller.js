@@ -48,4 +48,9 @@ async function adminUpdate(req, res) {
   return success(res, item);
 }
 
-module.exports = { list, redeem, adminList, adminCreate, adminUpdate };
+// Admin: shop redemption history.
+async function adminRedemptions(req, res) {
+  return success(res, await shopService.listRedemptions(req.siteId, { limit: req.query.limit }));
+}
+
+module.exports = { list, redeem, adminList, adminCreate, adminUpdate, adminRedemptions };

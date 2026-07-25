@@ -233,4 +233,27 @@ async function checkin(userId, siteId) {
   });
 }
 
-module.exports = { getStatus, checkin, getConfig };
+// Admin: check-in history across all members.
+async function listRecords(siteId, { limit = 100 } = {}) {
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const rows = await prisma.checkinRecord.findMany({
+    where: { siteId },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: { user: { select: { username: true, phone: true } } },
+  });
+  return {
+    summary: { count: rows.length },
+    rows: rows.map((r) => ({
+      id: r.id,
+      member: r.user ? (r.user.username || r.user.phone || "-") : "-",
+      checkinDate: r.checkinDate,
+      dayIndex: r.dayIndex,
+      rewardType: r.rewardType,
+      rewardAmount: r.rewardAmount,
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+module.exports = { getStatus, checkin, getConfig, listRecords };

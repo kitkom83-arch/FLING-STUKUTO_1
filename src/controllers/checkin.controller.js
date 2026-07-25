@@ -9,4 +9,9 @@ async function checkin(req, res) {
   return success(res, await checkinService.checkin(req.user.id, req.siteId));
 }
 
-module.exports = { status, checkin };
+// Admin: check-in history across all members.
+async function adminRecords(req, res) {
+  return success(res, await checkinService.listRecords(req.siteId, { limit: req.query.limit }));
+}
+
+module.exports = { status, checkin, adminRecords };

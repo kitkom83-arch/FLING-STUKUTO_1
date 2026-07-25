@@ -23,6 +23,8 @@ const authPolicyAdminController = require("../controllers/authPolicyAdmin.contro
 const authProviderAdminController = require("../controllers/authProviderAdmin.controller");
 const shopController = require("../controllers/shop.controller");
 const mysteryBoxController = require("../controllers/mysteryBox.controller");
+const checkinAdminController = require("../controllers/checkin.controller");
+const freeCreditAdminController = require("../controllers/freeCredit.controller");
 const wheelController = require("../controllers/wheel.controller");
 const codeCenterController = require("../controllers/codeCenter.controller");
 const adminExpenseController = require("../controllers/adminExpense.controller");
@@ -292,6 +294,14 @@ router.put("/shop/items/:id", protectedSite, canAny(["settings.website.update", 
 router.get("/mystery-boxes", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(mysteryBoxController.adminList));
 router.post("/mystery-boxes", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminCreate));
 router.put("/mystery-boxes/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(mysteryBoxController.adminUpdate));
+
+// Activity history views (read-only) + free-credit config.
+router.get("/shop/redemptions", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(shopController.adminRedemptions));
+router.get("/mystery-boxes/opens", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(mysteryBoxController.adminOpens));
+router.get("/checkin/records", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(checkinAdminController.adminRecords));
+router.get("/free-credit/claims", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(freeCreditAdminController.adminClaims));
+router.get("/free-credit/config", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(freeCreditAdminController.adminGetConfig));
+router.put("/free-credit/config", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(freeCreditAdminController.adminSetConfig));
 
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));

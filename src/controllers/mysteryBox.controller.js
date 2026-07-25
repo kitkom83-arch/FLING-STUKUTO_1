@@ -51,4 +51,9 @@ async function adminUpdate(req, res) {
   return success(res, box);
 }
 
-module.exports = { list, open, adminList, adminCreate, adminUpdate };
+// Admin: box open history.
+async function adminOpens(req, res) {
+  return success(res, await boxService.listOpens(req.siteId, { limit: req.query.limit }));
+}
+
+module.exports = { list, open, adminList, adminCreate, adminUpdate, adminOpens };

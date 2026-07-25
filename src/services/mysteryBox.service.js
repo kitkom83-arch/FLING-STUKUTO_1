@@ -143,4 +143,31 @@ async function updateBox(siteId, id, data) {
   return prisma.mysteryBox.update({ where: { id }, data: patch });
 }
 
-module.exports = { listBoxes, open, createBox, updateBox };
+// Admin: box open history (who opened which box and what prize dropped).
+async function listOpens(siteId, { limit = 100 } = {}) {
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const rows = await prisma.boxOpenLog.findMany({
+    where: { siteId },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: {
+      user: { select: { username: true, phone: true } },
+      box: { select: { name: true } },
+    },
+  });
+  return {
+    summary: { count: rows.length },
+    rows: rows.map((r) => ({
+      id: r.id,
+      member: r.user ? (r.user.username || r.user.phone || "-") : "-",
+      boxName: r.box ? r.box.name : "-",
+      pricePoints: r.pricePoints,
+      prizeLabel: r.prizeLabel,
+      rewardType: r.rewardType,
+      rewardValue: r.rewardValue,
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+module.exports = { listBoxes, open, createBox, updateBox, listOpens };

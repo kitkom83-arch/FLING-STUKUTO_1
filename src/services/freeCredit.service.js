@@ -88,4 +88,53 @@ async function claim(userId, siteId) {
   });
 }
 
-module.exports = { getStatus, claim, getAmount };
+// Admin: free-credit claim history (derived from the wallet ledger).
+async function listClaims(siteId, { limit = 100 } = {}) {
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const rows = await prisma.walletLedger.findMany({
+    where: { siteId, referenceType: "free_credit" },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: { user: { select: { username: true, phone: true } } },
+  });
+  return {
+    summary: { count: rows.length },
+    rows: rows.map((r) => ({
+      id: r.id,
+      member: r.user ? (r.user.username || r.user.phone || "-") : "-",
+      amount: r.amount,
+      note: r.note || "เครดิตฟรีรายวัน",
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+// Admin: read/update the daily free-credit amount config.
+async function getConfig(siteId) {
+  const amount = await getAmount(siteId);
+  let enabled = true;
+  try {
+    const cfg = await activityConfig.get(siteId, "free_credit");
+    if (cfg && cfg.enabled === false) enabled = false;
+  } catch (_e) { /* default enabled */ }
+  return { amount, enabled };
+}
+
+async function setConfig(siteId, { amount, enabled }) {
+  const value = {};
+  if (amount !== undefined && amount !== null && amount !== "") {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n < 0) {
+      const error = new Error("amount ต้องเป็นตัวเลข >= 0");
+      error.statusCode = 400;
+      throw error;
+    }
+    value.amount = n;
+  }
+  const payload = { value };
+  if (enabled !== undefined) payload.enabled = Boolean(enabled);
+  await activityConfig.set(siteId, "free_credit", payload);
+  return getConfig(siteId);
+}
+
+module.exports = { getStatus, claim, getAmount, listClaims, getConfig, setConfig };
