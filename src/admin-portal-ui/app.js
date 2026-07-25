@@ -16738,6 +16738,141 @@ function requireAdminLogin(){
 })();
 
 /* ============================================================================
+ * wireRealBankStatements()
+ * Real "สเตทเม้นบัญชีฝาก/ถอน" (bank-deposit-statement / bank-withdraw-statement).
+ * The blueprint page renders an empty mock table; this injects a REAL panel with
+ * live deposit/withdraw transactions from the Admin API so the statement + its
+ * (now real) CSV export are truthful.
+ * Endpoints: GET /admin/deposits?limit=200, GET /admin/withdrawals?limit=200.
+ * ==========================================================================*/
+(function wireRealBankStatements(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ var d = (p && p.data != null) ? p.data : p; return Array.isArray(d) ? d : ((d && (d.rows || d.items)) || []); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  function when(s){ return String(s||"").slice(0,16).replace("T"," "); }
+  function bankOf(b){ if (!b) return "-"; var line = ((b.bankCode||b.bankName||"") + " " + (b.accountNumber||"")).trim(); if (b.accountName) line = (line + " (" + b.accountName + ")").trim(); return line || "-"; }
+  function STc(s){
+    var m = {
+      pending:["#fbbf24","รอตรวจ"], checking:["#60a5fa","กำลังตรวจ"], hold:["#60a5fa","พักไว้"],
+      approved:["#60a5fa","อนุมัติ"], auto_approved:["#4ade80","อนุมัติอัตโนมัติ"],
+      paid:["#4ade80","จ่ายแล้ว"], rejected:["#f87171","ปฏิเสธ"], auto_rejected:["#f87171","ปฏิเสธอัตโนมัติ"],
+      cancelled:["#9aa","ยกเลิก"], canceled:["#9aa","ยกเลิก"]
+    };
+    return m[s] || ["#aab", s||"-"];
+  }
+
+  var kinds = {
+    deposit: { loaded:false, busy:false, message:"", rows:null },
+    withdraw:{ loaded:false, busy:false, message:"", rows:null }
+  };
+
+  async function load(kind){
+    var st = kinds[kind];
+    if (!token()){ st.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    st.busy = true; render();
+    try{
+      var ep = kind === "deposit" ? "/admin/deposits" : "/admin/withdrawals";
+      var res = await fetch(apiBase() + ep + "?limit=200", { headers: headers() });
+      st.rows = unwrap(await res.json().catch(function(){ return null; }));
+      st.loaded = true; st.message = "";
+    }catch(e){ st.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    st.busy = false; render();
+  }
+
+  function depositTable(rows){
+    var list = Array.isArray(rows) ? rows : [];
+    var body = list.length ? list.map(function(r){
+      var st = STc(r.status);
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td style="text-align:right">' + money(r.amount) + '</td>'
+        + '<td>' + esc(nameOf(r.user)) + '</td>'
+        + '<td>' + esc(r.channel || r.method || "-") + '</td>'
+        + '<td>' + esc(r.transactionId || r.reference || "-") + '</td>'
+        + '<td><span style="color:' + st[0] + '">' + esc(st[1]) + '</span></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:14px">ไม่พบข้อมูล</td></tr>';
+    return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:13px">'
+      + '<thead><tr>' + ['วันที่','ยอดฝาก','สมาชิก','ช่องทาง','รหัสอ้างอิง','สถานะ'].map(function(h){ return '<th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.08);color:#8a94a6">' + h + '</th>'; }).join("") + '</tr></thead>'
+      + '<tbody>' + body + '</tbody></table></div>';
+  }
+
+  function withdrawTable(rows){
+    var list = Array.isArray(rows) ? rows : [];
+    var body = list.length ? list.map(function(r){
+      var st = STc(r.status);
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td style="text-align:right">' + money(r.amount) + '</td>'
+        + '<td>' + esc(nameOf(r.user)) + '</td>'
+        + '<td>' + esc(bankOf(r.userBankAccount || r.bankAccount || r.destinationAccount)) + '</td>'
+        + '<td>' + esc(r.transactionId || r.reference || "-") + '</td>'
+        + '<td><span style="color:' + st[0] + '">' + esc(st[1]) + '</span></td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:14px">ไม่พบข้อมูล</td></tr>';
+    return '<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:13px">'
+      + '<thead><tr>' + ['วันที่','ยอดถอน','สมาชิก','บัญชีปลายทาง','รหัสอ้างอิง','สถานะ'].map(function(h){ return '<th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.08);color:#8a94a6">' + h + '</th>'; }).join("") + '</tr></thead>'
+      + '<tbody>' + body + '</tbody></table></div>';
+  }
+
+  function panelHtml(kind){
+    var st = kinds[kind];
+    var title = kind === "deposit" ? "🏦 สเตทเม้นบัญชีฝาก (จาก Admin API)" : "🏦 สเตทเม้นบัญชีถอน (จาก Admin API)";
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>' + title + '</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var count = Array.isArray(st.rows) ? st.rows.length : 0;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>' + title + '</h3><div class="meta">รายการจริง · กด Export to Excel เพื่อดาวน์โหลด CSV</div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-export-mock>Export to Excel</button><button class="btn btn-ghost btn-small" data-bstmt-refresh="' + kind + '" ' + (st.busy?"disabled":"") + '>' + (st.busy?"กำลังโหลด...":"รีเฟรช ("+count+")") + '</button></div></div>'
+      + (st.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(st.message) + '</div>' : "")
+      + (kind === "deposit" ? depositTable(st.rows) : withdrawTable(st.rows))
+      + '</section>';
+  }
+
+  function currentKind(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    var h = location.hash || "";
+    if (cp === "bank-withdraw-statement" || h.indexOf("bank-withdraw-statement") >= 0) return "withdraw";
+    if (cp === "bank-deposit-statement" || h.indexOf("bank-deposit-statement") >= 0) return "deposit";
+    if (cp === "bank" && h.indexOf("withdraw") < 0) return "deposit";
+    return null;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){
+    var existing = document.getElementById("bstmt-panel");
+    var kind = currentKind();
+    if (!kind){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "bstmt-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.setAttribute("data-kind", kind);
+    existing.innerHTML = panelHtml(kind);
+  }
+  async function ensureLoaded(){
+    var kind = currentKind();
+    if (!kind){ render(); return; }
+    render();
+    var st = kinds[kind];
+    if (!st.loaded && token() && !st.busy) await load(kind);
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    var r = t.closest && t.closest("[data-bstmt-refresh]");
+    if (r){ var k = r.getAttribute("data-bstmt-refresh"); kinds[k].loaded = false; load(k); return; }
+    var nav = t.closest && t.closest('[data-page^="bank"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (currentKind() && !document.getElementById("bstmt-panel")) ensureLoaded(); }catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2950);
+})();
+
+/* ============================================================================
  * Universal real Export (CSV) — turns every [data-export-mock] button (and any
  * "Export to Excel" button) into a real download of the table currently shown
  * on screen. Runs on the CAPTURE phase + stopImmediatePropagation so it fires
