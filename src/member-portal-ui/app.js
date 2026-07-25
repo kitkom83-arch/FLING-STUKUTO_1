@@ -2002,6 +2002,11 @@ function updateActiveBannerDom() {
   slider.querySelectorAll(".home-v2-dots button").forEach((dot, index) => {
     dot.classList.toggle("active", index === activeIndex);
   });
+  // We just mutated the banner DOM in place (class/attr only, no full re-render).
+  // Invalidate the app-html cache so the next render() re-syncs from the current
+  // state instead of diffing against a stale banner index (which would otherwise
+  // force a full repaint of the whole page and re-trigger card animations).
+  _lastAppHtml = "";
   return true;
 }
 function homeV2CategoryMatches(category, game) {

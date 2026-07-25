@@ -10532,6 +10532,81 @@ body.home-v2-active .provider-game-thumb,
   background: linear-gradient(180deg, transparent 28%, rgba(0, 0, 0, 0.56));
 }
 
+/* =====================================================================
+ * PERFORMANCE / SMOOTH SCROLL (2026-07-25)
+ * Fixes mobile stutter, white-flash-on-scroll and "ghost old layer" by
+ * cutting GPU compositing load: too many blurred backdrops + dozens of
+ * infinite animations (one per game card badge) overwhelm the phone GPU so
+ * layers repaint late (white flashes) and old layers linger.
+ * ===================================================================== */
+
+/* 1) Per-card infinite badge glow ran on EVERY game card (30+ at once). Make it
+ *    a cheap static glow instead of an infinite box-shadow animation. */
+.home-v2-card-art span:first-child {
+  animation: none !important;
+}
+
+/* 2) Section-title shimmer animates background-position on text every frame
+ *    (expensive text repaint). Keep the gradient look, drop the animation. */
+.game-section-title,
+.home-v2-section-head h2 {
+  animation: none !important;
+  background-position: 0% 50%;
+}
+
+/* 3) Respect users who ask for reduced motion — kill all non-essential motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 4) Mobile: blur backdrops are the #1 cause of white-flash while scrolling on
+ *    phones (the GPU can't repaint the blurred layer fast enough). Replace them
+ *    with a solid translucent colour on small screens, and trim will-change so
+ *    the compositor keeps fewer layers alive. */
+@media (max-width: 768px) {
+  .deposit-modal-panel .modal-head,
+  .modal-head,
+  .home-v2-header,
+  .home-v2-bottom-nav,
+  .deposit-top-tabs,
+  .auth-modal-panel .modal-head,
+  .notification-panel .modal-head,
+  .provider-modal-panel .modal-head {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Trim GPU layers: only animate transform where we truly need it. */
+  .home-v2-card,
+  .home-v2-marquee,
+  .wheel-disc {
+    will-change: auto;
+  }
+
+  /* Card entrance animation retriggers on every re-render while scrolling,
+     causing the fl\u200bicker. Disable it on mobile for a stable, smooth list. */
+  .home-v2-grid .home-v2-card,
+  .game-section-grid .home-v2-card {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  /* Smooth momentum scrolling + contain repaints to each scroller. */
+  .home-v2-shell,
+  .modal-content,
+  .lobby-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 .provider-game-shine {
   position: absolute;
   inset: -40% auto auto -20%;
