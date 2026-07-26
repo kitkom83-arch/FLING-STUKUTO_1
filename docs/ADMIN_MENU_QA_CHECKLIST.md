@@ -1,6 +1,6 @@
 # ✅ เช็คลิสต์ตรวจเมนูแอดมิน (Real vs Mock)
 
-> อัปเดต: 2026-07-24 · โดเมนทดสอบ: https://staging-api.bn9.one/admin หรือ https://maha1.duckdns.org/admin
+> อัปเดต: 2026-07-24 · โดเมนทดสอบ: https://maha1.duckdns.org/admin หรือ https://maha1.duckdns.org/admin
 > ล็อกอิน: `admin` / `Admin1234!`
 
 **คำอธิบายสถานะ**

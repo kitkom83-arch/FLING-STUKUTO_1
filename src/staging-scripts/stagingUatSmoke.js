@@ -5,7 +5,7 @@ const {
   inspectBaseUrl,
 } = require("./stagingSafety");
 
-const DEFAULT_BASE_URL = "https://stukuto-real-core-staging.onrender.com/api";
+const DEFAULT_BASE_URL = "https://maha1.duckdns.org/api";
 const SITE_CODE = process.env.STAGING_SMOKE_SITE_CODE || "PG77";
 const ADMIN_USERNAME = process.env.STAGING_DEMO_ADMIN_EMAIL || process.env.STAGING_DEMO_ADMIN_USERNAME || "admin";
 const MEMBER_USERNAME = process.env.STAGING_DEMO_MEMBER_USERNAME || "";

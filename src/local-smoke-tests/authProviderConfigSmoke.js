@@ -44,7 +44,7 @@ async function main() {
     publicConfig: {
       botUsername: "PG77LoginBot",
       clientId: "1234567890",
-      callbackUrl: "https://staging-api.bn9.one/api/auth/telegram/callback",
+      callbackUrl: "https://maha1.duckdns.org/api/auth/telegram/callback",
       // A secret-looking field must be ignored (not in PUBLIC_FIELDS):
       clientSecret: "SHOULD_BE_DROPPED",
     },

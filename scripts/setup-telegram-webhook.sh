@@ -7,11 +7,11 @@
 # The Bot Token is a SECRET: prompted (hidden). Never printed/committed.
 #
 # Usage (on VPS, in the app dir):
-#   BASE_URL=https://staging-api.bn9.one bash scripts/setup-telegram-webhook.sh
+#   BASE_URL=https://maha1.duckdns.org bash scripts/setup-telegram-webhook.sh
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://staging-api.bn9.one}"
+BASE_URL="${BASE_URL:-https://maha1.duckdns.org}"
 ENV_FILE="${ENV_FILE:-.env}"
 WEBHOOK_URL="${BASE_URL}/api/auth/telegram/webhook"
 
