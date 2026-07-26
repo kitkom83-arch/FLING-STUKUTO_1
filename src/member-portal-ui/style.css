@@ -9319,6 +9319,37 @@ body.home-v2-active .checkin-modal-panel .calendar-card,
   box-shadow: 0 30px 74px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* Embedded Phaser Lucky Wheel game (served from /member/lucky-wheel) */
+.wheel-game-panel {
+  width: min(100%, 460px);
+}
+.wheel-game-panel .modal-content {
+  padding: 0;
+}
+.wheel-game-embed {
+  width: 100%;
+  height: min(78vh, 760px);
+  background: #140104;
+}
+.wheel-game-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #140104;
+}
+.wheel-login-note {
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 26px 20px;
+}
+@media (max-width: 640px) {
+  .wheel-game-embed {
+    height: min(82vh, 720px);
+  }
+}
+
 .wheel-modal-panel .modal-head {
   color: #fff7dd;
   background:

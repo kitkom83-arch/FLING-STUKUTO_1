@@ -3788,10 +3788,18 @@ function wheelDiscHtml() {
   const style = `background:conic-gradient(${stops});transform:rotate(${state.wheelRotation}deg);`;
   return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}<span class="wheel-center-icon">🎡</span></div>`;
 }
+// Version tag for the embedded Phaser Lucky Wheel build. Bump when the game in
+// apps/lucky-wheel-game/dist is rebuilt so the iframe fetches a fresh shell.
+const WHEEL_GAME_VERSION = "1.0.0";
 function wheelModalHtml() {
-  const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
-  const cost = money(mock.wheel.costPerSpin).replace(".00", "");
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card"><div class="wheel-stage"><div class="wheel-pointer"></div>${wheelDiscHtml()}</div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  // The real Phaser Lucky Wheel game (apps/lucky-wheel-game, served at
+  // /member/lucky-wheel) runs in api mode and reads the member token from
+  // localStorage. Require a real login before embedding it.
+  const hasToken = Boolean(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY));
+  if (!hasToken) {
+    return modalShell("กงล้อเสี่ยงโชค", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-login-note"><div class="wheel-result-icon">🎡</div><div class="menu-title">เข้าสู่ระบบเพื่อเล่นกงล้อ</div><div class="helper-text">กงล้อเสี่ยงโชคเชื่อมกับบัญชีจริงของคุณ กรุณาเข้าสู่ระบบก่อนเริ่มหมุน</div><button class="primary-btn" data-action="open-login">เข้าสู่ระบบ</button></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  }
+  return modalShell("กงล้อเสี่ยงโชค", `<div class="wheel-game-embed"><iframe class="wheel-game-frame" src="/member/lucky-wheel/?v=${WHEEL_GAME_VERSION}" title="กงล้อเสี่ยงโชค" allow="autoplay" loading="lazy"></iframe></div>`, { panelClass: "modal-panel-wide wheel-modal-panel wheel-game-panel" });
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
