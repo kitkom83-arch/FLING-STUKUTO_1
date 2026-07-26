@@ -9595,14 +9595,12 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   --wheel-bulb-radius: -152px;
   position: relative;
   z-index: 2;
-  /* Constrain the stage to the wheel's own width and centre it. This keeps the
-     grid-centred disc (centres via margin:auto, which excludes any panel
-     scrollbar) and the absolutely-centred frame/hub/pointer (left:50%, which
-     includes the scrollbar) aligned to the SAME narrow box, so the pointer no
-     longer drifts to the right on desktop. */
-  width: min(360px, 92vw);
+  /* Symmetric padding so the grid-centred disc lines up with the absolutely
+     centred gold frame, hub and pointer. margin-bottom reserves room for the
+     bottom stand/pointer which overflows below the disc. Fine-tune the pointer
+     with the tuner (#tune) which sets --stand-dx / --stand-dy. */
   padding: 16px 0;
-  margin: 0 auto 60px;
+  margin-bottom: 60px;
 }
 
 .wheel-frame {
@@ -9653,10 +9651,70 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   left: 50%;
   top: 50%;
   z-index: 2;
-  transform: translate(-50%, calc(min(280px, 71vw) / 2 - 22px));
+  /* --stand-dx / --stand-dy are live alignment offsets set inline from the
+     tuner (#tune). Default 0 = dead-centre under the wheel. */
+  transform: translate(calc(-50% + var(--stand-dx, 0px)), calc(min(280px, 71vw) / 2 - 22px + var(--stand-dy, 0px)));
   display: grid;
   justify-items: center;
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+}
+
+.wheel-tuner {
+  align-self: center;
+  width: min(280px, 90%);
+  margin: -34px auto 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  text-align: center;
+  color: #fff3cf;
+  background: rgba(10, 18, 28, 0.92);
+  border: 1px solid rgba(235, 194, 105, 0.4);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+}
+
+.wheel-tuner-title {
+  font-weight: 900;
+  font-size: 13px;
+  color: #ffe08a;
+}
+
+.wheel-tuner-read {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+
+.wheel-tuner-read strong {
+  color: #ffe08a;
+}
+
+.wheel-tuner-pad {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.wheel-tuner-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wheel-tuner-pad button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-weight: 800;
+  color: #251605;
+  background: linear-gradient(135deg, #f8d978, #d8a63a);
+  border: 1px solid rgba(143, 90, 20, 0.4);
+  cursor: pointer;
+}
+
+.wheel-tuner-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: rgba(255, 243, 207, 0.72);
 }
 .wheel-stage-cny .wheel-pointer {
   position: relative;
