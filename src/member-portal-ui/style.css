@@ -9592,12 +9592,15 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
 }
 
 .wheel-stage-cny {
-  --wheel-bulb-radius: -158px;
+  --wheel-bulb-radius: -152px;
   position: relative;
   z-index: 2;
   /* Symmetric padding so the grid-centred disc lines up exactly with the
-     absolutely-centred gold frame, hub and pointer (no more off-centre ring). */
+     absolutely-centred gold frame, hub and pointer (no more off-centre ring).
+     margin-bottom reserves room for the bottom stand/pointer which overflows
+     below the disc without shifting the disc-vs-frame centring. */
   padding: 16px 0;
+  margin-bottom: 60px;
 }
 
 .wheel-frame {
@@ -9608,12 +9611,21 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 30%, #ffe9a8, #e0ab3e 60%, #b97d1e 100%);
+  /* Glossy RED rim ring (True You style) that carries the gold bulbs. */
+  background: radial-gradient(circle at 50% 34%, #e0342c, #b3161a 60%, #7d0f13 100%);
   box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.45),
-    inset 0 2px 6px rgba(255, 255, 255, 0.5),
-    inset 0 -6px 16px rgba(120, 70, 10, 0.5);
+    0 22px 44px rgba(0, 0, 0, 0.5),
+    0 7px 0 #6a0d10, 0 11px 0 #540a0d,
+    inset 0 3px 8px rgba(255, 255, 255, 0.28),
+    inset 0 -8px 18px rgba(60, 4, 6, 0.7);
   z-index: 1;
+}
+/* Thin gold ring separating the red rim from the disc. */
+.wheel-frame-inner {
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 224, 150, 0.55), inset 0 0 14px rgba(60, 4, 6, 0.5);
 }
 
 .wheel-bulb {
@@ -9633,24 +9645,127 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   50% { opacity: 0.4; }
 }
 
+/* Bottom stand + long arrow pointing UP into the wheel (winner lands here). */
+.wheel-stage-cny .wheel-stand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, calc(min(280px, 71vw) / 2 - 22px));
+  display: grid;
+  justify-items: center;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+}
 .wheel-stage-cny .wheel-pointer {
-  z-index: 6;
-  border-left: 17px solid transparent;
-  border-right: 17px solid transparent;
-  border-top: 30px solid #ffcf4a;
-  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.5));
+  position: relative;
+  width: 0;
+  height: 0;
+  border-left: 13px solid transparent;
+  border-right: 13px solid transparent;
+  border-bottom: 46px solid #1c1c1c;
+  z-index: 3;
+}
+.wheel-stage-cny .wheel-pointer::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 38px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #e0ab3e);
+  box-shadow: 0 0 6px rgba(240, 200, 92, 0.7);
+}
+.wheel-base {
+  width: 118px;
+  height: 30px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(180deg, #2a2a2a, #111);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.12);
+}
+.wheel-base-plate {
+  width: 162px;
+  height: 18px;
+  border-radius: 999px;
+  margin-top: -4px;
+  background: linear-gradient(180deg, #222, #0b0b0b);
 }
 
 .wheel-stage-cny .wheel-disc {
   z-index: 3;
   width: min(280px, 71vw);
-  border: 5px solid #7d0f13;
-  box-shadow: inset 0 0 0 3px rgba(255, 224, 150, 0.6);
+  border: 4px solid rgba(255, 224, 150, 0.6);
+  box-shadow: inset 0 0 30px rgba(60, 4, 6, 0.5);
 }
 .wheel-stage-cny .wheel-disc::before {
   inset: 0;
   border: none;
-  box-shadow: inset 0 0 30px rgba(120, 10, 10, 0.35);
+  /* Darken toward the centre so slices get a 3D radial depth. */
+  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.3), transparent 46%);
+  box-shadow: inset 0 0 30px rgba(60, 4, 6, 0.4);
+}
+
+/* ===== upright label layer (icon badge + gold text pill) ===== */
+.wheel-stage-cny .wheel-labels {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(280px, 71vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  pointer-events: none;
+}
+.wheel-labels .wheel-seg-label {
+  transform-origin: center;
+  align-items: flex-start;
+}
+.wheel-labels.is-spinning .wheel-seg-label,
+.wheel-labels.is-spinning .wheel-seg-label > span {
+  transition: transform 5.6s cubic-bezier(0.12, 0.66, 0.08, 1);
+}
+.wheel-labels .wheel-seg-label > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  max-width: 88px;
+  transform-origin: center;
+  will-change: transform;
+}
+.wheel-seg-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: radial-gradient(circle at 36% 28%, #ffffff, #ffe9c2 62%, #f4cf94 100%);
+  box-shadow:
+    0 4px 8px rgba(60, 4, 6, 0.4),
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(180, 120, 40, 0.5);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+  animation: wheelSegBob 2.8s ease-in-out infinite;
+}
+@keyframes wheelSegBob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.05); }
+}
+.wheel-seg-tx {
+  font-family: "SP KanEng", "Noto Sans Thai", sans-serif;
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #7d0f13;
+  background: linear-gradient(180deg, #ffe08a, #f0c85c);
+  border: 1px solid rgba(125, 15, 19, 0.35);
+  box-shadow: 0 2px 4px rgba(60, 4, 6, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .wheel-hub {
@@ -9666,17 +9781,17 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   align-content: center;
   text-align: center;
   border-radius: 50%;
+  /* Dark centre hub (reference) with a gold ring. */
   background:
-    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.35), transparent 40%),
-    linear-gradient(160deg, #e63a2f, #b3161a);
+    radial-gradient(circle at 36% 28%, #4a4a4a, #1c1c1c 66%, #0a0a0a 100%);
   border: 4px solid #ffdf8a;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.3);
-  color: #fff3cf;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 18px rgba(240, 200, 92, 0.4), inset 0 2px 5px rgba(255, 255, 255, 0.18);
+  color: #ffe08a;
   font-weight: 900;
   line-height: 1.05;
 }
-.wheel-hub b { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 21px; }
-.wheel-hub small { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 11px; color: #ffd76a; letter-spacing: 1px; }
+.wheel-hub b { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 20px; color: #ffe08a; }
+.wheel-hub small { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 10px; color: #f0c85c; letter-spacing: 1px; }
 
 .wheel-stage-cny .wheel-seg-label > span {
   font-family: "SP KanEng", "Noto Sans Thai", sans-serif;

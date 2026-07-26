@@ -3853,43 +3853,69 @@ function wheelPrizeIndex() { return Math.abs((state.form.wheelExchangeAmount || 
 // state.wheelRotation and shows the real backend rewards.
 const WHEEL_CNY_CREAM = "#fdf1d6";
 const WHEEL_CNY_RED = "#d81f26";
+// New 3D wheel palette: alternating dark-red / cream slices with gold dividers.
+const WHEEL_SEG_A = "#a8161a";
+const WHEEL_SEG_B = "#f7e6cf";
+const WHEEL_DIVIDER = "#e0ab3e";
+const WHEEL_DEFAULT_ICONS = ["💰", "🎁", "💎", "🧧", "⭐", "🍀", "💵", "👑", "🪙", "🎊", "🎈", "🏆"];
+function wheelRewardList() {
+  return Array.isArray(state.wheelRewards) && state.wheelRewards.length
+    ? state.wheelRewards
+    : mock.wheel.prizes.map((p) => ({ label: p, shortLabel: p }));
+}
 function wheelFrameHtml() {
-  // Static gold ring of blinking bulbs around the spinning disc.
-  const bulbs = 16;
+  // Static red rim ring with a row of glowing gold bulbs around the disc.
+  const bulbs = 20;
   let html = "";
   for (let b = 0; b < bulbs; b += 1) {
     const angle = (360 / bulbs) * b;
-    const delay = (b * 0.09).toFixed(2);
+    const delay = (b * 0.07).toFixed(2);
     html += `<i class="wheel-bulb" style="transform:rotate(${angle}deg) translateY(var(--wheel-bulb-radius));animation-delay:${delay}s"></i>`;
   }
-  return `<div class="wheel-frame">${html}</div>`;
+  return `<div class="wheel-frame"><div class="wheel-frame-inner"></div>${html}</div>`;
 }
 function wheelDiscHtml() {
-  const rewards = Array.isArray(state.wheelRewards) && state.wheelRewards.length
-    ? state.wheelRewards
-    : mock.wheel.prizes.map((p) => ({ label: p, shortLabel: p }));
+  const rewards = wheelRewardList();
   const n = rewards.length;
   const seg = 360 / n;
-  // Coloured slices: alternate the festive cream/red palette for the CNY look.
-  const stops = rewards.map((r, i) => {
-    const c = i % 2 === 0 ? WHEEL_CNY_CREAM : WHEEL_CNY_RED;
-    return `${c} ${(seg * i).toFixed(3)}deg ${(seg * (i + 1)).toFixed(3)}deg`;
-  }).join(", ");
-  // Labels: each sits at the middle angle of its slice, rotated to read outward.
-  const labels = rewards.map((r, i) => {
-    const mid = seg * i + seg / 2;
-    const short = String(r.shortLabel || r.label || "").slice(0, 10);
-    const col = i % 2 === 0 ? "#a01515" : "#fff3cf";
-    return `<div class="wheel-seg-label" style="transform:rotate(${mid}deg)"><span style="color:${col}">${text(short)}</span></div>`;
-  }).join("");
+  // Coloured slices: alternate dark-red / cream with thin gold divider lines.
+  const stops = [];
+  for (let i = 0; i < n; i += 1) {
+    const c = i % 2 === 0 ? WHEEL_SEG_A : WHEEL_SEG_B;
+    const a0 = seg * i;
+    const a1 = seg * (i + 1);
+    stops.push(`${WHEEL_DIVIDER} ${a0.toFixed(3)}deg ${(a0 + 1).toFixed(3)}deg`);
+    stops.push(`${c} ${(a0 + 1).toFixed(3)}deg ${a1.toFixed(3)}deg`);
+  }
   const spinningClass = state.wheelSpinning ? " is-spinning" : "";
-  const style = `background:conic-gradient(${stops});transform:rotate(${state.wheelRotation}deg);`;
-  return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}</div>`;
+  const style = `background:conic-gradient(from 0deg,${stops.join(",")});transform:rotate(${state.wheelRotation}deg);`;
+  return `<div class="wheel-disc${spinningClass}" style="${style}"></div>`;
+}
+// Labels live in their OWN layer (not inside the spinning disc) so the icon +
+// text always stay upright: each label travels with its slice (rotate(mid+rot))
+// while its content counter-rotates by -(mid+rot) about its own centre.
+function wheelLabelsHtml() {
+  const rewards = wheelRewardList();
+  const n = rewards.length;
+  const seg = 360 / n;
+  const rot = state.wheelRotation || 0;
+  const spinningClass = state.wheelSpinning ? " is-spinning" : "";
+  const items = rewards.map((r, i) => {
+    const mid = seg * i + seg / 2;
+    const a = mid + rot;
+    const icon = r.icon || WHEEL_DEFAULT_ICONS[i % WHEEL_DEFAULT_ICONS.length];
+    const short = String(r.shortLabel || r.label || "").slice(0, 12);
+    return `<div class="wheel-seg-label" data-mid="${mid.toFixed(3)}" style="transform:rotate(${a}deg)">`
+      + `<span style="transform:rotate(${(-a).toFixed(3)}deg)">`
+      + `<span class="wheel-seg-ic" style="animation-delay:${(i * 0.16).toFixed(2)}s">${icon}</span>`
+      + `<span class="wheel-seg-tx">${text(short)}</span></span></div>`;
+  }).join("");
+  return `<div class="wheel-labels${spinningClass}">${items}</div>`;
 }
 function wheelModalHtml() {
   const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
   const cost = money(mock.wheel.costPerSpin).replace(".00", "");
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}<div class="wheel-pointer"></div>${wheelDiscHtml()}<div class="wheel-hub"><b>PG77</b><small>หมุนเลย</small></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -5043,6 +5069,7 @@ async function loadWheelConfig() {
         id: r.id,
         label: r.displayValue || r.label || `รางวัล ${i + 1}`,
         shortLabel: r.label || r.displayValue || `รางวัล ${i + 1}`,
+        icon: r.icon || r.emoji || WHEEL_DEFAULT_ICONS[i % WHEEL_DEFAULT_ICONS.length],
         color: r.segmentColor || WHEEL_FALLBACK_COLORS[i % WHEEL_FALLBACK_COLORS.length],
       }));
     }
@@ -5090,13 +5117,14 @@ async function spinWheelReal() {
 // centred on slot `idx`. Calls done() after the CSS transition completes.
 function spinWheelToIndex(idx, n, done) {
   const seg = 360 / n;
-  // The pointer is at the top (0deg). Slot i spans [seg*i, seg*(i+1)); its centre
-  // is at seg*i + seg/2. To bring that centre under the top pointer we rotate the
-  // disc by -(centre) (mod 360), plus several full spins for effect.
+  // The pointer sits at the BOTTOM (180deg). Slot i spans [seg*i, seg*(i+1)); its
+  // centre is at seg*i + seg/2. After rotation R a slice at base angle `centre`
+  // appears at centre + R, so to land it on the bottom pointer we need
+  // centre + R ≡ 180 (mod 360) → R ≡ 180 - centre. Add full spins for effect.
   const centre = seg * idx + seg / 2;
   const base = state.wheelRotation || 0;
   const currentMod = ((base % 360) + 360) % 360;
-  const targetMod = (360 - centre) % 360;
+  const targetMod = (((180 - centre) % 360) + 360) % 360;
   let delta = targetMod - currentMod;
   if (delta < 0) delta += 360;
   const TURNS = 8; // full spins before landing
@@ -5116,6 +5144,19 @@ function spinWheelToIndex(idx, n, done) {
     if (disc) {
       disc.classList.add("is-spinning");
       disc.style.transform = `rotate(${target}deg)`;
+    }
+    // Animate the separate label layer in perfect sync with the disc so each
+    // icon/text travels with its slice while staying upright.
+    const labels = document.querySelector(".wheel-labels");
+    if (labels) {
+      labels.classList.add("is-spinning");
+      labels.querySelectorAll(".wheel-seg-label").forEach((el) => {
+        const mid = parseFloat(el.getAttribute("data-mid")) || 0;
+        const a = mid + target;
+        el.style.transform = `rotate(${a}deg)`;
+        const span = el.firstElementChild;
+        if (span) span.style.transform = `rotate(${-a}deg)`;
+      });
     }
     // Persist the final angle so the next spin continues smoothly from here.
     state.wheelRotation = target;
