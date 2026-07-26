@@ -9595,16 +9595,16 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   --wheel-bulb-radius: -152px;
   position: relative;
   z-index: 2;
-  /* IMPORTANT: force a plain, full-width symmetric block (override the
-     display:grid inherited from .wheel-stage). Grid sized the disc's column to
-     its content and placed it off the box centre, so the absolutely-positioned
-     stand (left:50%) no longer lined up with the disc — that is what pushed the
-     base+arrow to the left. As a plain block, the disc (margin:auto) and every
-     absolute layer (frame/hub/stand, all left:50%) share ONE centre axis and
-     can never drift apart. No magic offset needed. */
-  display: block;
-  width: auto;
-  padding: 16px 0 66px;
+  /* Fixed-width, auto-centred box that matches the gold frame width exactly.
+     This is the anchor that keeps every layer aligned: the in-flow disc
+     (margin:auto) and the absolutely-positioned frame/hub/pointer (left:50%)
+     all reference THIS same box, so the pointer can never drift off the disc
+     centre regardless of scrollbars or panel width. No magic offset needed. */
+  width: min(336px, 85vw);
+  margin-left: auto;
+  margin-right: auto;
+  padding: 16px 0;
+  margin-bottom: 60px;
 }
 
 .wheel-frame {
@@ -9649,16 +9649,17 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   50% { opacity: 0.4; }
 }
 
-/* Bottom stand + long arrow pointing UP into the wheel (winner lands here).
-   left:50% now references the plain-block stage centre = the disc centre, so the
-   base+arrow sit dead-centre under the wheel. --stand-dx / --stand-dy stay as an
-   optional live fine-tune from the tuner (⚙ / #tune), default 0. */
+/* Bottom stand + long arrow pointing UP into the wheel (winner lands here). */
 .wheel-stage-cny .wheel-stand {
   position: absolute;
   left: 50%;
   top: 50%;
   z-index: 2;
-  transform: translate(calc(-50% + var(--stand-dx, 0px)), calc(min(280px, 71vw) / 2 - 22px + var(--stand-dy, 0px)));
+  /* No baked offset: the fixed-width .wheel-stage-cny box now guarantees this
+     left:50% pointer lines up with the disc centre. --stand-dx / --stand-dy stay
+     as optional live fine-tune from the tuner (#tune), default 0. */
+  --stand-base-dx: 0px;
+  transform: translate(calc(-50% + var(--stand-base-dx, 0px) + var(--stand-dx, 0px)), calc(min(280px, 71vw) / 2 - 22px + var(--stand-dy, 0px)));
   display: grid;
   justify-items: center;
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
