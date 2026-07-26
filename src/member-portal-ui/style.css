@@ -9595,12 +9595,14 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   --wheel-bulb-radius: -152px;
   position: relative;
   z-index: 2;
-  /* Symmetric padding so the grid-centred disc lines up exactly with the
-     absolutely-centred gold frame, hub and pointer (no more off-centre ring).
-     margin-bottom reserves room for the bottom stand/pointer which overflows
-     below the disc without shifting the disc-vs-frame centring. */
+  /* Constrain the stage to the wheel's own width and centre it. This keeps the
+     grid-centred disc (centres via margin:auto, which excludes any panel
+     scrollbar) and the absolutely-centred frame/hub/pointer (left:50%, which
+     includes the scrollbar) aligned to the SAME narrow box, so the pointer no
+     longer drifts to the right on desktop. */
+  width: min(360px, 92vw);
   padding: 16px 0;
-  margin-bottom: 60px;
+  margin: 0 auto 60px;
 }
 
 .wheel-frame {
@@ -9802,13 +9804,29 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
 }
 
 .wheel-shell-cny .wheel-cost-note {
-  color: rgba(255, 243, 207, 0.82);
+  color: #fff3cf;
+  font-size: 14px;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.wheel-shell-cny .wheel-cost-note strong {
+  color: #ffe08a;
 }
 
 .wheel-info-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+
+/* Two-card layout (points / cost-per-spin): centre the pair so it stays
+   balanced under the wheel instead of hugging the left edge. */
+.wheel-info-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 360px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .wheel-info-card {
@@ -9986,6 +10004,10 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   .wheel-info-grid,
   .wheel-exchange-grid {
     grid-template-columns: 1fr;
+  }
+
+  .wheel-info-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .wheel-history-row,
