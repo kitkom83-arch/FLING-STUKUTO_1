@@ -490,6 +490,16 @@ const state = {
   couponSubmitted: false,
   wheelSubmitted: false,
   wheelSpinning: false,
+  // Live alignment offset for the wheel pointer/stand (px). Adjustable in-page
+  // via the tuner (open the wheel with #tune in the URL) so the exact value can
+  // be dialled in visually, then baked into the CSS default.
+  wheelTune: (function () {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune") || "null");
+      if (saved && typeof saved.dx === "number" && typeof saved.dy === "number") return saved;
+    } catch (e) {}
+    return { dx: 0, dy: 0 };
+  })(),
   wheelResult: null,
   // Real wheel state: rewards[] from backend (each {label,displayValue,segmentColor}),
   // current wheel rotation in degrees (accumulates so it always spins forward),
@@ -3991,7 +4001,18 @@ function wheelModalHtml() {
         ? `<div class="helper-text wheel-cost-note wheel-quota-note is-out">วันนี้หมุนครบโควต้าแล้ว • รีเซ็ตใหม่เวลา 07:00 น.</div>`
         : `<div class="helper-text wheel-cost-note wheel-quota-note">วันนี้หมุนได้อีก <strong>${mock.wheel.remainingToday}</strong>${typeof mock.wheel.dailyLimit === "number" && mock.wheel.dailyLimit > 0 ? ` / ${mock.wheel.dailyLimit}` : ""} ครั้ง</div>`)
     : "";
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  const tune = state.wheelTune || { dx: 0, dy: 0 };
+  const standStyle = `--stand-dx:${tune.dx}px;--stand-dy:${tune.dy}px`;
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand" style="${standStyle}"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div>${wheelTunerHtml()}<div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+}
+// On-screen alignment tool for the wheel pointer/stand. Only shows when the page
+// URL contains #tune, so ordinary members never see it. Dial the arrows until the
+// pointer sits dead-centre under the wheel, then read off dx/dy and bake them in.
+function wheelTunerHtml() {
+  const on = typeof window !== "undefined" && window.location && String(window.location.hash || "").indexOf("tune") !== -1;
+  if (!on) return "";
+  const t = state.wheelTune || { dx: 0, dy: 0 };
+  return `<div class="wheel-tuner"><div class="wheel-tuner-title">ปรับตำแหน่งลูกศร (โหมดปรับ)</div><div class="wheel-tuner-read">dx: <strong>${t.dx}px</strong> · dy: <strong>${t.dy}px</strong></div><div class="wheel-tuner-pad"><button data-action="wheel-tune-up">▲</button><div class="wheel-tuner-row"><button data-action="wheel-tune-left">◀</button><button data-action="wheel-tune-reset">รีเซ็ต</button><button data-action="wheel-tune-right">▶</button></div><button data-action="wheel-tune-down">▼</button></div><div class="wheel-tuner-hint">เลื่อนจนลูกศรอยู่กึ่งกลางล้อ แล้วบอกเลข dx/dy ให้ผมครับ</div></div>`;
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -5350,6 +5371,18 @@ function lobbyCategoryFromHash() {
 function handleAction(action, element) {
   if (!action) return;
   if (action === "overlay-close") { overlayCloseAction(); return; }
+  if (action.startsWith("wheel-tune-")) {
+    const t = state.wheelTune || (state.wheelTune = { dx: 0, dy: 0 });
+    const step = 2;
+    if (action === "wheel-tune-left") t.dx -= step;
+    else if (action === "wheel-tune-right") t.dx += step;
+    else if (action === "wheel-tune-up") t.dy -= step;
+    else if (action === "wheel-tune-down") t.dy += step;
+    else if (action === "wheel-tune-reset") { t.dx = 0; t.dy = 0; }
+    try { window.localStorage.setItem("pg77WheelTune", JSON.stringify(t)); } catch (e) {}
+    render();
+    return;
+  }
   if (action.startsWith("category-")) {
     const cat = action.slice(9);
     state.activeCategory = cat;
