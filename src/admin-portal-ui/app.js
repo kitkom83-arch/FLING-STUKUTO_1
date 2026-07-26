@@ -17698,6 +17698,8 @@ function requireAdminLogin(){
       + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">'
       + '<button class="btn btn-blue btn-small" data-md-credit="add">+ เครดิต</button>'
       + '<button class="btn btn-ghost btn-small" data-md-credit="remove">- เครดิต</button>'
+      + '<button class="btn btn-orange btn-small" data-md-points="add">+ แต้ม</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-points="remove">- แต้ม</button>'
       + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
       + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
       + '</div></aside>';
@@ -17888,6 +17890,21 @@ function requireAdminLogin(){
     if (res == null) return;
     await post("/admin/members/" + encodeURIComponent(id) + "/credit/" + mode, { amount: String(res.amount), note: res.reason }, "ปรับเครดิตสำเร็จ");
   }
+  async function pointsAction(mode){
+    var id = state.id; if (!id) return;
+    var isAdd = mode === "add";
+    var res = await window.pg77AskAmountReason({
+      title: (isAdd ? "เพิ่ม" : "ลด") + "แต้ม",
+      message: "กรอกจำนวนแต้มที่ต้องการ" + (isAdd ? "เพิ่ม" : "ลด") + " พร้อมเหตุผล",
+      amountLabel: "จำนวนแต้ม",
+      amountPlaceholder: "เช่น 100",
+      unit: "แต้ม",
+      confirmLabel: "ยืนยัน",
+      confirmClass: isAdd ? "btn-green" : "btn-danger"
+    });
+    if (res == null) return;
+    await post("/admin/members/" + encodeURIComponent(id) + "/points/" + mode, { amount: String(res.amount), reason: res.reason }, "ปรับแต้มสำเร็จ");
+  }
   async function statusAction(mode){
     var id = state.id; if (!id) return;
     var isBlock = mode === "block";
@@ -17969,6 +17986,8 @@ function requireAdminLogin(){
     if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
     var cr = t.closest("[data-md-credit]");
     if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
+    var pt = t.closest("[data-md-points]");
+    if (pt){ event.preventDefault(); event.stopImmediatePropagation(); pointsAction(pt.getAttribute("data-md-points")); return; }
     var stt = t.closest("[data-md-status]");
     if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
     if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
