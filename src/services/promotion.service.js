@@ -28,13 +28,31 @@ function resolveWithdrawCap(promotion, creditBase) {
   return null;
 }
 
+// เพดานโบนัส (metadata.maxBonus). ค่า > 0 = จำกัดสูงสุด, 0/ว่าง/ไม่ตั้ง = ไม่จำกัด.
+// คืน Decimal ของเพดาน หรือ null เมื่อไม่จำกัด.
+function resolveMaxBonus(promotion) {
+  const meta = promotion && promotion.metadata;
+  const raw = meta && typeof meta === "object" && !Array.isArray(meta) ? meta.maxBonus : undefined;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return toDecimal(n).toDecimalPlaces(2);
+}
+
+// บังคับเพดานโบนัส: ถ้าโบนัสที่คำนวณได้เกิน maxBonus ให้ตัดเหลือเท่าเพดาน.
+function capBonus(promotion, bonus) {
+  const cap = resolveMaxBonus(promotion);
+  if (cap && bonus.gt(cap)) return cap;
+  return bonus;
+}
+
 function calculateBonus(promotion) {
   const value = promotion.bonusValue ? toDecimal(promotion.bonusValue) : toDecimal("0.00");
   if (value.lte(0)) return toDecimal("0.00");
-  if (promotion.bonusType === "fixed") return value;
+  if (promotion.bonusType === "fixed") return capBonus(promotion, value);
   if (promotion.bonusType === "percent") {
     const minDeposit = promotion.minDeposit ? toDecimal(promotion.minDeposit) : toDecimal("100.00");
-    return minDeposit.mul(value).div(100).toDecimalPlaces(2);
+    return capBonus(promotion, minDeposit.mul(value).div(100).toDecimalPlaces(2));
   }
   return toDecimal("0.00");
 }
@@ -295,9 +313,9 @@ async function deletePromotion(siteId, id) {
 function calculateDepositBonus(promotion, depositAmount) {
   const value = promotion.bonusValue ? toDecimal(promotion.bonusValue) : toDecimal("0.00");
   if (value.lte(0)) return toDecimal("0.00");
-  if (promotion.bonusType === "fixed") return value.toDecimalPlaces(2);
+  if (promotion.bonusType === "fixed") return capBonus(promotion, value.toDecimalPlaces(2));
   if (promotion.bonusType === "percent") {
-    return depositAmount.mul(value).div(100).toDecimalPlaces(2);
+    return capBonus(promotion, depositAmount.mul(value).div(100).toDecimalPlaces(2));
   }
   return toDecimal("0.00");
 }
@@ -427,4 +445,7 @@ module.exports = {
   updatePromotion,
   setPromotionStatus,
   deletePromotion,
+  calculateBonus,
+  calculateDepositBonus,
+  resolveMaxBonus,
 };

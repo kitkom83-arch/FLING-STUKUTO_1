@@ -11612,15 +11612,18 @@ function requireAdminLogin(){
     var bonusValue = calcNum(f.bonusValue);
     var rawBonus = f.bonusType === "fixed" ? bonusValue : deposit * bonusValue / 100;
     var maxBonus = calcNum(f.maxBonus);
-    var bonus = Math.round(rawBonus * 100) / 100;
+    var bonusCapped = maxBonus > 0 && rawBonus > maxBonus;
+    // backend บังคับเพดานแล้ว: โบนัสจริง = min(rawBonus, maxBonus)
+    var effectiveBonus = bonusCapped ? maxBonus : rawBonus;
+    var bonus = Math.round(effectiveBonus * 100) / 100;
+    var rawBonusRounded = Math.round(rawBonus * 100) / 100;
     var creditBase = Math.round((deposit + bonus) * 100) / 100;
     var mult = calcNum(f.turnoverMultiplier);
     var turnover = Math.round(creditBase * mult * 100) / 100;
     var flatCap = calcNum(f.maxWithdraw);
     var capMult = calcNum(f.maxWithdrawMultiplier);
     var cap = flatCap > 0 ? flatCap : (capMult > 0 ? Math.round(creditBase * capMult * 100) / 100 : null);
-    var bonusCapped = maxBonus > 0 && rawBonus > maxBonus;
-    return { deposit:deposit, bonus:bonus, creditBase:creditBase, turnover:turnover, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
+    return { deposit:deposit, bonus:bonus, rawBonus:rawBonusRounded, creditBase:creditBase, turnover:turnover, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
   }
   function money(n){ return "฿" + Number(n).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
   function calcOutputHtml(){
@@ -11636,7 +11639,7 @@ function requireAdminLogin(){
       + cell("ยอดต้องทำเทิร์น (" + esc(methodLabel) + " ×" + p.mult + ")", money(p.turnover), "#ffd166")
       + cell("เพดานถอน", capText, p.cap==null?"#8a94a6":"#ff9e7a")
       + '</div>'
-      + (p.bonusCapped ? '<div style="margin-top:6px;font-size:11px;color:#ffb454">⚠️ โบนัสดิบ ' + money(Math.round((f.bonusType==="fixed"?calcNum(f.bonusValue):p.deposit*calcNum(f.bonusValue)/100)*100)/100) + ' เกินเพดาน maxBonus ' + money(p.maxBonus) + ' — หมายเหตุ: backend ปัจจุบันยังไม่บังคับเพดานนี้</div>' : '');
+      + (p.bonusCapped ? '<div style="margin-top:6px;font-size:11px;color:#7CFC9E">✅ โบนัสดิบ ' + money(p.rawBonus) + ' เกินเพดาน maxBonus ' + money(p.maxBonus) + ' — ถูกตัดเหลือ ' + money(p.bonus) + ' (backend บังคับเพดานแล้ว)</div>' : '');
   }
   function renderCalc(){
     var out = document.getElementById("promo-calc-output");
