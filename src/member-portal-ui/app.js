@@ -3770,28 +3770,48 @@ function wheelPrizeIndex() { return Math.abs((state.form.wheelExchangeAmount || 
 // conic-gradient for the coloured slices and absolutely-positioned labels, and
 // rotates by state.wheelRotation (accumulated degrees) with a CSS transition so
 // it visibly spins and lands on the winning slot.
+// Chinese-New-Year themed 2D wheel: alternating red/cream slices with a gold rim
+// of blinking bulbs and a red centre hub. The disc still rotates via
+// state.wheelRotation and shows the real backend rewards.
+const WHEEL_CNY_CREAM = "#fdf1d6";
+const WHEEL_CNY_RED = "#d81f26";
+function wheelFrameHtml() {
+  // Static gold ring of blinking bulbs around the spinning disc.
+  const bulbs = 16;
+  let html = "";
+  for (let b = 0; b < bulbs; b += 1) {
+    const angle = (360 / bulbs) * b;
+    const delay = (b * 0.09).toFixed(2);
+    html += `<i class="wheel-bulb" style="transform:rotate(${angle}deg) translateY(var(--wheel-bulb-radius));animation-delay:${delay}s"></i>`;
+  }
+  return `<div class="wheel-frame">${html}</div>`;
+}
 function wheelDiscHtml() {
   const rewards = Array.isArray(state.wheelRewards) && state.wheelRewards.length
     ? state.wheelRewards
-    : mock.wheel.prizes.map((p, i) => ({ label: p, shortLabel: p, color: WHEEL_FALLBACK_COLORS[i % WHEEL_FALLBACK_COLORS.length] }));
+    : mock.wheel.prizes.map((p) => ({ label: p, shortLabel: p }));
   const n = rewards.length;
   const seg = 360 / n;
-  // Coloured slices.
-  const stops = rewards.map((r, i) => `${r.color} ${(seg * i).toFixed(3)}deg ${(seg * (i + 1)).toFixed(3)}deg`).join(", ");
+  // Coloured slices: alternate the festive cream/red palette for the CNY look.
+  const stops = rewards.map((r, i) => {
+    const c = i % 2 === 0 ? WHEEL_CNY_CREAM : WHEEL_CNY_RED;
+    return `${c} ${(seg * i).toFixed(3)}deg ${(seg * (i + 1)).toFixed(3)}deg`;
+  }).join(", ");
   // Labels: each sits at the middle angle of its slice, rotated to read outward.
   const labels = rewards.map((r, i) => {
     const mid = seg * i + seg / 2;
     const short = String(r.shortLabel || r.label || "").slice(0, 10);
-    return `<div class="wheel-seg-label" style="transform:rotate(${mid}deg)"><span>${text(short)}</span></div>`;
+    const col = i % 2 === 0 ? "#a01515" : "#fff3cf";
+    return `<div class="wheel-seg-label" style="transform:rotate(${mid}deg)"><span style="color:${col}">${text(short)}</span></div>`;
   }).join("");
   const spinningClass = state.wheelSpinning ? " is-spinning" : "";
   const style = `background:conic-gradient(${stops});transform:rotate(${state.wheelRotation}deg);`;
-  return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}<span class="wheel-center-icon">🎡</span></div>`;
+  return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}</div>`;
 }
 function wheelModalHtml() {
   const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
   const cost = money(mock.wheel.costPerSpin).replace(".00", "");
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card"><div class="wheel-stage"><div class="wheel-pointer"></div>${wheelDiscHtml()}</div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}<div class="wheel-pointer"></div>${wheelDiscHtml()}<div class="wheel-hub"><b>PG77</b><small>หมุนเลย</small></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -5001,11 +5021,11 @@ function spinWheelToIndex(idx, n, done) {
   const targetMod = (360 - centre) % 360;
   let delta = targetMod - currentMod;
   if (delta < 0) delta += 360;
-  const TURNS = 6; // full spins before landing
+  const TURNS = 8; // full spins before landing
   state.wheelRotation = base + TURNS * 360 + delta;
   render();
   // Match the CSS transition duration (see .wheel-disc.is-spinning).
-  window.setTimeout(() => { if (typeof done === "function") done(); }, 4200);
+  window.setTimeout(() => { if (typeof done === "function") done(); }, 5600);
 }
 
 // Choose real spin when logged in with a real token, otherwise the mock spin.
