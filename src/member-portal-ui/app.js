@@ -3201,11 +3201,17 @@ function profileModalHtml() {
   const bankHeadRow = `<div class="bank-list-head"><div class="menu-title">รายการบัญชีธนาคาร</div><span class="bank-count-pill">${activeCount}/3</span></div>`;
   return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user"><div class="avatar-badge">DM</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div></div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
 }
+function bankPickerHtml(selected, error) {
+  const inv = error ? " field-invalid" : "";
+  const chips = REGISTRATION_BANK_CODES.map((code) => `<button type="button" class="bank-chip ${code === selected ? "active" : ""}" data-action="pick-add-bank" data-bank="${text(code)}">${text(code)}</button>`).join("");
+  return `<div><label class="field-label">เลือกธนาคาร *</label><div class="bank-chip-grid${inv}">${chips}</div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณาเลือกธนาคาร")}</div>` : ""}</div>`;
+}
+
 function addBankModalHtml() {
   const errors = state.errors.addBank || {};
   const submitting = state.loading.addBankSubmit;
   const formError = errors.form ? `<div class="validation">${text(errors.form)}</div>` : "";
-  const body = `<div class="modal-block field-stack"><div class="notice-alert warning">เพิ่มบัญชีธนาคารของคุณ ระบบจะส่งให้แอดมินตรวจสอบและอนุมัติก่อนใช้งาน</div>${formError}${selectField("เลือกธนาคาร *", "addBank", state.form.addBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "addBankAccount", state.form.addBankAccount, errors.account)}${registerField("ชื่อบัญชี (ชื่อ-นามสกุล) *", "addBankName", state.form.addBankName, errors.name)}<button class="${submitting ? "disabled-btn" : "auth-submit"}" data-action="submit-add-bank" ${submitting ? "disabled" : ""}>${submitting ? "กำลังส่ง..." : "ส่งขออนุมัติบัญชี"}</button></div>`;
+  const body = `<div class="modal-block field-stack"><div class="notice-alert warning">เพิ่มบัญชีธนาคารของคุณ ระบบจะส่งให้แอดมินตรวจสอบและอนุมัติก่อนใช้งาน</div>${formError}${bankPickerHtml(state.form.addBank, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "addBankAccount", state.form.addBankAccount, errors.account)}${registerField("ชื่อบัญชี (ชื่อ-นามสกุล) *", "addBankName", state.form.addBankName, errors.name)}<button class="${submitting ? "disabled-btn" : "auth-submit"}" data-action="submit-add-bank" ${submitting ? "disabled" : ""}>${submitting ? "กำลังส่ง..." : "ส่งขออนุมัติบัญชี"}</button></div>`;
   return modalShell("เพิ่มบัญชีธนาคาร", body, { backAction: "open-profile" });
 }
 
@@ -5259,6 +5265,7 @@ function handleAction(action, element) {
     "save-settings": () => { closeModal(); addToast("บันทึกการตั้งค่าแล้ว"); },
     "language-toast": () => addToast(`เปลี่ยนภาษาเป็น ${element.getAttribute("data-label") || "ภาษาไทย"} แบบ mock แล้ว`),
     "open-add-bank": openAddBankModal,
+    "pick-add-bank": () => { state.form.addBank = element.getAttribute("data-bank") || ""; if (state.errors.addBank) state.errors.addBank.bank = ""; render(); },
     "submit-add-bank": submitAddBankAccount,
     "copy-debug-phone": () => copyTextToClipboard(state.member.phone || mock.user.phone || "", "คัดลอก phone แล้ว"),
     "copy-debug-user-id": () => copyTextToClipboard(state.member.id || state.member.user_id || state.member.userId || "", "คัดลอก user id แล้ว"),
