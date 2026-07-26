@@ -2637,7 +2637,7 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
