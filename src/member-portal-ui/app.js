@@ -22,8 +22,8 @@ const DEMO_MEMBER_PROFILE = {
   username: "ima00180",
   phone: "0800000000",
   email: "demo@pg77.local",
-  ranking: "นางเงือกสาว",
-  rank: "นางเงือกสาว",
+  ranking: "ไดมอนด์",
+  rank: "ไดมอนด์",
   points: 47,
   balance: 0
 };
@@ -109,8 +109,8 @@ function isLoggedIn() {
 const mock = {
   user: {
     username: "ima00180",
-    ranking: "นางเงือกสาว",
-    level: "นางเงือกสาว",
+    ranking: "ไดมอนด์",
+    level: "ไดมอนด์",
     diamonds: 47,
     creditDisplay: 0,
     balance: 0,
@@ -246,7 +246,7 @@ const mock = {
       { id: "couponCode", label: "กรอกโค้ด", icon: "🎟️" },
       { id: "randomBox", label: "กล่องสุ่ม", icon: "📦" },
       { id: "wheel", label: "กงล้อ", icon: "🎡" },
-      { id: "ranking", label: "Ranking", icon: "🧜‍♀️" },
+      { id: "ranking", label: "Ranking", icon: "🏆" },
       { id: "income", label: "สร้างรายได้", icon: "💼" },
       { id: "cashback", label: "รับยอดเสีย", icon: "🪙" },
       { id: "checkin", label: "เช็คอิน", icon: "📅" },
@@ -372,9 +372,9 @@ const mock = {
     ]
   },
   ranking: {
-    levels: ["นางเงือกน้อย", "นางเงือกสาว", "นางเงือกราชินี"],
-    currentLevel: "นางเงือกสาว",
-    nextLevel: "นางเงือกราชินี",
+    levels: ["ซิลเวอร์", "ไดมอนด์", "เลเจนด์"],
+    currentLevel: "ไดมอนด์",
+    nextLevel: "มาสเตอร์",
     progress: [
       { label: "ฝากสะสมตลอดชีพ", current: 100, target: 1000 },
       { label: "ยอดเล่นสะสมตลอดชีพ", current: 100, target: 1000 },
@@ -4245,6 +4245,84 @@ function checkinRulesModalHtml() {
 }
 function progressRow(item) { const percent = item.target > 0 ? Math.min(100, Math.round((item.current / item.target) * 100)) : 0; return `<div class="progress-row"><div class="progress-meta"><span>${text(item.label)}</span><strong>${money(item.current)} / ${money(item.target)}</strong></div><div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div></div>`; }
 // Real VIP tier display (from GET /member/ranking).
+// Gaming ranking palette: index 0 = lowest tier, last = highest tier.
+// Same mascot image recolored per rank via CSS filters.
+const RANK_MASCOT_SRC = "/member/rank-mascot.png?v=1.30.0-portal";
+const RANK_STYLES = [
+  { a: "#9fb2c9", b: "#5c6f88", f: "saturate(.25) brightness(1.12)" },                    // steel
+  { a: "#d79a5b", b: "#9c6224", f: "hue-rotate(270deg) saturate(1.3) brightness(.92)" },  // bronze
+  { a: "#cdd6e4", b: "#8b9bb5", f: "saturate(.12) brightness(1.25)" },                    // silver
+  { a: "#ffd76b", b: "#e0a626", f: "hue-rotate(290deg) saturate(1.6) brightness(1.12)" }, // gold
+  { a: "#54d1ff", b: "#2b7bd6", f: "hue-rotate(80deg) saturate(1.3)" },                   // diamond
+  { a: "#b06bff", b: "#7a34d6", f: "hue-rotate(160deg) saturate(1.5)" },                  // master
+  { a: "#ff6b8b", b: "#d61f4d", f: "hue-rotate(240deg) saturate(1.7) brightness(1.05)" }, // legend
+];
+function rankStyleFor(index, total) {
+  const n = Math.max(1, total);
+  const si = n <= 1 ? RANK_STYLES.length - 1 : Math.round((index / (n - 1)) * (RANK_STYLES.length - 1));
+  return RANK_STYLES[Math.min(RANK_STYLES.length - 1, Math.max(0, si))];
+}
+function rankMascotImg(style) {
+  return `<img src="${RANK_MASCOT_SRC}" alt="rank" style="filter:${style.f}">`;
+}
+function rkgShort(n) {
+  const v = Number(n) || 0;
+  if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 ? 1 : 0).replace(/\.0$/, "") + "M";
+  if (v >= 1000) return (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, "") + "K";
+  return String(Math.round(v));
+}
+function rankingGamingHtml(rb) {
+  const asc = [...(rb.tiers || [])].sort((a, b) => (Number(a.deposit) || 0) - (Number(b.deposit) || 0));
+  const total = asc.length;
+  const curId = rb.currentTier ? rb.currentTier.id : null;
+  const curIdx = asc.findIndex((t) => t.id === curId);
+  const curStyle = rankStyleFor(curIdx < 0 ? 0 : curIdx, total);
+  const dep = (rb.progress && rb.progress.deposit) || { current: 0, target: 0, percent: 0 };
+  const totals = rb.totals || { deposit: 0, play: 0 };
+  const curName = rb.currentTier ? rb.currentTier.name : "-";
+  const next = rb.nextTier;
+  const nextNote = next
+    ? `อีก <strong>฿${money(Math.max(0, dep.target - dep.current))}</strong> เพื่อขึ้น <strong>${text(next.name)}</strong> (${dep.percent}%)`
+    : `คุณอยู่ระดับสูงสุดแล้ว 👑`;
+  const hero = `<div class="rkg-hero" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
+      <div class="rkg-badge" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
+        ${rankMascotImg(curStyle)}
+        <span class="rkg-no">RANK ${curIdx < 0 ? 1 : curIdx + 1} / ${total}</span>
+      </div>
+      <div class="rkg-name">${text(curName)}</div>
+      <div class="rkg-xp">
+        <div class="rkg-xp-track"><div class="rkg-xp-fill" style="width:${dep.percent}%"></div></div>
+        <div class="rkg-xp-label"><span>฿${money(dep.current)}</span><span>เป้า ฿${money(dep.target)}</span></div>
+        <div class="rkg-xp-next">${nextNote}</div>
+      </div>
+      <div class="rkg-stats">
+        <div class="rkg-cell"><b>฿${rkgShort(totals.deposit)}</b><span>ฝากสะสม</span></div>
+        <div class="rkg-cell"><b>฿${rkgShort(totals.play)}</b><span>ยอดเล่น</span></div>
+        <div class="rkg-cell"><b>${total}</b><span>ระดับทั้งหมด</span></div>
+      </div>
+    </div>`;
+  const rows = asc.map((t, i) => {
+    const st = rankStyleFor(i, total);
+    const active = t.id === curId;
+    const done = curIdx >= 0 && i < curIdx;
+    const locked = curIdx >= 0 && i > curIdx;
+    const tag = active ? '<span class="rkg-tag now">ระดับปัจจุบัน</span>'
+      : done ? '<span class="rkg-tag done">✓ ผ่านแล้ว</span>'
+        : '<span class="rkg-tag lock">🔒 ล็อก</span>';
+    const cond = `ฝาก ฿${rkgShort(t.deposit)}${Number(t.play) ? ` · เล่น ฿${rkgShort(t.play)}` : ""}`;
+    return `<div class="rkg-row${active ? " active" : ""}${locked ? " locked" : ""}" style="--rk-a:${st.a};--rk-b:${st.b};--rk-glow:${st.a}66">
+        <div class="rkg-ico">${rankMascotImg(st)}</div>
+        <div class="rkg-mid"><div class="rkg-rn">${text(t.name)}</div><div class="rkg-cond">${cond}</div></div>
+        ${tag}
+      </div>`;
+  }).reverse().join("");
+  return `<div class="rkg-wrap">
+    <div class="rkg-banner"><small>PG77 RANKING SEASON</small><h3>เส้นทางนักล่าแรงค์ 🏆</h3><div class="rkg-sub">ยิ่งเล่น ยิ่งฝาก ยิ่งไต่แรงค์ · ปลดล็อกทุกระดับ</div></div>
+    ${hero}
+    <div class="rkg-section-title">🏅 เส้นทางระดับทั้งหมด</div>
+    <div class="rkg-ladder">${rows}</div>
+  </div>`;
+}
 function rankingLeaderboardHtml() {
   const rb = state.rankingBoard;
   if (!rb) return `<div class="ranking-leaderboard-box"><div class="helper-text">กำลังโหลดระดับ VIP...</div></div>`;
@@ -4261,7 +4339,13 @@ function rankingLeaderboardHtml() {
   }).join("");
   return `<div class="ranking-leaderboard-box"><div class="section-head"><div class="menu-title">👑 ระดับ VIP ของคุณ: <strong>${text(cur)}</strong></div></div><div class="ranking-vip-summary"><div class="helper-text">ยอดฝากสะสม ฿${money(dep.current)}</div>${progressBar}${nextNote}</div><div class="ranking-tier-list">${tierRows}</div></div>`;
 }
-function rankingModalHtml() { return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide"><div class="promo-thumb-large">PG77 RANKING BANNER</div><div class="wallet-grid ranking-level-grid">${mock.ranking.levels.map((level, index) => `<div class="stat-card"><div class="menu-title">${index + 1}. ${text(level)}</div></div>`).join("")}</div><div class="ranking-stage"><div class="ranking-column"><div class="helper-text">ระดับปัจจุบัน</div><div class="ranking-icon silver">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.currentLevel)}</div><button class="secondary-btn" data-action="level-up">อัพเลเวล</button><div class="helper-text">แต้ม/เหรียญ: 0</div></div><div class="ranking-column"><div class="helper-text">ระดับถัดไป</div><div class="ranking-icon gold">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.nextLevel)}</div></div></div>${rankingLeaderboardHtml()}<div class="field-stack">${mock.ranking.progress.map(progressRow).join("")}</div><div class="wallet-grid">${mock.ranking.progress.map((item) => `<div class="stat-card"><div class="menu-title">${text(item.label)}</div><div class="menu-desc">${money(item.current)}</div></div>`).join("")}</div></div>`, { panelClass: "modal-panel-wide" }); }
+function rankingModalHtml() {
+  const rb = state.rankingBoard;
+  const inner = rb
+    ? rankingGamingHtml(rb)
+    : `<div class="rkg-wrap"><div style="color:#93a1c4;text-align:center;padding:34px 0;font-size:14px">กำลังโหลดระบบแร๊งกิ้ง...</div></div>`;
+  return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide">${inner}</div>`, { panelClass: "modal-panel-wide" });
+}
 async function loadRankingBoard() {
   if (!getAuthHeaders().Authorization) return;
   try {
