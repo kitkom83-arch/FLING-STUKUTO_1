@@ -13162,11 +13162,25 @@ html {
   min-height: 150px;
 }
 .home-v2-slide.home-v2-slide-image {
-  background: var(--banner-bg) !important;
-  background-size: cover !important;
-  background-position: center !important;
-  background-repeat: no-repeat !important;
+  /* Dark base so a slow/failed banner image never leaves a bright flash or a
+     blank white gap while it loads. */
+  background: #0a1420 !important;
+  overflow: hidden;
 }
+.home-v2-slide-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  /* Fade the image in only once it has actually decoded, so the slider never
+     shows a half-painted / jumpy banner ("รกตอนโหลด"). */
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.home-v2-slide-img.loaded { opacity: 1; }
 @media (max-width: 768px) {
   .home-v2-hero-full .home-v2-hero-main { aspect-ratio: 16 / 8; min-height: 130px; }
 }
