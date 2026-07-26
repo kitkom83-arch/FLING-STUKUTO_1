@@ -5101,22 +5101,27 @@ function spinWheelToIndex(idx, n, done) {
   if (delta < 0) delta += 360;
   const TURNS = 8; // full spins before landing
   const target = base + TURNS * 360 + delta;
-  state.wheelRotation = target;
-  // Animate the LIVE disc element directly. Calling render() here would rebuild
-  // the node already at the final angle, so the CSS transition would never run
-  // (the wheel would "hang" then jump). Instead we mutate the existing node's
-  // transform so the browser animates from its current rotation to the target.
-  const disc = document.querySelector(".wheel-disc");
-  if (disc) {
-    disc.classList.add("is-spinning");
-    // rAF ensures the browser has committed the current transform as the start
-    // state before we change it, so the transition fires.
-    window.requestAnimationFrame(() => {
+  // IMPORTANT: render() is rAF-batched (see render()), so the caller's render()
+  // is still pending when we get here. It rebuilds the disc from
+  // state.wheelRotation, so we must NOT bump wheelRotation to `target` yet — the
+  // rebuilt disc would appear already at the final angle and the CSS transition
+  // would never run (wheel hangs then jumps to the result).
+  //
+  // Instead: keep wheelRotation at `base` so the pending render draws the disc at
+  // the START angle with .is-spinning, then wait two frames (one for that render
+  // to commit the start transform, one to paint it) before setting the live
+  // node's transform to `target` so the 5.6s CSS transition actually plays.
+  const applyTarget = () => {
+    const disc = document.querySelector(".wheel-disc");
+    if (disc) {
+      disc.classList.add("is-spinning");
       disc.style.transform = `rotate(${target}deg)`;
-    });
-  } else {
-    render();
-  }
+    }
+    // Persist the final angle so the next spin continues smoothly from here.
+    state.wheelRotation = target;
+  };
+  const raf = (typeof requestAnimationFrame === "function") ? requestAnimationFrame : ((cb) => setTimeout(cb, 16));
+  raf(() => raf(applyTarget));
   // Match the CSS transition duration (see .wheel-disc.is-spinning).
   window.setTimeout(() => { if (typeof done === "function") done(); }, 5600);
 }
