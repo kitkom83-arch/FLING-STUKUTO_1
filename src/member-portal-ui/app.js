@@ -122,15 +122,9 @@ const mock = {
     turnoverTarget: 20,
     promotion: "ไม่รับโปรโมชั่น"
   },
-  newsText: "ประกาศ : PG77 รวมสล็อตอันดับหนึ่ง สมาชิกใหม่ฝากง่าย ถอนเร็ว ระบบ static mock ทั้งหมด",
-  notifications: [
-    { id: "new-member-bonus", title: "โปรสมาชิกใหม่", summary: "สมาชิกใหม่รับโบนัสเพิ่มสำหรับทดลองหน้าโปรโมชันวันนี้", date: "07/05/2026", tag: "โปรโมชั่น", type: "promotion", unread: true, broadcast: true, cover: "NEW MEMBER", body: ["สมัครสมาชิกใหม่วันนี้ รับโบนัสต้อนรับแบบ mock เพื่อทดสอบหน้าโปรโมชันและการแจ้งเตือน", "รายการนี้ไม่มีการเชื่อมต่อ payment หรือ API จริง และใช้สำหรับเดโม่ static เท่านั้น"], cta: "ไปยังโปรโมชั่น" },
-    { id: "weekly-lossback", title: "คืนยอดเสียประจำสัปดาห์", summary: "คืนยอดเสียทุกวันศุกร์สำหรับสมาชิกที่มีสิทธิ์ตามเงื่อนไข mock", date: "06/05/2026", tag: "VIP", type: "promotion", unread: true, broadcast: true, cover: "LOSSBACK", body: ["ระบบคืนยอดเสียรายสัปดาห์จะแสดงตัวอย่างสิทธิ์ในหน้าเดโม่", "ยอดและสถานะทั้งหมดเป็น mock data เพื่อทดสอบ UI เท่านั้น"], cta: "ดูต่อ" },
-    { id: "maintenance", title: "แจ้งปิดปรับปรุงระบบ", summary: "ปิดปรับปรุงระบบคืนนี้ 02:00-03:00 เพื่อทดสอบประกาศสำคัญ", date: "07/05/2026", tag: "ระบบ", type: "system", unread: true, broadcast: true, cover: "SYSTEM", body: ["ระบบเดโม่จะแสดงประกาศปิดปรับปรุงเป็นตัวอย่าง โดยไม่มี downtime จริง", "ผู้ใช้ยังสามารถกดดู flow mock เดิมได้ตามปกติ"], cta: "ดูต่อ" },
-    { id: "friend-campaign", title: "แคมเปญชวนเพื่อน", summary: "แชร์ลิงก์แนะนำเพื่อนและดูรายได้เครือข่ายในโหมด mock", date: "05/05/2026", tag: "กิจกรรม", type: "campaign", unread: false, broadcast: false, cover: "FRIEND", body: ["ชวนเพื่อนผ่านลิงก์แนะนำแบบ mock และตรวจสอบหน้าสร้างรายได้", "ไม่มีการสร้างบัญชีหรือบันทึกข้อมูลจริง"], cta: "ดูต่อ" },
-    { id: "free-code", title: "รับโค้ดเครดิตฟรี", summary: "กรอก CODE100 หรือ DIAMOND20 เพื่อทดสอบผลลัพธ์เครดิตฟรี/เพชร", date: "04/05/2026", tag: "โปรโมชั่น", type: "promotion", unread: false, broadcast: false, cover: "FREE CODE", body: ["ใช้โค้ดตัวอย่างในหน้าเดโม่เพื่อทดสอบ coupon result", "รางวัลและประวัติทั้งหมดเป็น mock data"], cta: "ไปยังโปรโมชั่น" },
-    { id: "shop-wheel", title: "แจ้งกิจกรรมร้านค้า/กงล้อ", summary: "ร้านค้า กล่องสุ่ม กงล้อ และเช็คอินเปิดให้ทดสอบแบบ static mock", date: "03/05/2026", tag: "กิจกรรม", type: "campaign", unread: false, broadcast: false, cover: "WHEEL", body: ["ทดลองเมนูกิจกรรมสมาชิก เช่น ร้านค้า กล่องสุ่ม กงล้อ และเช็คอิน", "ทุก interaction อยู่ในหน้าเดโม่และไม่เชื่อมต่อ provider จริง"], cta: "ดูต่อ" }
-  ],
+  newsText: "ยินดีต้อนรับสู่ PG77 — ศูนย์ข่าวสารและโปรโมชันอัปเดตจากทีมงานโดยตรง",
+  // ข่าวสารทั้งหมดมาจาก CMS จริง (/site/articles) ผ่าน loadArticles() — ไม่มี mock อีกต่อไป
+  notifications: [],
   banners: [
     { title: "เครดิตฟรี 100", text: "สมาชิกใหม่รับโบนัส ฝากง่าย ใช้งานเดโม่ได้ครบทุกเมนู", tag: "PG77 BONUS", bg: "linear-gradient(135deg, #0f1720 0%, #23405a 42%, #d7a12b 100%)" },
     { title: "สมาชิกใหม่รับโบนัส", text: "หน้า Home โทนคาสิโนพรีเมียม พร้อม modal และ drawer ฝั่งสมาชิก", tag: "NEW MEMBER", bg: "linear-gradient(135deg, #1a1918 0%, #6f131a 38%, #d7a12b 100%)" },
@@ -443,7 +437,7 @@ const state = {
   suppressNews: false,
   notificationFilter: "all",
   selectedNotificationId: "",
-  notificationRead: {},
+  notificationRead: loadNotificationRead(),
   toasts: [],
   sharePopupOpen: false,
   promotionDetailId: "",
@@ -506,6 +500,31 @@ window.resetDemoNewsPreference = () => { state.newsOpen = true; state.activeModa
 
 function readNewsPreference() { return false; }
 function saveNewsPreference() { return; }
+// Persist which news items the member has read, so the bell badge/unread state
+// survives a page refresh (per-browser). DB per-user sync can come later.
+function loadNotificationRead() {
+  try { const raw = localStorage.getItem("pg77_notif_read"); const obj = raw ? JSON.parse(raw) : null; return obj && typeof obj === "object" ? obj : {}; } catch (_e) { return {}; }
+}
+function saveNotificationRead() {
+  try { localStorage.setItem("pg77_notif_read", JSON.stringify(state.notificationRead || {})); } catch (_e) {}
+}
+// Map an internal CTA target key (set in the admin CMS) to a real in-app action.
+const NOTIF_CTA_ACTION = {
+  promotions: "open-promotions", deposit: "open-deposit-page", withdraw: "home-v2-open-withdraw",
+  wallet: "open-wallet", rebates: "open-rebates", tournaments: "open-tournaments",
+  revenue: "open-revenue", shop: "home-v2-shop", games: "home-v2-focus-games",
+  contact: "open-contact", home: "bottom-home"
+};
+// Safe mini rich-text: supports **bold**, *italic*, and [text](https url). We
+// HTML-escape first (via text()), then tokenize, so no raw markup can inject.
+function renderRichText(raw) {
+  let html = text(raw);
+  // [label](url) — url only http/https. After escaping, & became &amp; which is fine in href.
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  return html.split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+}
 function text(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
 function money(value) { const parsed = Number(value); return (Number.isFinite(parsed) ? parsed : 0).toFixed(2); }
 // Admin-configured deposit/withdraw limits (from ตั้งค่าระบบ). 0 = no limit.
@@ -2450,20 +2469,26 @@ async function loadSiteConfig() {
 function articleToNotification(a) {
   const tagMap = { promotion: "โปรโมชั่น", guide: "วิธีใช้", review: "รีวิว", news: "ข่าวสาร" };
   const dateStr = a.publishedAt || a.createdAt || "";
-  const body = String(a.content || a.summary || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const rawContent = String(a.content || a.summary || "");
+  const body = rawContent.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const ctaType = a.ctaType || "none";
   return {
     id: "article-" + a.id,
     title: a.title,
     summary: a.summary || (body[0] || "").slice(0, 100),
     date: String(dateStr).slice(0, 10),
     tag: tagMap[a.category] || "ข่าวสาร",
-    type: a.category === "promotion" ? "promotion" : "campaign",
+    type: a.category === "promotion" ? "promotion" : (a.category === "news" ? "system" : "campaign"),
     unread: true,
     broadcast: true,
-    cover: (tagMap[a.category] || "ข่าวสาร").toUpperCase(),
+    cover: (a.badge && String(a.badge).trim()) || (tagMap[a.category] || "ข่าวสาร").toUpperCase(),
     coverImage: a.coverImage || "",
     body: body.length ? body : [a.summary || a.title],
-    cta: a.category === "promotion" ? "ไปยังโปรโมชั่น" : "ดูต่อ",
+    content: rawContent,
+    ctaType,
+    ctaLabel: a.ctaLabel || "",
+    ctaTarget: a.ctaTarget || "",
+    ctaUrl: a.ctaUrl || "",
     isArticle: true,
   };
 }
@@ -3986,8 +4011,8 @@ function filteredNotifications() {
   const filter = state.notificationFilter;
   return mock.notifications.filter((item) => {
     if (filter === "unread") return !notificationIsRead(item);
-    if (filter === "promotion") return item.tag === "โปรโมชั่น" || item.tag === "VIP";
-    if (filter === "system") return item.tag === "ระบบ";
+    if (filter === "promotion") return item.tag === "โปรโมชั่น" || item.tag === "VIP" || item.type === "promotion";
+    if (filter === "system") return item.tag === "ระบบ" || item.type === "system";
     return true;
   });
 }
@@ -4001,12 +4026,32 @@ function notificationsModalHtml() {
   const body = `<div class="notification-center"><div class="notification-summary"><div><div class="menu-title">ข่าวสาร</div><div class="helper-text">แจ้งเตือนจากระบบและโปรโมชัน mock</div></div><button class="${count > 0 ? "primary-btn" : "disabled-btn"}" data-action="read-all-notifications" ${count > 0 ? "" : "disabled"}>อ่านทั้งหมด</button></div>${notificationTabsHtml()}${list.length ? `<div class="notification-list">${list.map(notificationCardHtml).join("")}</div>` : `<div class="empty-box notification-empty"><div class="empty-icon">🔔</div><div class="menu-title">ไม่มีข่าวในหมวดนี้</div><div class="helper-text">ลองเปลี่ยน filter หรือกลับมาดูใหม่ภายหลัง</div></div>`}</div>`;
   return modalShell("ศูนย์ข่าวสาร", body, { panelClass: "notification-panel" });
 }
+function notificationCtaButtonHtml(item) {
+  const type = item.ctaType || "none";
+  if (type === "external" && item.ctaUrl && /^https?:\/\//i.test(item.ctaUrl)) {
+    const label = item.ctaLabel || "เปิดลิงก์";
+    return `<button class="primary-btn" data-action="notification-cta-external" data-url="${text(item.ctaUrl)}">${text(label)} ↗</button>`;
+  }
+  if (type === "internal" && item.ctaTarget && NOTIF_CTA_ACTION[item.ctaTarget]) {
+    const label = item.ctaLabel || "ดูรายละเอียด";
+    return `<button class="primary-btn" data-action="notification-cta-internal" data-target="${text(item.ctaTarget)}">${text(label)}</button>`;
+  }
+  // Legacy fallback: promotion articles jump to the promotions page.
+  if (item.cta === "ไปยังโปรโมชั่น") return `<button class="primary-btn" data-action="open-promotions">ไปยังโปรโมชั่น</button>`;
+  return "";
+}
 function notificationDetailModalHtml() {
   const item = mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
+  if (!item) return modalShell("รายละเอียดข่าวสาร", `<div class="notification-detail"><div class="empty-box"><div class="empty-icon">🔔</div><div class="menu-title">ไม่พบข่าวนี้</div></div></div>`, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
   const hero = item.coverImage
     ? `<div class="notification-hero" style="background-image:url('${text(item.coverImage)}');background-size:cover;background-position:center;min-height:120px"></div>`
     : `<div class="notification-hero">${text(item.cover)}</div>`;
-  const detailBody = `<div class="notification-detail">${hero}<div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${item.body.map((line) => `<p>${text(line)}</p>`).join("")}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="${item.cta === "ไปยังโปรโมชั่น" ? "open-promotions" : "back-notifications"}">${text(item.cta || "ดูต่อ")}</button></div></div>`;
+  // Rich text when available (CMS content), else fall back to plain body lines.
+  const bodyHtml = item.content
+    ? `<div class="notification-richtext">${renderRichText(item.content)}</div>`
+    : item.body.map((line) => `<p>${text(line)}</p>`).join("");
+  const ctaBtn = notificationCtaButtonHtml(item);
+  const detailBody = `<div class="notification-detail">${hero}<div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${bodyHtml}<div class="inline-actions"><button class="secondary-btn" data-action="back-notifications">ปิด</button>${ctaBtn}</div></div>`;
   return modalShell("รายละเอียดข่าวสาร", detailBody, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
 }
 function newsModalHtml() { return notificationsModalHtml(); }
@@ -5032,10 +5077,12 @@ function handleAction(action, element) {
     "open-news": () => { state.activeModal = "notifications"; render(); },
     "open-notifications": () => { state.notificationFilter = "all"; state.activeModal = "notifications"; state.newsOpen = false; render(); },
     "notification-filter": () => { state.notificationFilter = element.getAttribute("data-filter") || "all"; render(); },
-    "open-notification-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) state.notificationRead[id] = true; state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
-    "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) state.notificationRead[id] = true; state.activeModal = "notification-detail"; render(); },
+    "open-notification-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
+    "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; render(); },
     "back-notifications": () => { state.selectedNotificationId = ""; state.activeModal = "notifications"; render(); },
-    "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); render(); },
+    "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); saveNotificationRead(); render(); },
+    "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
+    "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; if (act && actions[act]) { closeModal(); actions[act](); } },
     "confirm-news": () => { if (state.suppressNews) saveNewsPreference(); state.newsOpen = false; state.activeModal = ""; render(); },
     "toggle-suppress-news": () => { state.suppressNews = !state.suppressNews; render(); },
     "refresh-credit": refreshWallet,

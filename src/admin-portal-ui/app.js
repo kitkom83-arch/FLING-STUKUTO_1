@@ -13585,8 +13585,20 @@ function requireAdminLogin(){
 
   var CATEGORIES = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"],["guide","วิธีใช้"],["review","รีวิว"]];
   var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
+  var CTA_TYPES = [["none","ไม่มีปุ่ม"],["internal","ปุ่มลิงก์ในแอป"],["external","ปุ่มลิงก์เว็บนอก"]];
+  var CTA_TARGETS = [["promotions","โปรโมชั่น"],["deposit","ฝากเงิน"],["withdraw","ถอนเงิน"],["wallet","กระเป๋า"],["rebates","คืนยอดเสีย"],["tournaments","ทัวร์นาเมนต์"],["revenue","แนะนำเพื่อน/รายได้"],["shop","ร้านค้า"],["games","เกม"],["contact","ติดต่อเรา"],["home","หน้าแรก"]];
 
-  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0" }; }
+  function dtLocal(v){ if(!v) return ""; var d = new Date(v); if(isNaN(d)) return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }
+  // Same safe mini rich-text renderer used in the member portal (for live preview).
+  function renderRichText(raw){
+    var html = esc(raw);
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function(m,label,url){ return '<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+'</a>'; });
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    return html.split(/\n{2,}/).map(function(p){ return "<p>"+p.replace(/\n/g,"<br>")+"</p>"; }).join("");
+  }
+
+  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0", badge:"", ctaType:"none", ctaLabel:"", ctaTarget:"promotions", ctaUrl:"", publishAt:"" }; }
   var state = { loaded:false, busy:false, message:"", list:null, editing:null };
 
   async function load(){
@@ -13612,6 +13624,9 @@ function requireAdminLogin(){
         title: f.title, summary: f.summary, content: f.content, category: f.category,
         coverImage: f.coverImage, tags: f.tags, status: f.status,
         pinned: !!f.pinned, showOnHome: !!f.showOnHome, sortOrder: Number(f.sortOrder || 0),
+        badge: f.badge || "", ctaType: f.ctaType || "none", ctaLabel: f.ctaLabel || "",
+        ctaTarget: f.ctaTarget || "", ctaUrl: f.ctaUrl || "",
+        publishAt: f.publishAt ? new Date(f.publishAt).toISOString() : null,
       };
       var url = apiBase() + "/admin/articles" + (f.id ? "/" + encodeURIComponent(f.id) : "");
       var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
@@ -13639,7 +13654,10 @@ function requireAdminLogin(){
       category: row.category || "news", coverImage: row.coverImage || "",
       tags: Array.isArray(row.tags) ? row.tags.join(",") : (row.tags || ""),
       status: row.status || "draft", pinned: !!row.pinned, showOnHome: row.showOnHome !== false,
-      sortOrder: String(row.sortOrder != null ? row.sortOrder : 0) };
+      sortOrder: String(row.sortOrder != null ? row.sortOrder : 0),
+      badge: row.badge || "", ctaType: row.ctaType || "none", ctaLabel: row.ctaLabel || "",
+      ctaTarget: row.ctaTarget || "promotions", ctaUrl: row.ctaUrl || "",
+      publishAt: dtLocal(row.publishAt) };
   }
 
   function sel(value, opts, attr){
@@ -13659,12 +13677,34 @@ function requireAdminLogin(){
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ลำดับ</span><input class="search-input" type="number" data-art-f="sortOrder" value="' + esc(f.sortOrder) + '" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รูปปก (URL)</span><input class="search-input" style="width:100%" data-art-f="coverImage" value="' + esc(f.coverImage) + '" placeholder="https://…" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แท็ก (คั่นด้วย ,)</span><input class="search-input" style="width:100%" data-art-f="tags" value="' + esc(f.tags) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ป้ายบนปก (badge)</span><input class="search-input" style="width:100%" data-art-f="badge" value="' + esc(f.badge) + '" placeholder="เช่น NEW MEMBER, LOSSBACK" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ตั้งเวลาปล่อยข่าว</span><input class="search-input" type="datetime-local" style="width:100%" data-art-f="publishAt" value="' + esc(f.publishAt) + '" ' + (state.busy?"disabled":"") + ' /><small style="color:#6b7280;font-size:11px">เว้นว่าง = ปล่อยทันทีเมื่อเผยแพร่</small></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สรุปสั้น</span><input class="search-input" style="width:100%" data-art-f="summary" value="' + esc(f.summary) + '" ' + (state.busy?"disabled":"") + ' /></label>'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-art-f="content" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '<div style="grid-column:1/-1">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="color:#8a94a6;font-size:12px">เนื้อหา (รองรับ **หนา** *เอียง* [ข้อความ](ลิงก์))</span>'
+      + '<span style="display:flex;gap:4px"><button type="button" class="btn btn-ghost btn-small" data-art-rt="bold" title="ตัวหนา" ' + (state.busy?"disabled":"") + '><b>B</b></button><button type="button" class="btn btn-ghost btn-small" data-art-rt="italic" title="ตัวเอียง" ' + (state.busy?"disabled":"") + '><i>I</i></button><button type="button" class="btn btn-ghost btn-small" data-art-rt="link" title="แทรกลิงก์" ' + (state.busy?"disabled":"") + '>🔗</button></span></div>'
+      + '<textarea class="textarea-input" style="width:100%;min-height:120px" data-art-f="content" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea>'
+      + '<div style="margin-top:6px"><span style="color:#8a94a6;font-size:12px">ตัวอย่าง</span><div data-art-preview style="margin-top:4px;padding:10px 12px;border:1px dashed rgba(255,255,255,.14);border-radius:8px;background:rgba(255,255,255,.03);color:#c7cede;font-size:13px;line-height:1.6">' + renderRichText(f.content) + '</div></div>'
+      + '</div>'
+      + ctaEditorHtml(f)
       + '</div>'
       + '<div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label></div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-art-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button><button class="btn btn-ghost" data-art-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
       + '</div>';
+  }
+
+  function ctaEditorHtml(f){
+    var type = f.ctaType || "none";
+    var rows = ''
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ปุ่ม CTA</span>' + sel(type, CTA_TYPES, 'data-art-f="ctaType"') + '</label>';
+    if (type === "internal"){
+      rows += '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความปุ่ม</span><input class="search-input" style="width:100%" data-art-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น ดูโปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ปลายทางในแอป</span>' + sel(f.ctaTarget || "promotions", CTA_TARGETS, 'data-art-f="ctaTarget"') + '</label>';
+    } else if (type === "external"){
+      rows += '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความปุ่ม</span><input class="search-input" style="width:100%" data-art-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น เข้าร่วมกิจกรรม" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ลิงก์เว็บนอก (http/https)</span><input class="search-input" style="width:100%" data-art-f="ctaUrl" value="' + esc(f.ctaUrl) + '" placeholder="https://…" ' + (state.busy?"disabled":"") + ' /></label>';
+    }
+    return '<div style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.02)">' + rows + '</div>';
   }
 
   function listHtml(){
@@ -13724,8 +13764,24 @@ function requireAdminLogin(){
     if (!state.loaded && token()) await load();
   }
 
+  function wrapSelection(kind){
+    var ta = document.querySelector('#articles-panel [data-art-f="content"]');
+    if (!ta || !state.editing) return;
+    var start = ta.selectionStart, end = ta.selectionEnd, val = ta.value, selText = val.slice(start, end), ins;
+    if (kind === "bold") ins = "**" + (selText || "ข้อความ") + "**";
+    else if (kind === "italic") ins = "*" + (selText || "ข้อความ") + "*";
+    else if (kind === "link"){ var url = (typeof window !== "undefined" && window.prompt) ? window.prompt("ใส่ URL (http/https):", "https://") : ""; if (!url || !/^https?:\/\//i.test(url)) return; ins = "[" + (selText || "ข้อความ") + "](" + url + ")"; }
+    else return;
+    var next = val.slice(0, start) + ins + val.slice(end);
+    state.editing.content = next; ta.value = next;
+    var pv = document.querySelector('#articles-panel [data-art-preview]'); if (pv) pv.innerHTML = renderRichText(next);
+    ta.focus(); ta.selectionStart = ta.selectionEnd = start + ins.length;
+  }
+
   document.addEventListener("click", function(event){
     var t = event.target;
+    var rt = t.closest && t.closest("[data-art-rt]");
+    if (rt){ event.preventDefault(); wrapSelection(rt.getAttribute("data-art-rt")); return; }
     if (t.closest && t.closest("[data-art-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-art-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
     if (t.closest && t.closest("[data-art-cancel]")){ state.editing = null; render(); return; }
@@ -13739,11 +13795,13 @@ function requireAdminLogin(){
   });
   document.addEventListener("input", function(event){
     var f = event.target.closest && event.target.closest("[data-art-f]");
-    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      if (k === "content"){ var pv = document.querySelector('#articles-panel [data-art-preview]'); if (pv) pv.innerHTML = renderRichText(f.value); } }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-art-f]");
-    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      if (k === "ctaType") render(); }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3100);
