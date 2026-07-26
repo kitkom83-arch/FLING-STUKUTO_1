@@ -52,28 +52,39 @@ function makePkce() {
   return { verifier, challenge };
 }
 
-// Canonical production origin. The LINE OAuth redirect_uri must live here.
+// Canonical production origin + the exact member-portal callback registered in
+// the LINE Developers Console. The LINE OAuth redirect_uri MUST match one of the
+// console's Callback URLs byte-for-byte, so we pin a single canonical form.
 const CANONICAL_SITE_ORIGIN = "https://maha1.duckdns.org";
+const CANONICAL_HOST = "maha1.duckdns.org";
+const CANONICAL_MEMBER_CALLBACK = "https://maha1.duckdns.org/member/";
 
-// If the stored LINE callback still points at an old staging host (bn9.one /
-// onrender.com), rewrite ONLY its origin to the canonical production domain
-// while preserving the path/query. This keeps the authorize + token-exchange
-// redirect_uri identical and pointed at the real site even if the admin DB
-// config was never updated. NOTE: the same URL must be whitelisted in the LINE
-// Developers Console, otherwise LINE rejects the redirect_uri.
+// Normalise the stored LINE callback to the single canonical form that is
+// whitelisted in the LINE console, so authorize + token-exchange always use an
+// identical, valid redirect_uri regardless of what the admin DB holds:
+//   - empty / unparseable            -> the canonical member callback
+//   - old staging host (bn9/onrender) -> rewrite origin to maha1
+//   - maha1 host at /member(/)         -> pin to ".../member/" (with slash)
+// so a trailing-slash mismatch with the console can never break login.
 function canonicalizeCallback(url) {
   const raw = String(url || "").trim();
-  if (!raw) return raw;
+  if (!raw) return CANONICAL_MEMBER_CALLBACK;
+  let u;
   try {
-    const u = new URL(raw);
-    if (/(^|\.)bn9\.one$/i.test(u.hostname) || /onrender\.com$/i.test(u.hostname)) {
-      const c = new URL(CANONICAL_SITE_ORIGIN);
-      u.protocol = c.protocol;
-      u.host = c.host;
-      return u.toString();
-    }
-  } catch (_e) { /* not a parseable URL; leave untouched */ }
-  return raw;
+    u = new URL(raw);
+  } catch (_e) {
+    return CANONICAL_MEMBER_CALLBACK; // not a parseable URL
+  }
+  if (/(^|\.)bn9\.one$/i.test(u.hostname) || /onrender\.com$/i.test(u.hostname)) {
+    const c = new URL(CANONICAL_SITE_ORIGIN);
+    u.protocol = c.protocol;
+    u.host = c.host;
+  }
+  // Pin the member-portal callback to the exact registered form (trailing slash).
+  if (u.host === CANONICAL_HOST && /^\/member\/?$/.test(u.pathname)) {
+    return CANONICAL_MEMBER_CALLBACK;
+  }
+  return u.toString();
 }
 
 // Resolve the LINE provider's public config (channelId, callbackUrl, ...).
