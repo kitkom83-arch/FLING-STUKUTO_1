@@ -2753,16 +2753,17 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   background: rgba(20, 40, 60, 0.7);
 }
 
-/* Official LINE Login button branding: LINE green (#06C755) + white filled logo. */
+/* LINE Login button: match the Telegram button's dark outlined style so the two
+   social buttons read as one consistent set. Keep the LINE brand green on the
+   border + logo for instant recognition. */
 .auth-social-button.line-real {
-  background: #06c755;
-  border-color: #06c755;
-  color: #fff;
-  font-weight: 800;
+  border-color: rgba(6, 199, 85, 0.6);
+  background: rgba(16, 46, 30, 0.7);
+  color: #eaf7ee;
 }
 .auth-social-button.line-real:hover {
-  background: #05b44b;
-  border-color: #05b44b;
+  border-color: rgba(6, 199, 85, 0.85);
+  background: rgba(16, 46, 30, 0.9);
 }
 .auth-social-button.line-real[disabled] {
   opacity: 0.65;
@@ -2773,7 +2774,7 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   stroke: none;
 }
 .auth-social-button.line-real .auth-icon-line-official svg {
-  fill: #fff;
+  fill: #06c755;
 }
 
 /* Invalid field: red border + subtle shake so the member sees exactly what's
