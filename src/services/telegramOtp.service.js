@@ -36,6 +36,13 @@ async function botUsername(siteId) {
   return (cfg.publicConfig && cfg.publicConfig.botUsername) || null;
 }
 
+// Public site base URL for building a tap-to-return login link.
+function siteBaseUrl() {
+  return String(process.env.OROPLAY_LOBBY_URL || process.env.PUBLIC_API_BASE_URL || "")
+    .replace(/\/member\/?$/, "")
+    .replace(/\/$/, "");
+}
+
 // 1) Create a start session and return the deep-link URL for the member to open.
 // For recovery, pass expectUserId so verify can confirm the Telegram chat that
 // pressed START actually belongs to that user (the one resetting their password).
@@ -106,11 +113,25 @@ async function handleStartUpdate({ startToken, chatId, username, displayName }) 
 
   const botToken = await authProviderService.getSecret(session.siteId, "telegram");
   const purposeText = isRecovery ? "รีเซ็ตรหัสผ่าน" : "เข้าสู่ระบบ";
-  await sendMessage({
-    botToken,
-    chatId,
-    text: `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บ (หมดอายุใน 10 นาที)`,
-  }).catch(() => ({ ok: false }));
+
+  // For a LOGIN/SIGNUP flow, offer a one-tap return link that carries the
+  // sessionId + code so the site can auto-verify (no manual typing). This is
+  // still safe against login-CSRF: the link is DM'd ONLY to the Telegram user
+  // who pressed START, and it contains the code the attacker (who created the
+  // session) never sees. Recovery keeps the code-only flow (needs a new
+  // password entered on the reset page anyway).
+  const base = siteBaseUrl();
+  let text;
+  if (!isRecovery && base) {
+    const link = `${base}/member/#/tg-login?sid=${session.id}&code=${code}`;
+    text = `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\n\n`
+      + `▶️ แตะลิงก์นี้เพื่อเข้าสู่ระบบอัตโนมัติ (ไม่ต้องพิมพ์รหัส):\n${link}\n\n`
+      + `หรือกรอกรหัสด้านบนในหน้าเว็บเองก็ได้ (หมดอายุใน 10 นาที)`;
+  } else {
+    text = `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บ (หมดอายุใน 10 นาที)`;
+  }
+
+  await sendMessage({ botToken, chatId, text }).catch(() => ({ ok: false }));
 
   return { ok: true };
 }
