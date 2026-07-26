@@ -13598,7 +13598,7 @@ function requireAdminLogin(){
     return html.split(/\n{2,}/).map(function(p){ return "<p>"+p.replace(/\n/g,"<br>")+"</p>"; }).join("");
   }
 
-  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0", badge:"", ctaType:"none", ctaLabel:"", ctaTarget:"promotions", ctaUrl:"", publishAt:"" }; }
+  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0", badge:"", ctaType:"none", ctaLabel:"", ctaTarget:"promotions", ctaUrl:"", publishAt:"", popup:false }; }
   var state = { loaded:false, busy:false, message:"", list:null, editing:null };
 
   async function load(){
@@ -13627,6 +13627,7 @@ function requireAdminLogin(){
         badge: f.badge || "", ctaType: f.ctaType || "none", ctaLabel: f.ctaLabel || "",
         ctaTarget: f.ctaTarget || "", ctaUrl: f.ctaUrl || "",
         publishAt: f.publishAt ? new Date(f.publishAt).toISOString() : null,
+        popup: !!f.popup,
       };
       var url = apiBase() + "/admin/articles" + (f.id ? "/" + encodeURIComponent(f.id) : "");
       var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
@@ -13657,7 +13658,7 @@ function requireAdminLogin(){
       sortOrder: String(row.sortOrder != null ? row.sortOrder : 0),
       badge: row.badge || "", ctaType: row.ctaType || "none", ctaLabel: row.ctaLabel || "",
       ctaTarget: row.ctaTarget || "promotions", ctaUrl: row.ctaUrl || "",
-      publishAt: dtLocal(row.publishAt) };
+      publishAt: dtLocal(row.publishAt), popup: !!row.popup };
   }
 
   function sel(value, opts, attr){
@@ -13688,7 +13689,7 @@ function requireAdminLogin(){
       + '</div>'
       + ctaEditorHtml(f)
       + '</div>'
-      + '<div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label></div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label><label style="display:flex;align-items:center;gap:6px;color:#f4c85d;font-size:13px" title="เด้งเป็นป๊อปอัปตอนลูกค้าเข้าเว็บ (วันละครั้ง)"><input type="checkbox" data-art-f="popup" ' + (f.popup?"checked":"") + ' /> 🔔 เด้งป๊อปอัปตอนเข้าเว็บ</label></div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-art-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button><button class="btn btn-ghost" data-art-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
       + '</div>';
   }
@@ -13714,7 +13715,7 @@ function requireAdminLogin(){
         ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">เผยแพร่</span>'
         : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
       return '<tr>'
-        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + (r.popup?"🔔 ":"") + esc(r.title) + '</td>'
         + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
         + '<td style="padding:6px">' + st + '</td>'
         + '<td style="padding:6px"><small>' + esc(String(r.updatedAt||r.createdAt||"").slice(0,10)) + '</small></td>'

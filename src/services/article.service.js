@@ -54,6 +54,7 @@ function publicArticle(a) {
     ctaTarget: a.ctaTarget || "",
     ctaUrl: a.ctaUrl || "",
     publishAt: a.publishAt || null,
+    popup: Boolean(a.popup),
     publishedAt: a.publishedAt,
     createdAt: a.createdAt,
   };
@@ -130,6 +131,7 @@ function buildData(body, { partial = false } = {}) {
     if (body.publishAt == null || body.publishAt === "") data.publishAt = null;
     else { const d = new Date(body.publishAt); data.publishAt = isNaN(d.getTime()) ? null : d; }
   }
+  if (body.popup !== undefined) data.popup = Boolean(body.popup);
   // Keep CTA fields coherent: if type=none, clear the rest so stale values don't leak.
   if (data.ctaType === "none") { data.ctaLabel = null; data.ctaTarget = null; data.ctaUrl = null; }
   return data;

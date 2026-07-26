@@ -438,6 +438,7 @@ const state = {
   notificationFilter: "all",
   selectedNotificationId: "",
   notificationRead: loadNotificationRead(),
+  promoPopup: null,
   toasts: [],
   sharePopupOpen: false,
   promotionDetailId: "",
@@ -2489,6 +2490,7 @@ function articleToNotification(a) {
     ctaLabel: a.ctaLabel || "",
     ctaTarget: a.ctaTarget || "",
     ctaUrl: a.ctaUrl || "",
+    popup: !!a.popup,
     isArticle: true,
   };
 }
@@ -2502,8 +2504,39 @@ async function loadArticles() {
       const mapped = payload.data.map(articleToNotification);
       mock.notifications = mapped.concat(mock.notifications);
       render();
+      maybeShowPromoPopup();
     }
   } catch (_e) { /* keep mock news only */ }
+}
+
+// Entry/login promo popup: surface the first CMS article flagged popup=true,
+// at most once per day per browser. Dismissible; CTA reuses the news CTA logic.
+function promoPopupDayKey() { return new Date().toISOString().slice(0, 10); }
+function promoPopupSeenToday() { try { return localStorage.getItem("pg77_promo_popup_seen") === promoPopupDayKey(); } catch (_e) { return false; } }
+function dismissPromoPopup() { try { localStorage.setItem("pg77_promo_popup_seen", promoPopupDayKey()); } catch (_e) {} state.promoPopup = null; render(); }
+function maybeShowPromoPopup() {
+  if (state.promoPopup || promoPopupSeenToday()) return;
+  const item = mock.notifications.find((n) => n.isArticle && n.popup);
+  if (item) { state.promoPopup = item; render(); }
+}
+function promoPopupHtml() {
+  const item = state.promoPopup;
+  if (!item) return "";
+  const hero = item.coverImage
+    ? `<div class="promo-popup-hero" style="background-image:url('${text(item.coverImage)}')"></div>`
+    : `<div class="promo-popup-hero promo-popup-hero-text">${text(item.cover)}</div>`;
+  const cta = (item.ctaType && item.ctaType !== "none") ? notificationCtaButtonHtml(item) : "";
+  return `<div class="promo-popup-overlay show" data-action="close-promo-popup"></div>`
+    + `<div class="promo-popup-wrap"><div class="promo-popup-card">`
+    + `<button class="promo-popup-close" data-action="close-promo-popup" aria-label="ปิด">✕</button>`
+    + hero
+    + `<div class="promo-popup-body">`
+    + `<div class="promo-popup-meta"><span class="notification-tag">${text(item.tag)}</span></div>`
+    + `<h3>${text(item.title)}</h3>`
+    + `<p>${text(item.summary)}</p>`
+    + `<div class="promo-popup-actions">${cta}<button class="promo-popup-more" data-action="open-popup-detail" data-id="${text(item.id)}">อ่านต่อ</button></div>`
+    + `<button class="promo-popup-suppress" data-action="promo-popup-suppress">ไม่แสดงอีกวันนี้</button>`
+    + `</div></div></div>`;
 }
 
 // Load which features require a completed profile (backoffice-configurable).
@@ -4278,7 +4311,7 @@ function renderNow() {
   // Only touch the DOM when the markup actually changed — this eliminates the
   // constant repaint from background timers/loaders that produce the same HTML.
   if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
-  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
   if (overlayHtml !== _lastOverlayHtml) { overlayRoot.innerHTML = overlayHtml; _lastOverlayHtml = overlayHtml; }
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
@@ -5081,8 +5114,11 @@ function handleAction(action, element) {
     "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; render(); },
     "back-notifications": () => { state.selectedNotificationId = ""; state.activeModal = "notifications"; render(); },
     "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); saveNotificationRead(); render(); },
-    "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
-    "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; if (act && actions[act]) { closeModal(); actions[act](); } },
+    "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (state.promoPopup) dismissPromoPopup(); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
+    "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; const inPopup = !!state.promoPopup; if (inPopup) dismissPromoPopup(); if (act && actions[act]) { if (!inPopup) closeModal(); actions[act](); } },
+    "close-promo-popup": () => { state.promoPopup = null; render(); },
+    "promo-popup-suppress": () => { dismissPromoPopup(); },
+    "open-popup-detail": () => { const id = element.getAttribute("data-id") || ""; dismissPromoPopup(); state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
     "confirm-news": () => { if (state.suppressNews) saveNewsPreference(); state.newsOpen = false; state.activeModal = ""; render(); },
     "toggle-suppress-news": () => { state.suppressNews = !state.suppressNews; render(); },
     "refresh-credit": refreshWallet,
