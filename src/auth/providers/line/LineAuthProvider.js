@@ -27,7 +27,7 @@ const DEFAULT_ID_TOKEN_MAX_AGE_SEC = 5 * 60; // reject id_tokens issued > 5m ago
 
 // Build the LINE authorize URL the member's browser is redirected to.
 // `scopes` defaults to profile + openid (email requires channel approval).
-function buildAuthorizeUrl({ channelId, redirectUri, state, nonce, scopes = ["profile", "openid"], codeChallenge }) {
+function buildAuthorizeUrl({ channelId, redirectUri, state, nonce, scopes = ["profile", "openid"], codeChallenge, initialAmrDisplay }) {
   if (!channelId) throw new Error("channelId is required");
   if (!redirectUri) throw new Error("redirectUri is required");
   if (!state) throw new Error("state is required");
@@ -43,6 +43,10 @@ function buildAuthorizeUrl({ channelId, redirectUri, state, nonce, scopes = ["pr
     params.set("code_challenge", codeChallenge);
     params.set("code_challenge_method", "S256");
   }
+  // initial_amr_display=lineqr makes LINE show the QR-code login first (best for
+  // desktop: the member scans with the LINE app on their phone and approves in
+  // one tap instead of typing an email + password).
+  if (initialAmrDisplay) params.set("initial_amr_display", String(initialAmrDisplay));
   return `${AUTHORIZE_URL}?${params.toString()}`;
 }
 
