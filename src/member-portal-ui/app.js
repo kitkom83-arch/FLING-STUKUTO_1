@@ -940,7 +940,7 @@ function normalizeCatalogGame(item, index) {
   };
 }
 
-async function loadCatalog(silent = false) {
+async function loadCatalog(silent = false, attempt = 0) {
   try {
     const data = await apiGet("/games/catalog");
     const list = asArray(data)
@@ -956,6 +956,12 @@ async function loadCatalog(silent = false) {
     }
   } catch (_error) {
     // Keep the existing mock.games fallback if the catalog is unavailable.
+  }
+  // The first paint uses the mock list (no thumbnails). If the catalog fetch
+  // failed or came back empty, retry a couple of times so real game art appears
+  // without the member having to reload the page.
+  if (attempt < 2) {
+    window.setTimeout(() => { loadCatalog(true, attempt + 1); }, 1500 * (attempt + 1));
   }
   if (!silent) render();
 }
@@ -2068,8 +2074,24 @@ function announcementItems() { return mock.notifications.filter((item) => item.b
 function announcementHtml() { const items = announcementItems(); const clickable = items.length ? items.map((item) => `<button class="announcement-item" data-action="open-announcement-detail" data-id="${text(item.id)}">${text(item.summary)}</button>`).join("<span class=\"announcement-dot\">•</span>") : `<span class="announcement-empty">${text(mock.newsText)}</span>`; const repeat = items.length ? items.map((item) => `<span class="announcement-item ghost">${text(item.summary)}</span>`).join("<span class=\"announcement-dot\">•</span>") : ""; return `<section class="announcement-strip"><div class="announcement-label">ประกาศ</div><div class="announcement-marquee"><div class="announcement-track">${clickable}<span class="announcement-dot">•</span>${repeat}</div></div></section>`; }
 function isLegacyHome() { return new URLSearchParams(location.search).get("home") === "legacy"; }
 function isHomeV2() { return !isLegacyHome(); }
+// Detect a real handheld device. Width alone is unreliable: when the member
+// returns from the Telegram app the tab can momentarily report a desktop-wide
+// innerWidth, which flipped the mobile lobby to the PC layout ("เด้งเป็นหน้า PC").
+// If the device is actually a phone (UA / coarse touch pointer), we lock to the
+// mobile layout regardless of the reported width.
+function isHandheldDevice() {
+  try {
+    const ua = String(navigator.userAgent || navigator.vendor || "");
+    if (/Android|iPhone|iPod|Windows Phone|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+    // iPadOS 13+ reports as Mac but is touch-capable.
+    if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1)) return true;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(max-width: 900px)").matches) return true;
+  } catch (_e) {}
+  return false;
+}
 function homeV2ModeClass() {
   const width = window.innerWidth || document.documentElement.clientWidth || 1024;
+  if (isHandheldDevice()) return "home-v2-mobile";
   if (width <= 768) return "home-v2-mobile";
   if (width >= 1024) return "home-v2-desktop";
   return "home-v2-tablet";
@@ -2196,16 +2218,41 @@ function homeV2CategoryHtml() {
 function homeV2ProviderHtml() {
   return `<section class="home-v2-section home-v2-provider-section"><div class="home-v2-section-head"><div><h2>ค่ายยอดนิยม</h2><p>ค่ายเกมแนะนำ</p></div><button data-action="open-provider">ทั้งหมด</button></div><div class="home-v2-provider-row">${mock.providers.slice(0, 10).map((provider) => `<button class="home-v2-provider-chip" data-action="open-provider"><strong>${text(provider.name)}</strong><span>${text(provider.category)}</span></button>`).join("")}</div></section>`;
 }
+// Retry a failed game-art image a couple of times (cache-busted) before hiding
+// it so the gradient underneath shows. This recovers first-load CDN misses that
+// previously required a full page reload to fix ("ภาพหน้าปกเกมหาย ต้องรีเซท").
+function gameImgError(img) {
+  try {
+    const tries = parseInt(img.getAttribute("data-retry") || "0", 10);
+    if (tries < 2) {
+      img.setAttribute("data-retry", String(tries + 1));
+      const base = img.getAttribute("data-src") || img.src.split("?")[0];
+      window.setTimeout(() => {
+        img.src = base + (base.indexOf("?") > -1 ? "&" : "?") + "_r=" + Date.now();
+      }, 500 * (tries + 1));
+    } else {
+      img.style.display = "none";
+    }
+  } catch (_e) {
+    try { img.style.display = "none"; } catch (_e2) {}
+  }
+}
+if (typeof window !== "undefined") window.gameImgError = gameImgError;
 function homeV2GameCardHtml(game, index) {
   const badge = game.badge || (index % 3 === 0 ? "HOT" : index % 3 === 1 ? "NEW" : "แตกบ่อย");
   const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}${game.name ? ` data-name="${text(game.name)}"` : ""}${game.provider ? ` data-provider-name="${text(game.provider)}"` : ""}`;
   const maint = game.underMaintenance ? '<i class="home-v2-card-maint">ปรับปรุง</i>' : "";
   // Use the real game art when available; fall back to the gradient placeholder.
-  const artStyle = game.thumbnail
-    ? `background-image:url('${text(game.thumbnail)}');background-size:cover;background-position:center;`
-    : `background:${text(game.bg)}`;
+  // Always paint the gradient as the base so a slow/failed CDN image never leaves
+  // a blank/black card. The real art is layered on top as an <img> that can retry
+  // and, on permanent failure, hide itself to reveal the gradient underneath.
+  const bg = game.bg || CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length];
+  const artStyle = `background:${text(bg)};`;
   const artClass = game.thumbnail ? "home-v2-card-art has-thumb" : "home-v2-card-art";
-  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}"><span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
+  const thumbImg = game.thumbnail
+    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(game.thumbnail)}" data-src="${text(game.thumbnail)}" onerror="gameImgError(this)">`
+    : "";
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}<span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 // Map a raw DB category ("slot"/"live"/...) to the Thai lobby tab name.
 function lobbyRawToThai(raw) {
@@ -4454,6 +4501,13 @@ function renderNow() {
   // constant repaint from background timers/loaders that produce the same HTML.
   if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
   const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  // While the wheel is spinning, the disc animates via a CSS transition on a live
+  // node. Rebuilding overlay-root's innerHTML here (e.g. from a background loader
+  // or toast timer) would destroy that node and recreate it already at the final
+  // angle, killing the transition (wheel appears to "not spin" then jumps to the
+  // result). So we SKIP the overlay DOM write until the spin finishes; the reveal
+  // callback sets wheelSpinning=false and re-renders, which writes normally.
+  if (state.wheelSpinning && document.querySelector(".wheel-disc")) return;
   if (overlayHtml !== _lastOverlayHtml) { overlayRoot.innerHTML = overlayHtml; _lastOverlayHtml = overlayHtml; }
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
@@ -5039,6 +5093,8 @@ function spinWheelMock() {
   state.wheelSpinning = true;
   state.wheelResult = null;
   render();
+  const mockSpinBtn = document.querySelector(".wheel-spin-btn");
+  if (mockSpinBtn) { mockSpinBtn.setAttribute("disabled", "disabled"); mockSpinBtn.classList.add("disabled-btn"); mockSpinBtn.textContent = "กำลังหมุน..."; }
   const n = (state.wheelRewards && state.wheelRewards.length) || mock.wheel.prizes.length || 6;
   const idx = Math.floor(Math.random() * n);
   spinWheelToIndex(idx, n, () => {
@@ -5089,6 +5145,10 @@ async function spinWheelReal() {
   state.wheelResult = null;
   state.wheelPending = null;
   render();
+  // renderNow() skips rebuilding the modal while spinning (so the CSS transition
+  // isn't destroyed), so reflect the spinning state on the live button directly.
+  const spinBtn = document.querySelector(".wheel-spin-btn");
+  if (spinBtn) { spinBtn.setAttribute("disabled", "disabled"); spinBtn.classList.add("disabled-btn"); spinBtn.textContent = "กำลังหมุน..."; }
   try {
     const data = await apiPost("/member/wheel/spin", {});
     const reward = data && data.reward ? data.reward : null;
