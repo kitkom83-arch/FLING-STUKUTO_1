@@ -9464,8 +9464,8 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
 }
 
 .wheel-disc.is-spinning {
-  /* 4.2s to match spinWheelToIndex timeout; strong ease-out for a natural stop. */
-  transition: transform 4.2s cubic-bezier(0.12, 0.66, 0.08, 1);
+  /* 5.6s to match spinWheelToIndex timeout; strong ease-out for a natural stop. */
+  transition: transform 5.6s cubic-bezier(0.12, 0.66, 0.08, 1);
 }
 
 .wheel-disc::before {
@@ -9518,6 +9518,172 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   text-align: center;
   transform-origin: center;
   white-space: nowrap;
+}
+
+/* ===== Chinese-New-Year themed wheel ===== */
+@font-face {
+  font-family: "SP KanEng";
+  src: url("fonts/SP_KanEng.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Torsilp MangThoe";
+  src: url("fonts/TorsilpThamnganMangThoe.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+.wheel-modal-panel .wheel-shell-card.wheel-shell-cny {
+  position: relative;
+  overflow: hidden;
+  color: #fff3cf;
+  border: 2px solid rgba(247, 208, 120, 0.5);
+  background:
+    radial-gradient(circle at 50% 6%, rgba(255, 214, 120, 0.2), transparent 46%),
+    linear-gradient(180deg, #a8161a 0%, #7d0f13 60%, #620b0e 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.cny-lantern {
+  position: absolute;
+  top: 10px;
+  font-size: 28px;
+  z-index: 2;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4));
+  animation: cnyLanternSway 3.4s ease-in-out infinite;
+}
+.cny-lantern.l1 { left: 12px; }
+.cny-lantern.l2 { right: 12px; animation-delay: -1.7s; }
+@keyframes cnyLanternSway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+.cny-banner {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  margin: 2px auto 6px;
+  max-width: 300px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #e63a2f, #c31f1f);
+  border: 1px solid rgba(255, 224, 150, 0.7);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.cny-banner small {
+  display: block;
+  color: #ffd76a;
+  font-weight: 800;
+  letter-spacing: 2px;
+  font-size: 10px;
+}
+.cny-banner strong {
+  display: block;
+  color: #fff3cf;
+  font-family: "Torsilp MangThoe", "Noto Sans Thai", sans-serif;
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 0 rgba(120, 10, 10, 0.6);
+}
+
+.wheel-stage-cny {
+  --wheel-bulb-radius: -158px;
+  position: relative;
+  z-index: 2;
+}
+
+.wheel-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(336px, 85vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #ffe9a8, #e0ab3e 60%, #b97d1e 100%);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.45),
+    inset 0 2px 6px rgba(255, 255, 255, 0.5),
+    inset 0 -6px 16px rgba(120, 70, 10, 0.5);
+  z-index: 1;
+}
+
+.wheel-bulb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffdf0, #ffd45e 55%, #d98b16);
+  box-shadow: 0 0 8px 2px rgba(255, 214, 110, 0.85), inset 0 -1px 2px rgba(150, 90, 10, 0.5);
+  animation: bulbBlink 1.4s ease-in-out infinite;
+}
+@keyframes bulbBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.wheel-stage-cny .wheel-pointer {
+  z-index: 6;
+  border-left: 17px solid transparent;
+  border-right: 17px solid transparent;
+  border-top: 30px solid #ffcf4a;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.5));
+}
+
+.wheel-stage-cny .wheel-disc {
+  z-index: 3;
+  width: min(280px, 71vw);
+  border: 5px solid #7d0f13;
+  box-shadow: inset 0 0 0 3px rgba(255, 224, 150, 0.6);
+}
+.wheel-stage-cny .wheel-disc::before {
+  inset: 0;
+  border: none;
+  box-shadow: inset 0 0 30px rgba(120, 10, 10, 0.35);
+}
+
+.wheel-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.35), transparent 40%),
+    linear-gradient(160deg, #e63a2f, #b3161a);
+  border: 4px solid #ffdf8a;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+  color: #fff3cf;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.wheel-hub b { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 21px; }
+.wheel-hub small { font-family: "SP KanEng", "Noto Sans Thai", sans-serif; font-size: 11px; color: #ffd76a; letter-spacing: 1px; }
+
+.wheel-stage-cny .wheel-seg-label > span {
+  font-family: "SP KanEng", "Noto Sans Thai", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  text-shadow: none;
+}
+
+.wheel-shell-cny .wheel-cost-note {
+  color: rgba(255, 243, 207, 0.82);
 }
 
 .wheel-info-grid {
