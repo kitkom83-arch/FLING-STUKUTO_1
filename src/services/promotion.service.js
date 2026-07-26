@@ -1,6 +1,6 @@
 const prisma = require("../config/prisma");
 const { toDecimal } = require("../utils/money");
-const { createWalletMovement } = require("./wallet.service");
+const { createWalletMovement, activatePromotionWallet } = require("./wallet.service");
 
 function duplicateClaimError() {
   const error = new Error("Promotion already claimed");
@@ -15,6 +15,17 @@ function isPromotionClaimUniqueError(error) {
     return target.includes("userId") && target.includes("promotionId");
   }
   return String(target || "").includes("promotion_claims_userId_promotionId_key");
+}
+
+// Resolve the withdraw ceiling (in baht) for a promotion given its credit base
+// (deposit + bonus). Priority: flat maxWithdraw > creditBase × multiplier >
+// null (ไม่อั้น / unlimited).
+function resolveWithdrawCap(promotion, creditBase) {
+  const flat = promotion.maxWithdraw ? toDecimal(promotion.maxWithdraw) : toDecimal("0.00");
+  if (flat.gt(0)) return flat.toDecimalPlaces(2);
+  const mult = promotion.maxWithdrawMultiplier ? toDecimal(promotion.maxWithdrawMultiplier) : toDecimal("0.00");
+  if (mult.gt(0)) return toDecimal(creditBase).mul(mult).toDecimalPlaces(2);
+  return null;
 }
 
 function calculateBonus(promotion) {
@@ -53,7 +64,9 @@ async function listAdminPromotionConfigs(siteId) {
       bonusType: true,
       bonusValue: true,
       turnoverMultiplier: true,
+      turnoverMethod: true,
       maxWithdraw: true,
+      maxWithdrawMultiplier: true,
       status: true,
       startAt: true,
       endAt: true,
@@ -100,6 +113,7 @@ async function claimPromotion(userId, siteId, promotionId) {
           siteId,
           type: "promotion_bonus",
           amount: bonusAmount,
+          walletKind: "bonus",
           referenceType: "promotion_claim",
           referenceId: claim.id,
           createdByType: "system",
@@ -108,8 +122,23 @@ async function claimPromotion(userId, siteId, promotionId) {
         });
       }
 
+      // Two-wallet split: lock the deposit portion into the bonus wallet and
+      // freeze the remaining cash so the player can only wager the bonus.
+      const depositPortion = promotion.minDeposit ? toDecimal(promotion.minDeposit) : toDecimal("0.00");
+      await activatePromotionWallet({
+        tx,
+        userId,
+        siteId,
+        depositPortion,
+        referenceType: "promotion_claim",
+        referenceId: claim.id,
+        note: `Promotion lock: ${promotion.title}`,
+      });
+
       const base = promotion.minDeposit ? toDecimal(promotion.minDeposit) : bonusAmount;
-      const requiredAmount = base.plus(bonusAmount).mul(toDecimal(promotion.turnoverMultiplier || "0.00"));
+      const creditBase = base.plus(bonusAmount);
+      const requiredAmount = creditBase.mul(toDecimal(promotion.turnoverMultiplier || "0.00"));
+      const maxWithdrawCap = resolveWithdrawCap(promotion, creditBase);
       const turnover = await tx.turnoverRequirement.create({
         data: {
           userId,
@@ -118,6 +147,8 @@ async function claimPromotion(userId, siteId, promotionId) {
           promotionClaimId: claim.id,
           requiredAmount,
           currentAmount: toDecimal("0.00"),
+          creditBase,
+          maxWithdrawCap,
           status: requiredAmount.gt(0) ? "active" : "completed",
         },
       });
@@ -140,7 +171,8 @@ async function claimPromotion(userId, siteId, promotionId) {
 
 const PROMOTION_SELECT = {
   id: true, title: true, type: true, minDeposit: true, maxDeposit: true,
-  bonusType: true, bonusValue: true, turnoverMultiplier: true, maxWithdraw: true,
+  bonusType: true, bonusValue: true, turnoverMultiplier: true, turnoverMethod: true,
+  maxWithdraw: true, maxWithdrawMultiplier: true,
   status: true, startAt: true, endAt: true, metadata: true, createdAt: true, updatedAt: true,
 };
 
@@ -167,6 +199,16 @@ function nullableDecimal(value) {
   return toDecimal(value);
 }
 
+// Turnover base: "credit" (เทิร์นเครดิต = wager total = credit×N) or
+// "overturn" (เทิร์นโอเวอร์). Any other/empty value falls back to null (use default).
+function normalizeTurnoverMethod(value) {
+  const raw = String(value == null ? "" : value).trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === "credit" || raw === "เทิร์นเครดิต" || raw === "turn_credit") return "credit";
+  if (raw === "overturn" || raw === "เทิร์นโอเวอร์" || raw === "turn_over" || raw === "turnover") return "overturn";
+  return null;
+}
+
 function nullableDate(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -184,7 +226,9 @@ function buildPromotionData(input) {
   if (input.maxDeposit !== undefined) data.maxDeposit = nullableDecimal(input.maxDeposit);
   if (input.bonusValue !== undefined) data.bonusValue = nullableDecimal(input.bonusValue);
   if (input.turnoverMultiplier !== undefined) data.turnoverMultiplier = toDecimal(input.turnoverMultiplier || "0.00");
+  if (input.turnoverMethod !== undefined) data.turnoverMethod = normalizeTurnoverMethod(input.turnoverMethod);
   if (input.maxWithdraw !== undefined) data.maxWithdraw = nullableDecimal(input.maxWithdraw);
+  if (input.maxWithdrawMultiplier !== undefined) data.maxWithdrawMultiplier = nullableDecimal(input.maxWithdrawMultiplier);
   if (input.startAt !== undefined) data.startAt = nullableDate(input.startAt);
   if (input.endAt !== undefined) data.endAt = nullableDate(input.endAt);
   if (input.metadata !== undefined) data.metadata = buildPromotionMetadata(input.metadata);
@@ -324,6 +368,7 @@ async function applyDepositPromotion(tx, deposit) {
       siteId: deposit.siteId,
       type: "promotion_bonus",
       amount: bonusAmount,
+      walletKind: "bonus",
       referenceType: "deposit_promotion",
       referenceId: deposit.id,
       createdByType: "system",
@@ -332,9 +377,23 @@ async function applyDepositPromotion(tx, deposit) {
     });
   }
 
+  // Two-wallet split: lock the just-deposited amount into the bonus wallet and
+  // freeze any remaining cash so wagering can only happen from the bonus wallet.
+  await activatePromotionWallet({
+    tx,
+    userId: deposit.userId,
+    siteId: deposit.siteId,
+    depositPortion: depositAmount,
+    referenceType: "deposit_promotion",
+    referenceId: deposit.id,
+    note: `Promotion lock: ${promotion.title} (${deposit.transactionId})`,
+  });
+
   // Turnover requirement = (real deposit + bonus) × multiplier.
   const multiplier = toDecimal(promotion.turnoverMultiplier || "0.00");
-  const requiredAmount = depositAmount.plus(bonusAmount).mul(multiplier).toDecimalPlaces(2);
+  const creditBase = depositAmount.plus(bonusAmount);
+  const requiredAmount = creditBase.mul(multiplier).toDecimalPlaces(2);
+  const maxWithdrawCap = resolveWithdrawCap(promotion, creditBase);
 
   await tx.turnoverRequirement.create({
     data: {
@@ -344,6 +403,8 @@ async function applyDepositPromotion(tx, deposit) {
       promotionClaimId: claim ? claim.id : null,
       requiredAmount,
       currentAmount: toDecimal("0.00"),
+      creditBase,
+      maxWithdrawCap,
       status: requiredAmount.gt(0) ? "active" : "completed",
       note: `deposit:${deposit.id}`,
     },

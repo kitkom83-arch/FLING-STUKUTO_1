@@ -10,12 +10,18 @@
  *
  * Flow when a member launches a game:
  *   1. Ensure an OroPlay player exists (userCode = deterministic per member).
- *   2. Move the member's whole wallet balance -> OroPlay (debit our wallet,
+ *   2. Move the member's playable wallet balance -> OroPlay (debit our wallet,
  *      OroPlay deposit). Recorded in wallet_ledger as game_debit.
  *   3. Return the real launch URL for the game.
  *
  * When the member returns to the lobby (settle):
  *   4. withdraw-all from OroPlay -> credit our wallet back (game_credit).
+ *
+ * TWO-WALLET (bonus abuse guard): while a promotion is active the game is
+ * funded from — and settled back into — the BONUS wallet only; the member's
+ * free CASH stays FROZEN and never enters play. Without a promo, play uses the
+ * free CASH wallet. If the bonus wallet empties (< 1 baht) before turnover is
+ * met, the promo is lost (forfeit bonus + release frozen cash) per Rule 8.
  *
  * SAFETY: only runs when OROPLAY_ENABLED=1 + OROPLAY_MODE=transfer +
  * OROPLAY_GAME_LAUNCH_ENABLED=1. Guarded so a mis-set env keeps it off.
@@ -26,6 +32,33 @@ const walletService = require("./wallet.service");
 const turnoverService = require("./turnover.service");
 const { toDecimal } = require("../utils/money");
 const { createOroplayTransferClient } = require("../game-provider-oroplay/oroplayProductionTransferClient");
+
+// Two-wallet routing for the REAL OroPlay transfer flow.
+// While a promotion is in effect, the game is funded from — and settled back
+// into — the BONUS wallet, and any free cash stays FROZEN (never enters the
+// game). Otherwise the free CASH wallet funds play as normal.
+async function resolvePlayWalletKind(userId, siteId, tx = prisma) {
+  const inPromo = await turnoverService.hasActivePromotion(userId, siteId, tx);
+  return inPromo ? "bonus" : "cash";
+}
+
+// Rule 8: when the bonus wallet drops below 1 baht while turnover is still
+// unmet, the promotion is lost — forfeit the dust, clear the turnover, and
+// release the frozen cash so the member returns to a free (bonus-free) state.
+async function settleBustIfBonusEmpty(user, siteId) {
+  return prisma.$transaction(async (tx) => {
+    const unmet = await turnoverService.hasUnmetTurnover(user.id, siteId, tx);
+    if (!unmet) return { busted: false };
+    const wallet = await walletService.ensureWallet(user.id, tx, siteId);
+    if (toDecimal(wallet.bonusBalance).gte(1)) return { busted: false };
+
+    const ref = { referenceType: "promotion_bust", referenceId: `${user.id}:${Date.now()}` };
+    await walletService.forfeitBonus({ tx, userId: user.id, siteId, ...ref, note: "Bonus emptied before turnover met" });
+    await walletService.unfreezeAllCash({ tx, userId: user.id, siteId, ...ref, note: "Release frozen cash after promo lost" });
+    const cleared = await turnoverService.clearPromotion(user.id, siteId, tx, "failed");
+    return { busted: true, cleared };
+  });
+}
 
 function liveLaunchEnabled(env = process.env) {
   return (
@@ -129,8 +162,13 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
 
   // Determine how much wallet credit to move into the game (now includes any
   // credit we just reclaimed from the previous game).
+  // TWO-WALLET: during a promotion, fund play from the BONUS wallet only —
+  // the free CASH is frozen and must NOT enter the game. Without a promo, play
+  // from the free CASH wallet.
   const wallet = await walletService.getWalletSummary(user.id, siteId);
-  const walletBalance = toDecimal(wallet.balance);
+  const walletKind = await resolvePlayWalletKind(user.id, siteId);
+  const walletBalance =
+    walletKind === "bonus" ? toDecimal(wallet.bonusBalance) : toDecimal(wallet.cashBalance);
 
   let transferred = "0.00";
   if (walletBalance.gt(0)) {
@@ -144,6 +182,7 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
         siteId,
         type: "game_debit_mock", // reuse existing debit ledger type
         amount,
+        walletKind,
         referenceType: "oroplay_game_transfer_in",
         referenceId: playerCode,
         createdByType: "member",
@@ -173,6 +212,7 @@ async function launchLiveGame({ user, siteId, siteCode, vendorCode, gameCode, ga
           siteId,
           type: "game_credit_mock",
           amount,
+          walletKind,
           referenceType: "oroplay_game_transfer_in_refund",
           referenceId: playerCode,
           createdByType: "member",
@@ -318,6 +358,11 @@ async function settleLiveGame({ user, siteId, siteCode }) {
 
   const returnedAmount = leftOroplay.toFixed(2);
 
+  // TWO-WALLET: credit the returned play credit back into the SAME wallet it
+  // came from. During a promotion that is the bonus wallet (winnings stay
+  // locked as bonus until the member withdraws); otherwise the free cash wallet.
+  const walletKind = await resolvePlayWalletKind(user.id, siteId);
+
   // Credit the amount that actually left OroPlay back into our wallet.
   await prisma.$transaction(async (tx) => {
     await walletService.createWalletMovement({
@@ -326,6 +371,7 @@ async function settleLiveGame({ user, siteId, siteCode }) {
       siteId,
       type: "game_credit_mock",
       amount: returnedAmount,
+      walletKind,
       referenceType: "oroplay_game_transfer_out",
       referenceId: playerCode,
       createdByType: "member",
@@ -335,7 +381,15 @@ async function settleLiveGame({ user, siteId, siteCode }) {
     });
   });
 
-  return { returned: returnedAmount, turnover };
+  // Rule 8: if the play session emptied the bonus wallet (< 1 baht) while
+  // turnover is still unmet, the promo is lost — forfeit + release frozen cash.
+  let promotion = null;
+  if (walletKind === "bonus") {
+    const bust = await settleBustIfBonusEmpty(user, siteId).catch(() => ({ busted: false }));
+    if (bust.busted) promotion = "bust";
+  }
+
+  return { returned: returnedAmount, turnover, promotion };
 }
 
 /**

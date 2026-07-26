@@ -11598,7 +11598,50 @@ function requireAdminLogin(){
   }
   async function refresh(){ await load(); render(); }
 
-  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", maxWithdraw:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"" }; }
+  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", turnoverMethod:"credit", maxWithdraw:"", maxWithdrawMultiplier:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"", calcDeposit:"" }; }
+
+  // Promotion Calculator — pure preview mirroring the REAL backend
+  // (promotion.service.js calculateDepositBonus + resolveWithdrawCap):
+  //   bonus       = fixed ? bonusValue : deposit × bonusValue / 100
+  //   creditBase  = deposit + bonus
+  //   turnover    = creditBase × turnoverMultiplier
+  //   withdrawCap = maxWithdraw>0 ? maxWithdraw : (maxWithdrawMultiplier>0 ? creditBase×mult : ไม่อั้น)
+  function calcNum(v){ var n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; }
+  function computePromoPreview(f){
+    var deposit = calcNum(f.calcDeposit) || calcNum(f.minDeposit) || 100;
+    var bonusValue = calcNum(f.bonusValue);
+    var rawBonus = f.bonusType === "fixed" ? bonusValue : deposit * bonusValue / 100;
+    var maxBonus = calcNum(f.maxBonus);
+    var bonus = Math.round(rawBonus * 100) / 100;
+    var creditBase = Math.round((deposit + bonus) * 100) / 100;
+    var mult = calcNum(f.turnoverMultiplier);
+    var turnover = Math.round(creditBase * mult * 100) / 100;
+    var flatCap = calcNum(f.maxWithdraw);
+    var capMult = calcNum(f.maxWithdrawMultiplier);
+    var cap = flatCap > 0 ? flatCap : (capMult > 0 ? Math.round(creditBase * capMult * 100) / 100 : null);
+    var bonusCapped = maxBonus > 0 && rawBonus > maxBonus;
+    return { deposit:deposit, bonus:bonus, creditBase:creditBase, turnover:turnover, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
+  }
+  function money(n){ return "฿" + Number(n).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+  function calcOutputHtml(){
+    var f = state.editing; if (!f) return "";
+    var p = computePromoPreview(f);
+    var methodLabel = f.turnoverMethod === "overturn" ? "เทิร์นโอเวอร์" : "เทิร์นเครดิต";
+    var cell = function(label, value, color){ return '<div style="background:#12161d;border-radius:8px;padding:8px 10px"><div style="font-size:11px;color:#8a94a6">' + esc(label) + '</div><strong style="font-size:15px;color:' + (color||"#fff") + '">' + value + '</strong></div>'; };
+    var capText = p.cap == null ? "ไม่อั้น" : money(p.cap);
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">'
+      + cell("เงินฝากตัวอย่าง", money(p.deposit), "#5cc8ff")
+      + cell("โบนัสที่ได้", money(p.bonus), "#7CFC9E")
+      + cell("เครดิตรวม (ฐาน)", money(p.creditBase), "#fff")
+      + cell("ยอดต้องทำเทิร์น (" + esc(methodLabel) + " ×" + p.mult + ")", money(p.turnover), "#ffd166")
+      + cell("เพดานถอน", capText, p.cap==null?"#8a94a6":"#ff9e7a")
+      + '</div>'
+      + (p.bonusCapped ? '<div style="margin-top:6px;font-size:11px;color:#ffb454">⚠️ โบนัสดิบ ' + money(Math.round((f.bonusType==="fixed"?calcNum(f.bonusValue):p.deposit*calcNum(f.bonusValue)/100)*100)/100) + ' เกินเพดาน maxBonus ' + money(p.maxBonus) + ' — หมายเหตุ: backend ปัจจุบันยังไม่บังคับเพดานนี้</div>' : '');
+  }
+  function renderCalc(){
+    var out = document.getElementById("promo-calc-output");
+    if (out) out.innerHTML = calcOutputHtml();
+  }
 
   function toDatetimeLocal(v){ if(!v) return ""; try{ var d=new Date(v); if(isNaN(d.getTime()))return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }catch(_e){ return ""; } }
 
@@ -11613,7 +11656,9 @@ function requireAdminLogin(){
       minDeposit: f.minDeposit === "" ? null : f.minDeposit,
       maxDeposit: f.maxDeposit === "" ? null : f.maxDeposit,
       turnoverMultiplier: f.turnoverMultiplier === "" ? null : f.turnoverMultiplier,
+      turnoverMethod: f.turnoverMethod || "credit",
       maxWithdraw: f.maxWithdraw === "" ? null : f.maxWithdraw,
+      maxWithdrawMultiplier: f.maxWithdrawMultiplier === "" ? null : f.maxWithdrawMultiplier,
       status: f.status,
       startAt: f.startAt ? new Date(f.startAt).toISOString() : null,
       endAt: f.endAt ? new Date(f.endAt).toISOString() : null,
@@ -11723,7 +11768,8 @@ function requireAdminLogin(){
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อโปรโมชั่น","title") + sel("ประเภทโบนัส","bonusType",[["percent","เปอร์เซ็นต์ (%)"],["fixed","จำนวนคงที่ (บาท)"]]) + inp("มูลค่าโบนัส","bonusValue","number")
       + inp("โบนัสสูงสุด (เพดาน)","maxBonus","number") + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number")
-      + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number") + inp("ถอนสูงสุด","maxWithdraw","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]])
+      + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number") + sel("วิธีคิดเทิร์น","turnoverMethod",[["credit","เทิร์นเครดิต"],["overturn","เทิร์นโอเวอร์"]]) + inp("ถอนสูงสุด (บาท)","maxWithdraw","number")
+      + inp("อั้นถอน (เท่าของเครดิต)","maxWithdrawMultiplier","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]]) + '<div></div>'
       + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
       + '<div></div>'
       + txtarea("รายละเอียด / เงื่อนไข","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
@@ -11736,6 +11782,15 @@ function requireAdminLogin(){
       + (f.image ? '<img src="' + esc(f.image) + '" alt="promo" style="width:80px;height:45px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
       + '<input data-promo-field="image" type="text" value="' + esc(f.image||"") + '" placeholder="URL หรือกดอัปโหลด" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
       + '<button data-promo-upload style="padding:6px 12px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
+      + '</div>'
+      + '<div style="margin-top:12px;border:1px dashed rgba(124,252,158,.35);border-radius:10px;padding:12px;background:rgba(124,252,158,.05)">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap">'
+      + '<strong style="font-size:13px;color:#7CFC9E">🧮 ตัวคำนวณโปร (พรีวิว)</strong>'
+      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#aab">ทดลองยอดฝาก '
+      + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '</div>'
+      + '<div id="promo-calc-output">' + calcOutputHtml() + '</div>'
+      + '<div style="margin-top:6px;font-size:11px;color:#6b7280">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = เครดิตรวม × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
       + '</div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-promo-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
@@ -11795,13 +11850,13 @@ function requireAdminLogin(){
 
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-promo-field]");
-    if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; }
+    if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; renderCalc(); }
   });
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-promo-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
     var ed = t.closest && t.closest("[data-promo-edit]");
-    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands) }; render(); } return; }
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), turnoverMethod:r.turnoverMethod||"credit", maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), maxWithdrawMultiplier:r.maxWithdrawMultiplier==null?"":String(r.maxWithdrawMultiplier), calcDeposit:"", status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands) }; render(); } return; }
     if (t.closest && t.closest("[data-promo-save]")){ save(); return; }
     if (t.closest && t.closest("[data-promo-upload]")){ pickPromoImage(); return; }
     if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }
