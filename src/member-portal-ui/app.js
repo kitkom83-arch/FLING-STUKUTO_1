@@ -502,7 +502,7 @@ const state = {
     const def = { pc: { dx: 0, dy: 0 }, mobile: { dx: 0, dy: 0 } };
     const ok = (o) => o && typeof o.dx === "number" && typeof o.dy === "number";
     try {
-      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune4") || "null");
+      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune3") || "null");
       if (saved && ok(saved.pc) && ok(saved.mobile)) return saved;
     } catch (e) {}
     return def;
@@ -5410,7 +5410,7 @@ function handleAction(action, element) {
     else if (action === "wheel-tune-up") t.dy -= step;
     else if (action === "wheel-tune-down") t.dy += step;
     else if (action === "wheel-tune-reset") { t.dx = 0; t.dy = 0; }
-    try { window.localStorage.setItem("pg77WheelTune4", JSON.stringify(state.wheelTune)); } catch (e) {}
+    try { window.localStorage.setItem("pg77WheelTune3", JSON.stringify(state.wheelTune)); } catch (e) {}
     render();
     return;
   }
