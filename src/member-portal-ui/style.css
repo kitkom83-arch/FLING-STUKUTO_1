@@ -12830,6 +12830,7 @@ html {
 }
 
 /* ===== 3D Gacha Mystery Box (member) ===== */
+.mbox-panel { width: min(100%, 460px); }
 .mbox-panel .mbox-wrap { padding: 0; }
 .mbox-topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
