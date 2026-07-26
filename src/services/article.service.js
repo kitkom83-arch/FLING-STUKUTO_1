@@ -3,6 +3,12 @@
 const prisma = require("../config/prisma");
 
 const CATEGORIES = ["news", "promotion", "guide", "review"];
+const CTA_TYPES = ["none", "internal", "external"];
+// In-app deep-link destinations the member portal knows how to open.
+const CTA_TARGETS = [
+  "promotions", "deposit", "withdraw", "wallet", "rebates",
+  "tournaments", "revenue", "shop", "games", "contact", "home",
+];
 
 function slugify(input) {
   const base = String(input || "").trim().toLowerCase()
@@ -42,6 +48,12 @@ function publicArticle(a) {
     tags: a.tags ? a.tags.split(",").filter(Boolean) : [],
     pinned: a.pinned,
     showOnHome: a.showOnHome,
+    badge: a.badge || "",
+    ctaType: a.ctaType || "none",
+    ctaLabel: a.ctaLabel || "",
+    ctaTarget: a.ctaTarget || "",
+    ctaUrl: a.ctaUrl || "",
+    publishAt: a.publishAt || null,
     publishedAt: a.publishedAt,
     createdAt: a.createdAt,
   };
@@ -56,6 +68,9 @@ async function listPublic({ siteId, query = {} }) {
   const where = { siteId, status: "published" };
   if (query.category && CATEGORIES.includes(query.category)) where.category = query.category;
   if (query.home === "1" || query.home === true) where.showOnHome = true;
+  // Scheduled publish: hide articles whose publish time hasn't arrived yet.
+  // No cron needed — the gate is evaluated at query time.
+  where.OR = [{ publishAt: null }, { publishAt: { lte: new Date() } }];
   const rows = await prisma.article.findMany({
     where,
     orderBy: [{ pinned: "desc" }, { sortOrder: "asc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
@@ -102,6 +117,21 @@ function buildData(body, { partial = false } = {}) {
   if (body.showOnHome !== undefined) data.showOnHome = Boolean(body.showOnHome);
   if (body.sortOrder !== undefined) data.sortOrder = Math.max(0, Number(body.sortOrder) || 0);
   if (body.status !== undefined) data.status = body.status === "published" ? "published" : "draft";
+  if (body.badge !== undefined) data.badge = body.badge == null || body.badge === "" ? null : String(body.badge).slice(0, 40);
+  if (body.ctaType !== undefined) data.ctaType = CTA_TYPES.includes(body.ctaType) ? body.ctaType : "none";
+  if (body.ctaLabel !== undefined) data.ctaLabel = body.ctaLabel == null || body.ctaLabel === "" ? null : String(body.ctaLabel).slice(0, 60);
+  if (body.ctaTarget !== undefined) data.ctaTarget = CTA_TARGETS.includes(body.ctaTarget) ? body.ctaTarget : null;
+  if (body.ctaUrl !== undefined) {
+    const raw = body.ctaUrl == null ? "" : String(body.ctaUrl).trim();
+    // Only allow safe http(s) external links.
+    data.ctaUrl = /^https?:\/\//i.test(raw) ? raw.slice(0, 500) : null;
+  }
+  if (body.publishAt !== undefined) {
+    if (body.publishAt == null || body.publishAt === "") data.publishAt = null;
+    else { const d = new Date(body.publishAt); data.publishAt = isNaN(d.getTime()) ? null : d; }
+  }
+  // Keep CTA fields coherent: if type=none, clear the rest so stale values don't leak.
+  if (data.ctaType === "none") { data.ctaLabel = null; data.ctaTarget = null; data.ctaUrl = null; }
   return data;
 }
 

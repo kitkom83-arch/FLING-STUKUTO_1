@@ -4948,6 +4948,31 @@ body {
   font-size: 13px;
 }
 
+.notification-richtext {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-richtext p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.notification-richtext strong { color: var(--text, #14202b); font-weight: 800; }
+.notification-richtext em { font-style: italic; }
+
+.notification-richtext a {
+  color: #0a66c2;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
 .notification-tag {
   display: inline-flex;
   align-items: center;
