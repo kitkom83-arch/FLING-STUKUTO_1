@@ -4973,6 +4973,116 @@ body {
   word-break: break-all;
 }
 
+/* Entry/login promo popup */
+.promo-popup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 10, 18, 0.72);
+  backdrop-filter: blur(3px);
+  z-index: 1400;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.promo-popup-overlay.show { opacity: 1; pointer-events: auto; }
+.promo-popup-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 1401;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: none;
+}
+.promo-popup-card {
+  position: relative;
+  width: min(380px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1c2432 0%, #141a25 100%);
+  border: 1px solid rgba(244, 200, 93, 0.35);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  animation: promoPopupIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes promoPopupIn {
+  from { transform: translateY(16px) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.promo-popup-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+}
+.promo-popup-hero {
+  height: 150px;
+  background-size: cover;
+  background-position: center;
+  border-radius: 18px 18px 0 0;
+}
+.promo-popup-hero-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46px;
+  background: radial-gradient(circle at 50% 40%, rgba(244, 200, 93, 0.22), transparent 70%);
+}
+.promo-popup-body { padding: 16px 18px 18px; }
+.promo-popup-meta { margin-bottom: 8px; }
+.promo-popup-body h3 {
+  margin: 4px 0 6px;
+  font-size: 18px;
+  color: #f4c85d;
+  line-height: 1.35;
+}
+.promo-popup-body > p {
+  margin: 0 0 14px;
+  color: #c7cfdb;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.promo-popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.promo-popup-actions .primary-btn { width: 100%; }
+.promo-popup-more {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e7ecf3;
+  font-weight: 700;
+  cursor: pointer;
+}
+.promo-popup-suppress {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 6px;
+  border: none;
+  background: none;
+  color: #8a93a3;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .notification-tag {
   display: inline-flex;
   align-items: center;
