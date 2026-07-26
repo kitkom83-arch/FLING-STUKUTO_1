@@ -4355,7 +4355,7 @@ function rankStyleFor(index, total) {
   return RANK_STYLES[Math.min(RANK_STYLES.length - 1, Math.max(0, si))];
 }
 function rankMascotImg(style) {
-  return `<img src="${RANK_MASCOT_SRC}" alt="rank" style="filter:${style.f}">`;
+  return `<img src="${RANK_MASCOT_SRC}" alt="rank" loading="lazy" decoding="async" style="filter:${style.f}">`;
 }
 function rkgShort(n) {
   const v = Number(n) || 0;
