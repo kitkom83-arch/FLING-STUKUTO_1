@@ -6153,6 +6153,22 @@ async function initApp() {
   if (!state.loggedIn) {
     try { await handleLineCallback(); } catch (_e) { /* ignore */ }
   }
+  // One-tap LINE login deep link (?login=line or ?line=1). Distribute this URL
+  // via the LINE Official Account (rich menu / broadcast) so a member who taps
+  // it from inside the LINE app is logged in instantly — LINE already holds
+  // their session, so there is no email/password prompt. We auto-start the LINE
+  // login unless this same load is already a LINE OAuth callback.
+  if (!state.loggedIn) {
+    try {
+      const q = new URLSearchParams(location.search || "");
+      const wantLine = q.get("login") === "line" || q.get("line") === "1";
+      const isCallback = Boolean(q.get("code") && q.get("state"));
+      if (wantLine && !isCallback) {
+        await startLineLogin();
+        if (state.loading.lineLogin) return; // redirect to LINE in progress
+      }
+    } catch (_e) { /* fall through to normal init */ }
+  }
   // Restore an in-progress Telegram OTP session (member came back from the
   // Telegram app and our tab reloaded). Only if not already logged in.
   if (!state.loggedIn) {
