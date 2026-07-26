@@ -1772,7 +1772,8 @@ button:disabled {
 
 /* Hide the floating bottom nav while a modal is open so it can't cover the
    modal's action buttons (e.g. the Telegram OTP confirm button). */
-body:has(.modal-wrap) .home-v2-bottom-nav {
+body:has(.modal-wrap) .home-v2-bottom-nav,
+body:has(.drawer.open) .home-v2-bottom-nav {
   display: none !important;
 }
 
@@ -2811,7 +2812,7 @@ body:has(.modal-wrap) .home-v2-bottom-nav {
 .drawer-panel {
   height: 100%;
   overflow-y: auto;
-  padding: 18px;
+  padding: 18px 18px calc(28px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, #0f1418 0%, #18242f 34%, #11161b 100%);
   color: #f6eedc;
 }
@@ -7879,7 +7880,131 @@ body.home-v2-active .qr-mock-box {
 
   .home-v2-member-strip {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
     margin-top: 6px;
+  }
+
+  .home-v2-wallet-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .home-v2-wallet-caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    color: #b9e95d;
+    font-size: 15px;
+    line-height: 1;
+    background: rgba(167, 217, 59, 0.12);
+    border: 1px solid rgba(167, 217, 59, 0.32);
+    transition: transform 0.24s ease;
+  }
+
+  .home-v2-member-strip.open .home-v2-wallet-caret {
+    transform: rotate(180deg);
+  }
+
+  .home-v2-wallet-drop {
+    display: grid;
+    grid-template-rows: 0fr;
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    overflow: hidden;
+    opacity: 0;
+    transition: grid-template-rows 0.28s ease, opacity 0.24s ease, margin-top 0.24s ease;
+  }
+
+  .home-v2-member-strip.open .home-v2-wallet-drop {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    margin-top: 8px;
+  }
+
+  .home-v2-wallet-drop-inner {
+    min-height: 0;
+    overflow: hidden;
+    padding: 12px;
+    border-radius: 14px;
+    background: linear-gradient(150deg, rgba(20, 28, 24, 0.96), rgba(11, 16, 13, 0.96));
+    border: 1px solid rgba(167, 217, 59, 0.2);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4);
+  }
+
+  .home-v2-wallet-drop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f3ecd7;
+  }
+
+  .home-v2-wallet-drop-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .home-v2-wallet-drop-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .home-v2-wallet-drop-grid > div span {
+    font-size: 10.5px;
+    color: rgba(246, 238, 220, 0.66);
+  }
+
+  .home-v2-wallet-drop-grid > div strong {
+    font-size: 13.5px;
+    color: #f6eedc;
+  }
+
+  .home-v2-wallet-drop-grid .wallet-cell-cash strong { color: #7ee08a; }
+  .home-v2-wallet-drop-grid .wallet-cell-bonus strong { color: #f2c94c; }
+  .home-v2-wallet-drop-grid .wallet-cell-frozen strong { color: #f2777a; }
+
+  .home-v2-wallet-drop-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .home-v2-wallet-drop-actions button {
+    min-height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(167, 217, 59, 0.3);
+    background: rgba(167, 217, 59, 0.12);
+    color: #eaf7cf;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .home-v2-wallet-drop-actions button:first-child {
+    background: linear-gradient(135deg, #a7d93b, #7bbb1f);
+    color: #10240a;
+    border-color: transparent;
   }
 
   .home-v2-member-strip .home-v2-pill {

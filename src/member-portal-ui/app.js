@@ -438,6 +438,7 @@ const state = {
   lobbyLimit: 60,
   activeBanner: 0,
   quickMenuOpen: false,
+  walletPanelOpen: false,
   newsOpen: false,
   suppressNews: false,
   notificationFilter: "all",
@@ -2112,7 +2113,7 @@ function homeV2SearchHtml(extraClass = "") {
 }
 function homeV2HeaderHtml() {
   if (state.loggedIn) {
-    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}</div></header>`;
+    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip${state.walletPanelOpen ? " open" : ""}"><button class="home-v2-wallet-trigger" data-action="toggle-wallet-panel" aria-expanded="${state.walletPanelOpen ? "true" : "false"}">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<span class="home-v2-wallet-caret" aria-hidden="true">⌄</span></button><div class="home-v2-wallet-drop">${homeV2WalletDropHtml()}</div></div></header>`;
   }
   return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
@@ -2202,6 +2203,11 @@ function walletBreakdownCells() {
 }
 function homeV2WalletHtml() {
   return `<section class="home-v2-wallet"><div class="home-v2-wallet-head"><span>Wallet</span><strong>${money(mock.user.balance)}</strong><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-grid">${walletBreakdownCells()}</div><div class="home-v2-wallet-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></section>`;
+}
+// Compact wallet dropdown shown under the mobile header (member-strip).
+// Same content as the wallet card but slides open from the top pills.
+function homeV2WalletDropHtml() {
+  return `<div class="home-v2-wallet-drop-inner"><div class="home-v2-wallet-drop-head"><span>กระเป๋าเงิน</span><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-drop-grid">${walletBreakdownCells()}</div><div class="home-v2-wallet-drop-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></div>`;
 }
 function homeV2QuickActionsHtml() {
   const actions = [
@@ -2637,7 +2643,7 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2WalletHtml()}${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
@@ -2702,7 +2708,7 @@ function drawerHtml() {
   if (!state.loggedIn) {
     return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MENU</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card guest-drawer-card">${brandLogoHtml("modal-logo")}<div class="menu-title">ยังไม่ได้เข้าสู่ระบบ</div><div class="menu-desc">กดเข้าสู่ระบบหรือสมัครสมาชิกเพื่อดูเมนูสมาชิกเต็มรูปแบบ</div></div><div class="side-section"><div class="side-list"><button class="side-link" data-action="open-login"><span class="side-link-icon">🔐</span><span class="side-link-text">เข้าสู่ระบบ</span></button><button class="side-link" data-action="open-register"><span class="side-link-icon">📝</span><span class="side-link-text">สมัครสมาชิก</span></button><button class="side-link" data-action="service-toast"><span class="side-link-icon">🛟</span><span class="side-link-text">ติดต่อบริการ 24 ชั่วโมง</span></button></div></div></div></aside>`;
   }
-  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div><div class="drawer-stats"><div class="drawer-stat"><span>ระดับ</span><strong>${text(mock.user.level)}</strong></div><div class="drawer-stat"><span>เครดิต</span><strong>${money(mock.user.creditDisplay)}</strong></div><div class="drawer-stat"><span>ยอดเงิน</span><strong>${money(mock.user.balance)}</strong></div><div class="drawer-stat"><span>เพชร/แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
+  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
 }
 
 function authTabsHtml() { return `<div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.auth === "login" ? "active" : ""}" data-action="auth-login">เข้าสู่ระบบ</button><button class="auth-toggle ${state.modalTabs.auth === "register" ? "active" : ""}" data-action="auth-register">สมัครสมาชิก</button></div>`; }
@@ -4925,6 +4931,7 @@ function handleAction(action, element) {
   const actions = {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
     "toggle-quick-menu": () => { state.quickMenuOpen = !state.quickMenuOpen; render(); },
+    "toggle-wallet-panel": () => { state.walletPanelOpen = !state.walletPanelOpen; render(); },
     "close-drawer": closeDrawer,
     "close-modal": closeModal,
     "open-login": () => openAuth("login"),
