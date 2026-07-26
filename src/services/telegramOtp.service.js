@@ -36,11 +36,19 @@ async function botUsername(siteId) {
   return (cfg.publicConfig && cfg.publicConfig.botUsername) || null;
 }
 
-// Public site base URL for building a tap-to-return login link.
+// Canonical production site URL. Auto-login / recovery links MUST point here.
+const CANONICAL_SITE_URL = "https://maha1.duckdns.org";
+
+// Public site base URL for building a tap-to-return login link. We force the
+// canonical production domain and ignore any stale staging host (bn9.one /
+// onrender.com) that may still be baked into the VPS env, so the Telegram
+// "auto-login" button always opens the correct site.
 function siteBaseUrl() {
-  return String(process.env.OROPLAY_LOBBY_URL || process.env.PUBLIC_API_BASE_URL || "")
+  let base = String(process.env.OROPLAY_LOBBY_URL || process.env.PUBLIC_API_BASE_URL || "")
     .replace(/\/member\/?$/, "")
     .replace(/\/$/, "");
+  if (!base || /bn9\.one|onrender\.com/i.test(base)) base = CANONICAL_SITE_URL;
+  return base;
 }
 
 // 1) Create a start session and return the deep-link URL for the member to open.
