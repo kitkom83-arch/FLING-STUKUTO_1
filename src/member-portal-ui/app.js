@@ -413,6 +413,13 @@ const state = {
   shopItems: null,
   mysteryBoxes: null,
   boxOpenResult: "",
+  selectedBoxId: "",
+  selectedBoxCell: 0,
+  boxRevealOn: false,
+  boxRevealPrize: "",
+  boxRevealTone: "win",
+  boxRevealBig: false,
+  boxRevealIcon: "💰",
   helpLinks: null,
   helpLinkView: null,
   featuredSections: null,
@@ -3710,16 +3717,63 @@ function realBoxesHtml() {
   const result = state.boxOpenResult ? `<div class="real-box-result">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
   return `<div class="real-box-wrap"><div class="menu-title real-box-title">🎲 กล่องสุ่มจริง (ลุ้นรางวัล)</div>${result}${rows}</div>`;
 }
+// Return the box the member is currently looking at (defaults to the first).
+function selectedMysteryBox() {
+  const boxes = Array.isArray(state.mysteryBoxes) ? state.mysteryBoxes : [];
+  if (!boxes.length) return null;
+  let box = boxes.find((b) => b.id === state.selectedBoxId);
+  if (!box) { box = boxes[0]; state.selectedBoxId = box.id; }
+  return box;
+}
+// One 3D mystery box cell in the 3x3 gacha grid. Idle boxes face away (back
+// turned); the chosen box turns to face us; opening spreads two doors like arms.
+function mboxCellHtml(i) {
+  const opening = state.boxOpening && i === state.selectedBoxCell;
+  const selected = i === state.selectedBoxCell;
+  const core = state.boxRevealIcon || "✨";
+  return `<div class="mbox-cell${selected ? " selected" : ""}${opening ? " opening" : ""}" data-action="mbox-select-cell" data-cell="${i}">`
+    + `<div class="mbox-glow"></div>`
+    + `<div class="mbox-3d">`
+    + `<div class="mbox-face side"></div>`
+    + `<div class="mbox-face top"></div>`
+    + `<div class="mbox-face back"></div>`
+    + `<div class="mbox-face base"><span class="mbox-core">${core}</span></div>`
+    + `<div class="mbox-door left"><div class="mbox-panel-f"></div></div>`
+    + `<div class="mbox-door right"><div class="mbox-panel-f"></div></div>`
+    + `<div class="mbox-ribbon-h"></div>`
+    + `<div class="mbox-ribbon-v"></div>`
+    + `<div class="mbox-knot"></div>`
+    + `</div>`
+    + `</div>`;
+}
+// 3D gacha mystery box: pick a box type, choose one of nine 3D boxes, open it to
+// reveal a real server-picked prize. Uses the site's dark navy/gold/green theme
+// and the custom SP KanEng / Torsilp MangThoe display fonts.
 function randomBoxModalHtml() {
-  // Real boxes only (mock demo boxes removed to stay coherent with backoffice).
-  const real = realBoxCards();
-  const loading = !Array.isArray(state.mysteryBoxes);
-  const cards = real.length
-    ? `<div class="random-box-grid">${real.map(randomBoxCardHtml).join("")}</div>`
-    : (loading ? '<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>' : '<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่ม</div>');
-  const points = money(mock.user.points);
-  const resultBanner = state.boxOpenResult ? `<div class="random-box-win-banner">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
-  return modalShell("กิจกรรมกล่องสุ่ม", `<div class="random-box-modal field-stack"><div class="modal-block field-stack random-box-shell-card"><div class="random-box-summary"><div><div class="menu-title">กล่องสุ่มรางวัล</div><div class="helper-text">แต้มคงเหลือ: ${points}</div></div><span class="status-pill primary">Reward Box</span></div>${resultBanner}${cards}</div></div>`, { panelClass: "modal-panel-wide random-box-modal-panel" });
+  const boxes = Array.isArray(state.mysteryBoxes) ? state.mysteryBoxes : null;
+  const wrap = (inner) => modalShell("กล่องสุ่ม", `<div class="mbox-wrap">${inner}</div>`, { panelClass: "modal-panel-wide random-box-modal-panel mbox-panel" });
+  if (!boxes) return wrap('<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>');
+  if (!boxes.length) return wrap('<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่มในขณะนี้</div>');
+  const box = selectedMysteryBox();
+  const points = Number(mock.user.points) || 0;
+  const price = Number(box.pricePoints) || 0;
+  const notEnough = points < price;
+  const busy = Boolean(state.loading.box);
+  const typePills = boxes.length > 1
+    ? `<div class="mbox-types">${boxes.map((b) => `<button class="mbox-type${b.id === box.id ? " on" : ""}" data-action="mbox-select-type" data-box="${text(b.id)}">${text(b.name)}<span>${Number(b.pricePoints) || 0} แต้ม</span></button>`).join("")}</div>`
+    : "";
+  const grid = `<div class="mbox-stage"><div class="mbox-grid">${Array.from({ length: 9 }, (_, i) => mboxCellHtml(i)).join("")}</div><div class="mbox-bigprize${state.boxRevealBig ? " show" : ""}">${state.boxRevealIcon || "💰"}</div></div>`;
+  const btnLabel = busy ? "กำลังเปิด..." : (notEnough ? `แต้มไม่พอ (ใช้ ${price} แต้ม)` : `เปิดกล่อง · ${price} แต้ม`);
+  const btn = `<button class="mbox-play" data-action="open-real-box" data-box="${text(box.id)}"${busy || notEnough ? " disabled" : ""}>${btnLabel}</button>`;
+  const overlay = state.boxRevealOn
+    ? `<div class="mbox-result on"><div class="mbox-rcard"><div class="mbox-rgift">${state.boxRevealTone === "lose" ? "🙏" : "🎉"}</div><div class="mbox-rwin">${state.boxRevealTone === "lose" ? "ครั้งหน้าเอาใหม่" : "YOU WON"}</div><div class="mbox-rprize">${text(state.boxRevealPrize)}</div><div class="mbox-rnote">${state.boxRevealTone === "lose" ? "ลองเปิดอีกครั้งเพื่อลุ้นรางวัล" : "รางวัลถูกโอนเข้ากระเป๋าแล้ว"}</div><button class="mbox-rok" data-action="mbox-close-result">${state.boxRevealTone === "lose" ? "ปิด" : "เยี่ยม! รับเลย"}</button></div></div>`
+    : "";
+  const inner = `<div class="mbox-topbar"><div class="mbox-name">${text(box.name)}</div><div class="mbox-pts">💎 ${money(points)}</div></div>`
+    + `<div class="mbox-sub">เลือกกล่องที่ชอบ แล้วกดเปิดเพื่อลุ้นรางวัล — ผลสุ่มจากเซิร์ฟเวอร์ ยุติธรรม 100%</div>`
+    + typePills + grid
+    + `<div class="mbox-foot">${btn}<div class="mbox-hint">สะสมแต้มจากการเล่นเพื่อเปิดกล่องเพิ่ม</div></div>`
+    + overlay;
+  return wrap(inner);
 }
 async function loadMysteryBoxes() {
   if (!getAuthHeaders().Authorization) return;
@@ -3728,36 +3782,60 @@ async function loadMysteryBoxes() {
     if (data) { state.mysteryBoxes = data; render(); }
   } catch (_e) { /* ignore */ }
 }
+// Pick the reveal emoji for a prize: diamond/point rewards -> 💎, a losing
+// segment (no value) -> 🙏, everything else (credit/cash) -> 💰.
+function boxPrizeIcon(prize) {
+  if (!prize) return "💰";
+  const type = String(prize.rewardType || "").toLowerCase();
+  const value = Number(prize.rewardValue) || 0;
+  if (value <= 0) return "🙏";
+  if (type === "diamond" || type === "point") return "💎";
+  return "💰";
+}
 async function openRealBox(boxId) {
   if (!requireProfile("box")) return;
   if (state.loading.box) return;
-  const box = (state.mysteryBoxes || []).find((b) => b.id === boxId) || null;
-  state.loading.box = true; state.boxOpenResult = "";
-  // Show the opening animation stage while the request is in flight.
+  state.loading.box = true;
+  state.boxOpenResult = "";
+  state.boxRevealOn = false;
+  state.boxRevealBig = false;
+  // Stay on the gacha modal and open the chosen box in place. The selected cell
+  // turns to face us and its two doors spread open like arms.
+  state.selectedBoxId = boxId;
   state.boxOpening = true;
-  state.openingBoxTitle = box ? box.name : "กล่องสุ่ม";
-  state.activeModal = "random-box-open";
+  state.activeModal = "random-box";
   render();
   const startedAt = Date.now();
   try {
     const data = await apiPost("/member/mystery-box/open", { boxId });
-    const label = data.prize.label || (data.prize.rewardType === "credit" ? `เครดิต ฿${money(data.prize.rewardValue)}` : `${money(data.prize.rewardValue)} ${data.prize.rewardType}`);
+    const prize = data.prize || {};
+    const label = prize.label || (prize.rewardType === "credit" ? `เครดิต ฿${money(prize.rewardValue)}` : `${money(prize.rewardValue)} ${prize.rewardType}`);
+    const tone = (Number(prize.rewardValue) || 0) <= 0 ? "lose" : "win";
+    const icon = boxPrizeIcon(prize);
     if (data.walletBalance !== undefined && data.walletBalance !== null) { mock.user.balance = data.walletBalance; if (state.loggedIn) loadWallet().catch(() => {}); }
     if (data.pointsBalance !== undefined) mock.user.points = data.pointsBalance;
     await loadMysteryBoxes();
-    // Keep the opening animation on screen a minimum time so it feels like a reveal.
+    state.boxRevealPrize = label;
+    state.boxRevealTone = tone;
+    state.boxRevealIcon = icon;
+    // Sequence: let the doors finish opening, fly the big prize to the centre,
+    // then show the result card. Guarantee a minimum on-screen animation time.
     const elapsed = Date.now() - startedAt;
-    const wait = Math.max(0, 1300 - elapsed);
+    const openWait = Math.max(0, 620 - elapsed);
     window.setTimeout(() => {
-      state.boxOpening = false;
-      state.boxOpenResult = label;
-      state.loading.box = false;
-      state.boxResult = { reward: label, datetime: nowText(), status: "สำเร็จ" };
-      state.activeModal = "random-box-result";
+      state.boxOpening = true;
+      state.boxRevealBig = true;
       render();
-    }, wait);
+      window.setTimeout(() => {
+        state.boxRevealOn = true;
+        state.loading.box = false;
+        state.boxResult = { reward: label, datetime: nowText(), status: "สำเร็จ" };
+        render();
+      }, 1180);
+    }, openWait);
   } catch (error) {
     state.boxOpening = false;
+    state.boxRevealBig = false;
     state.loading.box = false;
     state.activeModal = "random-box";
     addToast(apiErrorMessage(error) || "เปิดกล่องไม่สำเร็จ");
@@ -5200,6 +5278,9 @@ function handleAction(action, element) {
     "claim-point-reward": () => claimPointReward(element.getAttribute("data-row")),
     "redeem-shop-item": () => redeemShopItem(element.getAttribute("data-item")),
     "open-real-box": () => openRealBox(element.getAttribute("data-box")),
+    "mbox-select-type": () => { if (state.boxOpening || state.loading.box) return; state.selectedBoxId = element.getAttribute("data-box") || ""; render(); },
+    "mbox-select-cell": () => { if (state.boxOpening || state.loading.box) return; state.selectedBoxCell = Number(element.getAttribute("data-cell")) || 0; render(); },
+    "mbox-close-result": () => { state.boxRevealOn = false; state.boxRevealBig = false; state.boxOpening = false; state.boxRevealPrize = ""; state.boxRevealIcon = "💰"; loadMysteryBoxes(); render(); },
     "open-help-link": () => openHelpLink(element.getAttribute("data-help-index")),
     "home-v2-random-box": () => requireLoginModal("random-box", () => loadMysteryBoxes()),
     "home-v2-wheel": () => requireLoginModal("wheel", () => loadWheelConfig()),
