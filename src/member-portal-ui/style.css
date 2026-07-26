@@ -8124,14 +8124,13 @@ body.home-v2-active .qr-mock-box {
   }
 
   .home-v2-brand {
-    position: absolute;
-    left: 50%;
-    top: 50%;
+    position: static;
+    justify-self: start;
     gap: 7px;
     max-width: 112px;
     overflow: hidden;
     font-size: 24px;
-    transform: translate(-50%, -50%);
+    transform: none;
   }
 
   .home-v2-logo {
