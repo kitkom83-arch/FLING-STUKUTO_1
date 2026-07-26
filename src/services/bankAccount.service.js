@@ -59,7 +59,19 @@ async function listUserBankAccounts(userId, siteId) {
   });
 }
 
+const MAX_ACTIVE_BANK_ACCOUNTS = 3;
+
 async function createUserBankAccount(userId, siteId, data) {
+  // A member may keep at most 3 usable bank accounts. Rejected accounts do not
+  // count toward the cap so the member can re-submit after a rejection.
+  const activeCount = await prisma.userBankAccount.count({
+    where: { userId, siteId, status: { in: ["pending", "approved"] } },
+  });
+  if (activeCount >= MAX_ACTIVE_BANK_ACCOUNTS) {
+    const error = new Error(`เพิ่มบัญชีได้สูงสุด ${MAX_ACTIVE_BANK_ACCOUNTS} บัญชี`);
+    error.statusCode = 400;
+    throw error;
+  }
   return prisma.userBankAccount.create({
     data: {
       siteId,
