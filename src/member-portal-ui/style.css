@@ -12311,3 +12311,321 @@ html {
     min-width: 240px;
   }
 }
+
+
+==== Daily check-in v2 (site palette: teal bg + lime + yellow) ==== */
+.modal-panel.checkin-modal-panel.checkin-modal-v2 {
+  width: min(560px, 94vw);
+  max-width: 560px;
+  background: linear-gradient(180deg, #0C2A38 0%, #081926 62%, #050B12 100%);
+  border: 1px solid #233B49;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.checkin-modal-v2 .modal-head {
+  background: linear-gradient(180deg, #A4D739 0%, #96CB2E 45%, #7FB71A 100%);
+  color: #07110B;
+  border-bottom: 1px solid #527B25;
+}
+.checkin-modal-v2 .modal-head .modal-title,
+.checkin-modal-v2 .modal-head h2,
+.checkin-modal-v2 .modal-head h3 { color: #07110B; }
+.checkin-modal-v2 .modal-head .modal-close { color: #07110B; }
+.checkin-modal-v2 .modal-content { padding: 16px; }
+
+.checkin-modal-v2-body { display: flex; flex-direction: column; gap: 14px; }
+
+/* Hero */
+.ck-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #A4D739 0%, #96CB2E 55%, #7FB71A 100%);
+  border: 1px solid #527B25;
+  box-shadow: 0 10px 24px rgba(127, 183, 26, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.ck-hero-gift { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(7, 17, 11, 0.25)); }
+.ck-hero-text { flex: 1; min-width: 0; }
+.ck-hero-title { font-size: 17px; font-weight: 800; color: #07110B; letter-spacing: 0.2px; }
+.ck-hero-sub { font-size: 12.5px; font-weight: 600; color: #143104; opacity: 0.85; margin-top: 2px; }
+.ck-hero-btn {
+  flex-shrink: 0;
+  padding: 12px 24px;
+  border: 1px solid #d8951f;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: #07110B;
+  cursor: pointer;
+  background: linear-gradient(180deg, #FFDA6E 0%, #FCC749 40%, #F8B944 70%, #F0A233 100%);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.75),
+    inset 0 -3px 4px rgba(176, 110, 12, 0.55),
+    0 5px 0 #c07d13,
+    0 8px 14px rgba(176, 110, 12, 0.5);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.12s ease;
+}
+.ck-hero-btn:hover:not([disabled]) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(176, 110, 12, 0.55),
+    0 6px 0 #c07d13,
+    0 11px 18px rgba(176, 110, 12, 0.55);
+}
+.ck-hero-btn:active:not([disabled]) {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 3px rgba(176, 110, 12, 0.6),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    0 1px 0 #c07d13,
+    0 2px 6px rgba(176, 110, 12, 0.45);
+}
+.ck-hero-btn.is-done { background: rgba(7, 17, 11, 0.18); color: #0a2b12; box-shadow: none; cursor: default; }
+.ck-hero-btn.is-lock { background: linear-gradient(180deg, #FCC749 0%, #F5AE40 100%); }
+.ck-hero-btn[disabled] { opacity: 0.75; cursor: not-allowed; }
+
+/* Inline note */
+.ck-note {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #CFE8A0;
+  background: rgba(150, 203, 46, 0.10);
+  border: 1px solid rgba(150, 203, 46, 0.30);
+}
+.ck-note.ck-note-hot {
+  color: #07110B;
+  background: linear-gradient(180deg, #FCC749, #F5AE40);
+  border-color: #F5AE40;
+  font-weight: 800;
+}
+
+/* Day grid (7-per-window) */
+.ck-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+.ck-days[data-count="1"] { grid-template-columns: repeat(1, 1fr); }
+.ck-days[data-count="2"] { grid-template-columns: repeat(2, 1fr); }
+.ck-days[data-count="3"] { grid-template-columns: repeat(3, 1fr); }
+.ck-days[data-count="4"] { grid-template-columns: repeat(4, 1fr); }
+.ck-days[data-count="5"] { grid-template-columns: repeat(5, 1fr); }
+.ck-days[data-count="6"] { grid-template-columns: repeat(6, 1fr); }
+.ck-days[data-count="7"] { grid-template-columns: repeat(7, 1fr); }
+
+.ck-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #081A28 0%, #071723 100%);
+  border: 1px solid #1D2D3A;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  min-height: 84px;
+  justify-content: center;
+}
+.ck-day:hover { transform: translateY(-2px); }
+.ck-day-ico { font-size: 20px; line-height: 1; }
+.ck-day-amt { font-size: 13px; font-weight: 800; color: #F4F6F7; }
+.ck-day-no { font-size: 10.5px; font-weight: 600; color: #9CAEBB; }
+
+/* Icon chip variety per weekday column */
+.ck-day .ck-day-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(150, 203, 46, 0.12);
+  border: 1px solid rgba(150, 203, 46, 0.22);
+}
+.ck-c1 .ck-day-ico { background: rgba(164, 215, 57, 0.16); border-color: rgba(164, 215, 57, 0.32); }
+.ck-c2 .ck-day-ico { background: rgba(150, 203, 46, 0.16); border-color: rgba(150, 203, 46, 0.32); }
+.ck-c3 .ck-day-ico { background: rgba(143, 188, 57, 0.16); border-color: rgba(143, 188, 57, 0.32); }
+.ck-c4 .ck-day-ico { background: rgba(252, 199, 73, 0.16); border-color: rgba(252, 199, 73, 0.32); }
+.ck-c5 .ck-day-ico { background: rgba(248, 185, 68, 0.16); border-color: rgba(248, 185, 68, 0.32); }
+.ck-c6 .ck-day-ico { background: rgba(64, 200, 220, 0.14); border-color: rgba(64, 200, 220, 0.30); }
+.ck-c7 .ck-day-ico { background: rgba(207, 232, 160, 0.16); border-color: rgba(207, 232, 160, 0.34); }
+
+/* States */
+.ck-day.ck-claimed { opacity: 0.82; border-color: #22452a; }
+.ck-day.ck-claimed .ck-day-ico { background: rgba(150, 203, 46, 0.22); border-color: #7FB71A; color: #A4D739; }
+.ck-day.ck-claimed::after {
+  content: "✓";
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #96CB2E;
+}
+.ck-day.ck-ready {
+  border-color: #96CB2E;
+  box-shadow: 0 0 0 1px #96CB2E, 0 8px 20px rgba(150, 203, 46, 0.30);
+  background: linear-gradient(180deg, #0d2416 0%, #0a1d13 100%);
+}
+.ck-day.ck-ready .ck-day-amt { color: #A4D739; }
+.ck-day.ck-denied { border-color: #4a2530; }
+.ck-day.ck-denied .ck-day-ico { background: rgba(255, 120, 120, 0.10); border-color: rgba(255, 120, 120, 0.28); }
+.ck-day.ck-next,
+.ck-day.ck-future { opacity: 0.9; }
+.ck-day.ck-next .ck-day-amt,
+.ck-day.ck-future.ck-day:last-child .ck-day-amt { color: #FCC749; }
+.ck-day.is-current {
+  border-color: #A4D739;
+  box-shadow: 0 0 0 1px #A4D739, 0 10px 22px rgba(164, 215, 57, 0.35);
+}
+.ck-day.is-current::before {
+  content: "วันนี้";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #07110B;
+  background: linear-gradient(180deg, #A4D739, #7FB71A);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Footer */
+.ck-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #9CAEBB;
+}
+.ck-foot > span { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ck-week-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #CFE8A0;
+  background: rgba(150, 203, 46, 0.12);
+  border: 1px solid rgba(150, 203, 46, 0.28);
+}
+.ck-rule-link {
+  background: none;
+  border: none;
+  color: #A4D739;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+.ck-rule-link:hover { text-decoration: underline; }
+
+/* Celebration popup */
+.modal-panel.checkin-celebrate-panel {
+  width: min(400px, 90vw);
+  text-align: center;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0C2A38 0%, #081926 70%, #050B12 100%);
+  border: 1px solid #527B25;
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.ck-cel-body {
+  position: relative;
+  padding: 30px 24px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  z-index: 1;
+}
+.ck-cel-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.10);
+  color: #F4F6F7;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.ck-cel-close:hover { background: rgba(255, 255, 255, 0.20); }
+.ck-cel-badge {
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #A4D739 0%, #96CB2E 55%, #7FB71A 100%);
+  box-shadow: 0 10px 26px rgba(127, 183, 26, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+.ck-cel-title { font-size: 20px; font-weight: 900; color: #F4F6F7; }
+.ck-cel-amt {
+  font-size: 34px;
+  font-weight: 900;
+  color: #FCC749;
+  text-shadow: 0 2px 10px rgba(252, 199, 73, 0.35);
+}
+.ck-cel-sub { font-size: 13px; color: #9CAEBB; }
+.ck-cel-btn {
+  margin-top: 8px;
+  padding: 12px 30px;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #07110B;
+  cursor: pointer;
+  background: linear-gradient(180deg, #FCC749 0%, #F8B944 55%, #F5AE40 100%);
+  box-shadow: 0 8px 20px rgba(245, 174, 64, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.ck-cel-btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+
+/* Confetti */
+.ck-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ck-confetti i {
+  position: absolute;
+  top: -14px;
+  width: 7px;
+  border-radius: 2px;
+  animation-name: ckFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes ckFall {
+  0% { transform: translateY(-14px) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(340px) rotate(360deg); opacity: 0.9; }
+}
+
+@media (max-width: 420px) {
+  .ck-days { gap: 6px; }
+  .ck-day { min-height: 76px; padding: 8px 2px 6px; }
+  .ck-day .ck-day-ico { width: 30px; height: 30px; font-size: 17px; }
+  .ck-day-amt { font-size: 12px; }
+  .ck-day-no { font-size: 9.5px; }
+  .ck-hero { flex-wrap: wrap; }
+  .ck-hero-btn { width: 100%; }
+}
