@@ -497,9 +497,9 @@ const state = {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
     registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
     depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipTime: "", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
-    revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
+    revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", addBank: "", addBankAccount: "", addBankName: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
-  errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "" }
+  errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "", addBank: {} }
 };
 
 window.resetDemoNewsPreference = () => { state.newsOpen = true; state.activeModal = "notifications"; state.suppressNews = false; render(); };
@@ -677,6 +677,20 @@ function bankStatusLabel(status) {
   if (value === "rejected") return "rejected";
   if (value === "pending") return "pending";
   return status || "-";
+}
+function bankStatusThai(status) {
+  const value = String(status || "").toLowerCase();
+  if (value === "approved") return "อนุมัติแล้ว";
+  if (value === "rejected") return "ไม่อนุมัติ";
+  if (value === "pending") return "รออนุมัติ";
+  return status || "-";
+}
+// Count accounts that use up a member's 3-account slot (pending + approved).
+function activeBankAccountCount() {
+  return (state.bankAccounts || []).filter((account) => {
+    const value = String(account.rawStatus || account.status || "").toLowerCase();
+    return value === "pending" || value === "approved";
+  }).length;
 }
 function promotionLabel(item) {
   if (!item) return "ไม่รับโปรโมชั่น";
@@ -3163,7 +3177,7 @@ function giftSuccessModalHtml() { const item = state.lastGiftDeposit || { ref: "
 function withdrawSuccessModalHtml() { const item = state.lastWithdraw || { account: depositData().bank, amount: 0, datetime: nowText(), status: "รอตรวจสอบ" }; return modalShell("สร้างรายการถอนสำเร็จ", `<div class="modal-block field-stack success-modal-card"><div class="success-icon">✓</div>${transactionSummaryRows(item, [["จำนวนเงิน", money(item.amount)], ["บัญชีถอน", item.account], ["สถานะ", item.status, true], ["วันที่ทำรายการ", item.datetime]])}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="view-withdraw-history">ดูประวัติถอน</button></div></div>`); }
 function qrPaymentModalHtml() { const amount = Number(state.form.qrAmount || "0"); return modalShell("QR PAY mock", `<div class="modal-block field-stack qr-modal-card"><div class="qr-placeholder">QR<br>MOCK</div>${transactionSummaryRows(null, [["จำนวนเงิน", money(amount)], ["หมายเลขรายการ", state.qrPaymentRef || "QR-MOCK"], ["เวลาหมดอายุ", "10 นาที"]])}<div class="inline-actions"><button class="${state.loading.depositSubmit ? "disabled-btn" : "primary-btn"}" data-action="simulate-qr-paid" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "จำลองชำระสำเร็จ"}</button><button class="secondary-btn" data-action="close-modal">ปิด</button></div></div>`); }
 
-function bankCardHtml(account) { const status = bankStatusLabel(account.rawStatus || account.status); return `<div class="bank-card"><div class="bank-card-head"><div class="menu-title">${text(account.bank)}</div><span class="status-pill ${statusPillClass(status)}">${text(status)}</span></div><div class="menu-desc">${text(account.owner)}</div><div class="helper-text">${text(account.number || account.masked)}</div></div>`; }
+function bankCardHtml(account) { const raw = account.rawStatus || account.status; const status = bankStatusLabel(raw); const rejectHint = String(raw || "").toLowerCase() === "rejected" ? '<div class="helper-text bank-reject-hint">บัญชีถูกปฏิเสธ กรุณาเพิ่มบัญชีใหม่</div>' : ""; return `<div class="bank-card"><div class="bank-card-head"><div class="menu-title">${text(account.bank)}</div><span class="status-pill ${statusPillClass(status)}">${text(bankStatusThai(raw))}</span></div><div class="menu-desc">${text(account.owner)}</div><div class="helper-text">${text(account.number || account.masked)}</div>${rejectHint}</div>`; }
 function isLocalDebugHost() {
   return ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
 }
@@ -3177,8 +3191,22 @@ function localDebugInfoHtml() {
 }
 function profileModalHtml() {
   const phone = state.member.phone || "-";
-  const bankList = state.loading.member || state.loading.bankAccounts ? '<div class="empty-box">กำลังโหลด...</div>' : mock.profileAccounts.length ? mock.profileAccounts.map(bankCardHtml).join("") : '<div class="empty-box">ไม่พบบัญชีธนาคาร</div>';
-  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user"><div class="avatar-badge">DM</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div></div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div><div class="menu-title">รายการบัญชีธนาคาร</div><div class="bank-list">${bankList}</div><button class="secondary-btn" data-action="mock-add-bank">เพิ่มบัญชี</button>${localDebugInfoHtml()}</div>`);
+  const loadingBanks = state.loading.member || state.loading.bankAccounts;
+  const bankList = loadingBanks ? '<div class="empty-box">กำลังโหลด...</div>' : mock.profileAccounts.length ? mock.profileAccounts.map(bankCardHtml).join("") : '<div class="empty-box">ไม่พบบัญชีธนาคาร</div>';
+  const activeCount = activeBankAccountCount();
+  const atLimit = activeCount >= 3;
+  const addButton = atLimit
+    ? `<button class="disabled-btn" disabled>เพิ่มบัญชีได้สูงสุด 3 บัญชี</button>`
+    : `<button class="secondary-btn" data-action="open-add-bank" ${loadingBanks ? "disabled" : ""}>เพิ่มบัญชี</button>`;
+  const bankHeadRow = `<div class="bank-list-head"><div class="menu-title">รายการบัญชีธนาคาร</div><span class="bank-count-pill">${activeCount}/3</span></div>`;
+  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user"><div class="avatar-badge">DM</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div></div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
+}
+function addBankModalHtml() {
+  const errors = state.errors.addBank || {};
+  const submitting = state.loading.addBankSubmit;
+  const formError = errors.form ? `<div class="validation">${text(errors.form)}</div>` : "";
+  const body = `<div class="modal-block field-stack"><div class="notice-alert warning">เพิ่มบัญชีธนาคารของคุณ ระบบจะส่งให้แอดมินตรวจสอบและอนุมัติก่อนใช้งาน</div>${formError}${selectField("เลือกธนาคาร *", "addBank", state.form.addBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "addBankAccount", state.form.addBankAccount, errors.account)}${registerField("ชื่อบัญชี (ชื่อ-นามสกุล) *", "addBankName", state.form.addBankName, errors.name)}<button class="${submitting ? "disabled-btn" : "auth-submit"}" data-action="submit-add-bank" ${submitting ? "disabled" : ""}>${submitting ? "กำลังส่ง..." : "ส่งขออนุมัติบัญชี"}</button></div>`;
+  return modalShell("เพิ่มบัญชีธนาคาร", body, { backAction: "open-profile" });
 }
 
 function historyTabsHtml() { const tab = state.modalTabs.history; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "games" ? "active" : ""}" data-action="history-games">รายการเกม</button><button class="auth-toggle ${tab === "deposits" ? "active" : ""}" data-action="history-deposits">รายการฝาก</button><button class="auth-toggle ${tab === "withdraws" ? "active" : ""}" data-action="history-withdraws">รายการถอน</button><button class="auth-toggle ${tab === "bonus" ? "active" : ""}" data-action="history-bonus">รายการโบนัส</button></div>`; }
@@ -4123,6 +4151,7 @@ function activeModalHtml() {
   if (state.activeModal === "withdraw-success") return withdrawSuccessModalHtml();
   if (state.activeModal === "playing-live") return playingLiveModalHtml();
   if (state.activeModal === "profile") return profileModalHtml();
+  if (state.activeModal === "add-bank") return addBankModalHtml();
   if (state.activeModal === "history") return historyModalHtml();
   if (state.activeModal === "promotions") return promotionsModalHtml();
   if (state.activeModal === "promotion-detail") return promotionDetailModalHtml();
@@ -4582,6 +4611,52 @@ async function submitWithdrawRequest() {
     if (!isAuthExpiredError(error)) addToast(state.errors.withdraw);
   }
   state.loading.withdrawSubmit = false;
+  render();
+}
+
+function openAddBankModal() {
+  if (activeBankAccountCount() >= 3) { addToast("เพิ่มบัญชีได้สูงสุด 3 บัญชี"); return; }
+  state.form.addBank = "";
+  state.form.addBankAccount = "";
+  state.form.addBankName = "";
+  state.errors.addBank = {};
+  setModal("add-bank");
+}
+async function submitAddBankAccount() {
+  if (state.loading.addBankSubmit) return;
+  if (activeBankAccountCount() >= 3) { addToast("เพิ่มบัญชีได้สูงสุด 3 บัญชี"); return; }
+  const bank = String(state.form.addBank || "").trim();
+  const accountNumber = String(state.form.addBankAccount || "").replace(/\s+/g, "");
+  const accountName = String(state.form.addBankName || "").trim();
+  const errors = {};
+  if (!bank) errors.bank = "กรุณาเลือกธนาคาร";
+  if (!/^\d{6,20}$/.test(accountNumber)) errors.account = "กรอกเลขบัญชี 6-20 หลัก";
+  if (!accountName) errors.name = "กรุณากรอกชื่อบัญชี";
+  state.errors.addBank = errors;
+  if (Object.keys(errors).length) { render(); return; }
+  state.loading.addBankSubmit = true;
+  render();
+  try {
+    await apiPost("/bank-accounts", {
+      bank_code: bank.toUpperCase(),
+      bank_account_number: accountNumber,
+      bank_account_name: accountName
+    });
+    state.form.addBank = "";
+    state.form.addBankAccount = "";
+    state.form.addBankName = "";
+    state.errors.addBank = {};
+    state.loading.addBankSubmit = false;
+    await loadBankAccounts(true);
+    setModal("profile");
+    addToast("ส่งบัญชีให้แอดมินตรวจสอบแล้ว รอการอนุมัติ");
+    return;
+  } catch (error) {
+    const message = apiErrorMessage(error);
+    state.errors.addBank = { form: message };
+    if (!isAuthExpiredError(error)) addToast(message);
+  }
+  state.loading.addBankSubmit = false;
   render();
 }
 
@@ -5183,7 +5258,8 @@ function handleAction(action, element) {
     "toggle-chat-popup": () => { state.form.chatPopupEnabled = !state.form.chatPopupEnabled; addToast(state.form.chatPopupEnabled ? "เปิดแชทเด้งแล้ว" : "ปิดแชทเด้งแล้ว"); render(); },
     "save-settings": () => { closeModal(); addToast("บันทึกการตั้งค่าแล้ว"); },
     "language-toast": () => addToast(`เปลี่ยนภาษาเป็น ${element.getAttribute("data-label") || "ภาษาไทย"} แบบ mock แล้ว`),
-    "mock-add-bank": () => addToast("เพิ่มบัญชีแบบ mock"),
+    "open-add-bank": openAddBankModal,
+    "submit-add-bank": submitAddBankAccount,
     "copy-debug-phone": () => copyTextToClipboard(state.member.phone || mock.user.phone || "", "คัดลอก phone แล้ว"),
     "copy-debug-user-id": () => copyTextToClipboard(state.member.id || state.member.user_id || state.member.userId || "", "คัดลอก user id แล้ว"),
     "mock-toast": () => addToast("เมนูนี้เป็น mock"),
@@ -5237,7 +5313,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
 const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
-const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2"]);
+const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2", "addBank", "addBankAccount", "addBankName"]);
 // Fields that must keep the cursor / focus while typing (like a normal online
 // form). Typing here updates state silently — NO full re-render — so the input
 // is never rebuilt and the caret never jumps. Their preview/buttons don't need

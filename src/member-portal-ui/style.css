@@ -3014,6 +3014,31 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   gap: 10px;
 }
 
+.bank-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bank-count-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #a7d93b;
+  background: rgba(167, 217, 59, 0.14);
+  border: 1px solid rgba(167, 217, 59, 0.32);
+}
+
+.bank-reject-hint {
+  margin-top: 4px;
+  color: #f2777a;
+}
+
 .bank-card,
 .table-row,
 .share-popup,
