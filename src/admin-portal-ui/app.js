@@ -16241,7 +16241,7 @@ function requireAdminLogin(){
       var d = unwrapOne(json); var v = d.value || {};
       state.enabled = d.enabled !== false;
       state.name = v.name || "แจ้งเตือนหน้าเว็บ";
-      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", enabled:it.enabled!==false, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
+      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -16251,7 +16251,7 @@ function requireAdminLogin(){
     if (!token() || state.busy) return;
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
-      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
+      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
       var body = { enabled: !!state.enabled, value: { name: state.name, items: items } };
       var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -16261,7 +16261,7 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", enabled:true, startAt:"", endAt:"" }); render(); }
+  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, startAt:"", endAt:"" }); render(); }
   function delItem(idx){ state.items.splice(idx, 1); render(); }
 
   function itemsHtml(){
@@ -16273,6 +16273,8 @@ function requireAdminLogin(){
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รายละเอียด</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์ (ถ้ามี)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':url" value="' + esc(it.url) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปภาพ (URL) — โผล่ในป๊อปอัปตอนสมาชิกกดที่แจ้งเตือน</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':image" value="' + esc(it.image) + '" placeholder="https://…/banner.jpg" ' + (state.busy?"disabled":"") + ' /></label>'
+        + (it.image ? '<div style="grid-column:1/-1"><img src="' + esc(it.image) + '" alt="preview" style="max-width:220px;max-height:120px;border-radius:8px;border:1px solid #2a3346" onerror="this.style.display=\'none\'" /></div>' : '')
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';

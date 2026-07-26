@@ -4073,8 +4073,26 @@ function notificationCtaButtonHtml(item) {
   if (item.cta === "ไปยังโปรโมชั่น") return `<button class="primary-btn" data-action="open-promotions">ไปยังโปรโมชั่น</button>`;
   return "";
 }
+function webAlertToNotification(id) {
+  const wa = (Array.isArray(state.webAlerts) ? state.webAlerts : []).find((a) => ("webalert-" + a.id) === id);
+  if (!wa) return null;
+  const hasUrl = wa.url && /^https?:\/\//i.test(wa.url);
+  return {
+    id,
+    title: wa.title || "ประกาศ",
+    tag: "ประกาศ",
+    date: "",
+    cover: "📢",
+    coverImage: /^(https?:\/\/|\/[^/])/.test(String(wa.image || "")) ? wa.image : "",
+    body: [wa.detail || ""],
+    ctaType: hasUrl ? "external" : "none",
+    ctaUrl: hasUrl ? wa.url : "",
+    ctaLabel: "ดูรายละเอียด",
+  };
+}
 function notificationDetailModalHtml() {
-  const item = mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
+  const item = (String(state.selectedNotificationId).indexOf("webalert-") === 0 && webAlertToNotification(state.selectedNotificationId))
+    || mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
   if (!item) return modalShell("รายละเอียดข่าวสาร", `<div class="notification-detail"><div class="empty-box"><div class="empty-icon">🔔</div><div class="menu-title">ไม่พบข่าวนี้</div></div></div>`, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
   const hero = item.coverImage
     ? `<div class="notification-hero" style="background-image:url('${text(item.coverImage)}');background-size:cover;background-position:center;min-height:120px"></div>`

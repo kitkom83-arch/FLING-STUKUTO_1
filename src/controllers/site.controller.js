@@ -65,6 +65,7 @@ async function webAlerts(req, res) {
         title: String(it.title || ""),
         detail: String(it.detail || ""),
         url: safeUrl(it.url),
+        image: safeImg(it.image),
       })),
   });
 }
