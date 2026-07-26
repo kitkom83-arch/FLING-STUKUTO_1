@@ -18,7 +18,7 @@ const defaultDevCorsOrigins = [
   "http://127.0.0.1:3000",
   "http://127.0.0.1:4000",
   "http://127.0.0.1:5173",
-  "https://your-netlify-site.netlify.app",
+  "https://maha1.duckdns.org",
 ];
 
 const env = {
@@ -28,7 +28,7 @@ const env = {
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET || "development-only-change-me",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
-  publicApiBaseUrl: optionalEnv("PUBLIC_API_BASE_URL") || "http://localhost:4000",
+  publicApiBaseUrl: optionalEnv("PUBLIC_API_BASE_URL") || "https://maha1.duckdns.org",
   corsOrigins: (process.env.CORS_ORIGIN || defaultDevCorsOrigins.join(","))
     .split(",")
     .map((origin) => origin.trim())

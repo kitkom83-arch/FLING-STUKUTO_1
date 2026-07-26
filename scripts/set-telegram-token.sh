@@ -9,12 +9,12 @@
 # never printed/logged/committed.
 #
 # Usage (on VPS):
-#   BASE_URL=https://staging-api.bn9.one SITE_CODE=PG77 ADMIN_USER=admin \
+#   BASE_URL=https://maha1.duckdns.org SITE_CODE=PG77 ADMIN_USER=admin \
 #   bash scripts/set-telegram-token.sh
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://staging-api.bn9.one}"
+BASE_URL="${BASE_URL:-https://maha1.duckdns.org}"
 SITE_CODE="${SITE_CODE:-PG77}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASS="${ADMIN_PASS:-}"
@@ -59,4 +59,4 @@ curl -sS -k "${BASE_URL}/api/public/auth/config" -H "X-Site-Code: ${SITE_CODE}" 
   | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; print("   telegram:", d["providers"]["telegram"], "| bot:", (d.get("telegram") or {}).get("botUsername"))'
 echo
 echo "If telegram=True -> the member page now shows a real Telegram login button."
-echo "Remember: BotFather /setdomain -> staging-api.bn9.one (or widget won't render)."
+echo "Remember: BotFather /setdomain -> maha1.duckdns.org (or widget won't render)."

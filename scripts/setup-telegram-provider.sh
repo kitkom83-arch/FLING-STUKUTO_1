@@ -8,7 +8,7 @@
 # it directly to the API over HTTPS. It is never printed, logged, or committed.
 #
 # Usage:
-#   BASE_URL=https://staging-api.bn9.one \
+#   BASE_URL=https://maha1.duckdns.org \
 #   SITE_CODE=PG77 \
 #   ADMIN_USER=admin ADMIN_PASS='Admin1234!' \
 #   BOT_USERNAME=ob1125001_bot \
@@ -18,7 +18,7 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://staging-api.bn9.one}"
+BASE_URL="${BASE_URL:-https://maha1.duckdns.org}"
 SITE_CODE="${SITE_CODE:-PG77}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASS="${ADMIN_PASS:-}"
@@ -89,5 +89,5 @@ echo "== done. Verify: =="
 echo "   curl -sS -k ${BASE_URL}/api/public/auth/config -H 'X-Site-Code: ${SITE_CODE}'"
 echo
 echo "IMPORTANT: In BotFather, run /setdomain for @${BOT_USERNAME} and set it to"
-echo "the site domain (e.g. staging-api.bn9.one) or the Telegram Login Widget"
+echo "the site domain (e.g. maha1.duckdns.org) or the Telegram Login Widget"
 echo "will refuse to render on the member page."

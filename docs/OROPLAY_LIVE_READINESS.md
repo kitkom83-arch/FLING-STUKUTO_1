@@ -5,7 +5,7 @@ This document records the current live-readiness diagnostic state for OroPlay wh
 ## Current Staging Status
 
 - VPS is online.
-- HTTPS is working at `https://staging-api.bn9.one/api/health`.
+- HTTPS is working at `https://maha1.duckdns.org/api/health`.
 - Backend runs through Nginx -> PM2 -> Node app on port 4000.
 - PostgreSQL staging DB check passes.
 - Runtime remains safe: `NODE_ENV=staging`, `APP_ENV=staging`, `OROPLAY_ENABLED=0`, and provider modes stay mock.
