@@ -43,6 +43,13 @@ function corsOrigin(origin, callback) {
 }
 
 app.disable("x-powered-by");
+// gzip/brotli-style compression for text assets (app.js, style.css, JSON, HTML).
+// Loaded defensively so a VPS that pulls code before `npm install` still boots.
+let compression = null;
+try { compression = require("compression"); } catch (_e) { compression = null; }
+if (compression) {
+  app.use(compression({ threshold: 1024 }));
+}
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -133,6 +140,19 @@ function sendAdminHubUi(_req, res) {
   res.sendFile(path.join(adminHubUiDir, "index.html"));
 }
 
+// Cache options for versioned SPA assets (app.js/style.css/png carry a ?v= query,
+// so we can cache the files hard while keeping index.html always-fresh).
+const spaAssetCache = {
+  index: "index.html",
+  setHeaders: (res, filePath) => {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "no-cache");
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+    }
+  },
+};
+
 function staticGetHead(route, dir, options) {
   const middleware = express.static(dir, options);
   app.use(route, (req, res, next) => {
@@ -194,8 +214,8 @@ staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 staticGetHead("/admin-games", adminGameCatalogUiDir, { index: "index.html" });
 staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
-staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
-staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
+staticGetHead("/member", memberPortalUiDir, spaAssetCache);
+staticGetHead("/admin", adminPortalUiDir, spaAssetCache);
 // Bank SMS collector app download. Serves the APK (if present) with the correct
 // mime type + attachment header so the phone downloads it directly. Also a small
 // info endpoint the admin panel calls to know if the APK is available + its size.
