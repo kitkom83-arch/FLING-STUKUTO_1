@@ -2753,6 +2753,29 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   background: rgba(20, 40, 60, 0.7);
 }
 
+/* Official LINE Login button branding: LINE green (#06C755) + white filled logo. */
+.auth-social-button.line-real {
+  background: #06c755;
+  border-color: #06c755;
+  color: #fff;
+  font-weight: 800;
+}
+.auth-social-button.line-real:hover {
+  background: #05b44b;
+  border-color: #05b44b;
+}
+.auth-social-button.line-real[disabled] {
+  opacity: 0.65;
+}
+/* The official LINE glyph is a filled path, so override the stroke-only default. */
+.auth-icon-line-official svg {
+  fill: currentColor;
+  stroke: none;
+}
+.auth-social-button.line-real .auth-icon-line-official svg {
+  fill: #fff;
+}
+
 /* Invalid field: red border + subtle shake so the member sees exactly what's
    wrong when registration is rejected. */
 .field-invalid.field-shell,

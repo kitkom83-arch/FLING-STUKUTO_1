@@ -2891,6 +2891,10 @@ function authIcon(name) {
   };
   return `<span class="auth-icon auth-icon-${text(name)}" aria-hidden="true">${icons[name] || icons.phone}</span>`;
 }
+// Official LINE brand logo (filled glyph) for the real "Log in with LINE" button.
+function lineOfficialIcon() {
+  return '<span class="auth-icon auth-icon-line-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.281.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg></span>';
+}
 function registerField(label, key, value, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function registerPasswordField(key = "registerPassword", label = "รหัสผ่าน", error = state.errors.register.password) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell field-input-wrap"><input id="${text(id)}" class="field-input" type="${state.form.registerReveal ? "text" : "password"}" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"><button class="field-toggle" type="button" data-action="toggle-register-reveal">${state.form.registerReveal ? "ซ่อน" : "แสดง"}</button></div>${validationText(error)}</div>`; }
 function selectField(label, key, value, options, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell${inv}"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
@@ -2906,7 +2910,7 @@ function authErrorSummary(errors) {
 function authRealSocialHtml() {
   const providers = (state.authConfig && state.authConfig.providers) || {};
   const btns = [];
-  if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`);
+  if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${lineOfficialIcon()}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "เข้าสู่ระบบด้วย LINE"}</span></button>`);
   if (providers.telegram) btns.push(`<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`);
   if (!btns.length) return "";
   return `<div class="auth-divider"><span>หรือเข้าสู่ระบบด้วย</span></div><div class="auth-social-row">${btns.join("")}</div>`;
@@ -2921,7 +2925,7 @@ function authSocialButtonsHtml(prefix = "login-social") {
     ? `<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`
     : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button>`;
   const lineBtn = lineReal
-    ? `<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`
+    ? `<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${lineOfficialIcon()}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`
     : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button>`;
   return `<div class="auth-social-row">${lineBtn}${telegramBtn}<button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
 }
