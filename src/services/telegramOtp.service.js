@@ -122,16 +122,20 @@ async function handleStartUpdate({ startToken, chatId, username, displayName }) 
   // password entered on the reset page anyway).
   const base = siteBaseUrl();
   let text;
+  let replyMarkup;
   if (!isRecovery && base) {
     const link = `${base}/member/#/tg-login?sid=${session.id}&code=${code}`;
+    // Present the one-tap link as an inline button instead of a raw URL: a bare
+    // link in chat scares users off, while a labelled button reads as trusted.
     text = `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\n\n`
-      + `▶️ แตะลิงก์นี้เพื่อเข้าสู่ระบบอัตโนมัติ (ไม่ต้องพิมพ์รหัส):\n${link}\n\n`
+      + `▶️ กดปุ่มด้านล่างเพื่อเข้าสู่ระบบอัตโนมัติ (ไม่ต้องพิมพ์รหัส)\n`
       + `หรือกรอกรหัสด้านบนในหน้าเว็บเองก็ได้ (หมดอายุใน 10 นาที)`;
+    replyMarkup = { inline_keyboard: [[{ text: "✅ เข้าสู่ระบบอัตโนมัติ", url: link }]] };
   } else {
     text = `🔐 รหัสยืนยัน (${purposeText}) ของคุณคือ: ${code}\nกรอกรหัสนี้ในหน้าเว็บ (หมดอายุใน 10 นาที)`;
   }
 
-  await sendMessage({ botToken, chatId, text }).catch(() => ({ ok: false }));
+  await sendMessage({ botToken, chatId, text, replyMarkup }).catch(() => ({ ok: false }));
 
   return { ok: true };
 }
