@@ -490,15 +490,22 @@ const state = {
   couponSubmitted: false,
   wheelSubmitted: false,
   wheelSpinning: false,
-  // Live alignment offset for the wheel pointer/stand (px). Adjustable in-page
-  // via the tuner (open the wheel with #tune in the URL) so the exact value can
-  // be dialled in visually, then baked into the CSS default.
+  // Whether the in-page alignment panel is open (toggled by a button on the wheel).
+  wheelTunerOpen: false,
+  // Nudge step size (px) for the alignment panel.
+  wheelTuneStep: 2,
+  // Per-device alignment offsets for the wheel pointer/stand (px). PC and mobile
+  // are stored separately so tuning one never shifts the other. Adjustable live in
+  // the on-screen panel; saved to localStorage so each device stays fixed, then the
+  // reported values get baked into the CSS defaults for everyone.
   wheelTune: (function () {
+    const def = { pc: { dx: 0, dy: 0 }, mobile: { dx: 0, dy: 0 } };
+    const ok = (o) => o && typeof o.dx === "number" && typeof o.dy === "number";
     try {
-      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune2") || "null");
-      if (saved && typeof saved.dx === "number" && typeof saved.dy === "number") return saved;
+      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune3") || "null");
+      if (saved && ok(saved.pc) && ok(saved.mobile)) return saved;
     } catch (e) {}
-    return { dx: 0, dy: 0 };
+    return def;
   })(),
   wheelResult: null,
   // Real wheel state: rewards[] from backend (each {label,displayValue,segmentColor}),
@@ -4001,18 +4008,32 @@ function wheelModalHtml() {
         ? `<div class="helper-text wheel-cost-note wheel-quota-note is-out">วันนี้หมุนครบโควต้าแล้ว • รีเซ็ตใหม่เวลา 07:00 น.</div>`
         : `<div class="helper-text wheel-cost-note wheel-quota-note">วันนี้หมุนได้อีก <strong>${mock.wheel.remainingToday}</strong>${typeof mock.wheel.dailyLimit === "number" && mock.wheel.dailyLimit > 0 ? ` / ${mock.wheel.dailyLimit}` : ""} ครั้ง</div>`)
     : "";
-  const tune = state.wheelTune || { dx: 0, dy: 0 };
-  const standStyle = `--stand-dx:${tune.dx}px;--stand-dy:${tune.dy}px`;
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand" style="${standStyle}"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div>${wheelTunerHtml()}<div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  const t = wheelTuneCurrent();
+  const standStyle = `--stand-dx:${t.dx}px;--stand-dy:${t.dy}px`;
+  const tunerBtn = `<button class="wheel-tuner-toggle" data-action="wheel-tune-toggle">⚙ ${state.wheelTunerOpen ? "ปิดโหมดปรับตำแหน่ง" : "ปรับตำแหน่งลูกศร/ฐาน"}</button>`;
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand" style="${standStyle}"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div>${wheelTunerHtml()}<div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div>${tunerBtn}</div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
 }
-// On-screen alignment tool for the wheel pointer/stand. Only shows when the page
-// URL contains #tune, so ordinary members never see it. Dial the arrows until the
-// pointer sits dead-centre under the wheel, then read off dx/dy and bake them in.
+// Which device slot the tuner edits/applies right now (mobile <=768px, else pc).
+function wheelDevice() {
+  const w = (typeof window !== "undefined" && window.innerWidth) || 1024;
+  return w <= 768 ? "mobile" : "pc";
+}
+function wheelTuneCurrent() {
+  const wt = state.wheelTune || (state.wheelTune = { pc: { dx: 0, dy: 0 }, mobile: { dx: 0, dy: 0 } });
+  const dev = wheelDevice();
+  if (!wt[dev]) wt[dev] = { dx: 0, dy: 0 };
+  return wt[dev];
+}
+// On-screen alignment tool for the wheel pointer/stand. Opens via the ⚙ button on
+// the wheel (or #tune in the URL). Edits the CURRENT device's offset (PC or mobile
+// are stored separately), saves live to localStorage, and shows the values to read
+// off and bake into the CSS defaults.
 function wheelTunerHtml() {
-  const on = typeof window !== "undefined" && window.location && String(window.location.hash || "").indexOf("tune") !== -1;
-  if (!on) return "";
-  const t = state.wheelTune || { dx: 0, dy: 0 };
-  return `<div class="wheel-tuner"><div class="wheel-tuner-title">ปรับตำแหน่งลูกศร (โหมดปรับ)</div><div class="wheel-tuner-read">dx: <strong>${t.dx}px</strong> · dy: <strong>${t.dy}px</strong></div><div class="wheel-tuner-pad"><button data-action="wheel-tune-up">▲</button><div class="wheel-tuner-row"><button data-action="wheel-tune-left">◀</button><button data-action="wheel-tune-reset">รีเซ็ต</button><button data-action="wheel-tune-right">▶</button></div><button data-action="wheel-tune-down">▼</button></div><div class="wheel-tuner-hint">เลื่อนจนลูกศรอยู่กึ่งกลางล้อ แล้วบอกเลข dx/dy ให้ผมครับ</div></div>`;
+  const hashOn = typeof window !== "undefined" && window.location && String(window.location.hash || "").indexOf("tune") !== -1;
+  if (!state.wheelTunerOpen && !hashOn) return "";
+  const t = wheelTuneCurrent();
+  const dev = wheelDevice() === "mobile" ? "มือถือ" : "คอมพิวเตอร์ (PC)";
+  return `<div class="wheel-tuner"><div class="wheel-tuner-title">ปรับตำแหน่งลูกศร/ฐาน — โหมด: ${dev}</div><div class="wheel-tuner-read">dx: <strong>${t.dx}px</strong> · dy: <strong>${t.dy}px</strong></div><div class="wheel-tuner-pad"><button data-action="wheel-tune-up">▲</button><div class="wheel-tuner-row"><button data-action="wheel-tune-left">◀</button><button data-action="wheel-tune-reset">รีเซ็ต</button><button data-action="wheel-tune-right">▶</button></div><button data-action="wheel-tune-down">▼</button></div><div class="wheel-tuner-row wheel-tuner-step"><span>ก้าวละ</span><button data-action="wheel-tune-step-1" class="${state.wheelTuneStep === 1 ? "is-on" : ""}">1px</button><button data-action="wheel-tune-step-5" class="${(state.wheelTuneStep || 2) === 5 ? "is-on" : ""}">5px</button><button data-action="wheel-tune-step-10" class="${state.wheelTuneStep === 10 ? "is-on" : ""}">10px</button></div><div class="wheel-tuner-hint">เลื่อนจนฐาน+ลูกศรอยู่กึ่งกลางใต้กงล้อ ระบบจำค่าให้อัตโนมัติ แล้วบอกเลข dx/dy (ทั้ง PC และมือถือ) ให้ผมครับ</div></div>`;
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -5371,15 +5392,25 @@ function lobbyCategoryFromHash() {
 function handleAction(action, element) {
   if (!action) return;
   if (action === "overlay-close") { overlayCloseAction(); return; }
+  if (action === "wheel-tune-toggle") {
+    state.wheelTunerOpen = !state.wheelTunerOpen;
+    render();
+    return;
+  }
+  if (action.startsWith("wheel-tune-step-")) {
+    state.wheelTuneStep = parseInt(action.slice("wheel-tune-step-".length), 10) || 2;
+    render();
+    return;
+  }
   if (action.startsWith("wheel-tune-")) {
-    const t = state.wheelTune || (state.wheelTune = { dx: 0, dy: 0 });
-    const step = 2;
+    const t = wheelTuneCurrent();
+    const step = state.wheelTuneStep || 2;
     if (action === "wheel-tune-left") t.dx -= step;
     else if (action === "wheel-tune-right") t.dx += step;
     else if (action === "wheel-tune-up") t.dy -= step;
     else if (action === "wheel-tune-down") t.dy += step;
     else if (action === "wheel-tune-reset") { t.dx = 0; t.dy = 0; }
-    try { window.localStorage.setItem("pg77WheelTune2", JSON.stringify(t)); } catch (e) {}
+    try { window.localStorage.setItem("pg77WheelTune3", JSON.stringify(state.wheelTune)); } catch (e) {}
     render();
     return;
   }
