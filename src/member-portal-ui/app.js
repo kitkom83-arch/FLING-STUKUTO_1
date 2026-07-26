@@ -406,6 +406,7 @@ const state = {
   gamesByProvider: {},
   catalogGames: [],
   checkinStatus: null,
+  checkinCelebration: null,
   rankingBoard: null,
   freeCreditStatus: null,
   // Real reward wallet entries (GET /member/rewards): rewards the member already
@@ -1116,7 +1117,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -4220,6 +4221,8 @@ async function doCheckinReal() {
       addToast(`เช็คอินครบ ${data.everyDays} วัน! รับเครดิต ฿${money(data.rewardCredit)} 🎉`);
       if (data.walletBalance !== undefined && data.walletBalance !== null) mock.user.balance = data.walletBalance;
       if (state.loggedIn) loadWallet().catch(() => {});
+      state.checkinCelebration = { amount: data.rewardCredit };
+      state.activeModal = "checkin-celebrate";
     } else {
       addToast(`เช็คอินวันที่ ${data.day}/${data.everyDays} สำเร็จ!`);
     }
@@ -4232,12 +4235,101 @@ async function doCheckinReal() {
 function checkinLegendHtml() {
   return `<div class="checkin-legend-grid">${mock.checkin.legends.map((item, index) => `<div class="legend-row-demo checkin-legend-card"><span class="legend-dot legend-dot-${index + 1}"></span><span>${text(item)}</span></div>`).join("")}</div>`;
 }
+// --- Redesigned check-in (orange/gold theme, single-row, no-scroll) ---
+// UI only: still driven by the deposit-gated streak backend (everyDays cycle,
+// single `credit` reward on the final day). No backend/logic changes.
+function checkinDayTile(day, everyDays) {
+  const st = state.checkinStatus;
+  const cell = checkinCellState(day);
+  const isFinal = day === everyDays;
+  const credit = st && st.credit ? Number(st.credit) : 60;
+  const rewardText = isFinal ? `฿${money(credit).replace(/\.00$/, "")}` : "เช็คอิน";
+  let ico = "🪙";
+  if (isFinal) ico = "🏆";
+  else if (cell.status === "claimed") ico = "✓";
+  else if (cell.status === "denied") ico = "🔒";
+  const colorClass = `ck-c${((day - 1) % 7) + 1}`;
+  const current = day === checkinTodayDay() ? " is-current" : "";
+  return `<button class="ck-day ${colorClass} ck-${text(cell.status)}${current}" data-action="${text(cell.action)}" data-day="${day}"><span class="ck-day-ico">${ico}</span><span class="ck-day-amt">${text(rewardText)}</span><span class="ck-day-no">วันที่${day}</span></button>`;
+}
+function checkinProgressText() {
+  const st = state.checkinStatus;
+  if (st && st.everyDays) {
+    const cur = st.currentDay || 1;
+    const done = st.checkedInToday ? cur : Math.max(0, cur - 1);
+    return `เช็คอินแล้ว ${done}/${st.everyDays} วัน`;
+  }
+  return "เช็คอินทุกวันรับเครดิต";
+}
+function checkinFootText() {
+  const st = state.checkinStatus;
+  if (st && st.everyDays) {
+    const cur = st.currentDay || 1;
+    const done = st.checkedInToday ? cur : Math.max(0, cur - 1);
+    const left = Math.max(0, st.everyDays - done);
+    return left > 0 ? `อีก ${left} วันรับเครดิต` : "รับเครดิตรอบนี้แล้ว";
+  }
+  return "เช็คอินให้ครบรอบรับเครดิต";
+}
+function checkinHeroButtonHtml() {
+  const st = state.checkinStatus;
+  if (!st) return `<button class="ck-hero-btn" disabled>กำลังโหลด...</button>`;
+  if (st.checkedInToday) return `<button class="ck-hero-btn is-done" disabled>เช็คอินแล้ว ✓</button>`;
+  if (!st.qualifiedToday) return `<button class="ck-hero-btn is-lock" data-action="checkin-open-deposit">ฝากก่อนเช็คอิน</button>`;
+  if (st.monthCompletions >= st.monthlyLimit) return `<button class="ck-hero-btn is-lock" disabled>ครบโควตาเดือนนี้</button>`;
+  return `<button class="ck-hero-btn" data-action="checkin-do-real"${state.loading.checkin ? " disabled" : ""}>${state.loading.checkin ? "กำลังเช็คอิน..." : "เช็คอิน"}</button>`;
+}
+function checkinHeroNoteHtml() {
+  const st = state.checkinStatus;
+  if (!st || st.checkedInToday) return "";
+  if (!st.qualifiedToday) return `<div class="ck-note">ฝากขั้นต่ำ ฿${money(st.minDeposit).replace(/\.00$/, "")} วันนี้ก่อนเช็คอิน</div>`;
+  if (st.monthCompletions >= st.monthlyLimit) return `<div class="ck-note">รับครบจำนวนครั้งต่อเดือนแล้ว</div>`;
+  if ((st.currentDay || 1) >= st.everyDays) return `<div class="ck-note ck-note-hot">เช็คอินวันนี้ครบรอบ รับ ฿${money(st.credit).replace(/\.00$/, "")} 🎉</div>`;
+  return "";
+}
 function checkinModalHtml() {
   const st = state.checkinStatus;
-  // Real streak cycle length (everyDays) when available; fall back to mock grid.
-  const total = st && st.everyDays ? st.everyDays : mock.checkin.totalDays;
-  const cells = Array.from({ length: total }, (_, index) => checkinCell(index + 1)).join("");
-  return modalShell("เช็คอิน", `<div class="checkin-modal field-stack"><div class="modal-block field-stack checkin-shell-card">${checkinSummaryHtml()}<div class="calendar-grid-box checkin-calendar-grid">${cells}</div>${checkinLegendHtml()}<div class="checkin-actions">${checkinRealButtonHtml()}<button class="link-btn checkin-rule-link" data-action="open-checkin-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide checkin-modal-panel" });
+  const everyDays = st && st.everyDays ? st.everyDays : 7;
+  // Full cycle can span a month; only ever show a 7-day window at a time.
+  const WINDOW = 7;
+  const cur = checkinTodayDay();
+  const weekIndex = Math.floor((Math.max(1, cur) - 1) / WINDOW);
+  const start = weekIndex * WINDOW + 1;
+  const end = Math.min(start + WINDOW - 1, everyDays);
+  const days = [];
+  for (let d = start; d <= end; d++) days.push(d);
+  const count = days.length;
+  const cells = days.map((d) => checkinDayTile(d, everyDays)).join("");
+  const totalWeeks = Math.ceil(everyDays / WINDOW);
+  const weekBadge = totalWeeks > 1 ? `<span class="ck-week-badge">สัปดาห์ ${weekIndex + 1}/${totalWeeks}</span>` : "";
+  return modalShell("เช็คอินทุกวัน", `<div class="checkin-modal-v2-body">
+    <div class="ck-hero">
+      <div class="ck-hero-gift">🎁</div>
+      <div class="ck-hero-text"><div class="ck-hero-title">เช็คอินทุกวัน</div><div class="ck-hero-sub">${text(checkinProgressText())}</div></div>
+      ${checkinHeroButtonHtml()}
+    </div>
+    ${checkinHeroNoteHtml()}
+    <div class="ck-days" data-count="${count}">${cells}</div>
+    <div class="ck-foot"><span>${text(checkinFootText())}${weekBadge}</span><button class="ck-rule-link" data-action="open-checkin-rules">กติกา ⓘ</button></div>
+  </div>`, { panelClass: "modal-panel-wide checkin-modal-panel checkin-modal-v2" });
+}
+// Orange-gold celebration popup shown after a full streak reward is credited.
+function checkinConfettiHtml() {
+  const colors = ["#A4D739", "#96CB2E", "#FCC749", "#F8B944", "#ffffff", "#CFE8A0"];
+  let pieces = "";
+  for (let i = 0; i < 24; i++) {
+    const left = Math.round(Math.random() * 100);
+    const dur = (2 + Math.random() * 2).toFixed(2);
+    const delay = (-Math.random() * 2).toFixed(2);
+    const h = Math.round(8 + Math.random() * 8);
+    pieces += `<i style="left:${left}%;background:${colors[i % colors.length]};height:${h}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+  }
+  return `<div class="ck-confetti">${pieces}</div>`;
+}
+function checkinCelebrateModalHtml() {
+  const cel = state.checkinCelebration || {};
+  const amount = cel.amount != null ? `฿${money(cel.amount).replace(/\.00$/, "")}` : "รางวัล";
+  return `<div class="modal-wrap"><div class="modal-panel checkin-celebrate-panel">${checkinConfettiHtml()}<button class="ck-cel-close" data-action="checkin-celebrate-claim">✕</button><div class="ck-cel-body"><div class="ck-cel-badge">💣</div><div class="ck-cel-title">เช็คอินครบรอบ!</div><div class="ck-cel-amt">${text(amount)}</div><div class="ck-cel-sub">ยังมีรางวัลอีกมากมายรอคุณ...</div><button class="ck-cel-btn" data-action="checkin-celebrate-claim">รับรางวัล</button></div></div></div>`;
 }
 function checkinRulesModalHtml() {
   const rules = ["ฝากขั้นต่ำตามที่กำหนดในแต่ละวัน", "เช็คอินต่อเนื่องให้ครบรอบ", "ครบรอบรับเครดิต + เทิร์นโอเวอร์ตามเงื่อนไข", "เว้นวันจะเริ่มนับสตรีคใหม่"];
@@ -4604,6 +4696,7 @@ function activeModalHtml() {
   if (state.activeModal === "wheel-history") return wheelHistoryModalHtml();
   if (state.activeModal === "wheel-rules") return wheelRulesModalHtml();
   if (state.activeModal === "checkin") return checkinModalHtml();
+  if (state.activeModal === "checkin-celebrate") return checkinCelebrateModalHtml();
   if (state.activeModal === "checkin-rules") return checkinRulesModalHtml();
   if (state.activeModal === "ranking") return rankingModalHtml();
   if (state.activeModal === "settings") return settingsModalHtml();
@@ -5762,6 +5855,7 @@ function handleAction(action, element) {
     "checkin-open-deposit": () => openDeposit("page"),
     "open-checkin-rules": () => setModal("checkin-rules"),
     "back-checkin": () => setModal("checkin"),
+    "checkin-celebrate-claim": () => { state.checkinCelebration = null; setModal("checkin"); },
     "checkin-reward": () => addToast("เช็คอินสำเร็จ"),
     "checkin-claimed": () => addToast("รับรางวัลเช็คอิน mock ไปแล้ว"),
     "checkin-next": () => addToast("กิจกรรมถัดไปเป็น mock"),
