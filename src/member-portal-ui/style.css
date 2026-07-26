@@ -9595,6 +9595,9 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   --wheel-bulb-radius: -158px;
   position: relative;
   z-index: 2;
+  /* Symmetric padding so the grid-centred disc lines up exactly with the
+     absolutely-centred gold frame, hub and pointer (no more off-centre ring). */
+  padding: 16px 0;
 }
 
 .wheel-frame {

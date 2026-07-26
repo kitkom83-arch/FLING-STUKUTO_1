@@ -5100,8 +5100,23 @@ function spinWheelToIndex(idx, n, done) {
   let delta = targetMod - currentMod;
   if (delta < 0) delta += 360;
   const TURNS = 8; // full spins before landing
-  state.wheelRotation = base + TURNS * 360 + delta;
-  render();
+  const target = base + TURNS * 360 + delta;
+  state.wheelRotation = target;
+  // Animate the LIVE disc element directly. Calling render() here would rebuild
+  // the node already at the final angle, so the CSS transition would never run
+  // (the wheel would "hang" then jump). Instead we mutate the existing node's
+  // transform so the browser animates from its current rotation to the target.
+  const disc = document.querySelector(".wheel-disc");
+  if (disc) {
+    disc.classList.add("is-spinning");
+    // rAF ensures the browser has committed the current transform as the start
+    // state before we change it, so the transition fires.
+    window.requestAnimationFrame(() => {
+      disc.style.transform = `rotate(${target}deg)`;
+    });
+  } else {
+    render();
+  }
   // Match the CSS transition duration (see .wheel-disc.is-spinning).
   window.setTimeout(() => { if (typeof done === "function") done(); }, 5600);
 }
