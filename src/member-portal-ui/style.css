@@ -9843,6 +9843,19 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   font-weight: 800;
 }
 
+.wheel-quota-note {
+  margin-top: -2px;
+  color: #b8791a;
+}
+
+.wheel-quota-note strong {
+  color: #a85a1a;
+}
+
+.wheel-quota-note.is-out {
+  color: #c0392b;
+}
+
 .wheel-spin-btn {
   min-height: 52px;
   color: #271807;

@@ -349,6 +349,8 @@ const mock = {
     balance: 47,
     costPerSpin: 10,
     credit: 0,
+    remainingToday: null,
+    dailyLimit: null,
     prizes: ["ได้รับเครดิตฟรี 20.00", "ได้รับเครดิตฟรี 50.00", "ได้รับเพชร 5.00", "ได้รับคูปองโบนัส", "ได้รับฝาหอยเพิ่ม", "ได้รับ Mystery Gift"],
     histories: [
       { datetime: "28/04/2026 13:52", reward: "ได้รับเครดิตฟรี 20.00", status: "สำเร็จ" },
@@ -598,10 +600,24 @@ function updateApiStatusPills() {
     pill.textContent = apiStatusLabel();
   });
 }
+// Map known backend (English) messages to friendly Thai copy so members see a
+// clear reason instead of a raw error or a silent no-op.
+var API_ERROR_TH = {
+  "daily spin limit reached": "วันนี้คุณหมุนกงล้อครบโควต้าแล้ว พรุ่งนี้ (รีเซ็ต 07:00 น.) มาหมุนใหม่นะ",
+  "monthly spin limit reached": "เดือนนี้คุณหมุนกงล้อครบโควต้าแล้ว",
+  "not enough points": "แต้มไม่พอสำหรับหมุนกงล้อ",
+  "not enough tickets": "ตั๋วไม่พอสำหรับหมุนกงล้อ",
+  "not enough mock credit": "เครดิตไม่พอสำหรับหมุนกงล้อ",
+  "no rewards available": "ยังไม่มีรางวัลให้หมุนในขณะนี้ กรุณาลองใหม่ภายหลัง",
+  "campaign not active": "กิจกรรมกงล้อปิดอยู่ในขณะนี้",
+  "selected reward is no longer available": "รางวัลนี้เพิ่งหมด กรุณาลองหมุนใหม่อีกครั้ง",
+};
 function apiErrorMessage(error) {
   if (!error) return "เกิดข้อผิดพลาด";
   if (error.code === "BACKEND_OFFLINE") return "Backend Offline";
-  if (String(error.message || "").toLowerCase().includes("authentication required")) return "กรุณาเข้าสู่ระบบใหม่";
+  const lc = String(error.message || "").toLowerCase().trim();
+  if (API_ERROR_TH[lc]) return API_ERROR_TH[lc];
+  if (lc.includes("authentication required")) return "กรุณาเข้าสู่ระบบใหม่";
   if (error.errors) {
     const first = Array.isArray(error.errors) ? error.errors[0] : Object.values(error.errors).flat().find(Boolean);
     if (first) return typeof first === "string" ? first : "ข้อมูลไม่ถูกต้อง";
@@ -3960,9 +3976,22 @@ function wheelLabelsHtml() {
   return `<div class="wheel-labels${spinningClass}">${items}</div>`;
 }
 function wheelModalHtml() {
-  const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
   const cost = money(mock.wheel.costPerSpin).replace(".00", "");
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  const enoughPoints = mock.wheel.balance >= mock.wheel.costPerSpin;
+  // remainingToday is null when the campaign has no daily limit (unlimited).
+  const limited = typeof mock.wheel.remainingToday === "number";
+  const outOfSpins = limited && mock.wheel.remainingToday <= 0;
+  const canSpin = enoughPoints && !outOfSpins && !state.wheelSpinning;
+  let btnText = "หมุนกงล้อ";
+  if (state.wheelSpinning) btnText = "กำลังหมุน...";
+  else if (outOfSpins) btnText = "วันนี้หมุนครบแล้ว";
+  else if (!enoughPoints) btnText = "แต้มไม่พอ";
+  const quotaLine = limited
+    ? (outOfSpins
+        ? `<div class="helper-text wheel-cost-note wheel-quota-note is-out">วันนี้หมุนครบโควต้าแล้ว • รีเซ็ตใหม่เวลา 07:00 น.</div>`
+        : `<div class="helper-text wheel-cost-note wheel-quota-note">วันนี้หมุนได้อีก <strong>${mock.wheel.remainingToday}</strong>${typeof mock.wheel.dailyLimit === "number" && mock.wheel.dailyLimit > 0 ? ` / ${mock.wheel.dailyLimit}` : ""} ครั้ง</div>`)
+    : "";
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand"><div class="wheel-pointer"></div><div class="wheel-base"></div><div class="wheel-base-plate"></div></div></div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -5120,6 +5149,11 @@ async function loadWheelConfig() {
     if (data.memberBalance && typeof data.memberBalance.points === "number") {
       mock.wheel.balance = data.memberBalance.points;
     }
+    // Track the per-day spin quota so the modal can show remaining spins and
+    // disable the button (with a clear Thai message) instead of letting the spin
+    // fail with a confusing 400 once the daily limit is reached.
+    if (typeof data.dailySpinLimit === "number") mock.wheel.dailyLimit = data.dailySpinLimit;
+    if (typeof data.remainingSpinsToday === "number") mock.wheel.remainingToday = data.remainingSpinsToday;
     // Store real reward segments (ordered by sortOrder) so the wheel renders the
     // actual prizes with their configured colours, and spins to the winning slot.
     if (Array.isArray(data.rewards) && data.rewards.length) {
@@ -5157,6 +5191,9 @@ async function spinWheelReal() {
     // Reflect updated balance from the backend right away.
     if (data && data.balanceAfter && typeof data.balanceAfter.points === "number") {
       mock.wheel.balance = data.balanceAfter.points;
+    }
+    if (data && typeof data.remainingSpinsToday === "number") {
+      mock.wheel.remainingToday = data.remainingSpinsToday;
     }
     // Animate the wheel to the winning slot, THEN show the result.
     const n = (state.wheelRewards && state.wheelRewards.length) || mock.wheel.prizes.length || 6;
