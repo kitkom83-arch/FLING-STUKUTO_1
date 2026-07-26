@@ -7936,75 +7936,48 @@ body.home-v2-active .qr-mock-box {
   .home-v2-wallet-drop-inner {
     min-height: 0;
     overflow: hidden;
-    padding: 12px;
-    border-radius: 14px;
-    background: linear-gradient(150deg, rgba(20, 28, 24, 0.96), rgba(11, 16, 13, 0.96));
-    border: 1px solid rgba(167, 217, 59, 0.2);
-    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4);
-  }
-
-  .home-v2-wallet-drop-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-    font-size: 13px;
-    font-weight: 700;
-    color: #f3ecd7;
   }
 
   .home-v2-wallet-drop-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
   }
 
-  .home-v2-wallet-drop-grid > div {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 9px 10px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+  .home-v2-drop-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 32px;
+    padding: 0 13px;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: rgba(4, 15, 25, 0.7);
+    border: 1px solid rgba(168, 186, 199, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 
-  .home-v2-wallet-drop-grid > div span {
+  .home-v2-drop-pill span {
     font-size: 10.5px;
-    color: rgba(246, 238, 220, 0.66);
+    font-weight: 500;
+    color: rgba(168, 186, 199, 0.82);
   }
 
-  .home-v2-wallet-drop-grid > div strong {
-    font-size: 13.5px;
+  .home-v2-drop-pill strong {
+    font-size: 12.5px;
+    font-weight: 800;
     color: #f6eedc;
   }
 
-  .home-v2-wallet-drop-grid .wallet-cell-cash strong { color: #7ee08a; }
-  .home-v2-wallet-drop-grid .wallet-cell-bonus strong { color: #f2c94c; }
-  .home-v2-wallet-drop-grid .wallet-cell-frozen strong { color: #f2777a; }
-
-  .home-v2-wallet-drop-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px;
-    margin-top: 10px;
+  .home-v2-member-strip .home-v2-pill.cash {
+    color: #7ee08a;
+    border-color: rgba(126, 224, 138, 0.42);
   }
 
-  .home-v2-wallet-drop-actions button {
-    min-height: 38px;
-    border-radius: 10px;
-    border: 1px solid rgba(167, 217, 59, 0.3);
-    background: rgba(167, 217, 59, 0.12);
-    color: #eaf7cf;
-    font-size: 12.5px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .home-v2-wallet-drop-actions button:first-child {
-    background: linear-gradient(135deg, #a7d93b, #7bbb1f);
-    color: #10240a;
-    border-color: transparent;
+  .home-v2-member-strip .home-v2-pill.bonus {
+    color: #f2c94c;
+    border-color: rgba(242, 201, 76, 0.42);
   }
 
   .home-v2-member-strip .home-v2-pill {

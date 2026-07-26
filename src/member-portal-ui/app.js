@@ -2113,7 +2113,7 @@ function homeV2SearchHtml(extraClass = "") {
 }
 function homeV2HeaderHtml() {
   if (state.loggedIn) {
-    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip${state.walletPanelOpen ? " open" : ""}"><button class="home-v2-wallet-trigger" data-action="toggle-wallet-panel" aria-expanded="${state.walletPanelOpen ? "true" : "false"}">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<span class="home-v2-wallet-caret" aria-hidden="true">⌄</span></button><div class="home-v2-wallet-drop">${homeV2WalletDropHtml()}</div></div></header>`;
+    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip${state.walletPanelOpen ? " open" : ""}"><button class="home-v2-wallet-trigger" data-action="toggle-wallet-panel" aria-expanded="${state.walletPanelOpen ? "true" : "false"}"><div class="home-v2-pill cash">💵<span>เงินสด</span><strong>${money(mock.user.cashBalance)}</strong></div><div class="home-v2-pill bonus">🎁<span>โบนัส</span><strong>${money(mock.user.bonusBalance)}</strong></div><span class="home-v2-wallet-caret" aria-hidden="true">⌄</span></button><div class="home-v2-wallet-drop">${homeV2WalletDropHtml()}</div></div></header>`;
   }
   return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
@@ -2207,7 +2207,16 @@ function homeV2WalletHtml() {
 // Compact wallet dropdown shown under the mobile header (member-strip).
 // Same content as the wallet card but slides open from the top pills.
 function homeV2WalletDropHtml() {
-  return `<div class="home-v2-wallet-drop-inner"><div class="home-v2-wallet-drop-head"><span>กระเป๋าเงิน</span><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-drop-grid">${walletBreakdownCells()}</div><div class="home-v2-wallet-drop-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></div>`;
+  const frozen = Number(mock.user.frozenCashBalance) || 0;
+  const frozenCell = frozen > 0
+    ? `<div class="home-v2-drop-pill"><span>🔒 เงินล็อก</span><strong>${money(mock.user.frozenCashBalance)}</strong></div>`
+    : "";
+  return `<div class="home-v2-wallet-drop-inner"><div class="home-v2-wallet-drop-grid">`
+    + `<div class="home-v2-drop-pill"><span>💎 แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div>`
+    + `<div class="home-v2-drop-pill"><span>🎟️ โปรฯ</span><strong>${text(mock.user.promotion)}</strong></div>`
+    + `<div class="home-v2-drop-pill"><span>🔁 เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div>`
+    + frozenCell
+    + `</div></div>`;
 }
 function homeV2QuickActionsHtml() {
   const actions = [
