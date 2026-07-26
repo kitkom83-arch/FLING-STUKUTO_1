@@ -3755,7 +3755,7 @@ function randomBoxModalHtml() {
   if (!boxes) return wrap('<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>');
   if (!boxes.length) return wrap('<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่มในขณะนี้</div>');
   const box = selectedMysteryBox();
-  const points = Number(mock.user.points) || 0;
+  const points = Number(mock.user.diamonds) || 0;
   const price = Number(box.pricePoints) || 0;
   const notEnough = points < price;
   const busy = Boolean(state.loading.box);
@@ -3813,7 +3813,7 @@ async function openRealBox(boxId) {
     const tone = (Number(prize.rewardValue) || 0) <= 0 ? "lose" : "win";
     const icon = boxPrizeIcon(prize);
     if (data.walletBalance !== undefined && data.walletBalance !== null) { mock.user.balance = data.walletBalance; if (state.loggedIn) loadWallet().catch(() => {}); }
-    if (data.pointsBalance !== undefined) mock.user.points = data.pointsBalance;
+    if (data.pointsBalance !== undefined) { mock.user.points = data.pointsBalance; mock.user.diamonds = data.pointsBalance; }
     await loadMysteryBoxes();
     state.boxRevealPrize = label;
     state.boxRevealTone = tone;
