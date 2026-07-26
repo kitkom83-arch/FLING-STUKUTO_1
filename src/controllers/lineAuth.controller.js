@@ -152,6 +152,11 @@ async function start(req, res) {
   putState(state, { siteId, nonce, codeVerifier: pkce ? pkce.verifier : null });
 
   const scopes = pub.requestEmail ? ["profile", "openid", "email"] : ["profile", "openid"];
+  // On desktop there is no LINE app to open, so default LINE to the QR-code
+  // login (scan with the phone LINE app + approve in one tap) instead of the
+  // email/password form. On phones we leave it default so LINE can open the app.
+  const ua = String((req.headers && req.headers["user-agent"]) || "");
+  const isMobile = /android|iphone|ipad|ipod|iemobile|blackberry|line\//i.test(ua);
   const authorizeUrl = lineProvider.buildAuthorizeUrl({
     channelId: pub.channelId,
     redirectUri: pub.callbackUrl,
@@ -159,6 +164,7 @@ async function start(req, res) {
     nonce,
     scopes,
     codeChallenge: pkce ? pkce.challenge : undefined,
+    initialAmrDisplay: isMobile ? undefined : "lineqr",
   });
 
   await authEventLog.record({ siteId, event: "line_login_start", status: "success", provider: PROVIDER, ip: clientIp(req) });
