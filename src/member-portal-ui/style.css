@@ -13160,6 +13160,16 @@ html {
   margin-top: 0;
 }
 
+/* On desktop (PC) the top-anchored placement above looks off-centre / floats
+   near the top edge. Re-centre these modals vertically for wider screens. */
+@media (min-width: 769px) {
+  .modal-wrap:has(.telegram-otp-modal),
+  .modal-wrap:has(.recovery-modal) {
+    align-items: center;
+    padding-top: 16px;
+  }
+}
+
 /* Tighter, better-proportioned deposit/withdraw sheet on mobile. */
 @media (max-width: 768px) {
   .deposit-modal-panel .amount-grid {
