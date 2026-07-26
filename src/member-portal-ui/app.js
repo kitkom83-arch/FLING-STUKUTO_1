@@ -4339,7 +4339,7 @@ function progressRow(item) { const percent = item.target > 0 ? Math.min(100, Mat
 // Real VIP tier display (from GET /member/ranking).
 // Gaming ranking palette: index 0 = lowest tier, last = highest tier.
 // Same mascot image recolored per rank via CSS filters.
-const RANK_MASCOT_SRC = "/member/rank-mascot.png?v=1.30.0-portal";
+const RANK_MASCOT_SRC = "/member/rank-mascot.png?v=1.32.0-portal";
 const RANK_STYLES = [
   { a: "#9fb2c9", b: "#5c6f88", f: "saturate(.25) brightness(1.12)" },                    // steel
   { a: "#d79a5b", b: "#9c6224", f: "hue-rotate(270deg) saturate(1.3) brightness(.92)" },  // bronze
