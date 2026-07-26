@@ -2132,29 +2132,40 @@ function homeV2ModeClass() {
 }
 function homeV2Categories() { return ["เกมโปรด", "เกมใหม่", "เกมแตก", "สล็อต", "คาสิโน", "กีฬา", "ยิงปลา", "หวย", "โต๊ะ"]; }
 function homeV2Banners() {
-  // Prefer real admin-managed banners (from ตั้งค่าเว็บไซต์ > แบนเนอร์).
-  if (Array.isArray(state.siteBanners) && state.siteBanners.length) {
-    return state.siteBanners.map((b, i) => ({
-      eyebrow: "",
-      title: b.title || "",
-      text: b.text || "",
-      imageUrl: b.imageUrl || "",
-      primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
-      primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
-      primaryLink: b.linkUrl || "",
-      linkUrl: b.linkUrl || "",
-      secondaryLabel: "ดูโปร",
-      secondaryAction: "open-promotions",
-      tone: ["bonus", "wallet", "lobby"][i % 3],
-      accent: "#64d6ff",
-      bg: b.imageUrl ? `center/cover no-repeat url("${text(b.imageUrl)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
-    }));
-  }
-  return [
+  // Polished default hero slides shown when no real admin banner is set up yet.
+  const defaults = [
     { eyebrow: "PG77 BONUS", title: "เครดิตฟรี 100", text: "หน้าเดโมโทนพรีเมียม สมัครง่าย ดูโปรชัด เล่นต่อได้ไว", primaryLabel: "เริ่มใช้งาน", primaryAction: state.loggedIn ? "home-v2-focus-games" : "open-register", secondaryLabel: "ดูโปร", secondaryAction: "open-promotions", tone: "bonus", accent: "#f4c85d", bg: "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)" },
     { eyebrow: "PG77 MEMBER", title: "ฝาก ถอน กระเป๋า", text: "จัดเมนูสมาชิกให้กดง่าย มองยอดเงินและแต้มได้ทันที", primaryLabel: "ฝากเงิน", primaryAction: state.loggedIn ? "open-deposit-page" : "open-login", secondaryLabel: "กระเป๋า", secondaryAction: state.loggedIn ? "open-wallet" : "open-register", tone: "wallet", accent: "#39d5c8", bg: "linear-gradient(135deg, #050d16 0%, #0e3448 48%, #239f9a 112%)" },
     { eyebrow: "PG77 GAME LOBBY", title: "รวมค่ายเกมยอดนิยม", text: "จัดหมวดเกม ค่ายเกม และการค้นหาให้อยู่เป็นสัดส่วน", primaryLabel: "ดูค่ายเกม", primaryAction: "open-provider", secondaryLabel: "เล่นเกม", secondaryAction: "home-v2-focus-games", tone: "lobby", accent: "#64d6ff", bg: "linear-gradient(135deg, #06101a 0%, #163d55 50%, #c49736 100%)" }
   ];
+  // Prefer real admin-managed banners (from ตั้งค่าเว็บไซต์ > แบนเนอร์), but only
+  // keep ones that actually have content (image or text). Empty placeholder
+  // banners are dropped so the slider never shows blank/unfinished slides.
+  if (Array.isArray(state.siteBanners) && state.siteBanners.length) {
+    const usable = state.siteBanners.filter((b) => b && (
+      (b.imageUrl && String(b.imageUrl).trim()) ||
+      (b.title && String(b.title).trim()) ||
+      (b.text && String(b.text).trim())
+    ));
+    if (usable.length) {
+      return usable.map((b, i) => ({
+        eyebrow: "",
+        title: b.title || "",
+        text: b.text || "",
+        imageUrl: b.imageUrl || "",
+        primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
+        primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
+        primaryLink: b.linkUrl || "",
+        linkUrl: b.linkUrl || "",
+        secondaryLabel: "ดูโปร",
+        secondaryAction: "open-promotions",
+        tone: ["bonus", "wallet", "lobby"][i % 3],
+        accent: "#64d6ff",
+        bg: b.imageUrl ? `center/cover no-repeat url("${text(b.imageUrl)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
+      }));
+    }
+  }
+  return defaults;
 }
 function bannerCount() { return isHomeV2() ? homeV2Banners().length : mock.banners.length; }
 function setActiveBanner(index) {
