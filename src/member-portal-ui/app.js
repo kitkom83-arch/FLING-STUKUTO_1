@@ -495,7 +495,7 @@ const state = {
   // be dialled in visually, then baked into the CSS default.
   wheelTune: (function () {
     try {
-      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune") || "null");
+      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune2") || "null");
       if (saved && typeof saved.dx === "number" && typeof saved.dy === "number") return saved;
     } catch (e) {}
     return { dx: 0, dy: 0 };
@@ -5379,7 +5379,7 @@ function handleAction(action, element) {
     else if (action === "wheel-tune-up") t.dy -= step;
     else if (action === "wheel-tune-down") t.dy += step;
     else if (action === "wheel-tune-reset") { t.dx = 0; t.dy = 0; }
-    try { window.localStorage.setItem("pg77WheelTune", JSON.stringify(t)); } catch (e) {}
+    try { window.localStorage.setItem("pg77WheelTune2", JSON.stringify(t)); } catch (e) {}
     render();
     return;
   }

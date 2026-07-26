@@ -9651,9 +9651,11 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   left: 50%;
   top: 50%;
   z-index: 2;
-  /* --stand-dx / --stand-dy are live alignment offsets set inline from the
-     tuner (#tune). Default 0 = dead-centre under the wheel. */
-  transform: translate(calc(-50% + var(--stand-dx, 0px)), calc(min(280px, 71vw) / 2 - 22px + var(--stand-dy, 0px)));
+  /* --stand-base-dx is the baked desktop alignment (measured with the tuner:
+     the pointer sits 70px right of centre on PC, so pull it back). --stand-dx /
+     --stand-dy are additional live offsets from the tuner (#tune), default 0. */
+  --stand-base-dx: -70px;
+  transform: translate(calc(-50% + var(--stand-base-dx, 0px) + var(--stand-dx, 0px)), calc(min(280px, 71vw) / 2 - 22px + var(--stand-dy, 0px)));
   display: grid;
   justify-items: center;
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
@@ -10042,6 +10044,11 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
 
   .wheel-stage {
     min-height: 242px;
+  }
+
+  /* Mobile wheel is smaller and already centred; drop the desktop 70px nudge. */
+  .wheel-stage-cny .wheel-stand {
+    --stand-base-dx: 0px;
   }
 
   body.home-v2-active .wheel-modal-panel .wheel-mock,
