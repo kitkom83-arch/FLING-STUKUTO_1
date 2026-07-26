@@ -4505,9 +4505,13 @@ function renderNow() {
   // node. Rebuilding overlay-root's innerHTML here (e.g. from a background loader
   // or toast timer) would destroy that node and recreate it already at the final
   // angle, killing the transition (wheel appears to "not spin" then jumps to the
-  // result). So we SKIP the overlay DOM write until the spin finishes; the reveal
-  // callback sets wheelSpinning=false and re-renders, which writes normally.
-  if (state.wheelSpinning && document.querySelector(".wheel-disc")) return;
+  // result). So we SKIP the overlay DOM write once the spinning disc is live; the
+  // reveal callback sets wheelSpinning=false and re-renders, which writes normally.
+  // NOTE: we key the guard on `.wheel-disc.is-spinning` (not just `.wheel-disc`)
+  // so the FIRST render after a spin starts still goes through — that render is
+  // what paints the disc with `is-spinning` at the start angle and flips the spin
+  // button to its "spinning" state. Only subsequent background renders are skipped.
+  if (state.wheelSpinning && document.querySelector(".wheel-disc.is-spinning")) return;
   if (overlayHtml !== _lastOverlayHtml) { overlayRoot.innerHTML = overlayHtml; _lastOverlayHtml = overlayHtml; }
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
@@ -5093,8 +5097,6 @@ function spinWheelMock() {
   state.wheelSpinning = true;
   state.wheelResult = null;
   render();
-  const mockSpinBtn = document.querySelector(".wheel-spin-btn");
-  if (mockSpinBtn) { mockSpinBtn.setAttribute("disabled", "disabled"); mockSpinBtn.classList.add("disabled-btn"); mockSpinBtn.textContent = "กำลังหมุน..."; }
   const n = (state.wheelRewards && state.wheelRewards.length) || mock.wheel.prizes.length || 6;
   const idx = Math.floor(Math.random() * n);
   spinWheelToIndex(idx, n, () => {
@@ -5144,11 +5146,10 @@ async function spinWheelReal() {
   state.wheelSpinning = true;
   state.wheelResult = null;
   state.wheelPending = null;
+  // This render paints the disc with `is-spinning` at the start angle and flips
+  // the button to "กำลังหมุน..."; renderNow() only starts skipping once that
+  // spinning disc is live (see the guard in renderNow).
   render();
-  // renderNow() skips rebuilding the modal while spinning (so the CSS transition
-  // isn't destroyed), so reflect the spinning state on the live button directly.
-  const spinBtn = document.querySelector(".wheel-spin-btn");
-  if (spinBtn) { spinBtn.setAttribute("disabled", "disabled"); spinBtn.classList.add("disabled-btn"); spinBtn.textContent = "กำลังหมุน..."; }
   try {
     const data = await apiPost("/member/wheel/spin", {});
     const reward = data && data.reward ? data.reward : null;
@@ -5200,9 +5201,16 @@ function spinWheelToIndex(idx, n, done) {
   // to commit the start transform, one to paint it) before setting the live
   // node's transform to `target` so the 5.6s CSS transition actually plays.
   const applyTarget = () => {
+    // Arm the transition and COMMIT the start angle, force a reflow, THEN set the
+    // target. Adding the .is-spinning class and changing the transform in the same
+    // frame does not animate reliably across browsers (the wheel appears frozen and
+    // jumps to the result); the explicit start + reflow guarantees the 5.6s
+    // transition plays from base → target.
     const disc = document.querySelector(".wheel-disc");
     if (disc) {
       disc.classList.add("is-spinning");
+      disc.style.transform = `rotate(${base}deg)`;
+      void disc.offsetWidth; // force reflow so the start angle is committed
       disc.style.transform = `rotate(${target}deg)`;
     }
     // Animate the separate label layer in perfect sync with the disc so each
@@ -5210,12 +5218,20 @@ function spinWheelToIndex(idx, n, done) {
     const labels = document.querySelector(".wheel-labels");
     if (labels) {
       labels.classList.add("is-spinning");
-      labels.querySelectorAll(".wheel-seg-label").forEach((el) => {
+      const segs = labels.querySelectorAll(".wheel-seg-label");
+      segs.forEach((el) => {
+        const mid = parseFloat(el.getAttribute("data-mid")) || 0;
+        el.style.transform = `rotate(${mid + base}deg)`;
+        const span = el.firstElementChild;
+        if (span) span.style.transform = `rotate(${(-(mid + base)).toFixed(3)}deg)`;
+      });
+      void labels.offsetWidth; // force reflow before setting the target
+      segs.forEach((el) => {
         const mid = parseFloat(el.getAttribute("data-mid")) || 0;
         const a = mid + target;
         el.style.transform = `rotate(${a}deg)`;
         const span = el.firstElementChild;
-        if (span) span.style.transform = `rotate(${-a}deg)`;
+        if (span) span.style.transform = `rotate(${(-a).toFixed(3)}deg)`;
       });
     }
     // Persist the final angle so the next spin continues smoothly from here.
