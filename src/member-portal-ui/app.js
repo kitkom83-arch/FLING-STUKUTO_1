@@ -2250,7 +2250,12 @@ function homeV2HeroHtml() {
     // text/buttons on top. Clicking the banner follows its link (if any).
     if (banner.imageUrl) {
       const clickAttr = banner.linkUrl ? ` data-action="open-banner-link" data-link="${text(banner.linkUrl)}" style="cursor:pointer"` : "";
-      return `<div class="home-v2-slide home-v2-slide-image ${active}" style="--banner-bg:${text(banner.bg)}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}></div>`;
+      // Render the admin banner as a real <img> (not a CSS background) so it can
+      // fade in smoothly, keep a locked aspect ratio (no layout shift / "รก"
+      // flashing on load), and hide itself cleanly if the URL ever 404s.
+      const eager = index === activeIndex ? ` fetchpriority="high"` : "";
+      const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}" onload="this.classList.add('loaded')" onerror="this.style.display='none'">`;
+      return `<div class="home-v2-slide home-v2-slide-image ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }
     // Fallback demo slide (no admin image yet): keep copy + buttons.
     return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-slide-art" aria-hidden="true"><span></span><i></i><b></b></div><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
