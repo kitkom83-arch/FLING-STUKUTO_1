@@ -52,10 +52,36 @@ function makePkce() {
   return { verifier, challenge };
 }
 
+// Canonical production origin. The LINE OAuth redirect_uri must live here.
+const CANONICAL_SITE_ORIGIN = "https://maha1.duckdns.org";
+
+// If the stored LINE callback still points at an old staging host (bn9.one /
+// onrender.com), rewrite ONLY its origin to the canonical production domain
+// while preserving the path/query. This keeps the authorize + token-exchange
+// redirect_uri identical and pointed at the real site even if the admin DB
+// config was never updated. NOTE: the same URL must be whitelisted in the LINE
+// Developers Console, otherwise LINE rejects the redirect_uri.
+function canonicalizeCallback(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return raw;
+  try {
+    const u = new URL(raw);
+    if (/(^|\.)bn9\.one$/i.test(u.hostname) || /onrender\.com$/i.test(u.hostname)) {
+      const c = new URL(CANONICAL_SITE_ORIGIN);
+      u.protocol = c.protocol;
+      u.host = c.host;
+      return u.toString();
+    }
+  } catch (_e) { /* not a parseable URL; leave untouched */ }
+  return raw;
+}
+
 // Resolve the LINE provider's public config (channelId, callbackUrl, ...).
 async function lineConfig(siteId) {
   const cfg = await authProviderService.getConfig(siteId, PROVIDER);
-  return cfg.publicConfig || {};
+  const pub = cfg.publicConfig || {};
+  if (pub.callbackUrl) pub.callbackUrl = canonicalizeCallback(pub.callbackUrl);
+  return pub;
 }
 
 // Find an existing LINE-linked member, or create a lightweight account on first
