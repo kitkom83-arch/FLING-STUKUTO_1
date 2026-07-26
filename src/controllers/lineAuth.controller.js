@@ -9,6 +9,7 @@ const { rotateAndSignMemberToken } = require("../services/session.service");
 const authProviderService = require("../services/authProvider.service");
 const identityService = require("../services/identity.service");
 const authEventLog = require("../services/authEventLog.service");
+const lineLoginBonus = require("../services/lineLoginBonus.service");
 const lineProvider = require("../auth/providers/line/LineAuthProvider");
 
 const PROVIDER = "line";
@@ -228,6 +229,15 @@ async function callback(req, res) {
   const { user, created } = await findOrCreateLineMember(siteId, verified.subject, verified.profile);
   const fullUser = await prisma.user.findUnique({ where: { id: user.id }, include: { site: true } });
 
+  // First-login welcome bonus ("แคมเปญ login ผ่าน LINE +เครดิต"). Idempotent per
+  // member and non-blocking: only new LINE accounts are considered, and the grant
+  // itself can never fail the login. The wallet summary is fetched afterwards so
+  // the response already reflects the credited bonus.
+  let loginBonus = null;
+  if (created) {
+    loginBonus = await lineLoginBonus.grantIfEligible(fullUser.id, siteId);
+  }
+
   await authEventLog.record({
     siteId, event: "line_login", status: "success", provider: PROVIDER,
     detail: created ? "created" : "linked", ip: clientIp(req),
@@ -238,6 +248,9 @@ async function callback(req, res) {
     user: publicUser(fullUser),
     wallet: await getWalletSummary(fullUser.id, siteId),
     created,
+    loginBonus: loginBonus && loginBonus.granted
+      ? { granted: true, amount: loginBonus.amount }
+      : { granted: false },
   });
 }
 

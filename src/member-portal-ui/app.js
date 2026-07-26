@@ -1779,6 +1779,12 @@ async function handleLineLoginSuccess(data) {
   state.drawerOpen = false;
   state.activeModal = "";
   addToast("✅ เข้าสู่ระบบด้วย LINE สำเร็จ");
+  // First-login LINE welcome bonus: celebrate the credited amount so the
+  // "login ผ่าน LINE +เครดิต" campaign is visible to the member.
+  const bonus = data && data.loginBonus;
+  if (bonus && bonus.granted && Number(bonus.amount) > 0) {
+    addToast("🎁 รับโบนัสล็อกอิน LINE +" + money(bonus.amount) + " เครดิต");
+  }
   render();
 }
 

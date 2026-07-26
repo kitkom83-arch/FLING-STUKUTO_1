@@ -54,6 +54,15 @@ const DEFAULTS = {
     amount: 5, // THB per day
     dailyLimit: 1,
   },
+  // One-time welcome bonus for signing in with LINE for the first time
+  // ("แคมเปญ login ผ่าน LINE +เครดิต"). Granted once per member (idempotent via
+  // the wallet ledger, referenceType "line_login_bonus") into the bonus pocket
+  // (turnover-locked). Admin-editable amount + on/off.
+  line_login_bonus: {
+    enabled: true,
+    name: "โบนัสล็อกอินผ่าน LINE (ครั้งแรก)",
+    amount: 10, // THB credited to the bonus wallet on first LINE login
+  },
   // Commission (คอมมิชชั่น). A referrer earns commissionPercent of their
   // downline's turnover (ยอดเล่น) or loss (ยอดเสีย) over a period. minPayout =
   // minimum commission to be claimable. One claim per referrer per period.
