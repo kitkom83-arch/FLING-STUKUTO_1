@@ -114,6 +114,9 @@ const mock = {
     diamonds: 47,
     creditDisplay: 0,
     balance: 0,
+    cashBalance: 0,
+    bonusBalance: 0,
+    frozenCashBalance: 0,
     commission: 0,
     turnoverCurrent: 0,
     turnoverTarget: 20,
@@ -698,6 +701,10 @@ function syncMemberToMock(data = {}) {
   const pointBalance = points.balance ?? wallet.points ?? wallet.pointBalance ?? user.points ?? user.pointBalance ?? mock.user.diamonds;
   mock.user.balance = pickAmount(balance);
   mock.user.creditDisplay = pickAmount(balance);
+  // Two-wallet breakdown (cash = เงินสดถอนได้, bonus = ติดเทิร์น, frozen = ล็อกระหว่างติดโปร)
+  if (wallet.cashBalance !== undefined && wallet.cashBalance !== null) mock.user.cashBalance = pickAmount(wallet.cashBalance);
+  if (wallet.bonusBalance !== undefined && wallet.bonusBalance !== null) mock.user.bonusBalance = pickAmount(wallet.bonusBalance);
+  if (wallet.frozenCashBalance !== undefined && wallet.frozenCashBalance !== null) mock.user.frozenCashBalance = pickAmount(wallet.frozenCashBalance);
   mock.walletQuickMenu.balance = pickAmount(balance);
   mock.depositWithdrawData.balance = pickAmount(balance);
   mock.walletQuickMenu.turnoverCurrent = pickAmount(mock.user.turnoverCurrent);
@@ -2179,8 +2186,22 @@ function homeV2GameSectionHtml(title, subtitle, games, sectionId = "", lobbyCate
   const nextCard = homeV2NextCardHtml(lobbyCategory);
   return `<section class="home-v2-section"${idAttr}><div class="home-v2-section-head"><div><h2>${text(title)}</h2><p>${text(subtitle)}</p></div></div>${list.length ? `<div class="home-v2-grid">${list.map(homeV2GameCardHtml).join("")}${nextCard}</div>` : `<div class="home-v2-grid"><div class="home-v2-empty"><strong>ยังไม่มีเกมในหมวดนี้</strong><span>กด "ดูทั้งหมด" เพื่อเข้าล็อบบี้</span></div>${nextCard}</div>`}</section>`;
 }
+// Two-wallet breakdown cells shared by the home wallet card and the wallet modal.
+// เงินสด = ถอนได้อิสระ · โบนัส = ติดเทิร์นต้องทำยอดก่อนถอน · ล็อกไว้ = เงินสดที่ถูกกันระหว่างติดโปร (โชว์เฉพาะเมื่อมี)
+function walletBreakdownCells() {
+  const frozen = Number(mock.user.frozenCashBalance) || 0;
+  const frozenCell = frozen > 0
+    ? `<div class="wallet-cell-frozen"><span>🔒 เงินล็อก</span><strong>${money(mock.user.frozenCashBalance)}</strong></div>`
+    : "";
+  return `<div class="wallet-cell-cash"><span>💵 เงินสด (ถอนได้)</span><strong>${money(mock.user.cashBalance)}</strong></div>`
+    + `<div class="wallet-cell-bonus"><span>🎁 โบนัส (ติดเทิร์น)</span><strong>${money(mock.user.bonusBalance)}</strong></div>`
+    + `<div><span>แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div>`
+    + `<div><span>โปรโมชั่น</span><strong>${text(mock.user.promotion)}</strong></div>`
+    + `<div><span>เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div>`
+    + frozenCell;
+}
 function homeV2WalletHtml() {
-  return `<section class="home-v2-wallet"><div class="home-v2-wallet-head"><span>Wallet</span><strong>${money(mock.user.balance)}</strong><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-grid"><div><span>เครดิต</span><strong>${money(mock.user.balance)}</strong></div><div><span>แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div><div><span>โปรโมชั่น</span><strong>${text(mock.user.promotion)}</strong></div><div><span>เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div></div><div class="home-v2-wallet-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></section>`;
+  return `<section class="home-v2-wallet"><div class="home-v2-wallet-head"><span>Wallet</span><strong>${money(mock.user.balance)}</strong><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-grid">${walletBreakdownCells()}</div><div class="home-v2-wallet-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></section>`;
 }
 function homeV2QuickActionsHtml() {
   const actions = [
@@ -3414,7 +3435,7 @@ function walletQuickCard(item) {
 }
 function walletModalHtml() {
   const wallet = mock.walletQuickMenu;
-  return modalShell("กระเป๋า", `<div class="wallet-summary wallet-summary-hero"><div class="wallet-balance-card"><div class="wallet-balance-head"><span class="menu-title">เครดิตคงเหลือ</span><span class="wallet-coin">🪙</span></div><div class="wallet-balance-value">${money(wallet.balance)}</div><button class="${state.loading.walletRefresh ? "disabled-btn" : "secondary-btn"} wallet-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "กำลังรีเฟรช..." : "Refresh Wallet"}</button></div><div class="wallet-status-card"><div class="helper-text">สถานะโปร</div><div class="menu-title">${text(wallet.promotionStatus)}</div><div class="helper-text">ติดเทิร์น</div><div class="menu-desc">${money(wallet.turnoverCurrent)}/${money(wallet.turnoverTarget)}</div></div></div><div class="wallet-quick-grid">${wallet.menuItems.map(walletQuickCard).join("")}</div>`, { panelClass: "wallet-modal-panel" });
+  return modalShell("กระเป๋า", `<div class="wallet-summary wallet-summary-hero"><div class="wallet-balance-card"><div class="wallet-balance-head"><span class="menu-title">เครดิตคงเหลือ</span><span class="wallet-coin">🪙</span></div><div class="wallet-balance-value">${money(wallet.balance)}</div><button class="${state.loading.walletRefresh ? "disabled-btn" : "secondary-btn"} wallet-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "กำลังรีเฟรช..." : "Refresh Wallet"}</button></div><div class="wallet-status-card"><div class="helper-text">สถานะโปร</div><div class="menu-title">${text(wallet.promotionStatus)}</div><div class="helper-text">ติดเทิร์น</div><div class="menu-desc">${money(wallet.turnoverCurrent)}/${money(wallet.turnoverTarget)}</div></div></div><div class="wallet-breakdown-card"><div class="wallet-breakdown-title">กระเป๋าของฉัน</div><div class="wallet-breakdown-grid home-v2-wallet-grid">${walletBreakdownCells()}</div><div class="wallet-breakdown-note">💵 เงินสด ถอนได้อิสระ · 🎁 โบนัส ต้องทำเทิร์นให้ครบก่อนถึงถอนได้</div></div><div class="wallet-quick-grid">${wallet.menuItems.map(walletQuickCard).join("")}</div>`, { panelClass: "wallet-modal-panel" });
 }
 function rewardAmountFromTitle(title) { const match = String(title || "").match(/(\d+(?:\.\d+)?)/); return match ? Number(match[1]) : 0; }
 function freebiesResultHtml() { const item = state.rewardClaimResult; return item ? resultCardHtml(item.type === "diamonds" ? "รับเพชรสำเร็จ" : "รับเครดิตฟรีสำเร็จ", [["จำนวน", money(item.amount)], ["วันที่รับ", item.datetime], ["สถานะ", "สำเร็จ", true]]) : ""; }

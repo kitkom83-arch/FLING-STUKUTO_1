@@ -6378,6 +6378,52 @@ body.home-v2-active::before {
   font-size: 14px;
 }
 
+/* Two-wallet accents: เงินสด (เขียว/ถอนได้) vs โบนัส (ทอง/ติดเทิร์น) vs ล็อก (แดง) */
+.home-v2-wallet-grid .wallet-cell-cash {
+  border: 1px solid rgba(46, 204, 113, 0.55);
+  background:
+    linear-gradient(145deg, rgba(12, 46, 32, 0.85), rgba(6, 26, 18, 0.78));
+}
+.home-v2-wallet-grid .wallet-cell-cash strong {
+  color: #4be08a;
+}
+.home-v2-wallet-grid .wallet-cell-bonus {
+  border: 1px solid rgba(215, 161, 43, 0.6);
+  background:
+    linear-gradient(145deg, rgba(52, 40, 10, 0.85), rgba(28, 22, 6, 0.78));
+}
+.home-v2-wallet-grid .wallet-cell-bonus strong {
+  color: #f4c343;
+}
+.home-v2-wallet-grid .wallet-cell-frozen {
+  border: 1px solid rgba(231, 76, 60, 0.5);
+  background:
+    linear-gradient(145deg, rgba(48, 16, 16, 0.85), rgba(26, 8, 8, 0.78));
+}
+.home-v2-wallet-grid .wallet-cell-frozen strong {
+  color: #ff8a80;
+}
+
+.wallet-breakdown-card {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(6, 22, 34, 0.55);
+  border: 1px solid rgba(120, 160, 190, 0.18);
+}
+.wallet-breakdown-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--v2-text, #e8f1f8);
+  margin-bottom: 10px;
+}
+.wallet-breakdown-note {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--v2-muted, #8fa9bd);
+}
+
 .home-v2-wallet-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
