@@ -175,6 +175,57 @@ async function run() {
     assertInvariant(account, "withdraw-cap");
   }
 
+  // 7) maxBonus cap enforcement (metadata.maxBonus). 0/none = unlimited; >0 = clamp.
+  {
+    const promoSvc = require("../services/promotion.service");
+
+    // percent bonus that exceeds cap gets clamped
+    const pctCapped = promoSvc.calculateDepositBonus(
+      { bonusType: "percent", bonusValue: "100", metadata: { maxBonus: 300 } },
+      new Prisma.Decimal("1000")
+    );
+    assert.strictEqual(pctCapped.toFixed(2), "300.00", "percent bonus capped to maxBonus");
+
+    // percent bonus below cap unchanged
+    const pctUnder = promoSvc.calculateDepositBonus(
+      { bonusType: "percent", bonusValue: "100", metadata: { maxBonus: 300 } },
+      new Prisma.Decimal("100")
+    );
+    assert.strictEqual(pctUnder.toFixed(2), "100.00", "bonus below cap unchanged");
+
+    // maxBonus = 0 => unlimited
+    const noCap = promoSvc.calculateDepositBonus(
+      { bonusType: "percent", bonusValue: "100", metadata: { maxBonus: 0 } },
+      new Prisma.Decimal("5000")
+    );
+    assert.strictEqual(noCap.toFixed(2), "5000.00", "maxBonus=0 means unlimited");
+
+    // no metadata => unlimited
+    const noMeta = promoSvc.calculateDepositBonus(
+      { bonusType: "percent", bonusValue: "50" },
+      new Prisma.Decimal("5000")
+    );
+    assert.strictEqual(noMeta.toFixed(2), "2500.00", "missing metadata means unlimited");
+
+    // fixed bonus above cap gets clamped
+    const fixedCapped = promoSvc.calculateDepositBonus(
+      { bonusType: "fixed", bonusValue: "1000", metadata: { maxBonus: 500 } },
+      new Prisma.Decimal("100")
+    );
+    assert.strictEqual(fixedCapped.toFixed(2), "500.00", "fixed bonus capped to maxBonus");
+
+    // claim-path calculateBonus also honours the cap
+    const claimCapped = promoSvc.calculateBonus(
+      { bonusType: "percent", bonusValue: "100", minDeposit: "1000", metadata: { maxBonus: 200 } }
+    );
+    assert.strictEqual(claimCapped.toFixed(2), "200.00", "claim bonus capped to maxBonus");
+
+    // resolveMaxBonus returns null for invalid / <=0 values
+    assert.strictEqual(promoSvc.resolveMaxBonus({ metadata: { maxBonus: -5 } }), null, "negative cap => null");
+    assert.strictEqual(promoSvc.resolveMaxBonus({ metadata: {} }), null, "no cap => null");
+    assert.strictEqual(promoSvc.resolveMaxBonus({}), null, "no metadata => null");
+  }
+
   console.log("two-wallet safety: PASS");
 }
 
