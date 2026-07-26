@@ -4099,9 +4099,9 @@ function telegramOtpModalHtml() {
   if (s.phase === "expired") {
     body = `<div class="tg-otp-step"><p class="helper-text">เซสชันหมดอายุ กรุณาเริ่มใหม่</p><button class="auth-submit" data-action="telegram-login">เริ่มใหม่</button></div>`;
   } else if (s.phase === "code") {
-    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส 6 หลักที่บอทส่งให้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${verifyBusy ? "disabled" : ""} style="margin-top:10px">${verifyBusy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
+    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">💡 แตะลิงก์ <strong>"เข้าสู่ระบบอัตโนมัติ"</strong> ในข้อความบอทได้เลย — เข้าสู่ระบบทันทีไม่ต้องพิมพ์รหัส<br/>หรือกรอกรหัส 6 หลักที่นี่ก็ได้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${verifyBusy ? "disabled" : ""} style="margin-top:10px">${verifyBusy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
   } else {
-    body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) บอทจะส่งรหัสมาให้ นำมากรอกที่นี่</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
+    body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) แตะลิงก์ <strong>"เข้าสู่ระบบอัตโนมัติ"</strong> ในข้อความบอท (หรือนำรหัสมากรอกที่นี่)</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
   }
   return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-otp-modal">
     <div class="modal-head"><h3>เข้าสู่ระบบด้วย Telegram</h3><button class="modal-close" data-action="close-modal">✕</button></div>
@@ -5548,6 +5548,42 @@ function resetPasswordFromHash() {
   return { token, uid };
 }
 
+// Parse a Telegram one-tap login link: #/tg-login?sid=...&code=...
+// Sent by the bot to the user who pressed START, so it can auto-verify the OTP
+// without the member typing the code by hand.
+function tgLoginFromHash() {
+  const hash = String(location.hash || "");
+  if (!hash.startsWith("#/tg-login")) return null;
+  const q = hash.split("?")[1] || "";
+  const params = new URLSearchParams(q);
+  const sid = params.get("sid");
+  const code = params.get("code");
+  if (!sid || !code) return null;
+  return { sid, code };
+}
+
+// Auto-login from a Telegram tap-back link. Verifies the OTP the bot embedded,
+// then logs the member in. Falls through (returns false) on any failure so
+// normal init can continue.
+async function handleTelegramTapLogin() {
+  const tap = tgLoginFromHash();
+  if (!tap || state.loggedIn) return false;
+  // Clear the deep-link out of the URL so a reload doesn't re-verify a spent code.
+  try { window.history.replaceState({}, document.title, location.origin + location.pathname); } catch (_e) {}
+  if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+  state.telegramOtp = null;
+  try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
+  addToast("⏳ กำลังเข้าสู่ระบบด้วย Telegram...");
+  try {
+    const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: tap.sid, code: tap.code }, { auth: false });
+    await handleTelegramLoginSuccess(data);
+    return true;
+  } catch (error) {
+    addToast("❌ " + (apiErrorMessage(error) || "ลิงก์เข้าสู่ระบบหมดอายุ กรุณาลองใหม่"));
+    return false;
+  }
+}
+
 async function initApp() {
   // Telegram recovery deep link -> show the reset-password page.
   const resetFromHash = resetPasswordFromHash();
@@ -5555,6 +5591,12 @@ async function initApp() {
     state.resetPassword = resetFromHash;
     render();
     return;
+  }
+  // Telegram one-tap login link -> auto-verify + log in. On success we stop init
+  // early (already logged into the lobby); on failure we continue normally.
+  if (tgLoginFromHash()) {
+    const ok = await handleTelegramTapLogin();
+    if (ok) return;
   }
   // LINE OAuth redirect back to our page (?code&state) -> finish the login.
   // If handled, it logs the member in; we still continue init to load the lobby.
