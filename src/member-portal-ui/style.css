@@ -13686,3 +13686,43 @@ html {
   .ck-hero { flex-wrap: wrap; }
   .ck-hero-btn { width: 100%; }
 }
+
+/* ==========================================================================
+ * Deposit: bank logo chip + account card + slip form + pending block
+ * (2026-07-28) — full account number shown, no "เลือกบัญชีนี้" button,
+ * colored bank logo (PNG at /admin/assets/banks/<code>.png or colored initials)
+ * ========================================================================== */
+.bank-logo{display:inline-flex;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;flex:0 0 auto;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.bank-logo img{width:100%;height:100%;object-fit:contain;background:#fff}
+.bank-logo.bank-logo-noimg::after{content:attr(data-short);color:#fff;font-weight:800;font-size:13px;letter-spacing:.5px}
+.bank-logo-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#fff;font-weight:800;font-size:13px;letter-spacing:.5px}
+
+.bank-account-card{cursor:pointer;border:1.5px solid rgba(255,255,255,.10);border-radius:16px;padding:14px;transition:border-color .15s,box-shadow .15s,transform .12s;position:relative;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01))}
+.bank-account-card:hover{transform:translateY(-1px);border-color:var(--bank-accent,#2b6cb0)}
+.bank-account-card.active{border-color:var(--bank-accent,#38b26a);box-shadow:0 0 0 2px color-mix(in srgb,var(--bank-accent,#38b26a) 35%,transparent)}
+.bank-account-card .account-card-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.bank-account-card .account-card-name{display:flex;flex-direction:column;min-width:0;flex:1}
+.bank-account-card .account-card-name span{font-size:12px;color:#9aa4b2;line-height:1.2}
+.bank-account-card .account-card-name strong{font-size:15px;color:#eef3fb;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bank-account-card .account-card-head em{font-size:11px;color:#9aa4b2;font-style:normal;background:rgba(255,255,255,.06);padding:3px 8px;border-radius:20px;flex:0 0 auto}
+.account-selected-check{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--bank-accent,#38b26a);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.account-number-row{display:flex;align-items:center;gap:10px}
+.bank-account-card .account-number{flex:1;font-family:"Courier New",monospace;font-size:17px;font-weight:800;letter-spacing:1px;color:#fff;white-space:nowrap;overflow-x:auto}
+.account-copy-btn{flex:0 0 auto;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#e6eaf2;border-radius:10px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s}
+.account-copy-btn:hover{background:rgba(255,255,255,.12)}
+
+/* Slip form: clean spacing so labels/inputs never overlap */
+.slip-head-note{margin-bottom:14px}
+.slip-field{margin-bottom:14px}
+.slip-field .field-label{display:block;margin-bottom:6px;font-size:13px;color:#cdd6e4;font-weight:600}
+.slip-field .field-hint{color:#8a94a6;font-weight:400;font-size:11.5px}
+.slip-preview{margin-top:8px;border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;background:#0b121c}
+.slip-preview img{display:block;width:100%;max-height:260px;object-fit:contain}
+.slip-actions{margin-top:6px}
+.upload-shell.is-uploaded{border-color:#38b26a;color:#38b26a}
+
+/* Slip pending block: shown when a previous slip is still under review */
+.slip-pending-block{text-align:center;padding:28px 20px;border:1.5px dashed rgba(251,191,36,.4);border-radius:16px;background:rgba(251,191,36,.06)}
+.slip-pending-icon{font-size:40px;margin-bottom:10px}
+.slip-pending-block h4{margin:0 0 8px;font-size:17px;color:#fbbf24}
+.slip-pending-block p{margin:0 0 16px;font-size:13.5px;color:#cdd6e4;line-height:1.7}

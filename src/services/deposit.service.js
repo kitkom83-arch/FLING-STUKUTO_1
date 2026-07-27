@@ -56,6 +56,22 @@ async function createDeposit(userId, siteId, data) {
     }
   }
 
+  // SLIP anti-duplicate: a member may not submit a NEW slip deposit while a
+  // previous one is still awaiting review (admin hasn't cleared it). This stops
+  // slip spam. Detected by the Thai word "สลิป" in the channel + pending status.
+  const isSlipChannel = String(data.channel || "").includes("สลิป");
+  if (isSlipChannel) {
+    const existing = await prisma.depositTransaction.findFirst({
+      where: { siteId, userId, channel: { contains: "สลิป" }, status: { in: ["pending", "checking"] } },
+      select: { id: true },
+    });
+    if (existing) {
+      const error = new Error("มีรายการแนบสลิปที่รอตรวจสอบอยู่แล้ว กรุณารอแอดมินตรวจสอบก่อนแนบใหม่");
+      error.statusCode = 409;
+      throw error;
+    }
+  }
+
   return prisma.depositTransaction.create({
     data: {
       siteId,

@@ -15016,6 +15016,23 @@ function requireAdminLogin(){
   ];
   function bankNameFor(code){ for (var i=0;i<BANKS.length;i++){ if (BANKS[i][0]===code) return BANKS[i][1]; } return code; }
 
+  // Bank brand color + short label for the logo chip (mirrors member BANK_THEME).
+  var BANK_THEME = {
+    KBANK:["#138f2d","K"],SCB:["#4e2a84","SCB"],BBL:["#1e4598","BBL"],KTB:["#00a4e4","KTB"],
+    BAY:["#fec20e","BAY"],TTB:["#1279be","ttb"],GSB:["#eb198d","GSB"],BAAC:["#4b9e46","ธกส"],
+    UOB:["#005eb8","UOB"],CIMB:["#7a1e1e","CIMB"],KKP:["#635f98","KKP"],TISCO:["#00408f","TIS"],
+    LHB:["#6d6e71","LH"],TRUEWALLET:["#f04e23","TMN"],TRUEMONEY:["#f04e23","TMN"]
+  };
+  function bankTheme(code){ var k=String(code||"").toUpperCase().replace(/\s+/g,""); return BANK_THEME[k] || ["#2b6cb0",(k||"B").slice(0,3)]; }
+  // Colored logo chip: PNG at /admin/assets/banks/<code>.png else colored initials.
+  function bankLogoChip(code, size){
+    var k=String(code||"").toUpperCase().replace(/\s+/g,""); var t=bankTheme(k); var px=size||34;
+    var src="/admin/assets/banks/"+esc(k.toLowerCase())+".png";
+    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:'+px+'px;height:'+px+'px;border-radius:9px;overflow:hidden;background:'+t[0]+';color:#fff;font-weight:800;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,.25);vertical-align:middle">'
+      + '<img src="'+src+'" alt="'+esc(k)+'" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.style.display=\'none\';this.parentElement.textContent=\''+esc(t[1])+'\'">'
+      + '</span>';
+  }
+
   function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"" }; }
   var state = { loaded:false, busy:false, message:"", siteId:"", list:[], form:blankForm() };
 
@@ -15100,7 +15117,7 @@ function requireAdminLogin(){
     return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
       + '<h4 style="margin:0 0 10px">➕ เพิ่มบัญชีรับฝากใหม่</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร</span><select class="select" data-db-f="bankCode" ' + (state.busy?"disabled":"") + '>' + BANKS.map(function(b){ return '<option value="' + esc(b[0]) + '" ' + (f.bankCode===b[0]?"selected":"") + '>' + esc(b[1]) + ' (' + esc(b[0]) + ')</option>'; }).join("") + '</select></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร ' + bankLogoChip(f.bankCode, 22) + '</span><select class="select" data-db-f="bankCode" ' + (state.busy?"disabled":"") + '>' + BANKS.map(function(b){ return '<option value="' + esc(b[0]) + '" ' + (f.bankCode===b[0]?"selected":"") + '>' + esc(b[1]) + ' (' + esc(b[0]) + ')</option>'; }).join("") + '</select></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountName" value="' + esc(f.accountName) + '" placeholder="เช่น บจก. พีจี77" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เลขบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountNumber" value="' + esc(f.accountNumber) + '" placeholder="เช่น 1234567890" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เบอร์โทร (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="phone" value="' + esc(f.phone) + '" placeholder="0800000000" ' + (state.busy?"disabled":"") + ' /></label>'
@@ -15124,7 +15141,7 @@ function requireAdminLogin(){
       var mode = modeOf(r);
       var note = typeof meta.depositNote === "string" ? meta.depositNote : "";
       return '<tr' + (active?"":' style="opacity:.5"') + '>'
-        + '<td style="padding:6px">' + esc(r.bankName || r.bankCode || "-") + '</td>'
+        + '<td style="padding:6px"><span style="display:inline-flex;align-items:center;gap:8px">' + bankLogoChip(r.bankCode, 30) + '<span>' + esc(r.bankName || r.bankCode || "-") + '</span></span></td>'
         + '<td style="padding:6px">' + esc(r.accountName || "-") + (note?'<br><small style="color:#8a94a6">' + esc(note) + '</small>':"") + '</td>'
         + '<td style="padding:6px;font-family:monospace">' + esc(r.accountNumber || "-") + '</td>'
         + '<td style="padding:6px"><span style="color:' + (active?"#4ade80":"#f87171") + '">' + (active?"เปิดใช้งาน":"ปิด") + '</span></td>'

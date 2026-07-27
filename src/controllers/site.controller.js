@@ -1,4 +1,6 @@
+const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
+const env = require("../config/env");
 const { success } = require("../utils/response");
 const activityConfig = require("../services/activityConfig.service");
 const authProviderService = require("../services/authProvider.service");
@@ -295,9 +297,45 @@ async function depositConfig(req, res) {
   // Only expose active accounts flagged showOnWebsite; never leak internal
   // mock balances/capital. Members use these to know where to transfer.
   const bankAccounts = await listPublicBankAccounts(req.siteId);
+
+  // Slip anti-duplicate: if the logged-in member already has a slip deposit
+  // still awaiting review (admin hasn't cleared it yet), block a second slip so
+  // they can't spam. The member frontend disables the slip submit when true.
+  // This route is PUBLIC (no auth middleware), so softly decode the token here
+  // to know who is asking — never throw if it's missing/invalid.
+  let hasPendingSlip = false;
+  let uid = req.userId || (req.user && req.user.id) || null;
+  if (!uid) {
+    try {
+      const header = req.headers.authorization || "";
+      const [scheme, token] = header.split(" ");
+      if (scheme === "Bearer" && token) {
+        const payload = jwt.verify(token, env.jwtSecret);
+        if (payload && payload.type === "member" && (!payload.siteId || payload.siteId === req.siteId)) {
+          uid = payload.sub;
+        }
+      }
+    } catch (_e) { /* anonymous — leave uid null */ }
+  }
+  if (uid) {
+    try {
+      const pending = await prisma.depositTransaction.findFirst({
+        where: {
+          siteId: req.siteId,
+          userId: uid,
+          channel: { contains: "สลิป" },
+          status: { in: ["pending", "checking"] },
+        },
+        select: { id: true },
+      });
+      hasPendingSlip = Boolean(pending);
+    } catch (_e) { /* non-fatal */ }
+  }
+
   return success(res, {
     slipAuto, truemoney, truemoneyMobile, truemoneyWebhook,
     truemoneyWebhookMobile, omise, omisePublicKey, bankAccounts,
+    hasPendingSlip,
   });
 }
 
@@ -336,8 +374,10 @@ async function listPublicBankAccounts(siteId) {
           bankCode: r.bankCode || "",
           bankName: r.bankName || "",
           accountName: r.accountName || "",
+          // Show the FULL account number to members (per product decision) so
+          // they can copy it exactly. `masked` kept for any legacy caller.
           accountNumber: r.accountNumber || "",
-          masked: maskAccountNumber(r.accountNumber),
+          masked: r.accountNumber || "",
           phone: r.phone || null,
           isDefault: Boolean(r.isDefault),
           depositMode,

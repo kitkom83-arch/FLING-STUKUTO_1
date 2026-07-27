@@ -162,11 +162,11 @@ const mock = {
     qrQuickAmounts: ["100", "200", "300", "400", "500"],
     walletAccount: { phone: "080-xxx-9999", name: "PG77 Wallet Mock", min: 10, max: 5000 },
     depositMethods: [
-      { id: "auto", label: "ฝากเงินออโต้", icon: "🏦", badge: "ยอดนิยม", text: "ฝากไวผ่านบัญชีธนาคาร", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
+      { id: "auto", label: "ฝากออโต้ ฝากไว", icon: "🏦", badge: "ยอดนิยม", text: "ฝากจากธนาคาร เครดิตเข้าไว", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "decimal", label: "ฝากทศนิยม", icon: "💯", badge: "แม่นยำ", text: "ใช้ยอดทศนิยมตรวจฝาก", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "qr-pay", label: "QR PAY", icon: "▣", badge: "ฝากเร็ว 1 วิ", text: "สแกน QR แล้วรอเครดิต", status: "Mock", accounts: ["qr"] },
       { id: "truemoney-wallet", label: "TrueMoney Wallet", icon: "◉", badge: "Wallet", text: "ฝากผ่านวอลเล็ต", status: "Mock", accounts: [] },
-      { id: "slip", label: "ฝากแนบสลิป", icon: "🧾", badge: "Manual", text: "ธนาคารมีปัญหาใช้ช่องทางนี้", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
+      { id: "slip", label: "แนบสลิป", icon: "🧾", badge: "กรณียอดไม่เข้า", text: "ใช้เมื่อฝากแล้วเครดิตไม่เข้า", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "true-wallet-gift", label: "True Wallet Gift", icon: "🎁", badge: "ซองของขวัญ", text: "วางลิงก์ซองของขวัญ", status: "Mock", accounts: [] },
       { id: "confirm-deposit", label: "ยืนยันยอดฝาก", icon: "✓", badge: "ตรวจสอบ", text: "แจ้งยอดฝากไม่เข้า", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] }
     ],
@@ -2663,9 +2663,13 @@ async function loadProfileGates() {
 // auto-credit instead of always waiting for admin approval.
 async function loadDepositConfig() {
   try {
-    const res = await fetch(`${API_BASE_URL}/site/deposit-config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    // Send the member token (when logged in) so the backend can report
+    // hasPendingSlip for THIS member (route is public but reads the token softly).
+    const headers = { Accept: "application/json", "X-Site-Code": "PG77", ...getAuthHeaders() };
+    const res = await fetch(`${API_BASE_URL}/site/deposit-config`, { headers });
     const payload = await res.json().catch(() => ({}));
     if (res.ok && payload.success && payload.data) {
+      state.hasPendingSlip = Boolean(payload.data.hasPendingSlip);
       state.slipAutoEnabled = Boolean(payload.data.slipAuto);
       state.truemoneyEnabled = Boolean(payload.data.truemoney);
       state.truemoneyMobile = payload.data.truemoneyMobile || null;
@@ -2787,7 +2791,6 @@ function homeV2LobbyViewHtml() {
     <div class="lobby-provider-row">${providerChips}</div>
     ${grid}
     ${more}
-    ${homeV2FooterHtml()}
   </main>`;
 }
 
@@ -2834,7 +2837,7 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}</main>`;
 }
 function homeV2PageHtml() {
   return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
@@ -3038,6 +3041,43 @@ function depositTabsHtml() { return `<div class="deposit-top-tabs"><button class
 function depositPromoField() { const options = [...depositData().promotions]; if (state.selectedPromotionId && !options.includes(state.form.depositPromo)) options.push(state.form.depositPromo); return selectField("โปรโมชั่น", "depositPromo", state.form.depositPromo, options, false); }
 function depositBackAction() { return state.depositEntry === "drawer" ? "deposit-back-drawer" : "close-modal"; }
 function depositMethodTestId(id) { return `deposit-method-${text(id)}`; }
+
+// Bank brand theme: brand color + short label used to render a colored logo
+// chip on each receiving-account card. A real PNG logo is used when present at
+// /admin/assets/banks/<code>.png; otherwise the colored initials chip shows
+// (so it looks good even before logo files are uploaded).
+const BANK_THEME = {
+  KBANK: { color: "#138f2d", label: "KBANK", short: "K" },
+  SCB: { color: "#4e2a84", label: "SCB", short: "SCB" },
+  BBL: { color: "#1e4598", label: "BBL", short: "BBL" },
+  KTB: { color: "#00a4e4", label: "KTB", short: "KTB" },
+  BAY: { color: "#fec20e", label: "BAY", short: "BAY" },
+  TTB: { color: "#1279be", label: "TTB", short: "ttb" },
+  GSB: { color: "#eb198d", label: "GSB", short: "GSB" },
+  BAAC: { color: "#4b9e46", label: "BAAC", short: "ธกส" },
+  UOB: { color: "#005eb8", label: "UOB", short: "UOB" },
+  CIMB: { color: "#7a1e1e", label: "CIMB", short: "CIMB" },
+  KKP: { color: "#635f98", label: "KKP", short: "KKP" },
+  TISCO: { color: "#00408f", label: "TISCO", short: "TIS" },
+  LHB: { color: "#6d6e71", label: "LH BANK", short: "LH" },
+  TRUEWALLET: { color: "#f04e23", label: "TrueMoney", short: "TMN" },
+  TRUEMONEY: { color: "#f04e23", label: "TrueMoney", short: "TMN" },
+};
+function bankThemeFor(code) {
+  const key = String(code || "").toUpperCase().replace(/\s+/g, "");
+  return BANK_THEME[key] || { color: "#2b6cb0", label: key || "BANK", short: (key || "B").slice(0, 3) };
+}
+// Colored bank logo chip: real PNG when available, else a colored initials chip.
+function bankLogoHtml(code, size = 44) {
+  const key = String(code || "").toUpperCase().replace(/\s+/g, "");
+  const theme = bankThemeFor(key);
+  const px = Number(size) || 44;
+  const src = `/admin/assets/banks/${text(key.toLowerCase())}.png`;
+  const fallback = `<span class="bank-logo-fallback" style="background:${theme.color}">${text(theme.short)}</span>`;
+  if (!key) return `<span class="bank-logo" style="width:${px}px;height:${px}px">${fallback}</span>`;
+  return `<span class="bank-logo" style="width:${px}px;height:${px}px;background:${theme.color}"><img src="${src}" alt="${text(theme.label)}" onerror="this.style.display='none';this.parentElement.classList.add('bank-logo-noimg');this.parentElement.setAttribute('data-short','${text(theme.short)}')"></span>`;
+}
+
 function normalizeDepositMethodId(id) {
   const aliases = { qr: "qr-pay", wallet: "truemoney-wallet", gift: "true-wallet-gift", confirm: "confirm-deposit" };
   return aliases[id] || id || "auto";
@@ -3072,23 +3112,27 @@ function depositAmountBlock(field, label, error) { return `${amountInputField(la
 // methods only when that provider is active in backoffice. Hides pure mock.
 function availableDepositMethods() {
   const hasRealBank = Array.isArray(state.siteBankAccounts) && state.siteBankAccounts.length > 0;
+  // PRODUCT DECISION (2026-07-28): the member deposit page shows ONLY 3 channels:
+  //   1. auto             = ฝากออโต้ ฝากไว (ฝากจากธนาคาร)  — needs a real bank acct
+  //   2. truemoney-wallet = ฝากออโต้ TrueMoney wallet       — needs truemoney active
+  //   3. slip             = แนบสลิป (กรณีฝากแล้วยอดไม่เข้า)   — always available
+  // decimal / qr-pay / true-wallet-gift / confirm-deposit are intentionally
+  // HIDDEN here (code kept for future use, not deleted).
   return depositData().depositMethods.filter((m) => {
     switch (m.id) {
-      case "qr-pay": return Boolean(state.omiseEnabled);
       case "truemoney-wallet": return Boolean(state.truemoneyEnabled || state.truemoneyWebhookEnabled);
-      case "true-wallet-gift": return Boolean(state.truemoneyGiftEnabled);
-      // แนบสลิป: ALWAYS available. Works with or without an auto API — if slip
-      // auto-verify (EasySlip) is on it auto-credits, otherwise it goes to admin
-      // for manual top-up. This is the safety net that keeps deposits open even
-      // when no bank is bound. (Never hidden.)
+      // แนบสลิป: ALWAYS available (safety net when a deposit doesn't land).
       case "slip": return true;
-      // Bank-transfer flows need a real receiving account.
-      case "auto":
+      // ฝากออโต้ (bank transfer) needs a real receiving account.
+      case "auto": return hasRealBank;
+      // Hidden channels:
       case "decimal":
+      case "qr-pay":
+      case "true-wallet-gift":
       case "confirm-deposit":
-        return hasRealBank;
+        return false;
       default:
-        return true;
+        return false;
     }
   });
 }
@@ -3109,8 +3153,19 @@ function depositAccountCarouselHtml() {
   if (!accounts.length) return `<section class="deposit-section">${sectionTitle("บัญชี / Payment ที่สะดวกที่สุด", "ตามช่องทางที่เลือก")}<div class="notice-alert danger">ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้</div></section>`;
   const collapsed = isSectionCollapsed("accounts");
   const selected = selectedDepositAccount();
-  const sub = collapsed && selected ? `${selected.bank} · ${selected.masked}` : "เลือกบัญชีรับฝาก";
-  const body = collapsed ? "" : `<div class="account-carousel">${accounts.map((account) => `<article class="account-card ${state.selectedDepositAccount === account.id ? "active" : ""}"><div class="account-card-head"><div><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div><em>${text(account.badge)}</em></div><div class="account-number">${text(account.masked)}</div><div class="account-actions"><button class="secondary-btn" data-action="copy-deposit-account" data-account="${text(account.id)}">คัดลอก</button><button class="primary-btn" data-action="select-deposit-account" data-account="${text(account.id)}">เลือกบัญชีนี้</button></div></article>`).join("")}</div>`;
+  const sub = collapsed && selected ? `${selected.bank} · ${text(selected.number || selected.masked)}` : "แตะการ์ดเพื่อเลือกบัญชี";
+  // Card layout: colored bank logo + owner/bank + FULL account number + copy.
+  // The whole card is the selector (no separate "เลือกบัญชีนี้" button); the
+  // number is shown in full so members can copy it exactly.
+  const body = collapsed ? "" : `<div class="account-carousel">${accounts.map((account) => {
+    const code = account.bankCode || account.bank;
+    const number = account.number || account.masked || "";
+    const isActive = state.selectedDepositAccount === account.id;
+    return `<article class="account-card bank-account-card${isActive ? " active" : ""}" data-action="select-deposit-account" data-account="${text(account.id)}" role="button" tabindex="0" style="--bank-accent:${bankThemeFor(code).color}">
+      <div class="account-card-head">${bankLogoHtml(code, 46)}<div class="account-card-name"><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div>${isActive ? '<span class="account-selected-check">✓</span>' : `<em>${text(account.badge)}</em>`}</div>
+      <div class="account-number-row"><div class="account-number">${text(number)}</div><button class="account-copy-btn" data-action="copy-deposit-account" data-account="${text(account.id)}" onclick="event.stopPropagation()">คัดลอก</button></div>
+    </article>`;
+  }).join("")}</div>`;
   return `<section class="deposit-section">${collapsibleSectionHead("accounts", "บัญชี / Payment ที่สะดวกที่สุด", sub)}${body}</section>`;
 }
 
@@ -3248,20 +3303,35 @@ function slipTargetOptions() {
 }
 
 function slipFormHtml() {
-  const autoOn = Boolean(state.slipAutoEnabled);
-  const headNote = autoOn
-    ? '<div class="notice-alert">แนบสลิปเพื่อฝากอัตโนมัติ — ระบบตรวจสลิปและเข้าเครดิตให้ทันทีเมื่อถูกต้อง</div>'
-    : '<div class="notice-alert warning">แนบสลิปได้ตลอด แม้ไม่ได้เชื่อมระบบอัตโนมัติ — โอนแล้วแนบสลิป แอดมินจะตรวจสอบและเติมเครดิตให้</div>';
+  // Anti-duplicate: if a previous slip is still awaiting admin review, block a
+  // new one. Show a clear notice + disable the form until the admin clears it.
+  if (state.hasPendingSlip) {
+    return `<div class="slip-pending-block">
+      <div class="slip-pending-icon">⏳</div>
+      <h4>มีสลิปรอตรวจสอบอยู่</h4>
+      <p>คุณได้แนบสลิปไว้แล้ว และแอดมินกำลังตรวจสอบ<br>กรุณารอให้แอดมินยืนยันรายการก่อน จึงจะแนบสลิปใหม่ได้</p>
+      <button class="secondary-btn" data-action="refresh-deposit-config">รีเฟรชสถานะ</button>
+    </div>`;
+  }
+  // Product copy: slip is a SAFETY NET only — use it when a deposit is late.
+  const headNote = '<div class="notice-alert warning slip-head-note">แนบสลิปใช้เพียงกรณีฝากเงินเกิน 5 นาที แล้วเครดิตไม่เข้าเท่านั้น</div>';
   // Amount accepts decimals (e.g. 12.50). Time is what's printed on the slip (e.g. 10:25).
-  const amountField = `<div><label class="field-label">จำนวนเงินตามสลิป (ใส่ทศนิยมได้ เช่น 12.50)</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div></div>${validationText(state.errors.slip.amount)}`;
-  const timeField = `<div><label class="field-label">เวลาที่โอนตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="เช่น 10:25 น."><span class="input-suffix">น.</span></div></div>${validationText(state.errors.slip.time)}`;
+  const amountField = `<div class="slip-field"><label class="field-label">จำนวนเงินตามสลิป <span class="field-hint">(ใส่ทศนิยมได้ เช่น 12.50)</span></label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div>${validationText(state.errors.slip.amount)}</div>`;
+  const timeField = `<div class="slip-field"><label class="field-label">เวลาที่โอนตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="เช่น 10:25 น."><span class="input-suffix">น.</span></div>${validationText(state.errors.slip.time)}</div>`;
   // Preview: show the uploaded slip image inline so the member can double-check
   // before submitting (no need to re-open the picker).
   const preview = state.form.slipUploaded && state.form.slipImageData
-    ? `<div class="slip-preview" style="margin-top:8px;border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;background:#0b121c"><img src="${text(state.form.slipImageData)}" alt="สลิป" style="display:block;width:100%;max-height:260px;object-fit:contain"></div>`
+    ? `<div class="slip-preview"><img src="${text(state.form.slipImageData)}" alt="สลิป"></div>`
     : "";
-  const uploadBoxText = state.form.slipUploaded ? "แนบสลิปแล้ว ✓ (แตะปุ่มด้านล่างเพื่อเปลี่ยนรูป)" : "แตะปุ่ม \"เลือกรูปสลิป\" ด้านล่างเพื่อแนบ";
-  return `${headNote}<div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีที่โอนเข้า", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>${amountField}${timeField}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
+  const uploadBoxText = state.form.slipUploaded ? "แนบสลิปแล้ว ✓ แตะปุ่มด้านล่างเพื่อเปลี่ยนรูป" : "แตะปุ่ม \"เลือกรูปสลิป\" ด้านล่างเพื่อแนบ";
+  const uploadState = state.form.slipUploaded ? " is-uploaded" : "";
+  return `${headNote}
+    <div class="slip-field"><label class="field-label">บัญชีธนาคารของท่าน (ต้นทาง)</label>${selectField("", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div>
+    <div class="slip-field"><label class="field-label">บัญชีที่โอนเข้า (ปลายทาง)</label>${selectField("", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>
+    ${amountField}
+    ${timeField}
+    <div class="slip-field"><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell${uploadState}">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div>
+    <div class="inline-actions slip-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
 }
 
 function confirmFormHtml() {
@@ -5013,6 +5083,12 @@ function pickSlipImage() {
 
 async function submitSlipDeposit() {
   if (state.loading.depositSubmit) return;
+  // Guard: block a new slip while a previous one is still awaiting review.
+  if (state.hasPendingSlip) {
+    addToast("มีสลิปรอตรวจสอบอยู่ กรุณารอแอดมินยืนยันก่อน");
+    render();
+    return;
+  }
   const amount = Number(state.form.slipAmount || "0");
   state.errors.slip = {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
@@ -5039,6 +5115,8 @@ async function submitSlipDeposit() {
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
       state.activeModal = "deposit-ticket";
       if (credited && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+      // Not auto-credited -> it's now pending admin review: lock further slips.
+      if (!credited) state.hasPendingSlip = true;
       await loadDeposits(true);
       addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "ส่งสลิปแล้ว ระบบกำลังตรวจสอบ");
     } else {
@@ -5050,10 +5128,14 @@ async function submitSlipDeposit() {
       state.lastDepositTicket = item;
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
       state.activeModal = "deposit-ticket";
+      // Manual slip is now pending admin review: lock further slips.
+      state.hasPendingSlip = true;
       await loadDeposits(true);
       addToast("รายการฝากรอแอดมินอนุมัติ");
     }
   } catch (error) {
+    // 409 = a previous slip is still pending -> lock the form.
+    if (error && error.status === 409) { state.hasPendingSlip = true; }
     state.errors.slip.amount = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.slip.amount);
   }
@@ -5830,6 +5912,7 @@ function handleAction(action, element) {
     "submit-gift": submitGiftDeposit,
     "upload-slip": pickSlipImage,
     "submit-slip": submitSlipDeposit,
+    "refresh-deposit-config": async () => { await loadDepositConfig(); if (!state.hasPendingSlip) addToast("แนบสลิปได้แล้ว"); render(); },
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "omise-create-qr": submitOmisePromptPay,
     "omise-poll": () => pollOmiseCharge(element.getAttribute("data-deposit")),
