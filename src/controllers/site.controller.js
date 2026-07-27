@@ -380,6 +380,9 @@ async function listPublicBankAccounts(siteId) {
           masked: r.accountNumber || "",
           phone: r.phone || null,
           isDefault: Boolean(r.isDefault),
+          // Uploaded bank logo (from backoffice). Member card shows this image
+          // when set, else falls back to the color+initials chip.
+          logoUrl: typeof meta.logoUrl === "string" ? meta.logoUrl : "",
           depositMode,
           // Optional instruction shown to the member (e.g. "โอนแล้วแจ้งแอดมิน").
           note: typeof meta.depositNote === "string" ? meta.depositNote : "",

@@ -15024,16 +15024,43 @@ function requireAdminLogin(){
     LHB:["#6d6e71","LH"],TRUEWALLET:["#f04e23","TMN"],TRUEMONEY:["#f04e23","TMN"]
   };
   function bankTheme(code){ var k=String(code||"").toUpperCase().replace(/\s+/g,""); return BANK_THEME[k] || ["#2b6cb0",(k||"B").slice(0,3)]; }
-  // Colored logo chip: PNG at /admin/assets/banks/<code>.png else colored initials.
-  function bankLogoChip(code, size){
+  // Colored logo chip. Priority: uploaded logoUrl > PNG at /admin/assets/banks/
+  // <code>.png > colored initials.
+  function bankLogoChip(code, size, logoUrl){
     var k=String(code||"").toUpperCase().replace(/\s+/g,""); var t=bankTheme(k); var px=size||34;
-    var src="/admin/assets/banks/"+esc(k.toLowerCase())+".png";
+    var uploaded=String(logoUrl||"").trim();
+    var src=uploaded || ("/admin/assets/banks/"+esc(k.toLowerCase())+".png");
     return '<span style="display:inline-flex;align-items:center;justify-content:center;width:'+px+'px;height:'+px+'px;border-radius:9px;overflow:hidden;background:'+t[0]+';color:#fff;font-weight:800;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,.25);vertical-align:middle">'
-      + '<img src="'+src+'" alt="'+esc(k)+'" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.style.display=\'none\';this.parentElement.textContent=\''+esc(t[1])+'\'">'
+      + '<img src="'+esc(src)+'" alt="'+esc(k)+'" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.style.display=\'none\';this.parentElement.textContent=\''+esc(t[1])+'\'">'
       + '</span>';
   }
 
-  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"" }; }
+  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"", logoUrl:"" }; }
+
+  // Upload a bank logo image (base64 data URL) to /admin/uploads/image, then
+  // store the returned URL on the form (or an existing account via PUT).
+  function pickBankLogo(onDone){
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/jpg";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 3 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกินไป (สูงสุด 3MB)"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        try{
+          state.message = "กำลังอัปโหลดโลโก้..."; render();
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "bank" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && json.data && json.data.url) || (json && json.url) || "";
+          if (!url) throw new Error("ไม่พบ URL รูป");
+          state.message = "อัปโหลดโลโก้แล้ว ✓"; onDone(url);
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
   var state = { loaded:false, busy:false, message:"", siteId:"", list:[], form:blankForm() };
 
   async function load(){
@@ -15074,6 +15101,7 @@ function requireAdminLogin(){
         showOnWebsite: f.showOnWebsite !== false,
         depositMode: f.depositMode === "auto" ? "auto" : "manual",
         depositNote: f.depositNote || "",
+        logoUrl: f.logoUrl || "",
       };
       var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -15126,6 +15154,12 @@ function requireAdminLogin(){
       + '<option value="auto" ' + (f.depositMode==="auto"?"selected":"") + '>อัตโนมัติ (มีระบบตรวจ)</option>'
       + '</select></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความแนะนำลูกค้า (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="depositNote" value="' + esc(f.depositNote) + '" placeholder="เช่น โอนแล้วแจ้งแอดมินทางไลน์ / แนบสลิปด้วย" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<div style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:6px">โลโก้ธนาคาร (อัปโหลดรูป PNG/JPG — ถ้าไม่ใส่จะใช้สี+อักษรย่ออัตโนมัติ)</span>'
+      + '<div style="display:flex;align-items:center;gap:12px">'
+      + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:48px;height:48px;object-fit:contain;background:#fff;border-radius:10px;border:1px solid rgba(255,255,255,.15)">' : bankLogoChip(f.bankCode, 48))
+      + '<button class="btn btn-blue btn-small" data-db-logo ' + (state.busy?"disabled":"") + '>📷 อัปโหลดโลโก้</button>'
+      + (f.logoUrl ? '<button class="btn btn-ghost btn-small" data-db-logo-clear ' + (state.busy?"disabled":"") + '>ลบโลโก้</button>' : "")
+      + '</div></div>'
       + '<label style="display:flex;align-items:center;gap:8px;margin-top:20px"><input type="checkbox" data-db-f="showOnWebsite" ' + (f.showOnWebsite!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">แสดงบนหน้าเว็บ (ให้สมาชิกเห็นตอนฝาก)</span></label>'
       + '</div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-db-save ' + (state.busy?"disabled":"") + '>💾 เพิ่มบัญชี</button><button class="btn btn-ghost" data-db-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
@@ -15140,14 +15174,16 @@ function requireAdminLogin(){
       var active = r.status === "active";
       var mode = modeOf(r);
       var note = typeof meta.depositNote === "string" ? meta.depositNote : "";
+      var logo = typeof meta.logoUrl === "string" ? meta.logoUrl : "";
       return '<tr' + (active?"":' style="opacity:.5"') + '>'
-        + '<td style="padding:6px"><span style="display:inline-flex;align-items:center;gap:8px">' + bankLogoChip(r.bankCode, 30) + '<span>' + esc(r.bankName || r.bankCode || "-") + '</span></span></td>'
+        + '<td style="padding:6px"><span style="display:inline-flex;align-items:center;gap:8px">' + bankLogoChip(r.bankCode, 30, logo) + '<span>' + esc(r.bankName || r.bankCode || "-") + '</span></span></td>'
         + '<td style="padding:6px">' + esc(r.accountName || "-") + (note?'<br><small style="color:#8a94a6">' + esc(note) + '</small>':"") + '</td>'
         + '<td style="padding:6px;font-family:monospace">' + esc(r.accountNumber || "-") + '</td>'
         + '<td style="padding:6px"><span style="color:' + (active?"#4ade80":"#f87171") + '">' + (active?"เปิดใช้งาน":"ปิด") + '</span></td>'
         + '<td style="padding:6px"><span style="color:' + (mode==="auto"?"#60a5fa":"#fbbf24") + '">' + (mode==="auto"?"อัตโนมัติ":"โอนเอง") + '</span></td>'
         + '<td style="padding:6px"><span style="color:' + (show?"#4ade80":"#8a94a6") + '">' + (show?"✓ แสดง":"— ซ่อน") + '</span></td>'
         + '<td style="padding:6px;white-space:nowrap">'
+        + '<button class="btn btn-small btn-ghost" data-db-rlogo="' + esc(r.id) + '">📷 โลโก้</button> '
         + '<button class="btn btn-small ' + (show?"btn-ghost":"btn-blue") + '" data-db-web="' + esc(r.id) + '">' + (show?"ซ่อน":"แสดงหน้าเว็บ") + '</button> '
         + '<button class="btn btn-small btn-ghost" data-db-mode="' + esc(r.id) + '">' + (mode==="auto"?"→ โอนเอง":"→ อัตโนมัติ") + '</button> '
         + '<button class="btn btn-small btn-ghost" data-db-status="' + esc(r.id) + '">' + (active?"ปิดใช้งาน":"เปิดใช้งาน") + '</button> '
@@ -15200,6 +15236,12 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-db-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-db-save]")){ save(); return; }
     if (t.closest && t.closest("[data-db-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    // Upload a logo for the NEW account form.
+    if (t.closest && t.closest("[data-db-logo]")){ pickBankLogo(function(url){ state.form.logoUrl = url; render(); }); return; }
+    if (t.closest && t.closest("[data-db-logo-clear]")){ state.form.logoUrl = ""; render(); return; }
+    // Upload/replace a logo for an EXISTING account row (PUT metadata.logoUrl).
+    var rlg = t.closest && t.closest("[data-db-rlogo]");
+    if (rlg){ var rid = rlg.getAttribute("data-db-rlogo"); pickBankLogo(function(url){ patch(rid, { logoUrl: url }, "อัปเดตโลโก้แล้ว ✓"); }); return; }
     var w = t.closest && t.closest("[data-db-web]");
     if (w){ var rw = (state.list||[]).find(function(x){ return x.id === w.getAttribute("data-db-web"); }); if (rw) toggleWeb(rw); return; }
     var st = t.closest && t.closest("[data-db-status]");

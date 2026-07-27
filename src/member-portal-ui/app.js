@@ -2704,6 +2704,7 @@ function normalizeSiteBankAccount(row) {
     masked: row.masked || number,
     badge: row.isDefault ? "แนะนำ" : (depositMode === "manual" ? "โอนเอง" : "รับฝาก"),
     phone: row.phone || null,
+    logoUrl: typeof row.logoUrl === "string" ? row.logoUrl : "",
     depositMode,
     note: typeof row.note === "string" ? row.note : "",
     // Real bank accounts serve the bank-transfer methods.
@@ -3067,15 +3068,17 @@ function bankThemeFor(code) {
   const key = String(code || "").toUpperCase().replace(/\s+/g, "");
   return BANK_THEME[key] || { color: "#2b6cb0", label: key || "BANK", short: (key || "B").slice(0, 3) };
 }
-// Colored bank logo chip: real PNG when available, else a colored initials chip.
-function bankLogoHtml(code, size = 44) {
+// Colored bank logo chip. Priority: uploaded logoUrl (from backoffice) > PNG at
+// /admin/assets/banks/<code>.png > colored initials chip (fallback).
+function bankLogoHtml(code, size = 44, logoUrl = "") {
   const key = String(code || "").toUpperCase().replace(/\s+/g, "");
   const theme = bankThemeFor(key);
   const px = Number(size) || 44;
-  const src = `/admin/assets/banks/${text(key.toLowerCase())}.png`;
+  const uploaded = String(logoUrl || "").trim();
+  const src = uploaded || `/admin/assets/banks/${text(key.toLowerCase())}.png`;
   const fallback = `<span class="bank-logo-fallback" style="background:${theme.color}">${text(theme.short)}</span>`;
-  if (!key) return `<span class="bank-logo" style="width:${px}px;height:${px}px">${fallback}</span>`;
-  return `<span class="bank-logo" style="width:${px}px;height:${px}px;background:${theme.color}"><img src="${src}" alt="${text(theme.label)}" onerror="this.style.display='none';this.parentElement.classList.add('bank-logo-noimg');this.parentElement.setAttribute('data-short','${text(theme.short)}')"></span>`;
+  if (!key && !uploaded) return `<span class="bank-logo" style="width:${px}px;height:${px}px">${fallback}</span>`;
+  return `<span class="bank-logo" style="width:${px}px;height:${px}px;background:${theme.color}"><img src="${text(src)}" alt="${text(theme.label)}" onerror="this.style.display='none';this.parentElement.classList.add('bank-logo-noimg');this.parentElement.setAttribute('data-short','${text(theme.short)}')"></span>`;
 }
 
 function normalizeDepositMethodId(id) {
@@ -3162,7 +3165,7 @@ function depositAccountCarouselHtml() {
     const number = account.number || account.masked || "";
     const isActive = state.selectedDepositAccount === account.id;
     return `<article class="account-card bank-account-card${isActive ? " active" : ""}" data-action="select-deposit-account" data-account="${text(account.id)}" role="button" tabindex="0" style="--bank-accent:${bankThemeFor(code).color}">
-      <div class="account-card-head">${bankLogoHtml(code, 46)}<div class="account-card-name"><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div>${isActive ? '<span class="account-selected-check">✓</span>' : `<em>${text(account.badge)}</em>`}</div>
+      <div class="account-card-head">${bankLogoHtml(code, 46, account.logoUrl)}<div class="account-card-name"><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div>${isActive ? '<span class="account-selected-check">✓</span>' : `<em>${text(account.badge)}</em>`}</div>
       <div class="account-number-row"><div class="account-number">${text(number)}</div><button class="account-copy-btn" data-action="copy-deposit-account" data-account="${text(account.id)}" onclick="event.stopPropagation()">คัดลอก</button></div>
     </article>`;
   }).join("")}</div>`;

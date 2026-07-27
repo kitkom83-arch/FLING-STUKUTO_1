@@ -40,6 +40,9 @@ const siteBankAccountSchema = z.object({
   // or "auto" (an automated verification exists). Optional instruction note.
   depositMode: z.enum(["manual", "auto"]).optional(),
   depositNote: z.string().max(300).optional().nullable(),
+  // Uploaded bank logo (URL from /admin/uploads/image). Shown on the member
+  // deposit card + admin table instead of the color+initials fallback.
+  logoUrl: z.string().max(500).optional().nullable(),
 });
 
 const gameProviderSchema = z.object({
@@ -214,7 +217,7 @@ function normalizeMetadata(metadata) {
 }
 
 function buildBankAccountData(data, existingMetadata = {}) {
-  const { showOnWebsite, mockBalance, mockCapital, depositMode, depositNote, metadata, ...modelData } = data;
+  const { showOnWebsite, mockBalance, mockCapital, depositMode, depositNote, logoUrl, metadata, ...modelData } = data;
   const nextMetadata = {
     ...normalizeMetadata(existingMetadata),
     ...normalizeMetadata(metadata),
@@ -223,6 +226,7 @@ function buildBankAccountData(data, existingMetadata = {}) {
   if (showOnWebsite !== undefined) nextMetadata.showOnWebsite = showOnWebsite;
   if (depositMode !== undefined) nextMetadata.depositMode = depositMode === "auto" ? "auto" : "manual";
   if (depositNote !== undefined) nextMetadata.depositNote = depositNote == null ? "" : String(depositNote).slice(0, 300);
+  if (logoUrl !== undefined) nextMetadata.logoUrl = logoUrl == null ? "" : String(logoUrl).slice(0, 500);
   const balance = decimalString(mockBalance, "mockBalance");
   const capital = decimalString(mockCapital, "mockCapital");
   if (balance !== undefined) nextMetadata.mockBalance = balance;
