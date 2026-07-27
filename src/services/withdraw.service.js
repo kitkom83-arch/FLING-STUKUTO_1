@@ -25,48 +25,86 @@ async function getSystemLimits(siteId) {
   }
 }
 
-// Detect whether a turnover requirement was created by a Code Center "credit"
-// reward that is flagged withdrawAllIn. The marker is stored as JSON in the
-// requirement's `note` field by codeCenter.applyCreditReward.
-function isAllInCodeCredit(req) {
-  if (!req || !req.note) return false;
+// Parse a Code Center "credit" reward marker from a turnover requirement's
+// `note` field (written by codeCenter.applyCreditReward). Returns the marker
+// object when it is a code_credit reward, else null.
+function parseCodeCreditMarker(req) {
+  if (!req || !req.note) return null;
   try {
     const meta = JSON.parse(req.note);
-    return meta && meta.kind === "code_credit" && meta.withdrawAllIn === true;
-  } catch (_e) {
-    return false;
-  }
+    if (meta && meta.kind === "code_credit") return meta;
+  } catch (_e) { /* not JSON */ }
+  return null;
 }
 
-// Enforce the free-credit "withdraw all-in" rule. If the member currently holds
-// a code_credit reward (WalletLedger referenceType=code_credit) that has NOT yet
-// been settled/withdrawn AND its turnover requirement is flagged withdrawAllIn,
-// the withdrawal amount must equal the current wallet balance. Throws 400 on a
-// partial withdrawal; stays silent (no-op) when the rule does not apply.
-async function assertCodeCreditAllInWithdraw(userId, siteId, amount) {
-  // Only consider requirements still in play (active or completed-but-not-paid).
+// Resolve the active code_credit withdraw rule for a member, if any. Returns
+// { mode: "all_in"|"capped", cap } when the member currently holds an
+// un-withdrawn code_credit reward, else null (normal withdrawal applies).
+async function getCodeCreditWithdrawRule(userId, siteId) {
   const reqs = await prisma.turnoverRequirement.findMany({
     where: { userId, siteId, status: { in: ["active", "completed"] } },
     select: { note: true },
   });
-  const hasAllIn = reqs.some(isAllInCodeCredit);
-  if (!hasAllIn) return;
+  const markers = reqs.map(parseCodeCreditMarker).filter(Boolean);
+  if (!markers.length) return null;
 
   // There must also be an un-withdrawn code_credit ledger entry to gate on.
   const creditLedger = await prisma.walletLedger.findFirst({
     where: { userId, siteId, referenceType: "code_credit" },
   });
-  if (!creditLedger) return;
+  if (!creditLedger) return null;
 
-  const wallet = await ensureWallet(userId, prisma, siteId);
-  const balance = toDecimal(wallet.balance);
-  if (!toDecimal(amount).eq(balance)) {
-    const error = new Error(
-      `เครดิตฟรีต้องถอนทั้งหมดในครั้งเดียว (ถอนบางส่วนไม่ได้) — ยอดคงเหลือ ${balance.toFixed(2)} บาท`
-    );
-    error.statusCode = 400;
-    error.code = "CODE_CREDIT_WITHDRAW_ALL_IN";
-    throw error;
+  // If any marker requires all-in, all-in wins (most restrictive). Otherwise
+  // use the smallest configured cap across capped markers.
+  const anyAllIn = markers.some((m) => {
+    const mode = String(m.withdrawMode || "").toLowerCase();
+    if (mode === "all_in") return true;
+    if (mode === "capped") return false;
+    return m.withdrawAllIn === true; // legacy
+  });
+  if (anyAllIn) return { mode: "all_in", cap: 0 };
+
+  let cap = 0;
+  markers.forEach((m) => {
+    const c = Number(m.withdrawCap || m.creditAmount || 0);
+    if (c > 0) cap = cap === 0 ? c : Math.min(cap, c);
+  });
+  return { mode: "capped", cap };
+}
+
+// Enforce the free-credit withdraw rule for a Code Center "credit" reward.
+// - all_in : the withdrawal amount must equal the whole wallet balance.
+// - capped : the withdrawal amount must not exceed the configured cap
+//            (ยอดกำหนด). The excess above the cap is forfeited at approval.
+// Stays silent (no-op) when no code_credit rule applies.
+async function assertCodeCreditWithdraw(userId, siteId, amount) {
+  const rule = await getCodeCreditWithdrawRule(userId, siteId);
+  if (!rule) return;
+
+  if (rule.mode === "all_in") {
+    const wallet = await ensureWallet(userId, prisma, siteId);
+    const balance = toDecimal(wallet.balance);
+    if (!toDecimal(amount).eq(balance)) {
+      const error = new Error(
+        `เครดิตฟรีต้องถอนทั้งหมดในครั้งเดียว (ถอนบางส่วนไม่ได้) — ยอดคงเหลือ ${balance.toFixed(2)} บาท`
+      );
+      error.statusCode = 400;
+      error.code = "CODE_CREDIT_WITHDRAW_ALL_IN";
+      throw error;
+    }
+    return;
+  }
+
+  // capped: cannot withdraw more than the configured cap.
+  if (rule.mode === "capped" && rule.cap > 0) {
+    if (toDecimal(amount).gt(toDecimal(rule.cap))) {
+      const error = new Error(
+        `เครดิตฟรีถอนได้สูงสุด ${rule.cap.toFixed(2)} บาท (ส่วนที่เกินจะถูกตัดออก)`
+      );
+      error.statusCode = 400;
+      error.code = "CODE_CREDIT_WITHDRAW_CAPPED";
+      throw error;
+    }
   }
 }
 
@@ -84,12 +122,13 @@ async function createWithdrawal(userId, siteId, data) {
   // Block withdrawals while the member still has unmet turnover requirements.
   await turnoverService.assertWithdrawAllowed(userId, siteId);
 
-  // All-in rule for free credit from the Code Center: a member who was granted a
-  // "credit" reward marked withdrawAllIn must withdraw the WHOLE wallet balance
-  // in one go (ถอนตัดหมด — partial withdrawals are not allowed). Soft by design:
-  // if there is no active/completed code_credit turnover with withdrawAllIn, the
-  // withdrawal proceeds as normal.
-  await assertCodeCreditAllInWithdraw(userId, siteId, amount);
+  // Free-credit withdraw rule from the Code Center. A member granted a "credit"
+  // reward must follow its withdraw mode:
+  //   all_in : withdraw the WHOLE wallet balance in one go (ถอนตัดหมด).
+  //   capped : withdraw no more than the configured cap (ยอดกำหนด); the excess
+  //            above the cap is forfeited at approval.
+  // Soft by design: no active/completed code_credit reward -> normal withdrawal.
+  await assertCodeCreditWithdraw(userId, siteId, amount);
 
   // Two-wallet payout resolution.
   // - In a promotion (turnover already met, since assertWithdrawAllowed passed):
@@ -98,10 +137,21 @@ async function createWithdrawal(userId, siteId, data) {
   // - Otherwise it is a normal free-cash withdrawal from the cash wallet.
   const wallet = await ensureWallet(userId, prisma, siteId);
   const promoState = await turnoverService.getPromotionWithdrawState(userId, siteId);
+  // Code Center free-credit rule (its cap lives in the requirement note, not the
+  // maxWithdrawCap column, so resolve it separately and fold it into the cap).
+  const codeCreditRule = await getCodeCreditWithdrawRule(userId, siteId);
   let effectiveAmount = amount;
   if (promoState.inPromo) {
     const bonus = toDecimal(wallet.bonusBalance);
-    const payout = promoState.cap && promoState.cap.lt(bonus) ? promoState.cap : bonus;
+    // Combine the promo column cap with the code_credit note cap (most
+    // restrictive wins). For "capped" free credit this makes the payout the
+    // configured amount (ยอดกำหนด) and forfeits the rest at approval.
+    let cap = promoState.cap;
+    if (codeCreditRule && codeCreditRule.mode === "capped" && codeCreditRule.cap > 0) {
+      const ccCap = toDecimal(codeCreditRule.cap);
+      cap = cap == null ? ccCap : (ccCap.lt(cap) ? ccCap : cap);
+    }
+    const payout = cap && cap.lt(bonus) ? cap : bonus;
     if (payout.lte(0)) {
       const error = new Error("ไม่มียอดโบนัสให้ถอน");
       error.statusCode = 400;
@@ -404,4 +454,7 @@ module.exports = {
   approveWithdrawal,
   rejectWithdrawal,
   markWithdrawalPaid,
+  // Exposed for smoke tests of the free-credit withdraw rule.
+  __testAssertCodeCreditWithdraw: assertCodeCreditWithdraw,
+  __testGetCodeCreditWithdrawRule: getCodeCreditWithdrawRule,
 };

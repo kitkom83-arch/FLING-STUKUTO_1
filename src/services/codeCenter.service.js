@@ -58,12 +58,30 @@ function normalizeReward(input = {}) {
     const multiplier = Math.max(Number(rawMultiplier || 0), 0);
     const rawMethod = String(readCreditSetting("turnoverMethod") || "turnover").trim().toLowerCase();
     const turnoverMethod = rawMethod === "credit" ? "credit" : "turnover";
+    // withdrawMode controls how the free credit may be withdrawn:
+    //   "all_in"  = ถอนทั้งหมดในครั้งเดียว (whole balance in one withdrawal).
+    //   "capped"  = ถอนได้เฉพาะยอดที่กำหนด (withdrawCap); ส่วนที่เกินถูกตัดทิ้ง.
+    // Back-compat: the old boolean withdrawAllIn maps to withdrawMode.
+    const rawMode = String(readCreditSetting("withdrawMode") || "").trim().toLowerCase();
     const rawAllIn = readCreditSetting("withdrawAllIn");
-    // Default true — free credit must be withdrawn all-in (ถอนตัดหมด).
-    const withdrawAllIn = rawAllIn === undefined ? true : Boolean(rawAllIn);
+    let withdrawMode;
+    if (rawMode === "capped" || rawMode === "all_in") {
+      withdrawMode = rawMode;
+    } else if (rawAllIn !== undefined) {
+      withdrawMode = Boolean(rawAllIn) ? "all_in" : "capped";
+    } else {
+      withdrawMode = "all_in"; // Default — free credit must be withdrawn all-in.
+    }
+    // withdrawCap = the fixed amount a member may withdraw in "capped" mode
+    // (ยอดกำหนด). 0/absent falls back to the credit amount itself.
+    const rawCap = Number(readCreditSetting("withdrawCap") || 0);
+    const withdrawCap = Number.isFinite(rawCap) && rawCap > 0 ? Number(rawCap.toFixed(2)) : 0;
     metadata.turnoverMultiplier = Number.isFinite(multiplier) ? multiplier : 0;
     metadata.turnoverMethod = turnoverMethod;
-    metadata.withdrawAllIn = withdrawAllIn;
+    metadata.withdrawMode = withdrawMode;
+    // Keep withdrawAllIn in sync for back-compat with older readers.
+    metadata.withdrawAllIn = withdrawMode === "all_in";
+    metadata.withdrawCap = withdrawCap;
   }
 
   return {
@@ -190,7 +208,19 @@ async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
   const meta = (reward.metadata && typeof reward.metadata === "object") ? reward.metadata : {};
   const multiplier = Math.max(Number(meta.turnoverMultiplier || 0), 0);
   const turnoverMethod = meta.turnoverMethod === "credit" ? "credit" : "turnover";
-  const withdrawAllIn = meta.withdrawAllIn === undefined ? true : Boolean(meta.withdrawAllIn);
+  // Resolve the withdraw mode. Prefer the explicit withdrawMode field; fall back
+  // to the legacy withdrawAllIn boolean. "capped" => only withdrawCap is payable.
+  let withdrawMode = String(meta.withdrawMode || "").trim().toLowerCase();
+  if (withdrawMode !== "all_in" && withdrawMode !== "capped") {
+    withdrawMode = meta.withdrawAllIn === false ? "capped" : "all_in";
+  }
+  const withdrawAllIn = withdrawMode === "all_in";
+  const rawCap = Number(meta.withdrawCap || 0);
+  // In capped mode, the payable amount is the configured cap (ยอดกำหนด); if not
+  // set it defaults to the credit amount itself.
+  const withdrawCap = withdrawMode === "capped"
+    ? (Number.isFinite(rawCap) && rawCap > 0 ? Number(rawCap.toFixed(2)) : amount)
+    : 0;
   const requiredAmount = multiplier > 0 ? Number((amount * multiplier).toFixed(2)) : 0;
 
   // Core body runs against whatever transaction client it is given.
@@ -209,30 +239,34 @@ async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
       transactionPrefix: "CODE",
     });
 
-    let turnoverRequirementId = null;
-    if (requiredAmount > 0) {
-      const created = await txClient.turnoverRequirement.create({
-        data: {
-          siteId,
-          userId,
-          promotionId: null,
-          requiredAmount,
-          currentAmount: 0,
-          creditBase: amount,
-          status: "active",
-          note: JSON.stringify({
-            kind: "code_credit",
-            withdrawAllIn,
-            turnoverMethod,
-            turnoverMultiplier: multiplier,
-            campaignId: campaign.id,
-            campaignName: campaign.name,
-            redeemLogId: log.id,
-          }),
-        },
-      });
-      turnoverRequirementId = created.id;
-    }
+    // Always create a code_credit marker requirement so the withdraw guard can
+    // enforce the withdraw mode (all-in / capped) — even when there is no
+    // turnover requirement (multiplier 0). With no turnover the requirement is
+    // stored as "completed" so it never blocks play, only marks the withdraw rule.
+    const created = await txClient.turnoverRequirement.create({
+      data: {
+        siteId,
+        userId,
+        promotionId: null,
+        requiredAmount,
+        currentAmount: 0,
+        creditBase: amount,
+        status: requiredAmount > 0 ? "active" : "completed",
+        note: JSON.stringify({
+          kind: "code_credit",
+          withdrawAllIn,
+          withdrawMode,
+          withdrawCap,
+          creditAmount: amount,
+          turnoverMethod,
+          turnoverMultiplier: multiplier,
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          redeemLogId: log.id,
+        }),
+      },
+    });
+    const turnoverRequirementId = created.id;
 
     return {
       walletBalance: movement.wallet.balance,

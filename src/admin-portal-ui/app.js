@@ -12245,8 +12245,10 @@ function requireAdminLogin(){
   }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
 
-  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null };
-  var RT = { coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
+  // state.games = live catalog rows (id/name/category/providerCode/providerName)
+  // used by the free-credit game picker (หมวด → provider → เกม).
+  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null };
+  var RT = { credit:"เครดิตฟรี", coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
 
   async function load(){
     try {
@@ -12256,17 +12258,80 @@ function requireAdminLogin(){
       state.rows = Array.isArray(d) ? d : (d && d.campaigns) ? d.campaigns : (d && d.rows) ? d.rows : [];
     } catch (_e) { state.rows = []; }
   }
+
+  // Load the real game catalog once (for the free-credit game picker).
+  async function loadGames(){
+    if (state.gamesLoaded) return;
+    try {
+      var res = await fetch("/admin/games?limit=5000", { headers: headers() });
+      var payload = await res.json();
+      var d = payload && payload.data;
+      var rows = Array.isArray(d) ? d : (d && d.games) ? d.games : (d && d.rows) ? d.rows : [];
+      state.games = rows.map(function(g){
+        return {
+          id: g.id,
+          code: g.code || g.gameCode || g.id,
+          name: g.name || g.title || g.code || "เกม",
+          category: String(g.category || "other").toUpperCase(),
+          providerCode: g.providerCode || (g.provider && g.provider.code) || "",
+          providerName: (g.provider && g.provider.name) || g.providerName || g.providerCode || "Provider",
+        };
+      });
+      state.gamesLoaded = true;
+    } catch (_e) { state.games = []; }
+  }
+
   async function refresh(){ await load(); render(); }
 
-  function blankForm(){ return { name:"", rewardType:"coupon", amount:"", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active" }; }
+  function blankForm(){
+    return {
+      name:"", rewardType:"credit", amount:"100", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active",
+      // free-credit (credit) specific config
+      turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawMode:"all_in", withdrawCap:"",
+      // game selection (allowed games for the free credit)
+      selCategories:[], selProviders:[], selGameIds:[],
+    };
+  }
+
+  // Resolve the games matching the current selection (category + provider + explicit ids).
+  function resolveSelectedGames(f){
+    if (!f) return [];
+    var cats = f.selCategories || [], provs = f.selProviders || [], ids = f.selGameIds || [];
+    var byCat = state.games.filter(function(g){ return cats.indexOf(g.category) >= 0; });
+    var byProv = state.games.filter(function(g){ return provs.indexOf(g.providerCode) >= 0; });
+    var byId = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
+    var map = {};
+    byCat.concat(byProv, byId).forEach(function(g){ map[g.id] = g; });
+    return Object.keys(map).map(function(k){ return map[k]; });
+  }
 
   async function save(){
     if (state.busy) return;
     var f = state.editing; if (!f || !f.name.trim()) { state.msg = "กรุณากรอกชื่อแคมเปญ"; render(); return; }
     state.busy = true; render();
+    var reward = { type: f.rewardType, amount: f.amount === "" ? 0 : Number(f.amount), label: f.label || RT[f.rewardType] };
+    // For the "credit" (เครดิตฟรี) reward type, attach the turnover + withdraw
+    // settings and the allowed game selection into reward.metadata. The backend
+    // (codeCenter.normalizeReward) reads these to configure the turnover
+    // requirement + the withdraw mode (all-in / capped).
+    if (f.rewardType === "credit") {
+      var selectedGames = resolveSelectedGames(f);
+      reward.metadata = {
+        turnoverMultiplier: f.turnoverMultiplier === "" ? 0 : Number(f.turnoverMultiplier),
+        turnoverMethod: f.turnoverMethod === "credit" ? "credit" : "turnover",
+        withdrawMode: f.withdrawMode === "capped" ? "capped" : "all_in",
+        withdrawCap: f.withdrawMode === "capped" ? (f.withdrawCap === "" ? 0 : Number(f.withdrawCap)) : 0,
+        allowedGames: {
+          categories: f.selCategories || [],
+          providers: f.selProviders || [],
+          gameIds: f.selGameIds || [],
+          count: selectedGames.length,
+        },
+      };
+    }
     var body = {
       name: f.name.trim(), status: f.status,
-      reward: { type: f.rewardType, amount: f.amount === "" ? 0 : Number(f.amount), label: f.label || RT[f.rewardType] },
+      reward: reward,
       maxRedemptions: f.maxRedemptions === "" ? 0 : Number(f.maxRedemptions),
       perMemberLimit: f.perMemberLimit === "" ? 1 : Number(f.perMemberLimit),
     };
@@ -12299,18 +12364,114 @@ function requireAdminLogin(){
     if (!state.editing) return '';
     var f = state.editing;
     function inp(label, key, type){ return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label) + '<input data-cc-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'; }
+    function selField(label, key, opts){
+      return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+        + '<select data-cc-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+        + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(f[key])===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+        + '</select></label>';
+    }
+    var isCredit = f.rewardType === "credit";
+    var creditBlock = "";
+    if (isCredit) {
+      var selectedGames = resolveSelectedGames(f);
+      var gameCount = selectedGames.length;
+      creditBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px dashed rgba(74,222,128,.4);border-radius:10px;background:rgba(74,222,128,.05)">'
+        + '<div style="font-size:12px;color:#4ade80;margin-bottom:8px;font-weight:600">⚙️ ตั้งค่าเครดิตฟรี</div>'
+        + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+        + inp("จำนวนเครดิตที่แจก (บาท)","amount","number")
+        + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number")
+        + selField("วิธีคิดเทิร์น","turnoverMethod",[["turnover","เทิร์นโอเวอร์ (ยอดเดิมพัน)"],["credit","เทิร์นเครดิต (ยอดเครดิต)"]])
+        + selField("วิธีถอน","withdrawMode",[["all_in","ตัดหมด (ถอนทั้งหมดครั้งเดียว)"],["capped","ยอดกำหนด (ถอนได้เท่าที่กำหนด)"]])
+        + (f.withdrawMode === "capped" ? inp("ยอดถอนกำหนด (บาท)","withdrawCap","number") : '<div></div>')
+        + '<div></div>'
+        + '</div>'
+        + '<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+        + '<button data-cc-pickgames style="padding:6px 14px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer">🎮 เลือกเกมที่เล่นได้</button>'
+        + '<span style="font-size:12px;color:#aab">เลือกแล้ว <strong style="color:#4ade80">' + gameCount + '</strong> เกม'
+        + (f.selCategories && f.selCategories.length ? ' · หมวด: ' + esc(f.selCategories.join(", ")) : '')
+        + (f.selProviders && f.selProviders.length ? ' · ค่าย: ' + esc(f.selProviders.join(", ")) : '')
+        + '</span>'
+        + (state.gamesLoaded ? '' : '<span style="font-size:11px;color:#f59e0b">(กำลังโหลดรายชื่อเกม...)</span>')
+        + '</div>'
+        + '</div>';
+    }
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
       + '<h4 style="margin:0 0 10px">สร้างแคมเปญโค้ดใหม่</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อแคมเปญ","name")
       + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ประเภทรางวัล<select data-cc-field="rewardType" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
-      + [["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
-      + inp("มูลค่ารางวัล","amount","number")
+      + [["credit","เครดิตฟรี"],["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
+      + (isCredit ? '<div></div>' : inp("มูลค่ารางวัล","amount","number"))
       + inp("จำกัดใช้รวม (0=ไม่จำกัด)","maxRedemptions","number") + inp("จำกัดต่อคน","perMemberLimit","number") + inp("ป้ายกำกับ","label")
+      + creditBlock
       + '</div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-cc-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-cc-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
+  }
+
+  // ---- Game picker modal (หมวดหลัก → Provider → รายชื่อเกม) ----
+  function categories(){
+    var set = {};
+    state.games.forEach(function(g){ set[g.category] = true; });
+    return Object.keys(set).sort();
+  }
+  function providersFor(cats){
+    var set = {};
+    state.games.forEach(function(g){ if (cats.indexOf(g.category) >= 0 && g.providerCode) set[g.providerCode] = g.providerName; });
+    return Object.keys(set).map(function(code){ return { code: code, name: set[code] }; })
+      .sort(function(a,b){ return a.name.localeCompare(b.name); });
+  }
+  function gamesFor(cats, provs){
+    return state.games.filter(function(g){
+      return cats.indexOf(g.category) >= 0 && (!provs.length || provs.indexOf(g.providerCode) >= 0);
+    });
+  }
+  function pickerHtml(){
+    if (!state.picker) return '';
+    var p = state.picker;
+    var cats = categories();
+    var provs = providersFor(p.selCategories);
+    var visible = p.selCategories.length ? gamesFor(p.selCategories, p.selProviders) : [];
+    function chip(active, attr, val, label){
+      return '<button type="button" ' + attr + '="' + esc(val) + '" style="padding:5px 11px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (active?'#0f7b3d':'rgba(255,255,255,.2)') + ';background:' + (active?'#0f7b3d':'transparent') + ';color:' + (active?'#fff':'#cbd') + '">' + esc(label) + '</button>';
+    }
+    return '<div style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-picker-overlay>'
+      + '<div style="width:min(1000px,96vw);max-height:90vh;overflow:auto;background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px" data-cc-picker-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3 style="margin:0;color:#fff">🎮 เกมที่เครดิตฟรีใช้ได้</h3>'
+      + '<button data-cc-picker-close style="background:none;border:none;color:#aab;font-size:22px;cursor:pointer">×</button></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">'
+      // LEFT: category + provider
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px">'
+      + '<div style="font-size:13px;color:#fff;margin-bottom:6px;font-weight:600">หัวข้อเกม (หมวดหลัก)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'
+      + (cats.length ? cats.map(function(c){ return chip(p.selCategories.indexOf(c)>=0, "data-cc-pick-cat", c, c); }).join("") : '<span style="color:#8a94a6;font-size:12px">ไม่มีข้อมูลเกม</span>')
+      + '</div>'
+      + '<div style="font-size:13px;color:#fff;margin-bottom:6px;font-weight:600">ค่ายเกม (Provider)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px">'
+      + (provs.length ? provs.map(function(pr){ return chip(p.selProviders.indexOf(pr.code)>=0, "data-cc-pick-prov", pr.code, pr.name); }).join("") : '<span style="color:#8a94a6;font-size:12px">เลือกหมวดหลักก่อน</span>')
+      + '</div></div>'
+      // RIGHT: game list
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:13px;color:#fff;font-weight:600">รายชื่อเกม ' + (p.selCategories.length ? '(พบ ' + visible.length + ' เกม)' : '') + '</div>'
+      + '<div style="display:flex;gap:6px">'
+      + '<button data-cc-pick-all style="padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#cbd;cursor:pointer;font-size:11px"' + (p.selCategories.length?"":" disabled") + '>เลือกทั้งหมด</button>'
+      + '<button data-cc-pick-none style="padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#cbd;cursor:pointer;font-size:11px"' + (p.selCategories.length?"":" disabled") + '>ล้าง</button>'
+      + '</div></div>'
+      + '<div style="max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:4px">'
+      + (p.selCategories.length ? (visible.length ? visible.map(function(g){
+          var on = p.selGameIds.indexOf(g.id) >= 0;
+          return '<label style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:' + (on?'rgba(15,123,61,.15)':'rgba(255,255,255,.03)') + ';cursor:pointer;font-size:12px;color:#dde">'
+            + '<input type="checkbox" data-cc-pick-game="' + esc(g.id) + '"' + (on?" checked":"") + '/> ' + esc(g.name)
+            + ' <span style="color:#8a94a6;margin-left:auto;font-size:11px">' + esc(g.providerName) + '</span></label>';
+        }).join("") : '<span style="color:#8a94a6;font-size:12px;padding:10px">ไม่พบเกมในหมวด/ค่ายที่เลือก</span>') : '<span style="color:#8a94a6;font-size:12px;padding:10px">กรุณาเลือกหมวดหลักก่อน</span>')
+      + '</div></div>'
+      + '</div>'
+      + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">'
+      + '<button data-cc-picker-close style="padding:7px 18px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button>'
+      + '<button data-cc-picker-save style="padding:7px 18px;border-radius:8px;border:none;background:#0f7b3d;color:#fff;cursor:pointer">ยืนยันการเลือกเกม</button>'
+      + '</div>'
+      + '</div></div>';
   }
 
   function codesHtml(){
@@ -12350,7 +12511,8 @@ function requireAdminLogin(){
       + formHtml()
       + codesHtml()
       + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
-      + '</section>';
+      + '</section>'
+      + pickerHtml();
   }
 
   function isCodePage(){
@@ -12368,12 +12530,28 @@ function requireAdminLogin(){
   async function ensureLoaded(){
     if (!isCodePage()) { render(); return; }
     if (!token()) return;
+    await loadGames();
     await refresh();
   }
 
+  // Fields that change which inputs are visible -> re-render the form on change.
+  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1 };
+
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-cc-field]");
-    if (el && state.editing){ state.editing[el.getAttribute("data-cc-field")] = el.value; }
+    if (el && state.editing){
+      var key = el.getAttribute("data-cc-field");
+      state.editing[key] = el.value;
+      if (RERENDER_FIELDS[key]) render();
+    }
+  });
+  document.addEventListener("change", function(event){
+    var el = event.target.closest && event.target.closest("[data-cc-field]");
+    if (el && state.editing){
+      var key = el.getAttribute("data-cc-field");
+      state.editing[key] = el.value;
+      if (RERENDER_FIELDS[key]) render();
+    }
   });
   document.addEventListener("click", function(event){
     var t = event.target;
@@ -12383,8 +12561,59 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
     var g = t.closest && t.closest("[data-cc-gen]");
     if (g){ generateCodes(g.getAttribute("data-cc-gen")); return; }
+
+    // ---- game picker ----
+    if (t.closest && t.closest("[data-cc-pickgames]")){
+      var f = state.editing; if (!f) return;
+      state.picker = { selCategories:(f.selCategories||[]).slice(), selProviders:(f.selProviders||[]).slice(), selGameIds:(f.selGameIds||[]).slice() };
+      render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-picker-close]")){ state.picker = null; render(); return; }
+    // Click on the dark overlay but OUTSIDE the dialog closes the picker.
+    if (state.picker && t.closest && t.closest("[data-cc-picker-overlay]") && !(t.closest && t.closest("[data-cc-picker-dialog]"))){ state.picker = null; render(); return; }
+    var pcat = t.closest && t.closest("[data-cc-pick-cat]");
+    if (pcat && state.picker){
+      var cv = pcat.getAttribute("data-cc-pick-cat");
+      var cl = state.picker.selCategories;
+      state.picker.selCategories = cl.indexOf(cv) >= 0 ? cl.filter(function(x){return x!==cv;}) : cl.concat([cv]);
+      // Drop providers no longer available under selected categories.
+      var allowed = {}; providersFor(state.picker.selCategories).forEach(function(pr){ allowed[pr.code]=1; });
+      state.picker.selProviders = state.picker.selProviders.filter(function(x){ return allowed[x]; });
+      render(); return;
+    }
+    var pprov = t.closest && t.closest("[data-cc-pick-prov]");
+    if (pprov && state.picker){
+      var pv = pprov.getAttribute("data-cc-pick-prov");
+      var pl = state.picker.selProviders;
+      state.picker.selProviders = pl.indexOf(pv) >= 0 ? pl.filter(function(x){return x!==pv;}) : pl.concat([pv]);
+      render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-pick-all]") && state.picker){
+      var vis = gamesFor(state.picker.selCategories, state.picker.selProviders).map(function(x){return x.id;});
+      var merged = {}; state.picker.selGameIds.concat(vis).forEach(function(id){ merged[id]=1; });
+      state.picker.selGameIds = Object.keys(merged); render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-pick-none]") && state.picker){
+      var visIds = {}; gamesFor(state.picker.selCategories, state.picker.selProviders).forEach(function(x){ visIds[x.id]=1; });
+      state.picker.selGameIds = state.picker.selGameIds.filter(function(id){ return !visIds[id]; }); render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-picker-save]") && state.picker){
+      var ff = state.editing;
+      if (ff){ ff.selCategories = state.picker.selCategories.slice(); ff.selProviders = state.picker.selProviders.slice(); ff.selGameIds = state.picker.selGameIds.slice(); }
+      state.picker = null; render(); return;
+    }
+
     var nav = t.closest && t.closest('[data-page="code-center"]');
     if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("change", function(event){
+    var pg = event.target.closest && event.target.closest("[data-cc-pick-game]");
+    if (pg && state.picker){
+      var id = pg.getAttribute("data-cc-pick-game");
+      var l = state.picker.selGameIds;
+      state.picker.selGameIds = l.indexOf(id) >= 0 ? l.filter(function(x){return x!==id;}) : l.concat([id]);
+      // no full re-render needed for a checkbox toggle (keeps scroll position)
+    }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2300);
@@ -16869,6 +17098,8 @@ function requireAdminLogin(){
     "service-referral", "service-ranking", "service-checkin", "service-wheel", "service-sms",
     "service-rewards", "service-coupon", "service-article", "service-shop", "service-lootbox",
     "service-tournament",
+    // code center (real #ccadmin-panel replaces the static mock "สร้างโค้ด" form)
+    "code-center",
     // settings (real panels). NOTE: settings-games intentionally NOT hidden -
     // keep its mock UI visible as a design reference for a future real build.
     "settings-web-alert", "settings-promo", "settings-register",
