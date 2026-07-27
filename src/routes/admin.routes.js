@@ -85,6 +85,9 @@ router.get("/auth/2fa/status", protectedSite, asyncHandler(adminController.getTw
 router.post("/auth/2fa/setup", protectedSite, asyncHandler(adminController.setupTwoFactor));
 router.post("/auth/2fa/confirm", protectedSite, asyncHandler(adminController.confirmTwoFactor));
 router.post("/auth/2fa/disable", protectedSite, asyncHandler(adminController.disableTwoFactor));
+// Telegram-based 2FA
+router.post("/auth/2fa/telegram/setup", protectedSite, asyncHandler(adminController.setupTelegramTwoFactor));
+router.get("/auth/2fa/telegram/status", protectedSite, asyncHandler(adminController.telegramTwoFactorStatus));
 
 router.get("/permissions/me", protectedSite, asyncHandler(adminPermissionController.me));
 router.get("/permissions", protectedSite, canAny(["admin.roles.view", "admin.manage"]), asyncHandler(adminPermissionController.listPermissions));

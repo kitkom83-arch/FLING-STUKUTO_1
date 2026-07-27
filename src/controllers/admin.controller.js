@@ -238,19 +238,26 @@ async function login(req, res) {
   // do NOT issue a session token yet: return a short-lived challenge so the
   // client must complete step 2 via POST /admin/auth/2fa/verify.
   if (!localAdminDemoLogin && admin.twoFactorEnabled) {
+    // For Telegram 2FA, push a fresh login code to the admin's bound chat now.
+    let telegramSent = null;
+    if (admin.twoFactorMethod === "telegram") {
+      const sent = await adminTwoFactorService.sendTelegramLoginCode(admin, req.siteId);
+      telegramSent = Boolean(sent && sent.ok);
+    }
     await logAdminAction({
       admin,
       action: "admin.login.2fa_required",
       targetType: "admin",
       targetId: admin.id,
       before: null,
-      after: { adminId: admin.id, method: admin.twoFactorMethod, result: "password_ok_2fa_required" },
+      after: { adminId: admin.id, method: admin.twoFactorMethod, result: "password_ok_2fa_required", telegramSent },
       req,
       siteId: req.siteId,
     });
     return success(res, {
       require2fa: true,
       method: admin.twoFactorMethod || "totp",
+      telegramSent,
       challengeToken: signTwoFactorChallenge(admin, req.siteId),
     });
   }
@@ -312,7 +319,10 @@ async function verifyTwoFactor(req, res) {
   const admin = await prisma.admin.findUnique({ where: { id: payload.sub } });
   if (!admin || admin.status !== "active") return fail(res, "\u0e44\u0e21\u0e48\u0e1e\u0e1a\u0e1a\u0e31\u0e0d\u0e0a\u0e35\u0e41\u0e2d\u0e14\u0e21\u0e34\u0e19", 401);
 
-  const result = await adminTwoFactorService.verifyLoginTotp(admin, parsed.data.code);
+  // Verify against whichever 2FA method the admin enabled.
+  const result = admin.twoFactorMethod === "telegram"
+    ? await adminTwoFactorService.verifyLoginTelegram(admin, parsed.data.code)
+    : await adminTwoFactorService.verifyLoginTotp(admin, parsed.data.code);
   if (!result.ok) {
     return fail(res, "\u0e23\u0e2b\u0e31\u0e2a\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e44\u0e21\u0e48\u0e16\u0e39\u0e01\u0e15\u0e49\u0e2d\u0e07", 400);
   }
@@ -396,6 +406,27 @@ async function disableTwoFactor(req, res) {
     siteId: req.siteId,
   });
   return success(res, data);
+}
+
+// Settings: begin Telegram 2FA binding (returns a deep-link to press START).
+async function setupTelegramTwoFactor(req, res) {
+  const data = await adminTwoFactorService.setupTelegram(req.admin, req.siteId);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.telegram_bind_started",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "telegram" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: poll whether Telegram is now bound (admin pressed START).
+async function telegramTwoFactorStatus(req, res) {
+  return success(res, await adminTwoFactorService.getTelegramBindStatus(req.admin));
 }
 
 async function listMembers(req, res) {
@@ -701,6 +732,8 @@ module.exports = {
   setupTwoFactor,
   confirmTwoFactor,
   disableTwoFactor,
+  setupTelegramTwoFactor,
+  telegramTwoFactorStatus,
   listMembers,
   getMember,
   getMemberHistory,

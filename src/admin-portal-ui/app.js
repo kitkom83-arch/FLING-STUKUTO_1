@@ -18603,9 +18603,12 @@ function requireAdminLogin(){
 
     var inner;
     if (state.step === "twofactor"){
+      var hintHtml = state.method === "telegram"
+        ? '✈️ กรอกรหัส 6 หลักที่ส่งไปยัง Telegram ของคุณ<br><span>ตรวจสอบข้อความในแอป Telegram</span>'
+        : '🔐 กรอกรหัส 6 หลักจากแอป Authenticator ของคุณ<br><span>หรือใช้รหัสสำรอง (backup code) 1 ครั้ง</span>';
       inner = ''
         + '<form class="pg77-login-form" data-pg77-2fa-form autocomplete="off">'
-        +   '<div class="pg77-2fa-hint">🔐 กรอกรหัส 6 หลักจากแอป Authenticator ของคุณ<br><span>หรือใช้รหัสสำรอง (backup code) 1 ครั้ง</span></div>'
+        +   '<div class="pg77-2fa-hint">' + hintHtml + '</div>'
         +   '<label class="pg77-login-field"><span>รหัสยืนยัน</span>'
         +     '<input type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="14" value="' + esc(state.code) + '" ' + (state.loading ? "disabled" : "") + ' data-pg77-2fa-code autofocus />'
         +   '</label>'
@@ -18843,8 +18846,9 @@ function requireAdminLogin(){
 
   var TOKEN_KEY = "pg77_admin_token";
   var MODAL_ID = "pg77-2fa-modal";
-  // view: "status" | "setup" | "backup"
-  var s = { open:false, view:"status", loading:false, error:"", status:null, qr:"", manualKey:"", code:"", backupCodes:[] };
+  // view: "status" | "setup" (TOTP) | "telegram" | "backup"
+  var s = { open:false, view:"status", loading:false, error:"", status:null, qr:"", manualKey:"", code:"", backupCodes:[], tgBotUrl:"", tgPolling:false };
+  var tgPollTimer = null;
 
   function token(){ try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch(_e){ return ""; } }
   function headers(){
@@ -18904,25 +18908,42 @@ function requireAdminLogin(){
         + '</div>'
       );
     }
+    // telegram bind view
+    if (s.view === "telegram"){
+      return overlay(
+        head("เปิดใช้งาน 2FA ผ่าน Telegram")
+        + '<div class="pg77-2fa-body">'
+        + '<ol class="pg77-2fa-steps"><li>กดปุ่มด้านล่างเพื่อเปิดบอท Telegram</li><li>กด <b>START</b> ในแชท</li><li>ระบบจะผูกบัญชีให้อัตโนมัติ</li></ol>'
+        + (s.tgBotUrl ? '<a class="pg77-2fa-btn" href="' + esc(s.tgBotUrl) + '" target="_blank" rel="noopener">✈️ เปิด Telegram และกด START</a>' : '<div class="pg77-2fa-qr">กำลังเตรียมลิงก์...</div>')
+        + '<p class="pg77-2fa-note">' + (s.tgPolling ? '⏳ รอตรวจสอบการกด START...' : 'กดปุ่มด้านบนแล้วกด START') + '</p>'
+        + errHtml()
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-status>ยกเลิก</button>'
+        + '</div>'
+      );
+    }
     // status view
     var st = s.status || {};
     var on = Boolean(st.enabled);
+    var methodLabel = st.method === "telegram" ? "Telegram" : "TOTP (Authenticator)";
     var body;
     if (s.loading && !s.status){
       body = '<div class="pg77-2fa-body">กำลังโหลด...</div>';
     } else if (on){
       body = '<div class="pg77-2fa-body">'
-        + '<div class="pg77-2fa-state on">🟢 เปิดใช้งานอยู่ · TOTP</div>'
-        + '<p class="pg77-2fa-note">รหัสสำรองที่เหลือ: <b>' + esc(st.backupRemaining || 0) + '</b> รหัส</p>'
+        + '<div class="pg77-2fa-state on">🟢 เปิดใช้งานอยู่ · ' + esc(methodLabel) + '</div>'
+        + (st.method === "telegram"
+            ? '<p class="pg77-2fa-note">ระบบจะส่งรหัส 6 หลักเข้า Telegram ทุกครั้งที่เข้าสู่ระบบ</p>'
+            : '<p class="pg77-2fa-note">รหัสสำรองที่เหลือ: <b>' + esc(st.backupRemaining || 0) + '</b> รหัส</p>')
         + errHtml()
         + '<button class="pg77-2fa-btn danger" data-pg77-2fa-disable ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังปิด...':'ปิดใช้งาน 2FA') + '</button>'
         + '</div>';
     } else {
       body = '<div class="pg77-2fa-body">'
         + '<div class="pg77-2fa-state off">⚪ ยังไม่ได้เปิดใช้งาน</div>'
-        + '<p class="pg77-2fa-note">เพิ่มความปลอดภัยอีกชั้นด้วยแอป Authenticator (Google / Microsoft) — ต้องกรอกรหัส 6 หลักทุกครั้งที่เข้าสู่ระบบ</p>'
+        + '<p class="pg77-2fa-note">เพิ่มความปลอดภัยอีกชั้น — เลือกวิธียืนยันตัวตน</p>'
         + errHtml()
-        + '<button class="pg77-2fa-btn" data-pg77-2fa-setup ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังเตรียม...':'เปิดใช้งาน 2FA') + '</button>'
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-setup ' + (s.loading?'disabled':'') + '>🔐 ใช้แอป Authenticator (TOTP)</button>'
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-tgsetup ' + (s.loading?'disabled':'') + ' style="background:linear-gradient(135deg,#2aa7e0,#1b87c4)">✈️ ใช้ Telegram</button>'
         + '</div>';
     }
     return overlay(head("ความปลอดภัย 2 ชั้น (2FA)") + body);
@@ -18970,16 +18991,41 @@ function requireAdminLogin(){
     catch(e){ s.error = String(e && e.message || e); s.loading = false; render(); }
   }
 
+  function stopTgPoll(){ if (tgPollTimer){ clearInterval(tgPollTimer); tgPollTimer = null; } s.tgPolling = false; }
+
+  async function startTelegramSetup(){
+    s.loading = true; s.error = ""; s.view = "telegram"; s.tgBotUrl = ""; render();
+    try {
+      var d = await api("/admin/auth/2fa/telegram/setup", "POST");
+      s.tgBotUrl = d.botUrl || "";
+      s.loading = false; s.tgPolling = true; render();
+      // poll every 2.5s until bound (or modal closes / view changes)
+      stopTgPoll();
+      tgPollTimer = setInterval(async function(){
+        if (!s.open || s.view !== "telegram"){ stopTgPoll(); return; }
+        try {
+          var st = await api("/admin/auth/2fa/telegram/status");
+          if (st && st.bound){
+            stopTgPoll();
+            if (typeof showToast === "function") showToast("ผูก Telegram สำเร็จ · เปิด 2FA แล้ว");
+            s.view = "status"; s.error=""; render(); loadStatus();
+          }
+        } catch(_e){ /* keep polling */ }
+      }, 2500);
+    } catch(e){ s.error = String(e && e.message || e); s.loading = false; render(); }
+  }
+
   function openModal(){ s.open = true; s.view = "status"; s.error=""; s.status=null; render(); loadStatus(); }
-  function closeModal(){ s.open = false; render(); }
+  function closeModal(){ stopTgPoll(); s.open = false; render(); }
 
   document.addEventListener("click", function(event){
     if (event.target.closest("[data-pg77-2fa-open]")){ event.preventDefault(); event.stopImmediatePropagation(); openModal(); return; }
     if (!s.open) return;
     if (event.target.closest("[data-pg77-2fa-close]") || event.target.closest("[data-pg77-2fa-overlay]") === event.target){ event.preventDefault(); closeModal(); return; }
     if (event.target.closest("[data-pg77-2fa-setup]")){ event.preventDefault(); startSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-tgsetup]")){ event.preventDefault(); startTelegramSetup(); return; }
     if (event.target.closest("[data-pg77-2fa-confirm]")){ event.preventDefault(); confirmSetup(); return; }
-    if (event.target.closest("[data-pg77-2fa-status]")){ event.preventDefault(); s.view="status"; s.error=""; render(); loadStatus(); return; }
+    if (event.target.closest("[data-pg77-2fa-status]")){ event.preventDefault(); stopTgPoll(); s.view="status"; s.error=""; render(); loadStatus(); return; }
     if (event.target.closest("[data-pg77-2fa-disable]")){ event.preventDefault(); disable(); return; }
     if (event.target.closest("[data-pg77-2fa-done]")){ event.preventDefault(); s.view="status"; s.backupCodes=[]; render(); loadStatus(); return; }
     if (event.target.closest("[data-pg77-2fa-copy]")){

@@ -208,6 +208,13 @@ async function webhook(req, res) {
     if (!startToken) return;
     const from = msg.from || {};
     const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ") || from.username || String(msg.chat.id);
+    // Admin 2FA bind tokens (adm2fa_...) are handled separately: they link the
+    // admin's chatId for Telegram-based 2FA instead of the member login flow.
+    if (String(startToken).startsWith("adm2fa_")) {
+      const adminTwoFactorService = require("../services/adminTwoFactor.service");
+      await adminTwoFactorService.handleAdminBindStart({ startToken, chatId: msg.chat.id });
+      return;
+    }
     await telegramOtp.handleStartUpdate({
       startToken,
       chatId: msg.chat.id,
