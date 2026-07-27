@@ -79,6 +79,13 @@ const canAuditLogs = async (req, res, next) => {
 };
 
 router.get("/me", protectedSite, asyncHandler(adminController.me));
+
+// --- Two-factor authentication (2FA) self-management (any logged-in admin) ---
+router.get("/auth/2fa/status", protectedSite, asyncHandler(adminController.getTwoFactorStatus));
+router.post("/auth/2fa/setup", protectedSite, asyncHandler(adminController.setupTwoFactor));
+router.post("/auth/2fa/confirm", protectedSite, asyncHandler(adminController.confirmTwoFactor));
+router.post("/auth/2fa/disable", protectedSite, asyncHandler(adminController.disableTwoFactor));
+
 router.get("/permissions/me", protectedSite, asyncHandler(adminPermissionController.me));
 router.get("/permissions", protectedSite, canAny(["admin.roles.view", "admin.manage"]), asyncHandler(adminPermissionController.listPermissions));
 router.get(

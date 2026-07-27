@@ -32,6 +32,9 @@ const router = express.Router();
 
 router.get("/health", asyncHandler(healthController.health));
 router.post("/admin/auth/login", asyncHandler(adminController.login));
+// Admin 2FA step 2: exchange the short-lived challenge + code for a session.
+// The challenge token itself carries the siteId, so no X-Site-Code needed.
+router.post("/admin/auth/2fa/verify", asyncHandler(adminController.verifyTwoFactor));
 router.use("/oroplay-demo", oroplayDemoRoutes);
 // Telegram webhook has no X-Site-Code header (Telegram calls it directly). It
 // resolves the site from the start-token session, so mount it BEFORE siteResolver.

@@ -897,6 +897,15 @@ model Admin {
   lastLoginAt  DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
+
+  // --- Two-factor authentication (2FA) ---
+  twoFactorEnabled Boolean   @default(false) @map("two_factor_enabled")
+  twoFactorMethod  String?   @map("two_factor_method") // "totp" | "telegram"
+  totpSecret       String?   @map("totp_secret")       // encrypted base32 TOTP secret
+  totpPendingSecret String?  @map("totp_pending_secret") // encrypted secret awaiting first verify
+  twoFactorBackupCodes Json?  @map("two_factor_backup_codes") // array of hashed one-time backup codes
+  telegramChatId   String?   @map("telegram_chat_id")   // for Telegram-based 2FA (later)
+
   logs         AdminLog[]
   siteAccesses AdminSiteAccess[]
 

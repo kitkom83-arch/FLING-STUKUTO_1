@@ -23,6 +23,7 @@ const referralService = require("../services/referral.service");
 const rebateService = require("../services/rebate.service");
 const commissionService = require("../services/commission.service");
 const promotionService = require("../services/promotion.service");
+const adminTwoFactorService = require("../services/adminTwoFactor.service");
 const { logAdminAction, listAdminLogs } = require("../services/adminLog.service");
 const {
   auditLoginBlockedOutsideSchedule,
@@ -87,6 +88,26 @@ function signAdminToken(admin, options = {}) {
     env.jwtSecret,
     { expiresIn: env.jwtExpiresIn }
   );
+}
+
+// Short-lived token that proves step-1 (password) passed and 2FA is still owed.
+// It is NOT an admin session token — it only unlocks POST /admin/auth/2fa/verify.
+function signTwoFactorChallenge(admin, siteId) {
+  return jwt.sign(
+    { sub: admin.id, type: "admin-2fa-challenge", siteId, username: admin.username },
+    env.jwtSecret,
+    { expiresIn: "5m" }
+  );
+}
+
+function verifyTwoFactorChallenge(challengeToken) {
+  try {
+    const payload = jwt.verify(String(challengeToken || ""), env.jwtSecret);
+    if (!payload || payload.type !== "admin-2fa-challenge") return null;
+    return payload;
+  } catch (_e) {
+    return null;
+  }
 }
 
 function safeAdminLoginError(error) {
@@ -213,6 +234,27 @@ async function login(req, res) {
     throw error;
   }
 
+  // --- Two-factor gate (step 1 passed). If this real admin has 2FA enabled,
+  // do NOT issue a session token yet: return a short-lived challenge so the
+  // client must complete step 2 via POST /admin/auth/2fa/verify.
+  if (!localAdminDemoLogin && admin.twoFactorEnabled) {
+    await logAdminAction({
+      admin,
+      action: "admin.login.2fa_required",
+      targetType: "admin",
+      targetId: admin.id,
+      before: null,
+      after: { adminId: admin.id, method: admin.twoFactorMethod, result: "password_ok_2fa_required" },
+      req,
+      siteId: req.siteId,
+    });
+    return success(res, {
+      require2fa: true,
+      method: admin.twoFactorMethod || "totp",
+      challengeToken: signTwoFactorChallenge(admin, req.siteId),
+    });
+  }
+
   const updated = localAdminDemoLogin
     ? { ...admin, lastLoginAt: now }
     : await prisma.admin.update({
@@ -246,6 +288,114 @@ async function login(req, res) {
 
 async function me(req, res) {
   return success(res, publicAdmin(req.admin));
+}
+
+// ===========================================================================
+// TWO-FACTOR AUTHENTICATION (2FA / TOTP)
+// ===========================================================================
+
+const twoFactorVerifySchema = z.object({
+  challengeToken: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+});
+const twoFactorCodeSchema = z.object({
+  code: z.string().trim().min(1),
+});
+
+// Login step 2: exchange a valid challengeToken + 2FA code for a real session.
+async function verifyTwoFactor(req, res) {
+  const parsed = twoFactorVerifySchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, "\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e44\u0e21\u0e48\u0e04\u0e23\u0e1a", 400);
+  const payload = verifyTwoFactorChallenge(parsed.data.challengeToken);
+  if (!payload) return fail(res, "\u0e40\u0e0b\u0e2a\u0e0a\u0e31\u0e19\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e2b\u0e21\u0e14\u0e2d\u0e32\u0e22\u0e38 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e02\u0e49\u0e32\u0e2a\u0e39\u0e48\u0e23\u0e30\u0e1a\u0e1a\u0e43\u0e2b\u0e21\u0e48", 401);
+
+  const admin = await prisma.admin.findUnique({ where: { id: payload.sub } });
+  if (!admin || admin.status !== "active") return fail(res, "\u0e44\u0e21\u0e48\u0e1e\u0e1a\u0e1a\u0e31\u0e0d\u0e0a\u0e35\u0e41\u0e2d\u0e14\u0e21\u0e34\u0e19", 401);
+
+  const result = await adminTwoFactorService.verifyLoginTotp(admin, parsed.data.code);
+  if (!result.ok) {
+    return fail(res, "\u0e23\u0e2b\u0e31\u0e2a\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e44\u0e21\u0e48\u0e16\u0e39\u0e01\u0e15\u0e49\u0e2d\u0e07", 400);
+  }
+
+  // Re-attach the site captured at step 1 (challenge carries siteId).
+  if (payload.siteId) req.siteId = payload.siteId;
+
+  const updated = await prisma.admin.update({
+    where: { id: admin.id },
+    data: { lastLoginAt: new Date() },
+  });
+
+  await logAdminAction({
+    admin: updated,
+    action: "admin.login.2fa_success",
+    targetType: "admin",
+    targetId: updated.id,
+    before: null,
+    after: { adminId: updated.id, method: result.method, result: "success" },
+    req,
+    siteId: req.siteId,
+  });
+
+  return success(res, {
+    token: signAdminToken(updated),
+    admin: publicAdmin(updated),
+    twoFactor: result.method,
+  });
+}
+
+// Settings: 2FA status for the logged-in admin.
+async function getTwoFactorStatus(req, res) {
+  return success(res, await adminTwoFactorService.getStatus(req.admin));
+}
+
+// Settings: begin TOTP enrolment (returns QR to scan).
+async function setupTwoFactor(req, res) {
+  const data = await adminTwoFactorService.setupTotp(req.admin);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.setup_started",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "totp" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: confirm the first TOTP code -> enable 2FA + return backup codes.
+async function confirmTwoFactor(req, res) {
+  const parsed = twoFactorCodeSchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, "\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e23\u0e2b\u0e31\u0e2a 6 \u0e2b\u0e25\u0e31\u0e01", 400);
+  const data = await adminTwoFactorService.confirmTotp(req.admin, parsed.data.code);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.enabled",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "totp" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: turn 2FA off.
+async function disableTwoFactor(req, res) {
+  const data = await adminTwoFactorService.disableTotp(req.admin);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.disabled",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { result: "disabled" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
 }
 
 async function listMembers(req, res) {
@@ -546,6 +696,11 @@ async function systemLogs(req, res) {
 module.exports = {
   login,
   me,
+  verifyTwoFactor,
+  getTwoFactorStatus,
+  setupTwoFactor,
+  confirmTwoFactor,
+  disableTwoFactor,
   listMembers,
   getMember,
   getMemberHistory,

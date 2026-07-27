@@ -523,6 +523,8 @@
     "express": "4.22.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "otplib": "^13.4.1",
+    "qrcode": "^1.5.4",
     "zod": "^3.24.1"
   },
   "devDependencies": {

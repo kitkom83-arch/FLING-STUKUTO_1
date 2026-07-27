@@ -9120,7 +9120,7 @@ function requireAdminLogin(){
   function raAdminBadge(){
     const admin=appState.realAdmin.admin;
     if(admin){
-      return `<span class="api-status-badge api-admin-online">Admin: ${raValue(admin,['username','name','email'],'admin')}</span><button class="btn btn-ghost btn-small" data-real-logout>Logout</button>`;
+      return `<span class="api-status-badge api-admin-online">Admin: ${raValue(admin,['username','name','email'],'admin')}</span><button class="btn btn-ghost btn-small" data-pg77-2fa-open title="ความปลอดภัย 2 ชั้น">🔐 2FA</button><button class="btn btn-ghost btn-small" data-real-logout>Logout</button>`;
     }
     return '<span class="api-status-badge api-admin-offline">Admin logged out</span><button class="btn btn-blue btn-small" data-real-open-login>Login</button>';
   }
@@ -18549,4 +18549,448 @@ function requireAdminLogin(){
   setTimeout(ensureMenu, 1300);
   setInterval(function(){ try { ensureMenu(); if (currentPage() && !document.getElementById("oroplay-panel")) ensureLoaded(); } catch(_e){} }, 1600);
   setTimeout(ensureLoaded, 2700);
+})();
+
+/* ============================================================================
+ * FULL-SCREEN ADMIN LOGIN GATE
+ * Blocks the whole dashboard behind a dedicated, branded full-screen login
+ * page. Until the admin is authenticated (has a token AND /admin/me resolves),
+ * only the login screen is shown — no blueprint/mock dashboard leaks through.
+ * Reuses the existing backend POST /admin/auth/login + saveAdminAuth/loadAdminMe.
+ * The old modal login (raSetModal('login')) is redirected to this gate so it
+ * never pops over the dashboard again.
+ * ==========================================================================*/
+(function pg77AdminLoginGate(){
+  "use strict";
+  if (window.__pg77AdminLoginGateWired) return;
+  window.__pg77AdminLoginGateWired = true;
+
+  var ROOT_ID = "pg77-admin-login-root";
+  // step: "password" (username+pass) | "twofactor" (6-digit code)
+  var state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: false, challengeToken: "", method: "totp" };
+
+  function esc(v){
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c];
+    });
+  }
+
+  function hasToken(){
+    try { return Boolean(sessionStorage.getItem("pg77_admin_token")); } catch(_e){ return false; }
+  }
+
+  // Logged-in = has a token AND we have resolved the admin profile.
+  function isAuthed(){
+    return hasToken() && appState && appState.realAdmin && appState.realAdmin.admin;
+  }
+
+  function shellEl(){ return document.querySelector(".app-shell"); }
+
+  function view(){
+    var logo = (typeof BRAND_LOGO !== "undefined" && BRAND_LOGO) ? BRAND_LOGO : "";
+    var fallback = (typeof BRAND_LOGO_FALLBACK !== "undefined" && BRAND_LOGO_FALLBACK) ? BRAND_LOGO_FALLBACK : logo;
+    var name = (typeof BRAND_NAME !== "undefined" && BRAND_NAME) ? BRAND_NAME : "ADMIN";
+    var offline = appState && appState.realAdmin && appState.realAdmin.health && appState.realAdmin.health.online === false;
+    var brand = ''
+      + '<div class="pg77-login-brand">'
+      +   (logo ? '<img class="pg77-login-logo" src="' + esc(logo) + '" alt="' + esc(name) + '" onerror="this.onerror=null;this.src=\'' + esc(fallback) + '\'" />' : '')
+      +   '<div class="pg77-login-title">' + esc(name) + '</div>'
+      +   '<div class="pg77-login-sub">' + (state.step === "twofactor" ? 'ยืนยันตัวตน 2 ชั้น · 2FA' : 'ระบบจัดการหลังบ้าน · Backoffice') + '</div>'
+      + '</div>';
+    var offlineHtml = offline ? '<div class="pg77-login-offline">⚠️ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ · โปรดลองใหม่</div>' : '';
+    var errHtml = state.error ? '<div class="pg77-login-error">' + esc(state.error) + '</div>' : '';
+    var foot = '<div class="pg77-login-foot">© ' + new Date().getFullYear() + ' ' + esc(name) + ' — เฉพาะผู้ได้รับอนุญาต</div>';
+
+    var inner;
+    if (state.step === "twofactor"){
+      inner = ''
+        + '<form class="pg77-login-form" data-pg77-2fa-form autocomplete="off">'
+        +   '<div class="pg77-2fa-hint">🔐 กรอกรหัส 6 หลักจากแอป Authenticator ของคุณ<br><span>หรือใช้รหัสสำรอง (backup code) 1 ครั้ง</span></div>'
+        +   '<label class="pg77-login-field"><span>รหัสยืนยัน</span>'
+        +     '<input type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="14" value="' + esc(state.code) + '" ' + (state.loading ? "disabled" : "") + ' data-pg77-2fa-code autofocus />'
+        +   '</label>'
+        +   errHtml
+        +   '<button type="submit" class="pg77-login-btn" ' + (state.loading ? "disabled" : "") + '>'
+        +     (state.loading ? '<span class="pg77-login-spin"></span> กำลังยืนยัน...' : 'ยืนยัน') + '</button>'
+        +   '<button type="button" class="pg77-login-back" data-pg77-2fa-back ' + (state.loading ? "disabled" : "") + '>← กลับไปหน้าเข้าสู่ระบบ</button>'
+        + '</form>';
+    } else {
+      inner = ''
+        + '<form class="pg77-login-form" data-pg77-login-form autocomplete="on">'
+        +   '<label class="pg77-login-field"><span>ชื่อผู้ใช้</span>'
+        +     '<input type="text" name="username" autocomplete="username" placeholder="username" value="' + esc(state.username) + '" ' + (state.loading ? "disabled" : "") + ' data-pg77-login-user autofocus />'
+        +   '</label>'
+        +   '<label class="pg77-login-field"><span>รหัสผ่าน</span>'
+        +     '<div class="pg77-login-pass-wrap">'
+        +       '<input type="password" name="password" autocomplete="current-password" placeholder="••••••••" ' + (state.loading ? "disabled" : "") + ' data-pg77-login-pass />'
+        +       '<button type="button" class="pg77-login-eye" data-pg77-login-eye tabindex="-1" aria-label="แสดงรหัสผ่าน">👁</button>'
+        +     '</div>'
+        +   '</label>'
+        +   errHtml
+        +   '<button type="submit" class="pg77-login-btn" ' + (state.loading ? "disabled" : "") + '>'
+        +     (state.loading ? '<span class="pg77-login-spin"></span> กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ') + '</button>'
+        + '</form>';
+    }
+    return '<div class="pg77-login-bg"><div class="pg77-login-card">' + brand + offlineHtml + inner + foot + '</div></div>';
+  }
+
+  function mount(){
+    var root = document.getElementById(ROOT_ID);
+    if (!root){
+      root = document.createElement("div");
+      root.id = ROOT_ID;
+      document.body.appendChild(root);
+    }
+    var sh = shellEl();
+    if (sh) sh.style.display = "none";
+    document.body.classList.add("pg77-login-active");
+    // preserve focus/caret across re-renders of the password field
+    var prevPass = root.querySelector("[data-pg77-login-pass]");
+    var passType = prevPass ? prevPass.getAttribute("type") : "password";
+    root.innerHTML = view();
+    var passEl = root.querySelector("[data-pg77-login-pass]");
+    if (passEl){
+      passEl.setAttribute("type", passType);
+      if (state.password) passEl.value = state.password;
+    }
+    var codeEl = root.querySelector("[data-pg77-2fa-code]");
+    if (codeEl && state.code) codeEl.value = state.code;
+    // close any leftover modal layer so it can't overlap the login screen
+    try {
+      if (dom && dom.modalLayer){ dom.modalLayer.classList.remove("open"); dom.modalLayer.innerHTML = ""; }
+      document.body.classList.remove("modal-open");
+    } catch(_e){}
+  }
+
+  function unmount(){
+    var root = document.getElementById(ROOT_ID);
+    if (root) root.remove();
+    var sh = shellEl();
+    if (sh) sh.style.display = "";
+    document.body.classList.remove("pg77-login-active");
+  }
+
+  // ---- Gate: wrap renderLayout so the dashboard never renders while logged out
+  if (typeof renderLayout === "function" && !renderLayout.__pg77Gated){
+    var prevRenderLayout = renderLayout;
+    renderLayout = function(){
+      if (!isAuthed()){
+        mount();
+        if (typeof renderToasts === "function") renderToasts();
+        return;
+      }
+      unmount();
+      return prevRenderLayout.apply(this, arguments);
+    };
+    renderLayout.__pg77Gated = true;
+  }
+
+  // ---- Redirect the old modal login to the full-screen gate
+  if (typeof raSetModal === "function" && !raSetModal.__pg77Redirected){
+    var prevRaSetModal = raSetModal;
+    raSetModal = function(type){
+      if (type === "login"){
+        if (typeof renderLayout === "function") renderLayout();
+        return;
+      }
+      return prevRaSetModal.apply(this, arguments);
+    };
+    raSetModal.__pg77Redirected = true;
+  }
+
+  // ---- Login submit (capture phase; own handler, not the modal one)
+  document.addEventListener("submit", async function(event){
+    var form = event.target.closest("[data-pg77-login-form]");
+    if (!form) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.loading) return;
+    var userEl = form.querySelector("[data-pg77-login-user]");
+    var passEl = form.querySelector("[data-pg77-login-pass]");
+    var username = (userEl && userEl.value || "").trim();
+    var password = (passEl && passEl.value || "");
+    if (!username || !password){
+      state.error = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน";
+      state.username = username; state.password = password;
+      mount();
+      return;
+    }
+    state.loading = true; state.error = ""; state.username = username; state.password = password;
+    mount();
+    try {
+      var auth = await apiPost("/admin/auth/login", { username: username, password: password });
+      // Step 1 OK but 2FA is owed -> switch to the 2FA step (no session yet).
+      if (auth && auth.require2fa){
+        state.step = "twofactor";
+        state.challengeToken = auth.challengeToken || "";
+        state.method = auth.method || "totp";
+        state.code = ""; state.loading = false; state.error = "";
+        mount();
+        return;
+      }
+      saveAdminAuth(auth);
+      await loadAdminMe();
+      // sync the realAdmin login state used elsewhere
+      if (appState.realAdmin) appState.realAdmin.login = { username: "", loading: false, error: "" };
+      state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: true, challengeToken: "", method: "totp" };
+      unmount();
+      renderLayout();
+      if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      if (typeof raLoadPage === "function" && appState.currentPage){
+        try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
+      }
+    } catch(error){
+      try { clearAdminSession(); } catch(_e){}
+      state.loading = false;
+      state.error = (error && error.message) ? String(error.message) : "เข้าสู่ระบบไม่สำเร็จ";
+      mount();
+    }
+  }, true);
+
+  // ---- 2FA verify submit (login step 2)
+  document.addEventListener("submit", async function(event){
+    var form = event.target.closest("[data-pg77-2fa-form]");
+    if (!form) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.loading) return;
+    var codeEl = form.querySelector("[data-pg77-2fa-code]");
+    var code = (codeEl && codeEl.value || "").trim();
+    if (!code){ state.error = "กรุณากรอกรหัสยืนยัน"; mount(); return; }
+    state.loading = true; state.error = ""; state.code = code;
+    mount();
+    try {
+      var auth = await apiPost("/admin/auth/2fa/verify", { challengeToken: state.challengeToken, code: code });
+      saveAdminAuth(auth);
+      await loadAdminMe();
+      if (appState.realAdmin) appState.realAdmin.login = { username: "", loading: false, error: "" };
+      state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: true, challengeToken: "", method: "totp" };
+      unmount();
+      renderLayout();
+      if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      if (typeof raLoadPage === "function" && appState.currentPage){
+        try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
+      }
+    } catch(error){
+      state.loading = false;
+      var msg = (error && error.message) ? String(error.message) : "รหัสยืนยันไม่ถูกต้อง";
+      // expired/invalid challenge -> send back to password step
+      if (/หมดอายุ|เข้าสู่ระบบใหม่|401/.test(msg)){
+        state.step = "password"; state.challengeToken = ""; state.code = "";
+      }
+      state.error = msg;
+      mount();
+    }
+  }, true);
+
+  // ---- 2FA "back" button -> return to the password step
+  document.addEventListener("click", function(event){
+    var back = event.target.closest("[data-pg77-2fa-back]");
+    if (!back) return;
+    event.preventDefault();
+    if (state.loading) return;
+    state.step = "password"; state.challengeToken = ""; state.code = ""; state.error = ""; state.password = "";
+    mount();
+  }, true);
+
+  // ---- Show/hide password toggle
+  document.addEventListener("click", function(event){
+    var eye = event.target.closest("[data-pg77-login-eye]");
+    if (!eye) return;
+    event.preventDefault();
+    var wrap = eye.closest(".pg77-login-pass-wrap");
+    var input = wrap && wrap.querySelector("[data-pg77-login-pass]");
+    if (!input) return;
+    var showing = input.getAttribute("type") === "text";
+    input.setAttribute("type", showing ? "password" : "text");
+    eye.textContent = showing ? "👁" : "🙈";
+    input.focus();
+  }, true);
+
+  // keep typed values in state so re-render doesn't wipe them
+  document.addEventListener("input", function(event){
+    var u = event.target.closest("[data-pg77-login-user]");
+    if (u){ state.username = u.value; return; }
+    var p = event.target.closest("[data-pg77-login-pass]");
+    if (p){ state.password = p.value; return; }
+    var c = event.target.closest("[data-pg77-2fa-code]");
+    if (c){ state.code = c.value; return; }
+  }, true);
+
+  // ---- Boot: if not authed, show the gate immediately (don't wait for a click)
+  function boot(){
+    if (!isAuthed()) {
+      if (typeof renderLayout === "function") renderLayout();
+    }
+  }
+  if (document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", function(){ setTimeout(boot, 60); });
+  } else {
+    setTimeout(boot, 60);
+  }
+})();
+
+/* ============================================================================
+ * ADMIN 2FA SETTINGS MODAL
+ * A self-service modal (opened from the "🔐 2FA" topbar button) where the
+ * logged-in admin can enable TOTP 2FA (scan QR -> confirm code -> get backup
+ * codes) or disable it. Talks to /admin/auth/2fa/{status,setup,confirm,disable}.
+ * ==========================================================================*/
+(function pg77Admin2faSettings(){
+  "use strict";
+  if (window.__pg77Admin2faWired) return;
+  window.__pg77Admin2faWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  var MODAL_ID = "pg77-2fa-modal";
+  // view: "status" | "setup" | "backup"
+  var s = { open:false, view:"status", loading:false, error:"", status:null, qr:"", manualKey:"", code:"", backupCodes:[] };
+
+  function token(){ try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch(_e){ return ""; } }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(v){
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c];
+    });
+  }
+  async function api(path, method, body){
+    var res = await fetch(path, { method: method || "GET", headers: headers(), body: body ? JSON.stringify(body) : undefined });
+    var payload = null;
+    try { payload = await res.json(); } catch(_e){}
+    if (!res.ok || (payload && payload.success === false)){
+      var msg = (payload && (payload.message || payload.error)) || ("HTTP " + res.status);
+      throw new Error(msg);
+    }
+    return payload && payload.data !== undefined ? payload.data : payload;
+  }
+
+  function overlay(inner){
+    return '<div class="pg77-2fa-overlay" data-pg77-2fa-overlay><div class="pg77-2fa-card">' + inner + '</div></div>';
+  }
+  function head(title){
+    return '<div class="pg77-2fa-head"><h3>' + esc(title) + '</h3><button class="pg77-2fa-x" data-pg77-2fa-close>×</button></div>';
+  }
+  function errHtml(){ return s.error ? '<div class="pg77-2fa-err">' + esc(s.error) + '</div>' : ''; }
+
+  function view(){
+    if (s.view === "backup"){
+      var list = (s.backupCodes || []).map(function(c){ return '<code>' + esc(c) + '</code>'; }).join("");
+      return overlay(
+        head("รหัสสำรอง (Backup Codes)")
+        + '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-ok">✅ เปิดใช้งาน 2FA สำเร็จ</div>'
+        + '<p class="pg77-2fa-warn">เก็บรหัสเหล่านี้ไว้ในที่ปลอดภัย ใช้เข้าสู่ระบบได้เมื่อไม่มีแอป Authenticator (แต่ละรหัสใช้ได้ครั้งเดียว)</p>'
+        + '<div class="pg77-2fa-codes">' + list + '</div>'
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-copy>คัดลอกทั้งหมด</button>'
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-done>เสร็จสิ้น</button>'
+        + '</div>'
+      );
+    }
+    if (s.view === "setup"){
+      return overlay(
+        head("เปิดใช้งาน 2FA")
+        + '<div class="pg77-2fa-body">'
+        + '<ol class="pg77-2fa-steps"><li>เปิดแอป <b>Google / Microsoft Authenticator</b></li><li>สแกน QR ด้านล่าง</li><li>กรอกรหัส 6 หลักที่ได้</li></ol>'
+        + (s.qr ? '<div class="pg77-2fa-qr"><img src="' + esc(s.qr) + '" alt="QR 2FA" /></div>' : '<div class="pg77-2fa-qr">กำลังสร้าง QR...</div>')
+        + (s.manualKey ? '<div class="pg77-2fa-manual">คีย์สำรอง (กรอกมือ): <code>' + esc(s.manualKey) + '</code></div>' : '')
+        + '<input class="pg77-2fa-input" inputmode="numeric" maxlength="6" placeholder="123456" value="' + esc(s.code) + '" data-pg77-2fa-input />'
+        + errHtml()
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-confirm ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังยืนยัน...':'ยืนยันเปิดใช้งาน') + '</button>'
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-status>ยกเลิก</button>'
+        + '</div>'
+      );
+    }
+    // status view
+    var st = s.status || {};
+    var on = Boolean(st.enabled);
+    var body;
+    if (s.loading && !s.status){
+      body = '<div class="pg77-2fa-body">กำลังโหลด...</div>';
+    } else if (on){
+      body = '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-state on">🟢 เปิดใช้งานอยู่ · TOTP</div>'
+        + '<p class="pg77-2fa-note">รหัสสำรองที่เหลือ: <b>' + esc(st.backupRemaining || 0) + '</b> รหัส</p>'
+        + errHtml()
+        + '<button class="pg77-2fa-btn danger" data-pg77-2fa-disable ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังปิด...':'ปิดใช้งาน 2FA') + '</button>'
+        + '</div>';
+    } else {
+      body = '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-state off">⚪ ยังไม่ได้เปิดใช้งาน</div>'
+        + '<p class="pg77-2fa-note">เพิ่มความปลอดภัยอีกชั้นด้วยแอป Authenticator (Google / Microsoft) — ต้องกรอกรหัส 6 หลักทุกครั้งที่เข้าสู่ระบบ</p>'
+        + errHtml()
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-setup ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังเตรียม...':'เปิดใช้งาน 2FA') + '</button>'
+        + '</div>';
+    }
+    return overlay(head("ความปลอดภัย 2 ชั้น (2FA)") + body);
+  }
+
+  function render(){
+    var el = document.getElementById(MODAL_ID);
+    if (!s.open){ if (el) el.remove(); return; }
+    if (!el){ el = document.createElement("div"); el.id = MODAL_ID; document.body.appendChild(el); }
+    var prevInput = el.querySelector("[data-pg77-2fa-input]");
+    var caret = prevInput ? prevInput.selectionStart : null;
+    el.innerHTML = view();
+    var input = el.querySelector("[data-pg77-2fa-input]");
+    if (input){ input.value = s.code; try { if (caret!=null) input.setSelectionRange(caret, caret); input.focus(); } catch(_e){} }
+  }
+
+  async function loadStatus(){
+    s.loading = true; s.error = ""; render();
+    try { s.status = await api("/admin/auth/2fa/status"); }
+    catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function startSetup(){
+    s.loading = true; s.error = ""; s.view = "setup"; s.qr=""; s.manualKey=""; s.code=""; render();
+    try {
+      var d = await api("/admin/auth/2fa/setup", "POST");
+      s.qr = d.qrDataUrl || ""; s.manualKey = d.manualKey || "";
+    } catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function confirmSetup(){
+    if (!/^\d{6}$/.test(String(s.code).trim())){ s.error = "กรุณากรอกรหัส 6 หลัก"; render(); return; }
+    s.loading = true; s.error = ""; render();
+    try {
+      var d = await api("/admin/auth/2fa/confirm", "POST", { code: String(s.code).trim() });
+      s.backupCodes = (d && d.backupCodes) || [];
+      s.view = "backup"; s.code = "";
+    } catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function disable(){
+    if (!window.confirm("ปิดใช้งาน 2FA? การเข้าสู่ระบบจะใช้แค่รหัสผ่านอย่างเดียว")) return;
+    s.loading = true; s.error = ""; render();
+    try { await api("/admin/auth/2fa/disable", "POST"); await loadStatus(); s.view="status"; }
+    catch(e){ s.error = String(e && e.message || e); s.loading = false; render(); }
+  }
+
+  function openModal(){ s.open = true; s.view = "status"; s.error=""; s.status=null; render(); loadStatus(); }
+  function closeModal(){ s.open = false; render(); }
+
+  document.addEventListener("click", function(event){
+    if (event.target.closest("[data-pg77-2fa-open]")){ event.preventDefault(); event.stopImmediatePropagation(); openModal(); return; }
+    if (!s.open) return;
+    if (event.target.closest("[data-pg77-2fa-close]") || event.target.closest("[data-pg77-2fa-overlay]") === event.target){ event.preventDefault(); closeModal(); return; }
+    if (event.target.closest("[data-pg77-2fa-setup]")){ event.preventDefault(); startSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-confirm]")){ event.preventDefault(); confirmSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-status]")){ event.preventDefault(); s.view="status"; s.error=""; render(); loadStatus(); return; }
+    if (event.target.closest("[data-pg77-2fa-disable]")){ event.preventDefault(); disable(); return; }
+    if (event.target.closest("[data-pg77-2fa-done]")){ event.preventDefault(); s.view="status"; s.backupCodes=[]; render(); loadStatus(); return; }
+    if (event.target.closest("[data-pg77-2fa-copy]")){
+      event.preventDefault();
+      try { navigator.clipboard.writeText((s.backupCodes||[]).join("\n")); if (typeof showToast==="function") showToast("คัดลอกรหัสสำรองแล้ว"); } catch(_e){}
+      return;
+    }
+  }, true);
+
+  document.addEventListener("input", function(event){
+    var i = event.target.closest("[data-pg77-2fa-input]");
+    if (i){ s.code = i.value.replace(/\D/g, "").slice(0,6); }
+  }, true);
 })();
