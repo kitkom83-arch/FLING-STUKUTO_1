@@ -6,6 +6,8 @@ dist
 .server.out.log
 .server.*.log
 *.log
+.s.err
+.s.out
 test-results/
 playwright-report/
 playwright/.auth/

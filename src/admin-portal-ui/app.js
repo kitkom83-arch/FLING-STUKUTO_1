@@ -14036,10 +14036,10 @@ function requireAdminLogin(){
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
 
-  var REWARD_TYPES = [["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]];
-  var RT_LABEL = { coupon:"คูปอง", diamond:"เพชร", box:"กล่องสุ่ม", pending_reward:"รางวัลรอรับ" };
+  var REWARD_TYPES = [["credit","เครดิตฟรี (เข้าเครดิตจริง)"],["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]];
+  var RT_LABEL = { credit:"เครดิตฟรี", coupon:"คูปอง", diamond:"เพชร", box:"กล่องสุ่ม", pending_reward:"รางวัลรอรับ" };
 
-  function blankForm(){ return { name:"", rewardType:"coupon", amount:"100", label:"", perMemberLimit:"1", maxRedemptions:"0", status:"active" }; }
+  function blankForm(){ return { name:"", rewardType:"credit", amount:"100", label:"", perMemberLimit:"1", maxRedemptions:"0", status:"active", turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawAllIn:true }; }
   var state = { loaded:false, busy:false, msg:"", campaigns:[], logs:[], editing:null, genCount:"10", generated:null };
 
   function rowsOf(payload){
@@ -14079,9 +14079,19 @@ function requireAdminLogin(){
     if (!String(f.name||"").trim()){ state.msg = "กรุณากรอกชื่อคูปอง"; render(); return; }
     state.busy = true; state.msg = "กำลังบันทึก..."; render();
     try{
+      var reward = { type: f.rewardType, amount: Number(f.amount||0), label: f.label || (RT_LABEL[f.rewardType] + " " + (f.amount||"")) };
+      // For เครดิตฟรี (credit) attach the turnover + all-in settings; the backend
+      // (normalizeReward) reads these from reward.metadata.
+      if (f.rewardType === "credit"){
+        reward.metadata = {
+          turnoverMultiplier: Number(f.turnoverMultiplier||0),
+          turnoverMethod: f.turnoverMethod === "credit" ? "credit" : "turnover",
+          withdrawAllIn: f.withdrawAllIn !== false,
+        };
+      }
       var body = {
         name: f.name, status: f.status,
-        reward: { type: f.rewardType, amount: Number(f.amount||0), label: f.label || (RT_LABEL[f.rewardType] + " " + (f.amount||"")) },
+        reward: reward,
         perMemberLimit: Number(f.perMemberLimit||1),
         maxRedemptions: Number(f.maxRedemptions||0),
       };
@@ -14134,11 +14144,17 @@ function requireAdminLogin(){
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อคูปอง *</span><input class="search-input" style="width:100%" data-cp-f="name" value="' + esc(f.name) + '" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทรางวัล</span>' + sel(f.rewardType, REWARD_TYPES, "rewardType") + '</label>'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มูลค่า</span>' + inp(f.amount, "amount", "number") + '</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + (f.rewardType==="credit" ? "แจกเครดิตฟรี (บาท)" : "มูลค่า") + '</span>' + inp(f.amount, "amount", "number") + '</label>'
+      + (f.rewardType==="credit" ? (''
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ถอนอั้นกี่เท่า (เท่าของยอดเครดิต)</span>' + inp(f.turnoverMultiplier, "turnoverMultiplier", "number") + '</label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">อั้นถอนเป็น</span>' + sel(f.turnoverMethod, [["turnover","เทิร์นโอเวอร์ (ยอดเดิมพัน)"],["credit","เทิร์นเครดิต (ยอดชนะ)"]], "turnoverMethod") + '</label>'
+      ) : '')
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับได้/คน</span>' + inp(f.perMemberLimit, "perMemberLimit", "number") + '</label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดใช้รวม (0=ไม่จำกัด)</span>' + inp(f.maxRedemptions, "maxRedemptions", "number") + '</label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะ</span>' + sel(f.status, [["active","เปิด"],["draft","ร่าง"]], "status") + '</label>'
       + '</div>'
+      + (f.rewardType==="credit" ? ('<label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-cp-f="withdrawAllIn" ' + (f.withdrawAllIn!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">ถอนตัดเครดิตทั้งหมดในครั้งเดียว (แนะนำสำหรับเครดิตฟรี)</span></label>'
+        + '<div style="margin-top:10px;padding:10px 12px;background:rgba(56,178,106,.08);border:1px solid rgba(56,178,106,.25);border-radius:10px;font-size:12.5px;color:#bfe6cf">ℹ️ เครดิตฟรีเข้าเครดิตจริงทันที — ต้องทำเทิร์น <b>' + esc(String(f.turnoverMultiplier||0)) + ' เท่าของยอดเครดิต</b> ก่อนถอน' + (f.withdrawAllIn!==false ? ' และต้อง <b>ถอนทั้งหมดในครั้งเดียว (ตัดเครดิตทั้งหมด)</b>' : '') + '</div>') : '')
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-cp-save ' + (state.busy?"disabled":"") + '>💾 สร้างคูปอง</button><button class="btn btn-ghost" data-cp-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
       + '</div>';
   }
@@ -14234,11 +14250,17 @@ function requireAdminLogin(){
     var gc = el.closest && el.closest("[data-cp-gencount]");
     if (gc){ state.genCount = gc.value; return; }
     var f = el.closest && el.closest("[data-cp-f]");
-    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = f.value; }
+    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = (f.type === "checkbox") ? f.checked : f.value; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-cp-f]");
-    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = f.value; }
+    if (f && state.editing){
+      var k = f.getAttribute("data-cp-f");
+      state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      // Re-render so the credit-only turnover fields show/hide when the reward
+      // type changes.
+      if (k === "rewardType") render();
+    }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3300);

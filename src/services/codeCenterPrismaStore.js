@@ -195,6 +195,7 @@ function createCodeCenterPrismaStore(prisma) {
         });
 
         const reward = campaignRow.reward;
+        const isCredit = reward.type === "credit";
         const redeemLock = await tx.codeCenterCode.updateMany({
           where: { id: codeRow.id, status: "active" },
           data: {
@@ -206,6 +207,43 @@ function createCodeCenterPrismaStore(prisma) {
         });
         if (redeemLock.count !== 1) {
           throw codeCenterService.error("Code is not redeemable", 409, { codeStatus: "redeemed" });
+        }
+
+        // "credit" reward: credit the member's REAL wallet + open a turnover
+        // requirement (via applyCreditReward, reusing THIS transaction so it
+        // stays atomic). Does NOT create a reward-wallet entry.
+        if (isCredit) {
+          const logId = `redeem_${crypto.randomUUID()}`;
+          const log = await tx.codeRedeemLog.create({
+            data: {
+              id: logId,
+              siteId,
+              campaignId: campaign.id,
+              codeId: codeRow.id,
+              code: codeRow.code,
+              memberId: userId,
+              status: "success",
+              result: "credit_wallet_credited",
+              rewardType: reward.type,
+              rewardPayload: memberRewardWallet.sanitize(reward),
+              rewardEntryId: null,
+            },
+          });
+
+          const credit = await codeCenterService.applyCreditReward({
+            siteId,
+            userId,
+            campaign: campaignRow,
+            log: { id: logId },
+            tx,
+          });
+
+          return {
+            redeem: codeCenterService.publicRedeemLog(logFromDb(log)),
+            reward: null,
+            credit,
+            cashWalletMutation: true,
+          };
         }
 
         const rewardEntry = await tx.memberRewardWalletEntry.create({

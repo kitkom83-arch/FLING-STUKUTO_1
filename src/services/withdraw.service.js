@@ -25,6 +25,51 @@ async function getSystemLimits(siteId) {
   }
 }
 
+// Detect whether a turnover requirement was created by a Code Center "credit"
+// reward that is flagged withdrawAllIn. The marker is stored as JSON in the
+// requirement's `note` field by codeCenter.applyCreditReward.
+function isAllInCodeCredit(req) {
+  if (!req || !req.note) return false;
+  try {
+    const meta = JSON.parse(req.note);
+    return meta && meta.kind === "code_credit" && meta.withdrawAllIn === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Enforce the free-credit "withdraw all-in" rule. If the member currently holds
+// a code_credit reward (WalletLedger referenceType=code_credit) that has NOT yet
+// been settled/withdrawn AND its turnover requirement is flagged withdrawAllIn,
+// the withdrawal amount must equal the current wallet balance. Throws 400 on a
+// partial withdrawal; stays silent (no-op) when the rule does not apply.
+async function assertCodeCreditAllInWithdraw(userId, siteId, amount) {
+  // Only consider requirements still in play (active or completed-but-not-paid).
+  const reqs = await prisma.turnoverRequirement.findMany({
+    where: { userId, siteId, status: { in: ["active", "completed"] } },
+    select: { note: true },
+  });
+  const hasAllIn = reqs.some(isAllInCodeCredit);
+  if (!hasAllIn) return;
+
+  // There must also be an un-withdrawn code_credit ledger entry to gate on.
+  const creditLedger = await prisma.walletLedger.findFirst({
+    where: { userId, siteId, referenceType: "code_credit" },
+  });
+  if (!creditLedger) return;
+
+  const wallet = await ensureWallet(userId, prisma, siteId);
+  const balance = toDecimal(wallet.balance);
+  if (!toDecimal(amount).eq(balance)) {
+    const error = new Error(
+      `เครดิตฟรีต้องถอนทั้งหมดในครั้งเดียว (ถอนบางส่วนไม่ได้) — ยอดคงเหลือ ${balance.toFixed(2)} บาท`
+    );
+    error.statusCode = 400;
+    error.code = "CODE_CREDIT_WITHDRAW_ALL_IN";
+    throw error;
+  }
+}
+
 async function createWithdrawal(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
   const account = await prisma.userBankAccount.findFirst({
@@ -38,6 +83,13 @@ async function createWithdrawal(userId, siteId, data) {
 
   // Block withdrawals while the member still has unmet turnover requirements.
   await turnoverService.assertWithdrawAllowed(userId, siteId);
+
+  // All-in rule for free credit from the Code Center: a member who was granted a
+  // "credit" reward marked withdrawAllIn must withdraw the WHOLE wallet balance
+  // in one go (ถอนตัดหมด — partial withdrawals are not allowed). Soft by design:
+  // if there is no active/completed code_credit turnover with withdrawAllIn, the
+  // withdrawal proceeds as normal.
+  await assertCodeCreditAllInWithdraw(userId, siteId, amount);
 
   // Two-wallet payout resolution.
   // - In a promotion (turnover already met, since assertWithdrawAllowed passed):

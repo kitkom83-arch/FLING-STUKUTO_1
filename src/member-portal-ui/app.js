@@ -5368,6 +5368,20 @@ async function submitCouponCode() {
     state.loading.coupon = true; render();
     try {
       const data = await apiPost("/code-center/redeem", { code });
+      // "credit" reward: backend credited the REAL wallet (data.credit) — no
+      // reward-wallet entry. Show it as เครดิตฟรี that landed in the wallet.
+      if (data && data.credit) {
+        const cAmount = (data.redeem && data.redeem.rewardAmount) != null ? data.redeem.rewardAmount : 0;
+        const req = data.credit.requiredAmount || 0;
+        state.couponResult = { status: "success", type: "credit", amount: cAmount, credited: true, requiredAmount: req };
+        state.bonusHistory.unshift({ title: `เครดิตฟรีจากโค้ด ${code}`, amount: cAmount, date: nowText(), status: "success" });
+        const turnMsg = req > 0 ? ` (ทำเทิร์น ฿${money(req)} ก่อนถอน)` : "";
+        addToast(`รับเครดิตฟรี ฿${money(cAmount)} เข้าเครดิตแล้ว 🎉${turnMsg}`);
+        await Promise.all([loadWallet().catch(() => {}), (typeof loadCurrentUser === "function" ? loadCurrentUser() : Promise.resolve()).catch(() => {})]);
+        if (state.loading) state.loading.coupon = false;
+        render();
+        return;
+      }
       const reward = (data && (data.reward || (data.redeem && data.redeem))) || {};
       const type = reward.type || (data.redeem && data.redeem.rewardType) || "reward";
       const amount = reward.amount != null ? reward.amount : (data.redeem && data.redeem.rewardAmount) || 0;

@@ -39,11 +39,38 @@ function hasStarted(campaign, now = new Date()) {
 }
 
 function normalizeReward(input = {}) {
+  const type = String(input.type || "").trim().toLowerCase();
+  const metaInput = (input.metadata && typeof input.metadata === "object") ? input.metadata : {};
+
+  // For the "credit" reward type (เครดิตฟรีที่เข้าเครดิตจริง) we accept a few
+  // extra settings either nested under reward.metadata or passed on the body/root
+  // directly. They control how the turnover requirement + all-in withdraw behaves.
+  const readCreditSetting = (key) => {
+    if (metaInput[key] !== undefined) return metaInput[key];
+    if (input[key] !== undefined) return input[key];
+    return undefined;
+  };
+
+  const metadata = memberRewardWallet.sanitize(metaInput);
+
+  if (type === "credit") {
+    const rawMultiplier = readCreditSetting("turnoverMultiplier");
+    const multiplier = Math.max(Number(rawMultiplier || 0), 0);
+    const rawMethod = String(readCreditSetting("turnoverMethod") || "turnover").trim().toLowerCase();
+    const turnoverMethod = rawMethod === "credit" ? "credit" : "turnover";
+    const rawAllIn = readCreditSetting("withdrawAllIn");
+    // Default true — free credit must be withdrawn all-in (ถอนตัดหมด).
+    const withdrawAllIn = rawAllIn === undefined ? true : Boolean(rawAllIn);
+    metadata.turnoverMultiplier = Number.isFinite(multiplier) ? multiplier : 0;
+    metadata.turnoverMethod = turnoverMethod;
+    metadata.withdrawAllIn = withdrawAllIn;
+  }
+
   return {
-    type: String(input.type || "").trim().toLowerCase(),
+    type,
     amount: Number(input.amount || 0),
     label: String(input.label || input.type || "Reward").slice(0, 120),
-    metadata: memberRewardWallet.sanitize(input.metadata || {}),
+    metadata,
   };
 }
 
@@ -53,11 +80,17 @@ function normalizeCampaignInput({ siteId, siteCode = null, admin = null, body = 
   const status = String(body.status || "draft").trim().toLowerCase();
   if (!CAMPAIGN_STATUSES.has(status)) throw error("Invalid campaign status", 400);
   const reward = normalizeReward(body.reward || body);
-  if (!memberRewardWallet.SUPPORTED_REWARD_TYPES.has(reward.type)) {
+  // "credit" is a first-class reward type handled directly by applyCreditReward
+  // (เครดิตฟรีที่เข้าเครดิตจริง + turnover requirement). It lives OUTSIDE the
+  // reward-wallet SUPPORTED_REWARD_TYPES set, which stays coupon/box/diamond/
+  // pending_reward. cash_credit is still blocked (422).
+  if (reward.type !== "credit" && !memberRewardWallet.SUPPORTED_REWARD_TYPES.has(reward.type)) {
     if (reward.type === "cash_credit") {
       throw error("cash_credit reward requires an explicit guarded ledger implementation before use", 422);
     }
-    throw error("Unsupported campaign reward type", 400, { supportedTypes: [...memberRewardWallet.SUPPORTED_REWARD_TYPES] });
+    throw error("Unsupported campaign reward type", 400, {
+      supportedTypes: [...memberRewardWallet.SUPPORTED_REWARD_TYPES, "credit"],
+    });
   }
 
   return {
@@ -122,6 +155,101 @@ function assertRedeemable({ campaign, codeRow, userId, campaignRedeems, memberRe
     throw error("Campaign redemption limit reached", 409);
   }
   if (memberRedeems >= campaign.perMemberLimit) throw error("Member redemption limit reached", 409);
+}
+
+// Lazy prisma require so the memory-only smoke path (no DB) can still load this
+// module. Real credit redemption ALWAYS writes to the DB regardless of the
+// active code-center store mode (memory vs prisma), because the credit must
+// land in the member's real wallet.
+function getPrismaClient() {
+  try {
+    // eslint-disable-next-line global-require
+    return require("../config/prisma");
+  } catch (_e) {
+    return null;
+  }
+}
+
+/**
+ * Apply a "credit" reward: credit the member's real wallet (type "bonus", so it
+ * lands in the bonus pocket) and, when turnoverMultiplier > 0, open a
+ * TurnoverRequirement (promotionId null, marked as code_credit) so the member
+ * must wager before withdrawing. Returns { walletBalance, turnoverRequirementId }.
+ *
+ * Runs inside prisma.$transaction so the credit + turnover are atomic. Requires
+ * a real DB (prisma) — throws 503 if the DB layer is unavailable.
+ */
+async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
+  // eslint-disable-next-line global-require
+  const { createWalletMovement } = require("./wallet.service");
+
+  const reward = campaign.reward || {};
+  const amount = Number(reward.amount || 0);
+  if (!(amount > 0)) throw error("Credit reward amount must be greater than zero", 400);
+
+  const meta = (reward.metadata && typeof reward.metadata === "object") ? reward.metadata : {};
+  const multiplier = Math.max(Number(meta.turnoverMultiplier || 0), 0);
+  const turnoverMethod = meta.turnoverMethod === "credit" ? "credit" : "turnover";
+  const withdrawAllIn = meta.withdrawAllIn === undefined ? true : Boolean(meta.withdrawAllIn);
+  const requiredAmount = multiplier > 0 ? Number((amount * multiplier).toFixed(2)) : 0;
+
+  // Core body runs against whatever transaction client it is given.
+  const run = async (txClient) => {
+    const movement = await createWalletMovement({
+      tx: txClient,
+      userId,
+      siteId,
+      type: "bonus",
+      amount,
+      referenceType: "code_credit",
+      referenceId: log.id,
+      createdByType: "system",
+      createdById: null,
+      note: `Code redeem credit: ${campaign.name}`,
+      transactionPrefix: "CODE",
+    });
+
+    let turnoverRequirementId = null;
+    if (requiredAmount > 0) {
+      const created = await txClient.turnoverRequirement.create({
+        data: {
+          siteId,
+          userId,
+          promotionId: null,
+          requiredAmount,
+          currentAmount: 0,
+          creditBase: amount,
+          status: "active",
+          note: JSON.stringify({
+            kind: "code_credit",
+            withdrawAllIn,
+            turnoverMethod,
+            turnoverMultiplier: multiplier,
+            campaignId: campaign.id,
+            campaignName: campaign.name,
+            redeemLogId: log.id,
+          }),
+        },
+      });
+      turnoverRequirementId = created.id;
+    }
+
+    return {
+      walletBalance: movement.wallet.balance,
+      turnoverRequirementId,
+      requiredAmount,
+    };
+  };
+
+  // Reuse a caller-provided transaction (prisma store) so everything stays
+  // atomic; otherwise (memory store) open our own transaction against the DB.
+  if (tx) return run(tx);
+
+  const prisma = getPrismaClient();
+  if (!prisma || typeof prisma.$transaction !== "function") {
+    throw error("Credit reward requires a database connection", 503);
+  }
+  return prisma.$transaction((txClient) => run(txClient));
 }
 
 function createMemoryStore() {
@@ -207,6 +335,7 @@ function createMemoryStore() {
       ).length;
       assertRedeemable({ campaign, codeRow, userId, campaignRedeems, memberRedeems });
 
+      const isCredit = campaign.reward.type === "credit";
       const log = {
         id: createId("redeem"),
         siteId,
@@ -218,9 +347,29 @@ function createMemoryStore() {
         rewardAmount: campaign.reward.amount,
         rewardPayload: memberRewardWallet.sanitize(campaign.reward),
         status: "success",
-        result: "reward_wallet_created",
+        result: isCredit ? "credit_wallet_credited" : "reward_wallet_created",
         createdAt: nowIso(),
       };
+
+      // Mark the code redeemed FIRST (single-use) so a failed credit apply does
+      // not leave a redeemable code with a partial ledger.
+      codeRow.status = "redeemed";
+      codeRow.redeemedBy = userId;
+      codeRow.redeemedAt = nowIso();
+      codeRow.redeemedCount = 1;
+      codeRow.updatedAt = nowIso();
+
+      if (isCredit) {
+        const credit = await applyCreditReward({ siteId, userId, campaign, log });
+        redeemLogs.push(log);
+        return {
+          redeem: publicRedeemLog(log),
+          reward: null,
+          credit,
+          cashWalletMutation: true,
+        };
+      }
+
       const reward = await memberRewardWallet.addReward({
         siteId,
         memberId: userId,
@@ -232,11 +381,6 @@ function createMemoryStore() {
         reference: { campaignId: campaign.id, codeId: codeRow.id, code: codeRow.code },
         metadata: campaign.reward.metadata,
       });
-      codeRow.status = "redeemed";
-      codeRow.redeemedBy = userId;
-      codeRow.redeemedAt = nowIso();
-      codeRow.redeemedCount = 1;
-      codeRow.updatedAt = nowIso();
       log.rewardId = reward.id;
       redeemLogs.push(log);
       return { redeem: publicRedeemLog(log), reward, cashWalletMutation: false };
@@ -310,5 +454,7 @@ module.exports = {
   publicCode,
   publicRedeemLog,
   assertRedeemable,
+  applyCreditReward,
+  normalizeReward,
   error,
 };
