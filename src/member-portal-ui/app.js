@@ -576,8 +576,8 @@ function checkAmountLimit(amount, min, max, label) {
 function brandLogoHtml(className = "site-logo") {
   const logo = state.siteLogo ? String(state.siteLogo) : "";
   const inner = logo
-    ? `<img src="${text(logo)}" alt="logo" loading="lazy" onerror="this.style.display='none';this.parentNode.querySelector('.brand-logo-fallback').style.display='';"><span class="brand-logo-fallback" style="display:none">T78</span>`
-    : `<span class="brand-logo-fallback">T78</span>`;
+    ? `<img src="${text(logo)}" alt="logo" loading="lazy" onerror="this.style.display='none';this.parentNode.querySelector('.brand-logo-fallback').style.display='';"><span class="brand-logo-fallback" style="display:none">PG77</span>`
+    : `<span class="brand-logo-fallback">PG77</span>`;
   return `<span class="brand-logo ${text(className)}">${inner}</span>`;
 }
 function focusedFormControl() {
