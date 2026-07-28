@@ -3229,8 +3229,7 @@ function registerMethodsHtml() {
     ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
     ["google", "สมัครด้วย Google", googleReal ? "กดครั้งเดียว เข้าผ่าน Google (Email)" : "เชื่อมต่อ Google mock", "google"],
     ["line", "สมัครด้วย LINE", lineReal ? "กดครั้งเดียว เข้าผ่าน LINE" : "เชื่อมต่อ LINE mock", "line"],
-    ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"],
-    ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
+    ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"]
   ];
   var iconFor = function (id) { return id === "google" ? googleOfficialIcon() : authIcon(id); };
   return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}${id === "google" && googleReal ? " google-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${iconFor(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
