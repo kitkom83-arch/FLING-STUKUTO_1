@@ -25,10 +25,14 @@
   <script src="/member/app.js?v=1.55.0-pwa" defer></script>
   <script>
     // Register the PWA service worker (installable app + offline shell).
+    // Register right away (don't wait for window.load, which can be missed on
+    // fast/late boots) — the browser queues it safely either way.
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", function () {
+      var pg77RegSW = function () {
         navigator.serviceWorker.register("/member/sw.js", { scope: "/member/" }).catch(function () { /* ignore */ });
-      });
+      };
+      if (document.readyState === "complete") pg77RegSW();
+      else window.addEventListener("load", pg77RegSW);
     }
     // Capture the install prompt so we can show a custom "ติดตั้งแอป" button.
     window.__pg77DeferredInstall = null;
