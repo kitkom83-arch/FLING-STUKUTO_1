@@ -2170,6 +2170,22 @@ function homeV2Banners() {
         bg: b.imageUrl ? `center/cover no-repeat url("${text(b.imageUrl)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
       }));
     }
+    // The admin HAS configured the banner list but every entry is empty
+    // (placeholder rows). In that case DON'T fall back to the 3-slide demo —
+    // that is exactly the "รูปแบบเก่า" the user wants gone. Show a single clean
+    // brand hero instead (no demo art, no fake copy).
+    return [{
+      eyebrow: "",
+      title: state.siteName || "PG77",
+      text: "",
+      primaryLabel: state.loggedIn ? "เล่นเกม" : "สมัครสมาชิก",
+      primaryAction: state.loggedIn ? "home-v2-focus-games" : "open-register",
+      secondaryLabel: "ดูโปร",
+      secondaryAction: "open-promotions",
+      tone: "lobby",
+      accent: "#64d6ff",
+      bg: "linear-gradient(135deg, #06101a 0%, #163d55 55%, #0e2a3c 100%)"
+    }];
   }
   return defaults;
 }
@@ -2263,8 +2279,10 @@ function homeV2HeroHtml() {
       const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}" onload="this.classList.add('loaded')" onerror="this.style.display='none'">`;
       return `<div class="home-v2-slide home-v2-slide-image ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }
-    // Fallback demo slide (no admin image yet): keep copy + buttons.
-    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-slide-art" aria-hidden="true"><span></span><i></i><b></b></div><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
+    // Fallback slide (no admin image yet): clean brand copy + buttons.
+    // The old decorative "แท่งทอง/วงกลม" art (.home-v2-slide-art) was REMOVED —
+    // it flashed on load and clashed with real uploaded banners.
+    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
   }).join("");
   return `<section class="home-v2-hero home-v2-hero-full"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article></section>`;
 }
