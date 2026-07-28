@@ -2777,21 +2777,22 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   fill: #06c755;
 }
 
-/* Google Sign-In button — white/light Google-brand style. */
+/* Google Sign-In button — same dark/translucent style as LINE & Telegram, with
+   Google-blue accent border so it matches the social-button set. */
 .auth-social-button.google-real {
-  border-color: rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.96);
-  color: #3c4043;
+  border-color: rgba(66, 133, 244, 0.55);
+  background: rgba(20, 34, 56, 0.7);
+  color: #e7eefb;
   font-weight: 700;
 }
 .auth-social-button.google-real:hover {
-  border-color: #4285F4;
-  background: #ffffff;
+  border-color: rgba(66, 133, 244, 0.85);
+  background: rgba(20, 34, 56, 0.9);
 }
 .auth-social-button.google-real[disabled] {
   opacity: 0.65;
 }
-/* The official Google "G" uses its own 4 fill colours — keep them, no stroke. */
+/* The official Google "G" keeps its own 4 fill colours — no stroke override. */
 .auth-icon-google-official svg {
   fill: none;
   stroke: none;
