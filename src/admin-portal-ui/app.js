@@ -11619,25 +11619,27 @@ function requireAdminLogin(){
     var rawBonusRounded = Math.round(rawBonus * 100) / 100;
     var creditBase = Math.round((deposit + bonus) * 100) / 100;
     var mult = calcNum(f.turnoverMultiplier);
-    var turnover = Math.round(creditBase * mult * 100) / 100;
+    // ฐานทำเทิร์น: overturn = ยอดฝาก · credit = ยอดเครดิตที่ได้รับ (ฝาก+โบนัส)
+    var turnBase = f.turnoverMethod === "overturn" ? deposit : creditBase;
+    var turnover = Math.round(turnBase * mult * 100) / 100;
     var flatCap = calcNum(f.maxWithdraw);
     var capMult = calcNum(f.maxWithdrawMultiplier);
     var cap = flatCap > 0 ? flatCap : (capMult > 0 ? Math.round(creditBase * capMult * 100) / 100 : null);
-    return { deposit:deposit, bonus:bonus, rawBonus:rawBonusRounded, creditBase:creditBase, turnover:turnover, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
+    return { deposit:deposit, bonus:bonus, rawBonus:rawBonusRounded, creditBase:creditBase, turnover:turnover, turnBase:turnBase, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
   }
   function money(n){ return "฿" + Number(n).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
   function calcOutputHtml(){
     var f = state.editing; if (!f) return "";
     var p = computePromoPreview(f);
-    var methodLabel = f.turnoverMethod === "overturn" ? "เทิร์นโอเวอร์" : "เทิร์นเครดิต";
-    var cell = function(label, value, color){ return '<div style="background:#12161d;border-radius:8px;padding:8px 10px"><div style="font-size:11px;color:#8a94a6">' + esc(label) + '</div><strong style="font-size:15px;color:' + (color||"#fff") + '">' + value + '</strong></div>'; };
+    var methodLabel = f.turnoverMethod === "overturn" ? "ยอดฝาก" : "ยอดเครดิตที่ได้รับ";
+    var cell = function(label, value, color){ return '<div style="background:#12161d;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#9fb0c9;margin-bottom:2px">' + esc(label) + '</div><strong style="font-size:16px;color:' + (color||"#fff") + '">' + value + '</strong></div>'; };
     var capText = p.cap == null ? "ไม่อั้น" : money(p.cap);
-    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">'
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
       + cell("เงินฝากตัวอย่าง", money(p.deposit), "#5cc8ff")
       + cell("โบนัสที่ได้", money(p.bonus), "#7CFC9E")
-      + cell("เครดิตรวม (ฐาน)", money(p.creditBase), "#fff")
+      + cell("เครดิตรวม (ฝาก+โบนัส)", money(p.creditBase), "#fff")
       + cell("ยอดต้องทำเทิร์น (" + esc(methodLabel) + " ×" + p.mult + ")", money(p.turnover), "#ffd166")
-      + cell("เพดานถอน", capText, p.cap==null?"#8a94a6":"#ff9e7a")
+      + cell("เพดานถอน", capText, p.cap==null?"#9fb0c9":"#ff9e7a")
       + '</div>'
       + (p.bonusCapped ? '<div style="margin-top:6px;font-size:11px;color:#7CFC9E">✅ โบนัสดิบ ' + money(p.rawBonus) + ' เกินเพดาน maxBonus ' + money(p.maxBonus) + ' — ถูกตัดเหลือ ' + money(p.bonus) + ' (backend บังคับเพดานแล้ว)</div>' : '');
   }
@@ -11710,33 +11712,56 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
+  // อ่านง่าย: label สีสว่าง #e6ecf7, ช่องกรอกพื้นเข้ม ตัวหนังสือขาว
+  var LBL = 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#e6ecf7';
+  var FLD = 'padding:7px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px';
   function inp(label, key, type){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="' + FLD + '"/></label>';
   }
   function sel(label, key, opts){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<select data-promo-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<select data-promo-field="' + key + '" style="' + FLD + '">'
       + opts.map(function(o){ return '<option value="' + o[0] + '"' + (f[key]===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
       + '</select></label>';
   }
 
   function txtarea(label, key, ph){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">' + esc(label)
-      + '<textarea data-promo-field="' + key + '" rows="3" placeholder="' + esc(ph||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff;resize:vertical">' + esc(f[key]||"") + '</textarea></label>';
+    return '<label style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<textarea data-promo-field="' + key + '" rows="3" placeholder="' + esc(ph||"") + '" style="' + FLD + ';resize:vertical">' + esc(f[key]||"") + '</textarea></label>';
   }
   function inpFull(label, key, ph){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="text" value="' + esc(f[key]||"") + '" placeholder="' + esc(ph||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="text" value="' + esc(f[key]||"") + '" placeholder="' + esc(ph||"") + '" style="' + FLD + '"/></label>';
   }
   function inpDate(label, key){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="datetime-local" value="' + esc(f[key]||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="datetime-local" value="' + esc(f[key]||"") + '" style="' + FLD + '"/>'
+      + '<span style="font-size:10px;font-weight:400;color:#9fb0c9">📅 ปีเป็น ค.ศ. (Christian year) — พ.ศ. = ค.ศ. + 543</span></label>';
+  }
+
+  // ===== ติ๊กเลือก (checkbox) แทนการพิมพ์ =====
+  var DAY_OPTS = ["จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์","อาทิตย์"];
+  var BRAND_OPTS = ["PG","JILI","JOKER","PRAGMATIC","HABANERO","SPADEGAMING","MICROGAMING","CQ9","ADVANTPLAY","NEXTSPIN","FACHAI","AMB","SEXY","DREAM","SA GAMING"];
+  var GAME_OPTS = ["สล็อต (SLOT)","คาสิโนสด (CASINO)","ยิงปลา (FISHING)","หวย (LOTTO)","กีฬา (SPORT)","เกมโต๊ะ (TABLE)","กราฟ (GRAPH)","คีโน (KENO)"];
+  function csvList(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }
+  function chkGroup(label, key, opts, hint){
+    var f = state.editing;
+    var picked = csvList(f[key]);
+    var chips = opts.map(function(o){
+      var on = picked.indexOf(o) >= 0;
+      return '<label style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:12px;cursor:pointer;user-select:none;'
+        + 'border:1px solid ' + (on?"#7CFC9E":"rgba(255,255,255,.2)") + ';background:' + (on?"rgba(124,252,158,.16)":"#161b23") + ';color:' + (on?"#d7ffe4":"#cdd6e6") + '">'
+        + '<input type="checkbox" data-promo-check="' + key + '" value="' + esc(o) + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0"/>' + esc(o) + '</label>';
+    }).join("");
+    return '<div style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#9fb0c9">' + esc(hint) + '</span>' : '')
+      + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px">' + chips + '</div></div>';
   }
   // Upload a promotion image via the shared /admin/uploads/image endpoint.
   function pickPromoImage(){
@@ -11771,16 +11796,16 @@ function requireAdminLogin(){
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อโปรโมชั่น","title") + sel("ประเภทโบนัส","bonusType",[["percent","เปอร์เซ็นต์ (%)"],["fixed","จำนวนคงที่ (บาท)"]]) + inp("มูลค่าโบนัส","bonusValue","number")
       + inp("โบนัสสูงสุด (เพดาน)","maxBonus","number") + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number")
-      + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number") + sel("วิธีคิดเทิร์น","turnoverMethod",[["credit","เทิร์นเครดิต"],["overturn","เทิร์นโอเวอร์"]]) + inp("ถอนสูงสุด (บาท)","maxWithdraw","number")
+      + inp("ตัวคูณเทิร์น (เท่า)","turnoverMultiplier","number") + sel("วิธีคิดเทิร์น","turnoverMethod",[["credit","× ยอดเครดิตที่ได้รับ (ฝาก+โบนัส)"],["overturn","× ยอดฝาก"]]) + inp("ถอนสูงสุด (บาท)","maxWithdraw","number")
       + inp("อั้นถอน (เท่าของเครดิต)","maxWithdrawMultiplier","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]]) + '<div></div>'
       + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
       + '<div></div>'
       + txtarea("รายละเอียด / เงื่อนไข","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
       + inpFull("แท็ก / ป้ายกำกับ (คั่นด้วย ,)","tags","เช่น ใหม่, ฮิต, แนะนำ")
-      + inpFull("วันในสัปดาห์ที่ร่วม (คั่นด้วย ,)","days","เช่น จันทร์, อังคาร (เว้นว่าง = ทุกวัน)")
-      + inpFull("เกมที่เล่นได้ (คั่นด้วย ,)","games","เว้นว่าง = ทุกเกม")
-      + inpFull("ค่ายที่ร่วม (คั่นด้วย ,)","brands","เช่น PG, JILI (เว้นว่าง = ทุกค่าย)")
-      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">รูปโปรโมชั่น <span style="color:#5cc8ff">(แนะนำ 800×450 px)</span>'
+      + chkGroup("📆 วันที่แสดงโปร (ติ๊กเลือกวัน)","days","ไม่ติ๊กเลย = แสดงทุกวัน",DAY_OPTS)
+      + chkGroup("🎮 เกมที่เล่นได้ (ติ๊กเลือกประเภท)","games","ไม่ติ๊กเลย = เล่นได้ทุกเกม",GAME_OPTS)
+      + chkGroup("🏷️ ค่ายเกมที่ร่วม (ติ๊กเลือกค่าย)","brands","ไม่ติ๊กเลย = ร่วมทุกค่าย",BRAND_OPTS)
+      + '<label style="' + LBL + ';grid-column:1/-1">รูปโปรโมชั่น <span style="color:#5cc8ff;font-weight:400">(แนะนำ 800×450 px)</span>'
       + '<div style="display:flex;gap:8px;align-items:center">'
       + (f.image ? '<img src="' + esc(f.image) + '" alt="promo" style="width:80px;height:45px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
       + '<input data-promo-field="image" type="text" value="' + esc(f.image||"") + '" placeholder="URL หรือกดอัปโหลด" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
@@ -11788,15 +11813,15 @@ function requireAdminLogin(){
       + '</div>'
       + '<div style="margin-top:12px;border:1px dashed rgba(124,252,158,.35);border-radius:10px;padding:12px;background:rgba(124,252,158,.05)">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap">'
-      + '<strong style="font-size:13px;color:#7CFC9E">🧮 ตัวคำนวณโปร (พรีวิว)</strong>'
-      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#aab">ทดลองยอดฝาก '
-      + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<strong style="font-size:14px;color:#7CFC9E">🧮 ตัวอย่างการคำนวณโปร (พรีวิว)</strong>'
+      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#e6ecf7">ทดลองยอดฝาก '
+      + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:6px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px"/></label>'
       + '</div>'
       + '<div id="promo-calc-output">' + calcOutputHtml() + '</div>'
-      + '<div style="margin-top:6px;font-size:11px;color:#6b7280">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = เครดิตรวม × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#9fb0c9;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = เครดิตรวม × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
       + '</div>'
-      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
-      + '<button data-promo-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:8px 18px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-weight:600"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-promo-cancel style="padding:8px 18px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#cdd6e6;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
   }
 
@@ -11854,6 +11879,26 @@ function requireAdminLogin(){
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-promo-field]");
     if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; renderCalc(); }
+  });
+  // ติ๊กเลือก วัน/เกม/ค่าย → sync เข้า CSV field + อัปเดตหน้าตา chip
+  document.addEventListener("change", function(event){
+    var cb = event.target.closest && event.target.closest("[data-promo-check]");
+    if (!cb || !state.editing) return;
+    var key = cb.getAttribute("data-promo-check");
+    var val = cb.value;
+    var list = csvList(state.editing[key]);
+    var idx = list.indexOf(val);
+    if (cb.checked && idx < 0) list.push(val);
+    else if (!cb.checked && idx >= 0) list.splice(idx, 1);
+    state.editing[key] = list.join(", ");
+    // อัปเดตสไตล์ chip (label ที่ครอบ checkbox) โดยไม่ re-render ทั้ง form
+    var chip = cb.closest("label");
+    if (chip){
+      var on = cb.checked;
+      chip.style.border = "1px solid " + (on?"#7CFC9E":"rgba(255,255,255,.2)");
+      chip.style.background = on?"rgba(124,252,158,.16)":"#161b23";
+      chip.style.color = on?"#d7ffe4":"#cdd6e6";
+    }
   });
   document.addEventListener("click", function(event){
     var t = event.target;
