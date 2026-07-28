@@ -30,6 +30,8 @@ const adminHubUiDir = path.join(__dirname, "admin-hub-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
+// Public app-download landing page (share this link with customers).
+const downloadLandingDir = path.join(__dirname, "download-landing");
 // APK / app downloads (e.g. the Bank SMS collector app). Drop the .apk here.
 const downloadsDir = path.join(__dirname, "..", "downloads");
 // Admin-uploaded images (site logo/banner/background) land here, served at /uploads.
@@ -296,6 +298,13 @@ app.get("/downloads/pg77-app/app.apk", (_req, res) => {
     return res.sendFile(apkPath);
   });
 });
+
+// หน้าแลนดิ้งดาวน์โหลดแอป (ส่งลิงก์นี้ให้ลูกค้า/เพื่อน) — /app และ /download
+app.get(["/app", "/download", "/app/", "/download/"], (_req, res) => {
+  res.sendFile(path.join(downloadLandingDir, "index.html"));
+});
+staticGetHead("/app", downloadLandingDir, { index: "index.html" });
+staticGetHead("/download", downloadLandingDir, { index: "index.html" });
 
 // Digital Asset Links — ยืนยันว่าแอป com.pg77.app เป็นเจ้าของโดเมนนี้
 // ทำให้ TWA เปิดเว็บแบบเต็มจอ ไม่มีแถบ URL. ต้องเข้าถึงได้ที่

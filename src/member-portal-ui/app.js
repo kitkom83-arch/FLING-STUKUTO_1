@@ -2996,6 +2996,7 @@ function drawerIcon(label) {
     "เปลี่ยนภาษา": "🌐",
     "คู่มือ": "📘",
     "คู่มือการดาวน์โหลด": "⬇️",
+    "ดาวน์โหลดแอป": "📱",
     "ออกจากระบบ": "🚪",
     "เข้าสู่ระบบ": "🔐",
     "สมัครสมาชิก": "📝",
@@ -3008,9 +3009,9 @@ function drawerSection(title, items) { return `<div class="side-section"><h3 cla
 
 function drawerHtml() {
   if (!state.loggedIn) {
-    return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MENU</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card guest-drawer-card">${brandLogoHtml("modal-logo")}<div class="menu-title">ยังไม่ได้เข้าสู่ระบบ</div><div class="menu-desc">กดเข้าสู่ระบบหรือสมัครสมาชิกเพื่อดูเมนูสมาชิกเต็มรูปแบบ</div></div><div class="side-section"><div class="side-list"><button class="side-link" data-action="open-login"><span class="side-link-icon">🔐</span><span class="side-link-text">เข้าสู่ระบบ</span></button><button class="side-link" data-action="open-register"><span class="side-link-icon">📝</span><span class="side-link-text">สมัครสมาชิก</span></button><button class="side-link" data-action="service-toast"><span class="side-link-icon">🛟</span><span class="side-link-text">ติดต่อบริการ 24 ชั่วโมง</span></button></div></div></div></aside>`;
+    return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MENU</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card guest-drawer-card">${brandLogoHtml("modal-logo")}<div class="menu-title">ยังไม่ได้เข้าสู่ระบบ</div><div class="menu-desc">กดเข้าสู่ระบบหรือสมัครสมาชิกเพื่อดูเมนูสมาชิกเต็มรูปแบบ</div></div><div class="side-section"><div class="side-list"><button class="side-link" data-action="open-login"><span class="side-link-icon">🔐</span><span class="side-link-text">เข้าสู่ระบบ</span></button><button class="side-link" data-action="open-register"><span class="side-link-icon">📝</span><span class="side-link-text">สมัครสมาชิก</span></button><button class="side-link" data-action="service-toast"><span class="side-link-icon">🛟</span><span class="side-link-text">ติดต่อบริการ 24 ชั่วโมง</span></button><button class="side-link" data-action="open-app-download"><span class="side-link-icon">📱</span><span class="side-link-text">ดาวน์โหลดแอป</span></button></div></div></div></aside>`;
   }
-  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
+  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ดาวน์โหลดแอป", "ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
 }
 
 function authTabsHtml() { return `<div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.auth === "login" ? "active" : ""}" data-action="auth-login">เข้าสู่ระบบ</button><button class="auth-toggle ${state.modalTabs.auth === "register" ? "active" : ""}" data-action="auth-register">สมัครสมาชิก</button></div>`; }
@@ -4994,6 +4995,7 @@ function handleDrawerItem(item) {
   if (item === "Ranking") { requireLoginModal("ranking", () => loadRankingBoard()); return; }
   if (item === "ร้านค้า") { requireLoginModal("shop", () => loadShopItems()); return; }
   if (item === "ติดต่อเรา") { setModal("contact"); return; }
+  if (item === "ดาวน์โหลดแอป") { state.drawerOpen = false; window.open("/app", "_blank"); render(); return; }
   if (item === "เปลี่ยนภาษา") { setModal("language"); return; }
   if (item === "คู่มือ") { setModal("guide"); return; }
   if (item === "คู่มือการดาวน์โหลด") { setModal("download"); return; }
@@ -6144,6 +6146,7 @@ function handleAction(action, element) {
     "mock-toast": () => addToast("เมนูนี้เป็น mock"),
     "back-home": () => { location.hash = ""; },
     "open-contact": () => setModal("contact"),
+    "open-app-download": () => { state.drawerOpen = false; window.open("/app", "_blank"); render(); },
     "drawer-item": () => handleDrawerItem(element.getAttribute("data-item") || "")
   };
   const fn = actions[action];
