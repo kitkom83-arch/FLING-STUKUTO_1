@@ -13360,7 +13360,9 @@ html {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* แสดงภาพแบนเนอร์เต็มทั้งภาพ ไม่ตัดขอบ (เดิมใช้ cover ทำให้ PC โดนครอบเหลือ
+     แค่แถบกลาง ภาพหายไป ~2/3). contain โชว์ทั้งภาพ ส่วนที่เหลือเป็นพื้นเข้ม. */
+  object-fit: contain;
   object-position: center;
   display: block;
   /* Fade the image in only once it has actually decoded, so the slider never
@@ -13369,8 +13371,15 @@ html {
   transition: opacity 0.45s ease;
 }
 .home-v2-slide-img.loaded { opacity: 1; }
+/* ตั้งสัดส่วนกรอบแบนเนอร์ให้ตรงกับภาพแนวนอน (≈16:6) ทั้ง PC และมือถือ เพื่อให้
+   ภาพเต็มพอดีทุกจอ ไม่มีขอบว่างเยอะและไม่โดนตัด. */
+.home-v2-hero-full .home-v2-hero-main {
+  aspect-ratio: 16 / 6;
+  min-height: 0;
+  height: auto;
+}
 @media (max-width: 768px) {
-  .home-v2-hero-full .home-v2-hero-main { aspect-ratio: 16 / 8; min-height: 130px; }
+  .home-v2-hero-full .home-v2-hero-main { aspect-ratio: 16 / 8; }
 }
 
 /* Telegram OTP modal: anchor near the top so the on-screen keyboard (which
