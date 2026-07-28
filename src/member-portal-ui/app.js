@@ -2279,10 +2279,11 @@ function homeV2HeroHtml() {
       const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}" onload="this.classList.add('loaded')" onerror="this.style.display='none'">`;
       return `<div class="home-v2-slide home-v2-slide-image ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }
-    // Fallback slide (no admin image yet): clean brand copy + buttons.
-    // The old decorative "แท่งทอง/วงกลม" art (.home-v2-slide-art) was REMOVED —
-    // it flashed on load and clashed with real uploaded banners.
-    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
+    // Fallback slide (no admin image yet): clean brand copy only.
+    // The old decorative "แท่งทอง/วงกลม" art (.home-v2-slide-art) AND the two
+    // hero action buttons (เล่นเกม / ดูโปร) were REMOVED — the banner is now a
+    // clean brand hero with no buttons on top.
+    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div></div>`;
   }).join("");
   return `<section class="home-v2-hero home-v2-hero-full"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article></section>`;
 }
