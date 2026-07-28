@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const memberRewardWallet = require("./memberRewardWallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 const ACTIVE_STATUSES = new Set(["active"]);
 const CAMPAIGN_STATUSES = new Set(["draft", "active", "inactive"]);
@@ -456,7 +457,21 @@ async function generateCodes(input) {
 }
 
 async function redeemCode(input) {
-  return store.redeemCode(input);
+  const result = await store.redeemCode(input);
+  // Ranking activity power: award points for a successful code redeem
+  // (best-effort; never affects the redeem outcome).
+  try {
+    const redeem = result && result.redeem;
+    const ok = redeem && (redeem.status === "success" || redeem.status === "SUCCESS");
+    if (ok && input && input.siteId && input.userId) {
+      await rankingActivity.award(input.siteId, input.userId, "code", {
+        refType: "code",
+        refId: redeem.id || null,
+        note: "แลกโค้ดเครดิตฟรี",
+      });
+    }
+  } catch (_e) { /* ignore */ }
+  return result;
 }
 
 async function listRedeemLogs(input) {

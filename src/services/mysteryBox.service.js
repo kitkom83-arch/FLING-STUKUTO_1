@@ -3,6 +3,7 @@
 const { Prisma } = require("@prisma/client");
 const prisma = require("../config/prisma");
 const { createWalletMovement } = require("./wallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 // Mystery box. Members spend points to open a box; a prize is picked using
 // server-side weighted random (member cannot influence the result). Credit
@@ -30,7 +31,7 @@ function pickPrize(prizes) {
 }
 
 async function open(userId, siteId, boxId) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const box = await tx.mysteryBox.findFirst({ where: { id: boxId, siteId } });
     if (!box || box.status !== "active") {
       const error = new Error("ไม่พบกล่องสุ่ม หรือปิดอยู่");
@@ -111,8 +112,18 @@ async function open(userId, siteId, boxId) {
       prize: { label: prize.label, rewardType, rewardValue: Number(prize.rewardValue) || 0 },
       pointsBalance,
       walletBalance,
+      logId: log.id,
     };
   });
+
+  // Ranking activity power: award points for opening a box (best-effort).
+  await rankingActivity.award(siteId, userId, "box", {
+    refType: "box",
+    refId: result.logId,
+    note: "เปิดกล่องสุ่ม",
+  });
+
+  return result;
 }
 
 // Admin CRUD

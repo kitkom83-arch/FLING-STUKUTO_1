@@ -16,6 +16,7 @@ const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
+const rankingController = require("../controllers/ranking.controller");
 const articleAdminController = require("../controllers/articleAdmin.controller");
 const tournamentAdminController = require("../controllers/tournamentAdmin.controller");
 const bankSmsAdminController = require("../controllers/bankSmsAdmin.controller");
@@ -275,6 +276,11 @@ router.delete("/promotions/:id", protectedSite, canAny(["settings.promotion.writ
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
 router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+// Ranking activity power: grant points to a member ("แจกแต้มเอง") + view a
+// member's ranking (tier/power/activity breakdown). Tiers/weights/mode are
+// edited via activity-configs "ranking".
+router.post("/ranking/grant-points", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(rankingController.grantPoints));
+router.get("/ranking/member/:userId", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(rankingController.memberRankingAdmin));
 // Affiliate / referral list (config edited via activity-configs "referral").
 router.get("/referrals", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listReferrals));
 // Loss rebate claims list (config edited via activity-configs "loss_rebate").

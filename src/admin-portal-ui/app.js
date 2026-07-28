@@ -2815,7 +2815,7 @@ const rankingBaseRows=()=>[
 function createRankingCondition(enabled,bonus,amount){return {enabled:Boolean(enabled),bonus:safeText(bonus,'ไม่รับโบนัส'),amount:safeText(amount,'0')};}
 function createRankingReward(){return {id:Date.now()+Math.floor(Math.random()*1000),hold:'1',turn:'1',turnMethod:'ทำเทิร์นเครดิต'};}
 function createRankingFormState(row){const source=row||{};const label=safeText(source.name,'');return {mode:row?'edit':'create',editingId:row?safeNumber(row.id):0,touched:false,name:label,depositLifetime:createRankingCondition(row&&row.deposit?row.deposit.enabled:true,row&&row.deposit?row.deposit.bonus:'ไม่รับโบนัส',row&&row.deposit?row.deposit.amount:'300'),depositMonthly:createRankingCondition(false,'ไม่รับโบนัส','0'),playLifetime:createRankingCondition(row&&row.play?row.play.enabled:true,row&&row.play?row.play.bonus:'ไม่รับโบนัส',row&&row.play?row.play.amount:'1000'),playMonthly:createRankingCondition(false,'ไม่รับโบนัส','0'),lossLifetime:createRankingCondition(false,'ไม่รับโบนัส','0'),lossMonthly:createRankingCondition(row&&row.loss?row.loss.enabled:false,row&&row.loss?row.loss.bonus:'ไม่รับโบนัส',row&&row.loss?row.loss.amount:'0'),multiRewards:true,giveReward:true,manualReward:false,rewards:[createRankingReward()],games:['SLOT','CASINO','FISHING'],provider:safeText(source.provider,'155.io'),rankingImage:'',bannerPc:'',bannerMobile:'',rules:''};}
-appState.serviceRanking={mainTab:'ranking-settings',rows:rankingBaseRows(),form:createRankingFormState(),calcDate:'1970-01-01',calcRule:'',datePicker:{day:1},bannerDeleteTarget:'',deletedBanners:{pc:false,mobile:false}};
+appState.serviceRanking={mainTab:'ranking-settings',rows:rankingBaseRows(),form:createRankingFormState(),calcDate:'1970-01-01',calcRule:'',datePicker:{day:1},bannerDeleteTarget:'',deletedBanners:{pc:false,mobile:false},power:{mode:'power',weights:{deposit:1,play:0.2,activity:5},activityPoints:{checkin:50,wheel:20,code:15,box:25,referral:100}},grant:{userId:'',points:'',note:''}};
 Object.assign(appState.activeTabs,{serviceRankingMainTab:'ranking-settings'});
 function getRankingState(){return appState.serviceRanking;}
 function getRankingRow(rowId){return getRankingState().rows.find((item)=>safeNumber(item.id)===safeNumber(rowId));}
@@ -2826,7 +2826,8 @@ function renderRankingSettingsTab(){const rows=getRankingState().rows||[];return
 function renderRankingBannerCard(kind,title,sizeText,vertical){const deleted=Boolean(getRankingState().deletedBanners[kind]);const content=deleted?renderEmptyState('ไม่พบข้อมูล'):`<div class="ranking-banner-preview ${vertical?'mobile':''}"><div class="ranking-banner-label">รูปที่ 1</div><div class="ranking-drag-handle">↕</div></div>`;return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>${title}</h3><div class="error-text">${sizeText}</div></div></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-banner-upload="${kind}">อัพโหลดรูป</button><button class="btn btn-green" data-ranking-banner-save="${kind}">บันทึก</button><button class="btn btn-red" data-ranking-banner-delete="${kind}">ลบรูป</button></div>${content}</section>`;}
 function renderRankingBannerTab(){return `<div class="dual-grid"><div>${renderRankingBannerCard('pc','Ranking Banner PC','ขนาดแนะนำ 1920x400 px',false)}</div><div>${renderRankingBannerCard('mobile','Ranking Banner Mobile','ขนาดแนะนำ 1080 x 1920 px',true)}</div></div>`;}
 function renderRankingRuleEditor(fieldKey,value){return `<div class="ranking-editor"><div class="ranking-editor-toolbar">${['Normal','B','I','underline','list','quote','link'].map((item)=>`<button class="btn btn-ghost btn-small" data-ranking-editor-tool="${fieldKey}:${item}">${item}</button>`).join('')}</div><textarea class="textarea-input ranking-editor-area" data-ranking-field="${fieldKey}">${safeText(value,'')}</textarea></div>`;}
-function renderRankingCalcTab(){const state=getRankingState();return `<div class="stack-block"><section class="panel panel-body stack-block"><div class="section-head"><div><h3>Ranking</h3></div><button class="btn btn-green" data-ranking-calc-save>บันทึก</button></div><div class="form-grid"><label>วันที่เริ่มคำนวณแรงกิ้ง<button class="date-trigger" data-modal-open="service-ranking-date">${safeText(state.calcDate,'').trim()||'ไม่พบข้อมูล'}</button></label></div><div class="stack-block"><div class="section-head"><div><h3>กฎของกิจกรรม</h3></div></div>${renderRankingRuleEditor('calcRule',state.calcRule)}</div></section></div>`;}
+function renderRankingPowerPanel(){const p=getRankingState().power||{};const w=p.weights||{};const ap=p.activityPoints||{};const modePower=(p.mode||'power')==='power';const g=getRankingState().grant||{};return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>⚡ สูตรพลังแรงกิ้ง (3 ค่า)</h3><div class="meta">พลังรวม = ยอดฝาก×น้ำหนัก + ยอดเล่น×น้ำหนัก + ยอดกิจกรรม×น้ำหนัก · เลื่อนชั้นตามพลัง</div></div><button class="btn btn-green" data-ranking-power-save>บันทึกสูตรพลัง</button></div><div class="form-grid"><label>โหมดคำนวณระดับ${renderLedgerStatefulSelect('ranking-power-mode',['power','deposit'],modePower?'power':'deposit')}<div class="cell-note">power = ผสม 3 ค่า (สายกิจกรรม) · deposit = แบบเดิม (ยอดฝาก)</div></label></div><div class="section-head"><div><h4>น้ำหนักแต่ละค่า (weight)</h4></div></div><div class="form-grid"><label>น้ำหนักยอดฝาก<input class="search-input full-input" data-ranking-power-weight="deposit" value="${safeText(w.deposit,'1')}" /></label><label>น้ำหนักยอดเล่น<input class="search-input full-input" data-ranking-power-weight="play" value="${safeText(w.play,'0.2')}" /></label><label>น้ำหนักยอดกิจกรรม<input class="search-input full-input" data-ranking-power-weight="activity" value="${safeText(w.activity,'5')}" /></label></div><div class="section-head"><div><h4>แต้มต่อกิจกรรม (activity points)</h4><div class="meta">ลูกค้าทำกิจกรรม 1 ครั้ง ได้กี่แต้ม</div></div></div><div class="form-grid"><label>เช็คอิน<input class="search-input full-input" data-ranking-power-ap="checkin" value="${safeText(ap.checkin,'50')}" /></label><label>หมุนกงล้อ<input class="search-input full-input" data-ranking-power-ap="wheel" value="${safeText(ap.wheel,'20')}" /></label><label>แลกโค้ดฟรี<input class="search-input full-input" data-ranking-power-ap="code" value="${safeText(ap.code,'15')}" /></label><label>เปิดกล่องสุ่ม<input class="search-input full-input" data-ranking-power-ap="box" value="${safeText(ap.box,'25')}" /></label><label>แนะนำเพื่อน<input class="search-input full-input" data-ranking-power-ap="referral" value="${safeText(ap.referral,'100')}" /></label></div></section><section class="panel panel-body stack-block"><div class="section-head"><div><h3>🎁 แจกแต้มแรงกิ้งเอง</h3><div class="meta">เพิ่มแต้มกิจกรรมให้สมาชิกโดยตรง (เช่น รางวัลกิจกรรมพิเศษ)</div></div></div><div class="form-grid"><label>รหัสสมาชิก (userId)<input class="search-input full-input" data-ranking-grant-field="userId" value="${safeText(g.userId,'')}" placeholder="user id" /></label><label>จำนวนแต้ม<input class="search-input full-input" data-ranking-grant-field="points" value="${safeText(g.points,'')}" placeholder="0" /></label><label>หมายเหตุ<input class="search-input full-input" data-ranking-grant-field="note" value="${safeText(g.note,'')}" placeholder="เช่น รางวัลกิจกรรม" /></label></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-grant-submit>แจกแต้ม</button></div></section>`;}
+function renderRankingCalcTab(){const state=getRankingState();return `<div class="stack-block">${renderRankingPowerPanel()}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Ranking</h3></div><button class="btn btn-green" data-ranking-calc-save>บันทึก</button></div><div class="form-grid"><label>วันที่เริ่มคำนวณแรงกิ้ง<button class="date-trigger" data-modal-open="service-ranking-date">${safeText(state.calcDate,'').trim()||'ไม่พบข้อมูล'}</button></label></div><div class="stack-block"><div class="section-head"><div><h3>กฎของกิจกรรม</h3></div></div>${renderRankingRuleEditor('calcRule',state.calcRule)}</div></section></div>`;}
 function renderServiceRankingPage(){const active=getRankingState().mainTab||'ranking-settings';return `<div class="page-grid">${renderRankingHeader()}<section class="panel panel-body stack-block">${renderLineTabs('serviceRankingMainTab',[{id:'ranking-settings',label:'ตั้งค่าแรงกิ้ง'},{id:'banner-settings',label:'ตั้งค่าแบนเนอร์'},{id:'calculation-settings',label:'ตั้งค่าคำนวณแรงกิ้ง'}])}<div class="tab-pane-space">${active==='banner-settings'?renderRankingBannerTab():active==='calculation-settings'?renderRankingCalcTab():renderRankingSettingsTab()}</div></section></div>`;}
 pageRenderers['service-ranking']=renderServiceRankingPage;
 function renderRankingConditionForm(title,keyLifetime,keyMonthly){const form=getRankingState().form;const lifetime=form[keyLifetime];const monthly=form[keyMonthly];const renderBlock=(label,key,config)=>`<div class="ranking-mode-card"><div class="section-head"><div><h4>${label}</h4></div><div>${renderServiceSwitch(config.enabled,`data-ranking-toggle="${key}:enabled"`)} </div></div><div class="form-grid"><label>รูปแบบการรับโบนัส${renderLedgerStatefulSelect(`ranking-${key}-bonus`,['ไม่รับโบนัส','รับโบนัส','รับโบนัสและไม่รับโบนัส'],config.bonus)}</label><label>จำนวน<input class="search-input full-input" data-ranking-field="${key}:amount" value="${safeText(config.amount,'0')}" /></label></div></div>`;return `<section class="panel panel-soft panel-body stack-block"><div class="section-head"><div><h3>${title}</h3></div></div><div class="dual-grid ranking-mode-grid"><div>${renderBlock('แบบตลอดชีพ',keyLifetime,lifetime)}</div><div>${renderBlock('แบบรายเดือน',keyMonthly,monthly)}</div></div></section>`;}
@@ -9804,7 +9805,14 @@ function requireAdminLogin(){
       var payload = await res.json();
       if (payload && payload.success && payload.data && payload.data.value && Array.isArray(payload.data.value.tiers)) {
         if (typeof getRankingState === "function") {
-          getRankingState().rows = tiersToRows(payload.data.value.tiers);
+          var v = payload.data.value;
+          getRankingState().rows = tiersToRows(v.tiers);
+          // Load the power formula (mode / weights / activity points) too.
+          var p = getRankingState().power || {};
+          if (v.mode) p.mode = v.mode === "deposit" ? "deposit" : "power";
+          if (v.weights && typeof v.weights === "object") p.weights = { deposit: num(v.weights.deposit, 1), play: num(v.weights.play, 0.2), activity: num(v.weights.activity, 5) };
+          if (v.activityPoints && typeof v.activityPoints === "object") p.activityPoints = { checkin: num(v.activityPoints.checkin, 50), wheel: num(v.activityPoints.wheel, 20), code: num(v.activityPoints.code, 15), box: num(v.activityPoints.box, 25), referral: num(v.activityPoints.referral, 100) };
+          getRankingState().power = p;
           getRankingState().liveLoaded = true;
           if (typeof appState !== "undefined" && appState.currentPage === "service-ranking" && typeof renderPage === "function") renderPage();
         }
@@ -9829,14 +9837,81 @@ function requireAdminLogin(){
     } catch (_e) { /* ignore */ }
   }
 
+  // Save the power formula (mode / weights / activity points). Merges into the
+  // same "ranking" config; the backend keeps existing tiers intact.
+  async function savePowerConfig(){
+    if (typeof getRankingState !== "function") return;
+    var p = getRankingState().power || {};
+    var w = p.weights || {};
+    var ap = p.activityPoints || {};
+    var value = {
+      mode: p.mode === "deposit" ? "deposit" : "power",
+      weights: { deposit: num(w.deposit, 1), play: num(w.play, 0.2), activity: num(w.activity, 5) },
+      activityPoints: { checkin: num(ap.checkin, 50), wheel: num(ap.wheel, 20), code: num(ap.code, 15), box: num(ap.box, 25), referral: num(ap.referral, 100) },
+    };
+    try {
+      var res = await fetch("/admin/activity-configs/ranking", {
+        method: "PUT", headers: headers(),
+        body: JSON.stringify({ value: value, reason: "save ranking power formula" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success && typeof showToast === "function") showToast("บันทึกสูตรพลังแรงกิ้งแล้ว");
+    } catch (_e) { /* ignore */ }
+  }
+
+  // Admin grants ranking activity points to a member by hand.
+  async function grantPoints(){
+    if (typeof getRankingState !== "function") return;
+    var g = getRankingState().grant || {};
+    var userId = String(g.userId || "").trim();
+    var points = num(g.points, 0);
+    if (!userId) { if (typeof showToast === "function") showToast("กรุณาระบุรหัสสมาชิก", "error"); return; }
+    if (!(points > 0)) { if (typeof showToast === "function") showToast("จำนวนแต้มต้องมากกว่า 0", "error"); return; }
+    try {
+      var res = await fetch("/admin/ranking/grant-points", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ userId: userId, points: points, note: g.note || "" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success) {
+        if (typeof showToast === "function") showToast("แจกแต้มสำเร็จ · แต้มรวม " + (payload.data && payload.data.total != null ? payload.data.total : points));
+        getRankingState().grant = { userId: "", points: "", note: "" };
+        if (typeof renderPage === "function") renderPage();
+      } else if (typeof showToast === "function") {
+        showToast((payload && payload.message) || "แจกแต้มไม่สำเร็จ", "error");
+      }
+    } catch (_e) { if (typeof showToast === "function") showToast("แจกแต้มไม่สำเร็จ", "error"); }
+  }
+
   document.addEventListener("click", function(event){
     if (!event.target.closest) return;
     // Persist after the blueprint updates its rows (save / delete / reset).
     if (event.target.closest("[data-ranking-form-save]") || event.target.closest("[data-ranking-confirm]")) {
       setTimeout(saveRankingConfig, 80);
     }
+    if (event.target.closest("[data-ranking-power-save]")) { savePowerConfig(); return; }
+    if (event.target.closest("[data-ranking-grant-submit]")) { grantPoints(); return; }
     var nav = event.target.closest('[data-page="service-ranking"]');
     if (nav) setTimeout(loadRankingConfig, 400);
+  });
+
+  // Track edits to the power-formula + grant inputs.
+  document.addEventListener("input", function(event){
+    if (!event.target.closest || typeof getRankingState !== "function") return;
+    var wEl = event.target.closest("[data-ranking-power-weight]");
+    if (wEl) { var k = wEl.getAttribute("data-ranking-power-weight"); getRankingState().power.weights[k] = wEl.value; return; }
+    var apEl = event.target.closest("[data-ranking-power-ap]");
+    if (apEl) { var k2 = apEl.getAttribute("data-ranking-power-ap"); getRankingState().power.activityPoints[k2] = apEl.value; return; }
+    var gEl = event.target.closest("[data-ranking-grant-field]");
+    if (gEl) { var k3 = gEl.getAttribute("data-ranking-grant-field"); getRankingState().grant[k3] = gEl.value; return; }
+  });
+  // Mode select uses the ledger stateful select (change event).
+  document.addEventListener("change", function(event){
+    if (!event.target.closest || typeof getRankingState !== "function") return;
+    var sel = event.target.closest("[data-ledger-select]");
+    if (sel && sel.getAttribute("data-ledger-select") === "ranking-power-mode") {
+      getRankingState().power.mode = sel.value === "deposit" ? "deposit" : "power";
+    }
   });
   function schedule(){ setTimeout(loadRankingConfig, 950); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule);

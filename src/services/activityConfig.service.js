@@ -113,14 +113,32 @@ const DEFAULTS = {
   ranking: {
     enabled: true,
     name: "ระบบแรงกิ้ง VIP",
+    // PG77 "activity-style" ranking. A member's POWER score blends three inputs
+    // by weight: lifetime deposit, lifetime play (turnover), and accumulated
+    // activity points (check-in / wheel / code / box / manual). Each tier has a
+    // `power` threshold; the member sits at the highest tier whose power target
+    // they have reached. `mode` selects how ranking is decided:
+    //   - "power"   : combined weighted power vs tier.power  (สายกิจกรรม, default)
+    //   - "deposit" : legacy — highest tier whose deposit (and play) is met
+    mode: "power",
+    // How much each baht/point contributes to the power score.
+    weights: { deposit: 1, play: 0.2, activity: 5 },
+    // Points granted per gamified action, feeding the "activity" input.
+    activityPoints: {
+      checkin: 50,   // complete a daily check-in
+      wheel: 20,     // spin the lucky wheel
+      code: 15,      // redeem a free-credit / promo code
+      box: 25,       // open a random / mystery box
+      referral: 100, // refer a friend who signs up
+    },
     tiers: [
-      { id: 1, name: "Supreme", deposit: 1000000, play: 5000000, loss: 0 },
-      { id: 2, name: "Diamond", deposit: 500000, play: 2500000, loss: 0 },
-      { id: 3, name: "Platinum", deposit: 100000, play: 750000, loss: 0 },
-      { id: 4, name: "Gold", deposit: 10000, play: 150000, loss: 5000 },
-      { id: 5, name: "Silver", deposit: 5000, play: 80000, loss: 3000 },
-      { id: 6, name: "Bronze", deposit: 1000, play: 0, loss: 1000 },
-      { id: 7, name: "Starter", deposit: 300, play: 0, loss: 0 },
+      { id: 1, name: "Supreme", deposit: 1000000, play: 5000000, loss: 0, power: 1200000 },
+      { id: 2, name: "Diamond", deposit: 500000, play: 2500000, loss: 0, power: 700000 },
+      { id: 3, name: "Platinum", deposit: 100000, play: 750000, loss: 0, power: 250000 },
+      { id: 4, name: "Gold", deposit: 10000, play: 150000, loss: 5000, power: 50000 },
+      { id: 5, name: "Silver", deposit: 5000, play: 80000, loss: 3000, power: 20000 },
+      { id: 6, name: "Bronze", deposit: 1000, play: 0, loss: 1000, power: 3000 },
+      { id: 7, name: "Starter", deposit: 300, play: 0, loss: 0, power: 0 },
     ],
   },
   // Point-reward activities (กิจกรรมแจกแต้ม). Each row grants points/diamonds

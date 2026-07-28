@@ -53,6 +53,7 @@ model Site {
   shopRedemptions           ShopRedemption[]
   mysteryBoxes              MysteryBox[]
   boxOpenLogs               BoxOpenLog[]
+  rankingActivityLogs       RankingActivityLog[]
   authPolicy                TenantAuthPolicy?
   otpChallenges             OtpChallenge[]
   authEventLogs             AuthEventLog[]
@@ -477,6 +478,7 @@ model User {
   checkinRecords            CheckinRecord[]
   shopRedemptions           ShopRedemption[]
   boxOpenLogs               BoxOpenLog[]
+  rankingActivityLogs       RankingActivityLog[]
   authIdentities            AuthIdentity[]
   passwordRecoveryRequests  PasswordRecoveryRequest[]
   referralsMade             Referral[]                @relation("Referrer")
@@ -497,18 +499,18 @@ model User {
 // bank accounts to devices; the device sends deposit-notification SMS which we
 // parse and auto-match to pending PG77 deposits.
 model BankSmsDevice {
-  id           String   @id @default(cuid())
-  siteId       String   @map("site_id")
-  name         String
-  status       String   @default("PENDING") // PENDING | ACTIVE | REVOKED
-  secret       String   // per-device HMAC signing secret (store encrypted in prod)
-  appVersion   String?  @map("app_version")
-  lastHeartbeat DateTime? @map("last_heartbeat")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-  site         Site     @relation(fields: [siteId], references: [id])
-  accounts     BankSmsAccount[]
-  events       BankSmsEvent[]
+  id            String           @id @default(cuid())
+  siteId        String           @map("site_id")
+  name          String
+  status        String           @default("PENDING") // PENDING | ACTIVE | REVOKED
+  secret        String // per-device HMAC signing secret (store encrypted in prod)
+  appVersion    String?          @map("app_version")
+  lastHeartbeat DateTime?        @map("last_heartbeat")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  site          Site             @relation(fields: [siteId], references: [id])
+  accounts      BankSmsAccount[]
+  events        BankSmsEvent[]
 
   @@index([siteId])
   @@map("bank_sms_devices")
@@ -516,16 +518,16 @@ model BankSmsDevice {
 
 // A bank account registered for SMS deposit matching. Bound to a device.
 model BankSmsAccount {
-  id            String   @id @default(cuid())
-  siteId        String   @map("site_id")
-  deviceId      String?  @map("device_id")
-  bankCode      String   @map("bank_code") // KBANK | SCB
-  accountAlias  String   @map("account_alias")
-  accountLast4  String   @map("account_last4")
-  allowedSender String?  @map("allowed_sender")
-  status        String   @default("SHADOW") // PENDING | SHADOW | ACTIVE | RETIRED
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id            String         @id @default(cuid())
+  siteId        String         @map("site_id")
+  deviceId      String?        @map("device_id")
+  bankCode      String         @map("bank_code") // KBANK | SCB
+  accountAlias  String         @map("account_alias")
+  accountLast4  String         @map("account_last4")
+  allowedSender String?        @map("allowed_sender")
+  status        String         @default("SHADOW") // PENDING | SHADOW | ACTIVE | RETIRED
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
   site          Site           @relation(fields: [siteId], references: [id])
   device        BankSmsDevice? @relation(fields: [deviceId], references: [id])
   events        BankSmsEvent[]
@@ -538,25 +540,25 @@ model BankSmsAccount {
 // A parsed SMS deposit-notification event. bodyHash dedupes; status tracks
 // matching outcome. We store only redacted body (PDPA data-minimisation).
 model BankSmsEvent {
-  id            String   @id @default(cuid())
-  siteId        String   @map("site_id")
-  deviceId      String   @map("device_id")
-  bankAccountId String   @map("bank_account_id")
-  bankCode      String   @map("bank_code")
-  sender        String
-  amountCents   Int?     @map("amount_cents")
-  currency      String   @default("THB")
-  accountLast4  String?  @map("account_last4")
-  bodyHash      String   @map("body_hash")
-  redactedBody  String?  @map("redacted_body")
-  parseConfidence String @default("LOW") @map("parse_confidence") // HIGH | LOW
-  status        String   @default("PENDING") // PENDING | MATCHED | NO_MATCH | AMBIGUOUS | SPOOF
-  matchedDepositId String? @map("matched_deposit_id")
-  receivedAtDevice DateTime? @map("received_at_device")
-  createdAt     DateTime @default(now()) @map("created_at")
-  site          Site           @relation(fields: [siteId], references: [id])
-  device        BankSmsDevice  @relation(fields: [deviceId], references: [id])
-  account       BankSmsAccount @relation(fields: [bankAccountId], references: [id])
+  id               String         @id @default(cuid())
+  siteId           String         @map("site_id")
+  deviceId         String         @map("device_id")
+  bankAccountId    String         @map("bank_account_id")
+  bankCode         String         @map("bank_code")
+  sender           String
+  amountCents      Int?           @map("amount_cents")
+  currency         String         @default("THB")
+  accountLast4     String?        @map("account_last4")
+  bodyHash         String         @map("body_hash")
+  redactedBody     String?        @map("redacted_body")
+  parseConfidence  String         @default("LOW") @map("parse_confidence") // HIGH | LOW
+  status           String         @default("PENDING") // PENDING | MATCHED | NO_MATCH | AMBIGUOUS | SPOOF
+  matchedDepositId String?        @map("matched_deposit_id")
+  receivedAtDevice DateTime?      @map("received_at_device")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  site             Site           @relation(fields: [siteId], references: [id])
+  device           BankSmsDevice  @relation(fields: [deviceId], references: [id])
+  account          BankSmsAccount @relation(fields: [bankAccountId], references: [id])
 
   @@unique([deviceId, bodyHash])
   @@index([siteId])
@@ -569,19 +571,19 @@ model BankSmsEvent {
 // the window. Rank-range prizes are defined in TournamentReward. After the
 // tournament ends, eligible members claim their prize once (TournamentClaim).
 model Tournament {
-  id          String   @id @default(cuid())
-  siteId      String   @map("site_id")
+  id          String             @id @default(cuid())
+  siteId      String             @map("site_id")
   name        String
   description String?
-  metric      String   @default("turnover") // turnover | win
-  minAmount   Decimal  @default(0.00) @db.Decimal(18, 2) @map("min_amount")
-  startAt     DateTime @map("start_at")
-  endAt       DateTime @map("end_at")
-  status      String   @default("active") // active | ended | draft
-  maxRanks    Int      @default(100) @map("max_ranks")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  site        Site     @relation(fields: [siteId], references: [id])
+  metric      String             @default("turnover") // turnover | win
+  minAmount   Decimal            @default(0.00) @map("min_amount") @db.Decimal(18, 2)
+  startAt     DateTime           @map("start_at")
+  endAt       DateTime           @map("end_at")
+  status      String             @default("active") // active | ended | draft
+  maxRanks    Int                @default(100) @map("max_ranks")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  site        Site               @relation(fields: [siteId], references: [id])
   rewards     TournamentReward[]
   claims      TournamentClaim[]
 
@@ -591,13 +593,13 @@ model Tournament {
 
 // Prize for a rank range within a tournament (e.g. rank 1-1 => 5000 credit).
 model TournamentReward {
-  id           String   @id @default(cuid())
-  tournamentId String   @map("tournament_id")
-  startRank    Int      @map("start_rank")
-  endRank      Int      @map("end_rank")
-  rewardType   String   @default("credit") @map("reward_type") // credit | point
-  amount       Decimal  @default(0.00) @db.Decimal(18, 2)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id           String     @id @default(cuid())
+  tournamentId String     @map("tournament_id")
+  startRank    Int        @map("start_rank")
+  endRank      Int        @map("end_rank")
+  rewardType   String     @default("credit") @map("reward_type") // credit | point
+  amount       Decimal    @default(0.00) @db.Decimal(18, 2)
+  createdAt    DateTime   @default(now()) @map("created_at")
   tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
 
   @@index([tournamentId])
@@ -606,15 +608,15 @@ model TournamentReward {
 
 // A member's claim of their tournament rank prize (idempotent per user+tournament).
 model TournamentClaim {
-  id           String   @id @default(cuid())
-  siteId       String   @map("site_id")
-  tournamentId String   @map("tournament_id")
-  userId       String   @map("user_id")
+  id           String     @id @default(cuid())
+  siteId       String     @map("site_id")
+  tournamentId String     @map("tournament_id")
+  userId       String     @map("user_id")
   rank         Int
-  score        Decimal  @default(0.00) @db.Decimal(18, 2)
-  rewardType   String   @default("credit") @map("reward_type")
-  amount       Decimal  @default(0.00) @db.Decimal(18, 2)
-  createdAt    DateTime @default(now()) @map("created_at")
+  score        Decimal    @default(0.00) @db.Decimal(18, 2)
+  rewardType   String     @default("credit") @map("reward_type")
+  amount       Decimal    @default(0.00) @db.Decimal(18, 2)
+  createdAt    DateTime   @default(now()) @map("created_at")
   site         Site       @relation(fields: [siteId], references: [id])
   tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   user         User       @relation(fields: [userId], references: [id])
@@ -627,30 +629,30 @@ model TournamentClaim {
 // Article / CMS content (บทความ). Admin authors articles; members read the
 // published ones in the news feed. slug is unique per site for clean URLs.
 model Article {
-  id          String   @id @default(cuid())
-  siteId      String   @map("site_id")
+  id          String    @id @default(cuid())
+  siteId      String    @map("site_id")
   title       String
   slug        String
   summary     String?
-  content     String   @default("") // body (plain text or simple HTML)
-  category    String   @default("news") // news | promotion | guide | review
-  coverImage  String?  @map("cover_image")
-  tags        String?  // comma-separated
-  status      String   @default("draft") // draft | published
-  pinned      Boolean  @default(false)
-  showOnHome  Boolean  @default(true) @map("show_on_home")
-  sortOrder   Int      @default(0) @map("sort_order")
-  badge       String?  // short cover label (e.g. NEW MEMBER, LOSSBACK)
-  ctaType     String   @default("none") @map("cta_type") // none | internal | external
-  ctaLabel    String?  @map("cta_label") // button text
-  ctaTarget   String?  @map("cta_target") // internal destination key (promotions, deposit, ...)
-  ctaUrl      String?  @map("cta_url") // external URL when ctaType = external
+  content     String    @default("") // body (plain text or simple HTML)
+  category    String    @default("news") // news | promotion | guide | review
+  coverImage  String?   @map("cover_image")
+  tags        String? // comma-separated
+  status      String    @default("draft") // draft | published
+  pinned      Boolean   @default(false)
+  showOnHome  Boolean   @default(true) @map("show_on_home")
+  sortOrder   Int       @default(0) @map("sort_order")
+  badge       String? // short cover label (e.g. NEW MEMBER, LOSSBACK)
+  ctaType     String    @default("none") @map("cta_type") // none | internal | external
+  ctaLabel    String?   @map("cta_label") // button text
+  ctaTarget   String?   @map("cta_target") // internal destination key (promotions, deposit, ...)
+  ctaUrl      String?   @map("cta_url") // external URL when ctaType = external
   publishAt   DateTime? @map("publish_at") // scheduled publish time; feed hides until reached
-  popup       Boolean  @default(false) // show as an entry/login popup on the member site
+  popup       Boolean   @default(false) // show as an entry/login popup on the member site
   publishedAt DateTime? @map("published_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  site        Site     @relation(fields: [siteId], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  site        Site      @relation(fields: [siteId], references: [id])
 
   @@unique([siteId, slug])
   @@index([siteId])
@@ -667,7 +669,7 @@ model Expense {
   category    String   @default("ทั่วไป") // ทั่วไป | การตลาด | ระบบ | ธนาคาร (free string)
   note        String?
   amount      Decimal  @default(0.00) @db.Decimal(18, 2)
-  items       Json?    // line-items [{name, detail, price}]
+  items       Json? // line-items [{name, detail, price}]
   expenseDate DateTime @map("expense_date")
   status      String   @default("recorded") // recorded | void
   createdBy   String?  @map("created_by")
@@ -684,21 +686,21 @@ model Expense {
 // downline's (referred members') turnover OR loss over a period. One claim per
 // referrer per period (unique index) -> idempotent.
 model CommissionClaim {
-  id             String   @id @default(cuid())
-  siteId         String   @map("site_id")
-  userId         String   @map("user_id") // the referrer earning commission
-  periodType     String   @map("period_type") // daily | weekly | monthly
-  periodKey      String   @map("period_key")
-  basis          String   @default("turnover") // turnover | loss
-  baseAmount     Decimal  @default(0.00) @db.Decimal(18, 2) @map("base_amount")
-  commissionPercent Decimal @default(0.00) @db.Decimal(9, 4) @map("commission_percent")
-  commissionAmount  Decimal @default(0.00) @db.Decimal(18, 2) @map("commission_amount")
-  downlineCount  Int      @default(0) @map("downline_count")
-  bonusType      String   @default("credit") @map("bonus_type")
-  status         String   @default("claimed")
-  createdAt      DateTime @default(now()) @map("created_at")
-  site           Site     @relation(fields: [siteId], references: [id])
-  user           User     @relation(fields: [userId], references: [id])
+  id                String   @id @default(cuid())
+  siteId            String   @map("site_id")
+  userId            String   @map("user_id") // the referrer earning commission
+  periodType        String   @map("period_type") // daily | weekly | monthly
+  periodKey         String   @map("period_key")
+  basis             String   @default("turnover") // turnover | loss
+  baseAmount        Decimal  @default(0.00) @map("base_amount") @db.Decimal(18, 2)
+  commissionPercent Decimal  @default(0.00) @map("commission_percent") @db.Decimal(9, 4)
+  commissionAmount  Decimal  @default(0.00) @map("commission_amount") @db.Decimal(18, 2)
+  downlineCount     Int      @default(0) @map("downline_count")
+  bonusType         String   @default("credit") @map("bonus_type")
+  status            String   @default("claimed")
+  createdAt         DateTime @default(now()) @map("created_at")
+  site              Site     @relation(fields: [siteId], references: [id])
+  user              User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, periodType, periodKey])
   @@index([siteId])
@@ -709,19 +711,19 @@ model CommissionClaim {
 // their NET LOSS over a period (daily/weekly/monthly). One claim per member per
 // period key (periodKey), enforced by the unique index -> idempotent.
 model RebateClaim {
-  id           String   @id @default(cuid())
-  siteId       String   @map("site_id")
-  userId       String   @map("user_id")
-  periodType   String   @map("period_type") // daily | weekly | monthly
-  periodKey    String   @map("period_key")  // e.g. 2026-07-24 | 2026-W30 | 2026-07
-  lossAmount   Decimal  @default(0.00) @db.Decimal(18, 2) @map("loss_amount")
-  rebatePercent Decimal @default(0.00) @db.Decimal(9, 4) @map("rebate_percent")
-  rebateAmount Decimal  @default(0.00) @db.Decimal(18, 2) @map("rebate_amount")
-  bonusType    String   @default("credit") @map("bonus_type") // credit | point
-  status       String   @default("claimed") // claimed
-  createdAt    DateTime @default(now()) @map("created_at")
-  site         Site     @relation(fields: [siteId], references: [id])
-  user         User     @relation(fields: [userId], references: [id])
+  id            String   @id @default(cuid())
+  siteId        String   @map("site_id")
+  userId        String   @map("user_id")
+  periodType    String   @map("period_type") // daily | weekly | monthly
+  periodKey     String   @map("period_key") // e.g. 2026-07-24 | 2026-W30 | 2026-07
+  lossAmount    Decimal  @default(0.00) @map("loss_amount") @db.Decimal(18, 2)
+  rebatePercent Decimal  @default(0.00) @map("rebate_percent") @db.Decimal(9, 4)
+  rebateAmount  Decimal  @default(0.00) @map("rebate_amount") @db.Decimal(18, 2)
+  bonusType     String   @default("credit") @map("bonus_type") // credit | point
+  status        String   @default("claimed") // claimed
+  createdAt     DateTime @default(now()) @map("created_at")
+  site          Site     @relation(fields: [siteId], references: [id])
+  user          User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, periodType, periodKey])
   @@index([siteId])
@@ -889,22 +891,22 @@ model UserBankAccount {
 }
 
 model Admin {
-  id           String            @id @default(cuid())
-  username     String            @unique
+  id           String    @id @default(cuid())
+  username     String    @unique
   passwordHash String
-  role         String            @default("viewer")
-  status       String            @default("active")
+  role         String    @default("viewer")
+  status       String    @default("active")
   lastLoginAt  DateTime?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   // --- Two-factor authentication (2FA) ---
-  twoFactorEnabled Boolean   @default(false) @map("two_factor_enabled")
-  twoFactorMethod  String?   @map("two_factor_method") // "totp" | "telegram"
-  totpSecret       String?   @map("totp_secret")       // encrypted base32 TOTP secret
-  totpPendingSecret String?  @map("totp_pending_secret") // encrypted secret awaiting first verify
-  twoFactorBackupCodes Json?  @map("two_factor_backup_codes") // array of hashed one-time backup codes
-  telegramChatId   String?   @map("telegram_chat_id")   // for Telegram-based 2FA (later)
+  twoFactorEnabled     Boolean @default(false) @map("two_factor_enabled")
+  twoFactorMethod      String? @map("two_factor_method") // "totp" | "telegram"
+  totpSecret           String? @map("totp_secret") // encrypted base32 TOTP secret
+  totpPendingSecret    String? @map("totp_pending_secret") // encrypted secret awaiting first verify
+  twoFactorBackupCodes Json?   @map("two_factor_backup_codes") // array of hashed one-time backup codes
+  telegramChatId       String? @map("telegram_chat_id") // for Telegram-based 2FA (later)
 
   logs         AdminLog[]
   siteAccesses AdminSiteAccess[]
@@ -1049,28 +1051,28 @@ model WithdrawTransaction {
 }
 
 model Promotion {
-  id                   String                @id @default(cuid())
-  siteId               String
-  title                String
-  type                 String
-  minDeposit           Decimal?              @db.Decimal(18, 2)
-  maxDeposit           Decimal?              @db.Decimal(18, 2)
-  bonusType            String?
-  bonusValue           Decimal?              @db.Decimal(18, 2)
-  turnoverMultiplier   Decimal               @default(0.00) @db.Decimal(18, 2)
-  turnoverMethod       String?
-  maxWithdraw          Decimal?              @db.Decimal(18, 2)
-  maxWithdrawMultiplier Decimal?             @db.Decimal(18, 2)
-  status               String                @default("active")
-  startAt              DateTime?
-  endAt                DateTime?
-  metadata             Json?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  site                 Site                  @relation(fields: [siteId], references: [id])
-  deposits             DepositTransaction[]
-  promotionClaims      PromotionClaim[]
-  turnoverRequirements TurnoverRequirement[]
+  id                    String                @id @default(cuid())
+  siteId                String
+  title                 String
+  type                  String
+  minDeposit            Decimal?              @db.Decimal(18, 2)
+  maxDeposit            Decimal?              @db.Decimal(18, 2)
+  bonusType             String?
+  bonusValue            Decimal?              @db.Decimal(18, 2)
+  turnoverMultiplier    Decimal               @default(0.00) @db.Decimal(18, 2)
+  turnoverMethod        String?
+  maxWithdraw           Decimal?              @db.Decimal(18, 2)
+  maxWithdrawMultiplier Decimal?              @db.Decimal(18, 2)
+  status                String                @default("active")
+  startAt               DateTime?
+  endAt                 DateTime?
+  metadata              Json?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  site                  Site                  @relation(fields: [siteId], references: [id])
+  deposits              DepositTransaction[]
+  promotionClaims       PromotionClaim[]
+  turnoverRequirements  TurnoverRequirement[]
 
   @@index([siteId])
   @@map("promotions")
@@ -1243,6 +1245,30 @@ model GameBetHistoryMock {
   @@index([siteId])
   @@index([userId])
   @@map("game_bet_history_mock")
+}
+
+// Ranking "activity power" ledger. Every gamified action (check-in, wheel spin,
+// free-credit code redeem, random box open, manual admin grant, referral...)
+// records points here. ranking.service sums these per member as the 3rd input
+// (alongside lifetime deposit + play) that drives the combined power score and
+// tier progression. Kept as an append-only log so it is fully auditable and
+// can be reset per season without touching deposit/play history.
+model RankingActivityLog {
+  id        String   @id @default(cuid())
+  siteId    String   @map("site_id")
+  userId    String   @map("user_id")
+  source    String // checkin | wheel | code | box | referral | manual | other
+  points    Decimal  @default(0.00) @db.Decimal(18, 2)
+  refType   String?  @map("ref_type") // originating entity type (optional)
+  refId     String?  @map("ref_id") // originating entity id (optional)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  site      Site     @relation(fields: [siteId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([siteId, userId])
+  @@index([siteId, source])
+  @@map("ranking_activity_logs")
 }
 
 model WheelCampaign {

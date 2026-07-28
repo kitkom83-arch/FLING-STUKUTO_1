@@ -4,6 +4,7 @@ const { Prisma } = require("@prisma/client");
 const prisma = require("../config/prisma");
 const activityConfig = require("./activityConfig.service");
 const { createWalletMovement } = require("./wallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 // Deposit-gated streak check-in (matches the blueprint backoffice settings).
 // Rule: deposit >= minDeposit each qualifying day. Check-in requires a
@@ -141,7 +142,7 @@ async function checkin(userId, siteId) {
   const today = todayStr();
   const yesterday = dateStrOffset(-1);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.checkinRecord.findUnique({
       where: { userId_checkinDate: { userId, checkinDate: today } },
     });
@@ -229,8 +230,19 @@ async function checkin(userId, siteId) {
       everyDays: cfg.everyDays,
       rewardCredit: completed ? cfg.credit : 0,
       walletBalance,
+      recordId: record.id,
     };
   });
+
+  // Ranking activity power: reward each successful daily check-in (best-effort,
+  // never blocks the check-in flow).
+  await rankingActivity.award(siteId, userId, "checkin", {
+    refType: "checkin",
+    refId: result.recordId,
+    note: `เช็คอินวันที่ ${result.day}`,
+  });
+
+  return result;
 }
 
 // Admin: check-in history across all members.

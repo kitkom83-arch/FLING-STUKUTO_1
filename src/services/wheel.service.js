@@ -6,6 +6,7 @@ const { toDecimal } = require("../utils/money");
 const { pagination } = require("../utils/query");
 const { logAdminAction, maskIp, sanitizeAdminLogData } = require("./adminLog.service");
 const memberRewardWallet = require("./memberRewardWallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 const DEFAULT_CAMPAIGN_ID = "wheel_main";
 const DEMO_TICKET_BALANCE = 5;
@@ -557,7 +558,7 @@ async function spin({ siteId, userId, body, req }) {
 
   const campaignId = body && body.campaignId ? String(body.campaignId) : DEFAULT_CAMPAIGN_ID;
 
-  return prisma.$transaction(async (tx) => {
+  const spinResult = await prisma.$transaction(async (tx) => {
     const campaign = await activeCampaign(siteId, campaignId, tx);
     if (campaign.status !== "active" || !nowInRange(campaign)) {
       const error = new Error("Campaign not active");
@@ -632,6 +633,15 @@ async function spin({ siteId, userId, body, req }) {
       balanceAfter: await memberBalance(user.id, siteId, tx),
     };
   });
+
+  // Ranking activity power: each spin grants points (best-effort).
+  await rankingActivity.award(siteId, userId, "wheel", {
+    refType: "wheel",
+    refId: spinResult.spinId,
+    note: "หมุนกงล้อเสี่ยงโชค",
+  });
+
+  return spinResult;
 }
 
 async function history({ siteId, userId, query = {} }) {

@@ -4737,17 +4737,25 @@ function rkgShort(n) {
   return String(Math.round(v));
 }
 function rankingGamingHtml(rb) {
-  const asc = [...(rb.tiers || [])].sort((a, b) => (Number(a.deposit) || 0) - (Number(b.deposit) || 0));
+  const isPower = rb.mode === "power";
+  // In power mode, order the ladder by tier power (server already sends tiers
+  // highest-first); we rebuild ascending by power for the progress index.
+  const asc = isPower
+    ? [...(rb.tiers || [])].sort((a, b) => (Number(a.power) || 0) - (Number(b.power) || 0))
+    : [...(rb.tiers || [])].sort((a, b) => (Number(a.deposit) || 0) - (Number(b.deposit) || 0));
   const total = asc.length;
   const curId = rb.currentTier ? rb.currentTier.id : null;
   const curIdx = asc.findIndex((t) => t.id === curId);
   const curStyle = rankStyleFor(curIdx < 0 ? 0 : curIdx, total);
+  // The hero XP bar reflects power in power mode, deposit otherwise. The server
+  // maps progress.deposit to power in power mode, so this stays consistent.
   const dep = (rb.progress && rb.progress.deposit) || { current: 0, target: 0, percent: 0 };
-  const totals = rb.totals || { deposit: 0, play: 0 };
+  const totals = rb.totals || { deposit: 0, play: 0, activity: 0 };
   const curName = rb.currentTier ? rb.currentTier.name : "-";
   const next = rb.nextTier;
+  const barUnit = isPower ? "⚡" : "฿";
   const nextNote = next
-    ? `อีก <strong>฿${money(Math.max(0, dep.target - dep.current))}</strong> เพื่อขึ้น <strong>${text(next.name)}</strong> (${dep.percent}%)`
+    ? `อีก <strong>${barUnit}${money(Math.max(0, dep.target - dep.current))}</strong> เพื่อขึ้น <strong>${text(next.name)}</strong> (${dep.percent}%)`
     : `คุณอยู่ระดับสูงสุดแล้ว 👑`;
   const hero = `<div class="rkg-hero" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
       <div class="rkg-badge" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
@@ -4757,13 +4765,13 @@ function rankingGamingHtml(rb) {
       <div class="rkg-name">${text(curName)}</div>
       <div class="rkg-xp">
         <div class="rkg-xp-track"><div class="rkg-xp-fill" style="width:${dep.percent}%"></div></div>
-        <div class="rkg-xp-label"><span>฿${money(dep.current)}</span><span>เป้า ฿${money(dep.target)}</span></div>
+        <div class="rkg-xp-label"><span>${isPower ? "⚡ พลัง " : "฿"}${money(dep.current)}</span><span>เป้า ${barUnit}${money(dep.target)}</span></div>
         <div class="rkg-xp-next">${nextNote}</div>
       </div>
       <div class="rkg-stats">
         <div class="rkg-cell"><b>฿${rkgShort(totals.deposit)}</b><span>ฝากสะสม</span></div>
         <div class="rkg-cell"><b>฿${rkgShort(totals.play)}</b><span>ยอดเล่น</span></div>
-        <div class="rkg-cell"><b>${total}</b><span>ระดับทั้งหมด</span></div>
+        <div class="rkg-cell"><b>⚡${rkgShort(totals.activity || 0)}</b><span>แต้มกิจกรรม</span></div>
       </div>
     </div>`;
   const rows = asc.map((t, i) => {
@@ -4774,15 +4782,20 @@ function rankingGamingHtml(rb) {
     const tag = active ? '<span class="rkg-tag now">ระดับปัจจุบัน</span>'
       : done ? '<span class="rkg-tag done">✓ ผ่านแล้ว</span>'
         : '<span class="rkg-tag lock">🔒 ล็อก</span>';
-    const cond = `ฝาก ฿${rkgShort(t.deposit)}${Number(t.play) ? ` · เล่น ฿${rkgShort(t.play)}` : ""}`;
+    const cond = isPower
+      ? `พลัง ⚡${rkgShort(t.power || 0)}`
+      : `ฝาก ฿${rkgShort(t.deposit)}${Number(t.play) ? ` · เล่น ฿${rkgShort(t.play)}` : ""}`;
     return `<div class="rkg-row${active ? " active" : ""}${locked ? " locked" : ""}" style="--rk-a:${st.a};--rk-b:${st.b};--rk-glow:${st.a}66">
         <div class="rkg-ico">${rankMascotImg(st)}</div>
         <div class="rkg-mid"><div class="rkg-rn">${text(t.name)}</div><div class="rkg-cond">${cond}</div></div>
         ${tag}
       </div>`;
   }).reverse().join("");
+  const subLine = isPower
+    ? "ยิ่งฝาก ยิ่งเล่น ยิ่งทำกิจกรรม · สะสมพลังไต่แรงค์"
+    : "ยิ่งเล่น ยิ่งฝาก ยิ่งไต่แรงค์ · ปลดล็อกทุกระดับ";
   return `<div class="rkg-wrap">
-    <div class="rkg-banner"><small>PG77 RANKING SEASON</small><h3>เส้นทางนักล่าแรงค์ 🏆</h3><div class="rkg-sub">ยิ่งเล่น ยิ่งฝาก ยิ่งไต่แรงค์ · ปลดล็อกทุกระดับ</div></div>
+    <div class="rkg-banner"><small>PG77 RANKING SEASON</small><h3>เส้นทางนักล่าแรงค์ 🏆</h3><div class="rkg-sub">${text(subLine)}</div></div>
     ${hero}
     <div class="rkg-section-title">🏅 เส้นทางระดับทั้งหมด</div>
     <div class="rkg-ladder">${rows}</div>
