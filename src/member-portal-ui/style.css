@@ -13360,27 +13360,24 @@ html {
   inset: 0;
   width: 100%;
   height: 100%;
-  /* แสดงภาพแบนเนอร์เต็มทั้งภาพ ไม่ตัดขอบ (เดิมใช้ cover ทำให้ PC โดนครอบเหลือ
-     แค่แถบกลาง ภาพหายไป ~2/3). contain โชว์ทั้งภาพ ส่วนที่เหลือเป็นพื้นเข้ม. */
-  object-fit: contain;
+  /* แบนเนอร์จริงเป็น 1920×600 (อัตราส่วน 16:5 = 3.2). กรอบ hero ถูกล็อกไว้ที่
+     16:5 ด้านล่าง จึงใช้ cover ได้พอดีเป๊ะ — ภาพเต็มกรอบ ไม่ตัด ไม่หด ไม่มีขอบ. */
+  object-fit: cover;
   object-position: center;
   display: block;
-  /* Fade the image in only once it has actually decoded, so the slider never
-     shows a half-painted / jumpy banner ("รกตอนโหลด"). */
   opacity: 0;
   transition: opacity 0.45s ease;
 }
 .home-v2-slide-img.loaded { opacity: 1; }
-/* ตั้งสัดส่วนกรอบแบนเนอร์ให้ตรงกับภาพแนวนอน (≈16:6) ทั้ง PC และมือถือ เพื่อให้
-   ภาพเต็มพอดีทุกจอ ไม่มีขอบว่างเยอะและไม่โดนตัด. */
+/* ล็อกกรอบ hero ให้ตรงสัดส่วนภาพแบนเนอร์ (1920×600 = 16:5) ทุกจอ เพื่อให้ภาพ
+   พอดีเป๊ะทั้ง PC และมือถือ. */
 .home-v2-hero-full .home-v2-hero-main {
-  aspect-ratio: 16 / 6;
+  aspect-ratio: 16 / 5;
   min-height: 0;
   height: auto;
 }
-@media (max-width: 768px) {
-  .home-v2-hero-full .home-v2-hero-main { aspect-ratio: 16 / 8; }
-}
+.home-v2-hero-full .home-v2-slider-track { min-height: 0; }
+.home-v2-hero-full .home-v2-slide.home-v2-slide-image { min-height: 0; padding: 0; }
 
 /* Telegram OTP modal: anchor near the top so the on-screen keyboard (which
    pops up when the code input is focused) doesn't cover the input/confirm. */
