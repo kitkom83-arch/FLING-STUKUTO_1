@@ -13398,6 +13398,16 @@ html {
     object-fit: contain;
     object-position: center center;
   }
+  /* รูปแบนเนอร์มือถือแยก (แนวตั้ง/จัตุรัส) = ออกแบบมาสำหรับจอมือถือแล้ว →
+     ใช้ cover เต็มกรอบ + กรอบสูงขึ้น (4:5 แนวตั้ง) ให้ภาพเด่นเต็มจอ ไม่มีขอบดำ. */
+  .home-v2-mobile .home-v2-hero-full .home-v2-hero-main:has(.home-v2-slide-image.has-mobile-art.active),
+  .home-v2-tablet .home-v2-hero-full .home-v2-hero-main:has(.home-v2-slide-image.has-mobile-art.active) {
+    aspect-ratio: 4 / 5;
+  }
+  .home-v2-mobile .home-v2-hero-full .home-v2-slide-image.has-mobile-art .home-v2-slide-img,
+  .home-v2-tablet .home-v2-hero-full .home-v2-slide-image.has-mobile-art .home-v2-slide-img {
+    object-fit: cover;
+  }
 }
 
 /* Telegram OTP modal: anchor near the top so the on-screen keyboard (which

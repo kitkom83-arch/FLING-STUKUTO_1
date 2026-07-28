@@ -165,12 +165,13 @@ async function config(req, res) {
   const extraColors = (site.theme && site.theme.customCss && typeof site.theme.customCss === "object") ? site.theme.customCss : {};
   // Admin-managed home banners (metadata.banners) and SEO (metadata.seo).
   const banners = (Array.isArray(meta.banners) ? meta.banners : [])
-    .filter((b) => b && b.enabled !== false && (b.title || b.imageUrl))
+    .filter((b) => b && b.enabled !== false && (b.title || b.imageUrl || b.imageUrlMobile))
     .map((b) => ({
       id: b.id,
       title: String(b.title || ""),
       text: String(b.text || ""),
       imageUrl: safeImg(b.imageUrl),
+      imageUrlMobile: safeImg(b.imageUrlMobile),
       linkUrl: safeUrl(b.linkUrl),
     }));
   const seo = (meta.seo && typeof meta.seo === "object") ? {

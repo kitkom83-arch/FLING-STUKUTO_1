@@ -2236,27 +2236,43 @@ function homeV2Banners() {
   // keep ones that actually have content (image or text). Empty placeholder
   // banners are dropped so the slider never shows blank/unfinished slides.
   if (Array.isArray(state.siteBanners) && state.siteBanners.length) {
+    // จอมือถือ (≤768px) ใช้รูปแบนเนอร์มือถือ (imageUrlMobile) ถ้าแอดมินตั้งไว้;
+    // ถ้าเว้นว่างจะใช้รูป PC (imageUrl) แทน. จอใหญ่ใช้รูป PC เสมอ.
+    var isMobileScreen = (window.innerWidth || document.documentElement.clientWidth || 1024) <= 768;
+    var pickImg = function(b){
+      var pc = (b.imageUrl && String(b.imageUrl).trim()) || "";
+      var mo = (b.imageUrlMobile && String(b.imageUrlMobile).trim()) || "";
+      return isMobileScreen ? (mo || pc) : pc;
+    };
     const usable = state.siteBanners.filter((b) => b && (
       (b.imageUrl && String(b.imageUrl).trim()) ||
+      (b.imageUrlMobile && String(b.imageUrlMobile).trim()) ||
       (b.title && String(b.title).trim()) ||
       (b.text && String(b.text).trim())
     ));
     if (usable.length) {
-      return usable.map((b, i) => ({
-        eyebrow: "",
-        title: b.title || "",
-        text: b.text || "",
-        imageUrl: b.imageUrl || "",
-        primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
-        primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
-        primaryLink: b.linkUrl || "",
-        linkUrl: b.linkUrl || "",
-        secondaryLabel: "ดูโปร",
-        secondaryAction: "open-promotions",
-        tone: ["bonus", "wallet", "lobby"][i % 3],
-        accent: "#64d6ff",
-        bg: b.imageUrl ? `center/cover no-repeat url("${text(b.imageUrl)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
-      }));
+      return usable.map((b, i) => {
+        var img = pickImg(b);
+        // ถ้าใช้รูปมือถือแยก (แนวตั้ง/จัตุรัส) ให้ contain เพื่อไม่ตัด; ถ้าใช้รูป PC
+        // บนมือถือ (fallback) ปล่อยให้ CSS จัดการตามปกติ.
+        var usingMobileArt = isMobileScreen && (b.imageUrlMobile && String(b.imageUrlMobile).trim());
+        return {
+          eyebrow: "",
+          title: b.title || "",
+          text: b.text || "",
+          imageUrl: img,
+          usingMobileArt: usingMobileArt,
+          primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
+          primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
+          primaryLink: b.linkUrl || "",
+          linkUrl: b.linkUrl || "",
+          secondaryLabel: "ดูโปร",
+          secondaryAction: "open-promotions",
+          tone: ["bonus", "wallet", "lobby"][i % 3],
+          accent: "#64d6ff",
+          bg: img ? `center/cover no-repeat url("${text(img)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
+        };
+      });
     }
     // The admin HAS configured the banner list but every entry is empty
     // (placeholder rows). In that case DON'T fall back to the 3-slide demo —
@@ -2365,7 +2381,10 @@ function homeV2HeroHtml() {
       // flashing on load), and hide itself cleanly if the URL ever 404s.
       const eager = index === activeIndex ? ` fetchpriority="high"` : "";
       const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}" onload="this.classList.add('loaded')" onerror="this.style.display='none'">`;
-      return `<div class="home-v2-slide home-v2-slide-image ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
+      // has-mobile-art = แอดมินตั้งรูปมือถือแยก (แนวตั้ง/จัตุรัส) → CSS แสดงแบบ
+      // เต็มใบ (cover) ในกรอบสูงขึ้น เพราะเป็นรูปที่ออกแบบมาสำหรับจอมือถือแล้ว.
+      const mobileArtCls = banner.usingMobileArt ? " has-mobile-art" : "";
+      return `<div class="home-v2-slide home-v2-slide-image${mobileArtCls} ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }
     // Fallback slide (no admin image yet): clean brand copy only.
     // The old decorative "แท่งทอง/วงกลม" art (.home-v2-slide-art) AND the two

@@ -16728,7 +16728,7 @@ function requireAdminLogin(){
         seoKeywords: seo.keywords || "",
         _metadata: meta,
       };
-      state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
+      state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", imageUrlMobile:b.imageUrlMobile||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
       state.menus = Array.isArray(meta.menus) ? meta.menus.map(function(m,i){ return { id:m.id||(i+1), name:m.name||"", imageUrl:m.imageUrl||"", linkUrl:m.linkUrl||"", detail:m.detail||"", enabled:m.enabled!==false }; }) : [];
       state.music = Array.isArray(meta.music) ? meta.music.map(function(s,i){ return { id:s.id||(i+1), name:s.name||"", youtubeId:s.youtubeId||"", youtubeUrl:s.youtubeUrl||"", startTime:s.startTime||0, enabled:s.enabled!==false }; }) : [];
       state.loaded = true; state.message = "";
@@ -16745,7 +16745,7 @@ function requireAdminLogin(){
       meta.siteName = String(f.siteName || "").trim();
       meta.download = { ios: String(f.iosUrl || "").trim(), android: String(f.androidUrl || "").trim() };
       meta.seo = { title: String(f.seoTitle||"").trim(), description: String(f.seoDesc||"").trim(), keywords: String(f.seoKeywords||"").trim() };
-      meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
+      meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), imageUrlMobile: String(b.imageUrlMobile||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
       meta.menus = state.menus.map(function(m,i){ return { id: m.id || (i+1), name: String(m.name||"").trim(), imageUrl: String(m.imageUrl||"").trim(), linkUrl: String(m.linkUrl||"").trim(), detail: String(m.detail||"").trim(), enabled: m.enabled !== false }; });
       meta.music = state.music.map(function(s,i){ return { id: s.id || (i+1), name: String(s.name||"").trim(), youtubeId: String(s.youtubeId||"").trim(), youtubeUrl: String(s.youtubeUrl||"").trim(), startTime: Number(s.startTime)||0, enabled: s.enabled !== false }; });
       // 1) settings (announcement + contact + metadata)
@@ -16762,7 +16762,7 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", linkUrl:"", enabled:true }); render(); }
+  function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", imageUrlMobile:"", linkUrl:"", enabled:true }); render(); }
   function delBanner(idx){ state.banners.splice(idx, 1); render(); }
   function addMenu(){ var maxId = state.menus.reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0); state.menus.push({ id: maxId+1, name:"", imageUrl:"", linkUrl:"", detail:"", enabled:true }); render(); }
   function delMenu(idx){ state.menus.splice(idx, 1); render(); }
@@ -16851,11 +16851,16 @@ function requireAdminLogin(){
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':title" value="' + esc(b.title) + '" placeholder="หัวข้อแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์ <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">💻 รูปแบนเนอร์ (PC / คอมพิวเตอร์) <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
-        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner-pc" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
         + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 รูปแบนเนอร์มือถือ <span style="color:#7CFC9E">(แนะนำ 1080×1080 px • จัตุรัส หรือ 1080×1350 แนวตั้ง — เว้นว่างได้ ถ้าเว้นจะใช้รูป PC)</span></span>'
+        + '<div style="display:flex;gap:8px;align-items:center">'
+        + (b.imageUrlMobile ? '<img src="' + esc(b.imageUrlMobile) + '" alt="banner-mobile" style="width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrlMobile" value="' + esc(b.imageUrlMobile) + '" placeholder="URL หรือกดอัปโหลด (เว้นว่าง = ใช้รูป PC)" ' + (state.busy?"disabled":"") + ' />'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload-mobile="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก (ถ้ามี)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':linkUrl" value="' + esc(b.linkUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
     }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีแบนเนอร์ กด "+ เพิ่มแบนเนอร์"</div>';
@@ -16939,6 +16944,9 @@ function requireAdminLogin(){
     if (sd){ delSong(Number(sd.getAttribute("data-ss-sdel"))); return; }
     var up = t.closest && t.closest("[data-ss-upload]");
     if (up){ var kind = up.getAttribute("data-ss-upload"); pickAndUpload(kind, function(url){ if (kind === "logo") state.form.logoUrl = url; }); return; }
+    // ต้องเช็คปุ่มอัปโหลดมือถือก่อน (ชื่อ attr มี "data-ss-bupload" เป็น substring)
+    var bupM = t.closest && t.closest("[data-ss-bupload-mobile]");
+    if (bupM){ var bmIdx = Number(bupM.getAttribute("data-ss-bupload-mobile")); pickAndUpload("banner", function(url){ if (state.banners[bmIdx]) state.banners[bmIdx].imageUrlMobile = url; }); return; }
     var bup = t.closest && t.closest("[data-ss-bupload]");
     if (bup){ var bidx = Number(bup.getAttribute("data-ss-bupload")); pickAndUpload("banner", function(url){ if (state.banners[bidx]) state.banners[bidx].imageUrl = url; }); return; }
     var mup = t.closest && t.closest("[data-ss-mupload]");
