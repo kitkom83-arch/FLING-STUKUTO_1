@@ -9730,6 +9730,16 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   margin-bottom: 60px;
 }
 
+/* โหมดโทรศัพท์: ขยับทั้งเซทกงล้อให้อยู่กึ่งกลางการ์ดพอดี (สมดุลซ้าย-ขวา) +
+   ขยับขึ้นเล็กน้อย. stage box (336px) กว้างกว่าการ์ดขาว จึงเยื้องขวาโดยธรรมชาติ
+   — ชดเชยด้วย translate ซ้าย 31px ให้ล้นซ้าย=ขวาเท่ากัน, ขึ้น 18px ให้ลงตัว.
+   ใช้ translate ที่ตัว stage (parent) จึงไม่กระทบ transform หมุนของ .wheel-disc. */
+@media (max-width: 768px) {
+  .wheel-stage-cny {
+    transform: translate(-31px, -18px);
+  }
+}
+
 .wheel-frame {
   position: absolute;
   top: 50%;
