@@ -99,6 +99,8 @@ function clearAuth() {
   localStorage.removeItem(DEMO_LOGIN_STORAGE_KEY);
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   clearLegacyAuth();
+  // Reset the one-shot post-login reload guard so the NEXT login reloads once too.
+  try { sessionStorage.removeItem("pg77_post_login_reloaded"); } catch (_e) {}
   try { if (typeof stopIdleTimer === "function") stopIdleTimer(); } catch (_e) {}
 }
 
@@ -1461,6 +1463,11 @@ async function submitLogin(phone, password) {
     state.errors.login = {};
     state.form.loginPassword = "";
     addToast("เข้าสู่ระบบสำเร็จ");
+    // หลังล็อกอิน: บังคับรีเฟรชหน้า 1 รอบให้สมบูรณ์ — โหลด banner/โลโก้/เมนูจริง
+    // (siteConfig) + ค่ายเกม แล้ว "รีเซ็ต view" ด้วยการล้าง render cache +
+    // renderNow. แก้อาการ banner เดโมค้าง และปุ่มกดไม่ติดจนกว่าจะรีเฟรชเอง.
+    forceFullRerenderAfterLogin();
+    return;
   } catch (error) {
     clearAuth();
     state.loggedIn = false;
@@ -1468,6 +1475,43 @@ async function submitLogin(phone, password) {
   }
   state.loading.login = false;
   render();
+}
+
+// One-shot post-login refresh. We do a single, guaranteed page reload right
+// after a successful login so the member lands on a fully-hydrated home (real
+// banners/logo/menus + working buttons) exactly as if they had refreshed once
+// themselves. A sessionStorage flag prevents any reload loop: it is set just
+// before reloading and consumed on the next boot.
+async function forceFullRerenderAfterLogin() {
+  state.loading.login = false;
+  // Immediate soft repaint so the UI switches to the member layout instantly
+  // (the reload below then finishes the hydration cleanly).
+  invalidateRenderCache();
+  renderNow();
+  try {
+    // Prefetch real banners/menus + providers so the post-reload paint is instant.
+    await Promise.allSettled([
+      (typeof loadSiteConfig === "function" ? loadSiteConfig() : Promise.resolve()),
+      (typeof loadProviders === "function" ? loadProviders() : Promise.resolve()),
+    ]);
+  } catch (_e) { /* best-effort */ }
+  // Guaranteed single reset: reload once (guarded so it never loops).
+  try {
+    if (!sessionStorage.getItem("pg77_post_login_reloaded")) {
+      sessionStorage.setItem("pg77_post_login_reloaded", "1");
+      window.location.reload();
+      return;
+    }
+  } catch (_e) { /* sessionStorage unavailable -> just repaint */ }
+  invalidateRenderCache();
+  renderNow();
+}
+
+// Drop the diff cache so the next renderNow() always rewrites the DOM. Used
+// after login (and anywhere a guaranteed full repaint is required).
+function invalidateRenderCache() {
+  _lastAppHtml = "";
+  _lastOverlayHtml = "";
 }
 // Load the tenant's public auth config (which sign-up / login methods are on).
 // Drives the OTP steps in the register/login modals. Silent + best-effort.
