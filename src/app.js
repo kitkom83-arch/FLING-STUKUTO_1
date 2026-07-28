@@ -58,13 +58,14 @@ app.use(
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
         "img-src": ["'self'", "data:", "https:", "blob:"],
-        // Allow the Telegram Login Widget: its script is loaded from
-        // telegram.org, it opens an auth popup/iframe on oauth.telegram.org,
-        // and it shows the user's profile photo from t.me / telegram cdn.
-        "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
+        // Allow the Telegram Login Widget + Google Identity Services (GIS).
+        // - Telegram: script from telegram.org, auth popup/iframe on oauth.telegram.org.
+        // - Google Sign-In: script from accounts.google.com/gsi + gstatic, the
+        //   account chooser iframe on accounts.google.com, and token/API calls.
+        "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org", "https://accounts.google.com", "https://apis.google.com", "https://www.gstatic.com"],
         "script-src-attr": ["'unsafe-inline'"], // widget uses data-onauth inline callback
-        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org", "https://www.youtube.com", "https://www.youtube-nocookie.com"],
-        "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
+        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org", "https://www.youtube.com", "https://www.youtube-nocookie.com", "https://accounts.google.com"],
+        "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org", "https://accounts.google.com"],
       },
     },
   })

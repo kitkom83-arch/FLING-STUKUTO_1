@@ -1875,6 +1875,114 @@ async function handleLineLoginSuccess(data) {
   forceFullRerenderAfterLogin();
 }
 
+// --- Google Sign-In (Google Identity Services) --------------------------------
+// Loads Google's GIS script once, then triggers the One-Tap / popup flow. When
+// the member picks a Google account we receive an ID token (credential) which we
+// POST to /auth/google; the backend verifies it and logs the member in / creates
+// the account. Same progressive-profiling as LINE/Telegram (ask phone+bank later).
+let _gisLoaded = false;
+function loadGoogleScript() {
+  return new Promise(function (resolve, reject) {
+    if (_gisLoaded && window.google && window.google.accounts) return resolve();
+    if (document.getElementById("gis-script")) {
+      // already loading — wait for it
+      var t = setInterval(function () {
+        if (window.google && window.google.accounts) { clearInterval(t); _gisLoaded = true; resolve(); }
+      }, 100);
+      setTimeout(function () { clearInterval(t); if (!(window.google && window.google.accounts)) reject(new Error("โหลด Google ไม่สำเร็จ")); }, 8000);
+      return;
+    }
+    var s = document.createElement("script");
+    s.id = "gis-script";
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.defer = true;
+    s.onload = function () { _gisLoaded = true; resolve(); };
+    s.onerror = function () { reject(new Error("โหลด Google ไม่สำเร็จ")); };
+    document.head.appendChild(s);
+  });
+}
+async function startGoogleLogin() {
+  if (state.loading.googleLogin) return;
+  var cfg = (state.authConfig && state.authConfig.googleConfig) || null;
+  var clientId = cfg && cfg.clientId;
+  if (!clientId) { addToast("❌ ยังไม่ได้ตั้งค่า Google Client ID"); return; }
+  state.loading.googleLogin = true; render();
+  try {
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: function (resp) { onGoogleCredential(resp); },
+      ux_mode: "popup",
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+    // Show the One-Tap / account chooser. If it can't display, fall back to a
+    // rendered button prompt.
+    window.google.accounts.id.prompt(function (notification) {
+      if (notification && (notification.isNotDisplayed && notification.isNotDisplayed() || notification.isSkippedMoment && notification.isSkippedMoment())) {
+        // One-Tap suppressed (e.g. user dismissed before) — render a popup button
+        // fallback so the member can still click to sign in.
+        renderGoogleButtonFallback(clientId);
+      }
+    });
+  } catch (err) {
+    state.loading.googleLogin = false;
+    addToast("❌ " + (apiErrorMessage(err) || "เปิด Google ไม่สำเร็จ"));
+    render();
+  }
+}
+// Fallback: render Google's official button into a small overlay so the member
+// can click it (used when One-Tap is suppressed by the browser/user).
+function renderGoogleButtonFallback(clientId) {
+  var host = document.getElementById("google-btn-fallback");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "google-btn-fallback";
+    host.style.cssText = "position:fixed;z-index:9999;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;padding:18px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:10px";
+    var title = document.createElement("div");
+    title.textContent = "เข้าสู่ระบบด้วย Google";
+    title.style.cssText = "color:#333;font-weight:700;font-size:14px";
+    host.appendChild(title);
+    var slot = document.createElement("div"); slot.id = "google-btn-slot"; host.appendChild(slot);
+    var close = document.createElement("button");
+    close.textContent = "ยกเลิก";
+    close.style.cssText = "margin-top:4px;padding:6px 14px;border:1px solid #ddd;border-radius:8px;background:#f5f5f5;color:#333;cursor:pointer";
+    close.onclick = function () { host.remove(); state.loading.googleLogin = false; render(); };
+    host.appendChild(close);
+    document.body.appendChild(host);
+  }
+  try {
+    window.google.accounts.id.renderButton(document.getElementById("google-btn-slot"), { theme: "outline", size: "large", width: 260, text: "signin_with", shape: "pill" });
+  } catch (_e) { /* ignore */ }
+}
+async function onGoogleCredential(resp) {
+  var credential = resp && resp.credential;
+  var host = document.getElementById("google-btn-fallback");
+  if (host) host.remove();
+  if (!credential) { state.loading.googleLogin = false; addToast("❌ ไม่ได้รับข้อมูลจาก Google"); render(); return; }
+  try {
+    const data = await apiRequest("POST", "/auth/google", { credential }, { auth: false });
+    await handleGoogleLoginSuccess(data && (data.data || data));
+  } catch (err) {
+    addToast("❌ " + (apiErrorMessage(err) || "เข้าสู่ระบบด้วย Google ไม่สำเร็จ"));
+  }
+  state.loading.googleLogin = false;
+  render();
+}
+async function handleGoogleLoginSuccess(data) {
+  const token = extractAuthToken(data);
+  if (!token) { addToast("API ไม่ได้ส่ง token กลับมา"); return; }
+  saveAuth(token);
+  state.loggedIn = true;
+  syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
+  await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+  state.drawerOpen = false;
+  state.activeModal = "";
+  addToast("✅ เข้าสู่ระบบด้วย Google สำเร็จ");
+  forceFullRerenderAfterLogin();
+}
+
 // Gate for actions that need a completed profile (phone + approved bank account).
 // If the member hasn't completed it, open the complete-profile modal and return
 // false so the caller can stop. Returns true when the profile is ready.
@@ -3069,6 +3177,10 @@ function authIcon(name) {
 function lineOfficialIcon() {
   return '<span class="auth-icon auth-icon-line-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.281.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg></span>';
 }
+// Official Google "G" brand logo (4-colour) for the real "Sign in with Google" button.
+function googleOfficialIcon() {
+  return '<span class="auth-icon auth-icon-google-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.26 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z"/></svg></span>';
+}
 function registerField(label, key, value, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function registerPasswordField(key = "registerPassword", label = "รหัสผ่าน", error = state.errors.register.password) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell field-input-wrap"><input id="${text(id)}" class="field-input" type="${state.form.registerReveal ? "text" : "password"}" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"><button class="field-toggle" type="button" data-action="toggle-register-reveal">${state.form.registerReveal ? "ซ่อน" : "แสดง"}</button></div>${validationText(error)}</div>`; }
 function selectField(label, key, value, options, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell${inv}"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
@@ -3084,6 +3196,7 @@ function authErrorSummary(errors) {
 function authRealSocialHtml() {
   const providers = (state.authConfig && state.authConfig.providers) || {};
   const btns = [];
+  if (providers.google) btns.push(`<button class="auth-social-button google-real" data-action="google-login"${state.loading.googleLogin ? " disabled" : ""}>${googleOfficialIcon()}<span>${state.loading.googleLogin ? "กำลังเปิด Google..." : "เข้าสู่ระบบด้วย Google"}</span></button>`);
   if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${lineOfficialIcon()}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "เข้าสู่ระบบด้วย LINE"}</span></button>`);
   if (providers.telegram) btns.push(`<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`);
   if (!btns.length) return "";
@@ -3108,15 +3221,19 @@ function registerStepperHtml() {
   return `<div class="auth-stepper">${steps.map(([index, label]) => `<div class="auth-step ${state.registerStep === Number(index) ? "active" : ""} ${state.registerStep > Number(index) ? "done" : ""}"><span>${text(index)}</span><strong>${text(label)}</strong></div>`).join("")}</div>`;
 }
 function registerMethodsHtml() {
-  const telegramReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.telegram);
-  const lineReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.line);
+  const providers = (state.authConfig && state.authConfig.providers) || {};
+  const telegramReal = Boolean(providers.telegram);
+  const lineReal = Boolean(providers.line);
+  const googleReal = Boolean(providers.google);
   const methods = [
     ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
+    ["google", "สมัครด้วย Google", googleReal ? "กดครั้งเดียว เข้าผ่าน Google (Email)" : "เชื่อมต่อ Google mock", "google"],
     ["line", "สมัครด้วย LINE", lineReal ? "กดครั้งเดียว เข้าผ่าน LINE" : "เชื่อมต่อ LINE mock", "line"],
     ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"],
     ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
   ];
-  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${authIcon(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
+  var iconFor = function (id) { return id === "google" ? googleOfficialIcon() : authIcon(id); };
+  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}${id === "google" && googleReal ? " google-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${iconFor(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
 }
 function registerConnectBox(method, connected) {
   const label = method === "line" ? "LINE" : "Telegram";
@@ -6007,6 +6124,7 @@ function handleAction(action, element) {
     "forgot-password": () => { state.recovery = {}; setModal("recovery"); },
     "telegram-login": () => startTelegramLogin(),
     "line-login": () => startLineLogin(),
+    "google-login": () => startGoogleLogin(),
     "telegram-otp-verify": () => verifyTelegramOtp(),
     "complete-profile-submit": () => submitCompleteProfile(),
     "recovery-send": () => sendRecoveryLink(),
@@ -6018,6 +6136,12 @@ function handleAction(action, element) {
     "login-social": () => { const method = element.getAttribute("data-method") || "social"; completeDemoLogin(`เข้าสู่ระบบด้วย ${registerMethodLabel(method)} mock สำเร็จ`); },
     "register-method": () => {
       const method = element.getAttribute("data-method") || "";
+      // Google (when active) is a one-tap sign-up/login: the Google account
+      // creates the member on first return, profile (bank) completed later.
+      if (method === "google" && state.authConfig && state.authConfig.providers && state.authConfig.providers.google) {
+        startGoogleLogin();
+        return;
+      }
       // Telegram (when the real provider is active) is a one-tap login/sign-up —
       // no phone/password wizard. Launch the Telegram widget directly instead of
       // walking through the mock register form (which would demand a phone).
