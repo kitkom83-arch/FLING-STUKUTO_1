@@ -13370,14 +13370,16 @@ html {
 }
 .home-v2-slide-img.loaded { opacity: 1; }
 /* ล็อกกรอบ hero ให้ตรงสัดส่วนภาพแบนเนอร์ (1920×600 = 16:5) ทุกจอ เพื่อให้ภาพ
-   พอดีเป๊ะทั้ง PC และมือถือ. */
+   พอดีเป๊ะทั้ง PC และมือถือ. aspect-ratio กำหนดความสูงของ hero-main; ต้องส่ง
+   ความสูงนั้นลงไปให้ track + slide + img (ผ่าน height:100%) ไม่งั้นทุกชั้นยุบเป็น 0
+   (เดิมพึ่ง min-height:inherit ซึ่งถูกลบไปแล้ว). */
 .home-v2-hero-full .home-v2-hero-main {
   aspect-ratio: 16 / 5;
   min-height: 0;
   height: auto;
 }
-.home-v2-hero-full .home-v2-slider-track { min-height: 0; }
-.home-v2-hero-full .home-v2-slide.home-v2-slide-image { min-height: 0; padding: 0; }
+.home-v2-hero-full .home-v2-slider-track { min-height: 0; height: 100%; }
+.home-v2-hero-full .home-v2-slide.home-v2-slide-image { min-height: 0; height: 100%; padding: 0; }
 
 /* Telegram OTP modal: anchor near the top so the on-screen keyboard (which
    pops up when the code input is focused) doesn't cover the input/confirm. */
