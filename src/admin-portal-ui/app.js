@@ -16686,6 +16686,21 @@ function requireAdminLogin(){
  * /admin/sites/:id/settings and /admin/sites/:id/theme. Members read /site/config.
  * Panel #sitesettings-panel on settings-website (above the LINE provider panel).
  * ===================================================================== */
+// แสดงขนาด+สัดส่วนภาพแบนเนอร์ที่อัปโหลด (ช่วยให้แอดมินเห็นว่าภาพเป๊ะไหม).
+// เรียกจาก onload ของรูป preview ในหน้าตั้งค่าแบนเนอร์.
+window.pg77ShowBannerDim = function (imgEl, targetId) {
+  try {
+    var el = document.getElementById(targetId);
+    if (!el || !imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    var w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+    var ratio = w / h;
+    // หา ratio label ที่ใกล้เคียง (16:9, 4:3, 1:1, 3:4, 9:16 ฯลฯ)
+    var known = [[16/9,"16:9"],[3/2,"3:2"],[4/3,"4:3"],[1,"1:1"],[3/4,"3:4"],[2/3,"2:3"],[9/16,"9:16"],[16/5,"16:5"],[2,"2:1"]];
+    var best = known.reduce(function(a,c){ return Math.abs(c[0]-ratio) < Math.abs(a[0]-ratio) ? c : a; }, known[0]);
+    var near = Math.abs(best[0]-ratio) < 0.06 ? (" ≈ " + best[1]) : "";
+    el.textContent = "📐 ขนาดจริง: " + w + "×" + h + " px · สัดส่วน " + ratio.toFixed(2) + near;
+  } catch (_e) { /* ignore */ }
+};
 (function wireRealSiteSettings(){
   "use strict";
   var TOKEN_KEY = "pg77_admin_token";
@@ -16853,14 +16868,16 @@ function requireAdminLogin(){
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">💻 รูปแบนเนอร์ (PC / คอมพิวเตอร์) <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
-        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner-pc" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner-pc" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" onload="window.pg77ShowBannerDim&&window.pg77ShowBannerDim(this,\'ssdim-pc-' + i + '\')" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
-        + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 รูปแบนเนอร์มือถือ <span style="color:#7CFC9E">(แนะนำ 1080×1080 px • จัตุรัส หรือ 1080×1350 แนวตั้ง — เว้นว่างได้ ถ้าเว้นจะใช้รูป PC)</span></span>'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div>'
+        + '<span id="ssdim-pc-' + i + '" style="display:block;font-size:11px;color:#9fb0c9;margin-top:3px"></span></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 รูปแบนเนอร์มือถือ <span style="color:#7CFC9E">(รองรับทุกขนาด • ระบบปรับกรอบให้พอดีภาพอัตโนมัติ — เว้นว่างได้ ถ้าเว้นจะใช้รูป PC)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
-        + (b.imageUrlMobile ? '<img src="' + esc(b.imageUrlMobile) + '" alt="banner-mobile" style="width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + (b.imageUrlMobile ? '<img src="' + esc(b.imageUrlMobile) + '" alt="banner-mobile" style="width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff" onload="window.pg77ShowBannerDim&&window.pg77ShowBannerDim(this,\'ssdim-mo-' + i + '\')" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrlMobile" value="' + esc(b.imageUrlMobile) + '" placeholder="URL หรือกดอัปโหลด (เว้นว่าง = ใช้รูป PC)" ' + (state.busy?"disabled":"") + ' />'
-        + '<button class="btn btn-blue btn-small" data-ss-bupload-mobile="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload-mobile="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div>'
+        + '<span id="ssdim-mo-' + i + '" style="display:block;font-size:11px;color:#9fb0c9;margin-top:3px"></span></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก (ถ้ามี)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':linkUrl" value="' + esc(b.linkUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
     }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีแบนเนอร์ กด "+ เพิ่มแบนเนอร์"</div>';

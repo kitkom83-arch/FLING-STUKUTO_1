@@ -13388,6 +13388,10 @@ html {
   .home-v2-tablet .home-v2-hero-full .home-v2-hero-main {
     aspect-ratio: 16 / 9;
     background: #0a1420;
+    /* ลบ padding/border ที่ทำให้ภาพในกรอบเล็กลง ~34px เกิดขอบว่างรอบด้าน.
+       ให้ track/slide/img เต็มกรอบ hero เป๊ะ 100%. */
+    padding: 0 !important;
+    border: 0 !important;
   }
   .home-v2-mobile .home-v2-hero-full .home-v2-slide.home-v2-slide-image,
   .home-v2-tablet .home-v2-hero-full .home-v2-slide.home-v2-slide-image {
