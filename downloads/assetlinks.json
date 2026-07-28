@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pg77.app",
+      "sha256_cert_fingerprints": [
+        "F1:F8:45:0F:3A:D6:46:1B:7D:A0:0F:6F:44:48:9C:24:68:CB:4F:EB:79:53:8D:A9:FE:51:DB:69:89:94:35:0F"
+      ]
+    }
+  }
+]

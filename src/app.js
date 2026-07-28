@@ -264,6 +264,54 @@ app.get("/downloads/bank-sms/app.apk", (_req, res) => {
   });
 });
 
+// ===== PG77 member app (TWA/APK) — โหลดตรงเหมือนแอปดัก SMS =====
+const PG77_APK_FILENAME = "pg77-app.apk";
+app.get("/downloads/pg77-app/info", (_req, res) => {
+  const apkPath = path.join(downloadsDir, PG77_APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.json({ success: true, data: { available: false, filename: PG77_APK_FILENAME } });
+    }
+    return res.json({
+      success: true,
+      data: {
+        available: true,
+        filename: PG77_APK_FILENAME,
+        sizeBytes: stat.size,
+        sizeMB: Math.round((stat.size / (1024 * 1024)) * 10) / 10,
+        updatedAt: stat.mtime,
+        url: "/downloads/pg77-app/app.apk",
+      },
+    });
+  });
+});
+app.get("/downloads/pg77-app/app.apk", (_req, res) => {
+  const apkPath = path.join(downloadsDir, PG77_APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.status(404).json({ success: false, message: "ยังไม่มีไฟล์แอป PG77 (APK)" });
+    }
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", `attachment; filename="${PG77_APK_FILENAME}"`);
+    return res.sendFile(apkPath);
+  });
+});
+
+// Digital Asset Links — ยืนยันว่าแอป com.pg77.app เป็นเจ้าของโดเมนนี้
+// ทำให้ TWA เปิดเว็บแบบเต็มจอ ไม่มีแถบ URL. ต้องเข้าถึงได้ที่
+// https://<host>/.well-known/assetlinks.json
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  const linkPath = path.join(downloadsDir, "assetlinks.json");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  fs.stat(linkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.status(404).json({ success: false, message: "assetlinks.json not found" });
+    }
+    return res.sendFile(linkPath);
+  });
+});
+
 // Serve admin-uploaded images (logo/banner/background). Read-only static, GET/HEAD.
 try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch (_e) { /* exists */ }
 staticGetHead("/uploads", uploadsDir, { maxAge: "7d", index: false });
