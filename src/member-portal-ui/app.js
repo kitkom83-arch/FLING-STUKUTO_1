@@ -1793,10 +1793,20 @@ async function handleTelegramLoginSuccess(data) {
 // link). Inside the OA chat the customer taps the LINE Login link we pinned,
 // which then runs the real LINE OAuth. So the on-site button just deep-links to
 // the OA instead of starting OAuth directly.
-const PG77_LINE_OA_URL = "https://lin.ee/T3Guebw";
+//
+// The OA link is admin-editable: หลังบ้าน > ตั้งค่าเว็บไซต์ > 💬 LINE (URL).
+// It arrives via /site/config -> contact.lineUrl (state.siteContact.lineUrl).
+// A hardcoded default keeps the button working if the admin field is empty.
+const PG77_LINE_OA_URL_DEFAULT = "https://lin.ee/T3Guebw";
+function pg77LineOaUrl() {
+  const c = state.siteContact || {};
+  const url = (c.lineUrl && String(c.lineUrl).trim()) || "";
+  return url || PG77_LINE_OA_URL_DEFAULT;
+}
 async function startLineLogin() {
-  try { window.open(PG77_LINE_OA_URL, "_blank", "noopener,noreferrer"); } catch (_e) {
-    try { window.location.assign(PG77_LINE_OA_URL); } catch (_e2) {}
+  const target = pg77LineOaUrl();
+  try { window.open(target, "_blank", "noopener,noreferrer"); } catch (_e) {
+    try { window.location.assign(target); } catch (_e2) {}
   }
 }
 
