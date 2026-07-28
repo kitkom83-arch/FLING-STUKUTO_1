@@ -9714,6 +9714,35 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
   text-shadow: 0 2px 0 rgba(120, 10, 10, 0.6);
 }
 
+/* ===== โหมดโทรศัพท์: จัด layout กงล้อทั้งชุดให้สมดุล/กึ่งกลาง/ต่อเนื่องสวยงาม =====
+   สาเหตุที่ทุกอย่างเยื้องขวา ~23px: .wheel-shell เป็น grid ที่มี column กว้างคงที่
+   (~333px) กว้างกว่าเนื้อการ์ด จึงดันลูกทุกตัวไปทางขวา. ชดเชยด้วย translateX(-23px)
+   ทุกองค์ประกอบให้กลับมากึ่งกลางเฟรมพอดี (วัดในสภาพมือถือจริงที่ scrollbar overlay).
+   ส่วนแนวตั้ง: ยกป้ายขึ้นใกล้ขอบบน + ยกกงล้อตาม + ดึงการ์ด/ปุ่มขึ้นชิด (margin ลบ). */
+@media (max-width: 768px) {
+  /* ป้าย "หมุนปั๊บ รับเฮง" — ขึ้นบนใกล้เพดาน + กึ่งกลาง */
+  .cny-banner {
+    transform: translate(-23px, -118px);
+  }
+  /* ดึงการ์ดข้อมูล (แต้ม/ค่าใช้จ่าย) ขึ้นชิดกงล้อ (margin ลบ) + กึ่งกลาง */
+  .wheel-info-grid {
+    transform: translateX(-23px);
+    margin-top: -96px;
+  }
+  /* ข้อความ + ปุ่ม + เมนูย่อย: จัดกึ่งกลางเฟรมให้ตรงแนวเดียวกันทั้งหมด */
+  .wheel-cost-note,
+  .wheel-quota-note,
+  .wheel-spin-btn,
+  .wheel-mini-actions {
+    transform: translateX(-23px);
+  }
+  /* ซ่อนปุ่มปรับตำแหน่งลูกศร/ฐาน — เป็นเครื่องมือ dev ไม่ให้ลูกค้าเห็น */
+  .wheel-tuner-toggle,
+  .wheel-tuner-panel {
+    display: none !important;
+  }
+}
+
 .wheel-stage-cny {
   --wheel-bulb-radius: -152px;
   position: relative;
@@ -9738,7 +9767,9 @@ body.home-v2-active .wheel-modal-panel .wheel-mock,
    ใช้ translate ที่ตัว stage (parent) จึงไม่กระทบ transform หมุนของ .wheel-disc. */
 @media (max-width: 768px) {
   .wheel-stage-cny {
-    transform: translate(-23px, -18px);
+    /* ซ้าย 23px = กึ่งกลางเฟรม · ขึ้น 85px = ยกกงล้อขึ้นตามป้ายที่ยกขึ้นไป
+       ให้ป้าย–กงล้อ–การ์ด เรียงต่อเนื่องชิดกันสวยงาม ไม่มีช่องโหว่กลาง. */
+    transform: translate(-23px, -85px);
   }
 }
 
