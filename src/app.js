@@ -214,6 +214,19 @@ staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 staticGetHead("/admin-games", adminGameCatalogUiDir, { index: "index.html" });
 staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
+// PWA: service worker + manifest must NOT be hard-cached (so updates land) and
+// need correct MIME types. Serve them explicitly before the /member static mount.
+app.get("/member/sw.js", (_req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Service-Worker-Allowed", "/member/");
+  return res.sendFile(path.join(memberPortalUiDir, "sw.js"));
+});
+app.get("/member/manifest.webmanifest", (_req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  return res.sendFile(path.join(memberPortalUiDir, "manifest.webmanifest"));
+});
 staticGetHead("/member", memberPortalUiDir, spaAssetCache);
 staticGetHead("/admin", adminPortalUiDir, spaAssetCache);
 // Bank SMS collector app download. Serves the APK (if present) with the correct

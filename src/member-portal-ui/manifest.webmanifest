@@ -1,0 +1,42 @@
+{
+  "name": "PG77",
+  "short_name": "PG77",
+  "description": "PG77 สมาชิก — ฝาก ถอน โปรโมชั่น เกม ครบในแอปเดียว",
+  "id": "/member/",
+  "start_url": "/member/?source=pwa",
+  "scope": "/member/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0a1420",
+  "theme_color": "#0a1420",
+  "lang": "th",
+  "dir": "ltr",
+  "categories": ["entertainment", "games"],
+  "icons": [
+    {
+      "src": "/member/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/member/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/member/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/member/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
