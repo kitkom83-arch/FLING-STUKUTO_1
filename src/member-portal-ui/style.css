@@ -13360,8 +13360,8 @@ html {
   inset: 0;
   width: 100%;
   height: 100%;
-  /* แบนเนอร์จริงเป็น 1920×600 (อัตราส่วน 16:5 = 3.2). กรอบ hero ถูกล็อกไว้ที่
-     16:5 ด้านล่าง จึงใช้ cover ได้พอดีเป๊ะ — ภาพเต็มกรอบ ไม่ตัด ไม่หด ไม่มีขอบ. */
+  /* แบนเนอร์จริงเป็น 1920×600 (16:5). PC: กรอบ 16:5 + cover เต็มพอดี.
+     มือถือ: ปรับด้านล่างเป็น contain เห็นภาพเต็มใบ ไม่ตัด (ดู @media). */
   object-fit: cover;
   object-position: center;
   display: block;
@@ -13369,10 +13369,7 @@ html {
   transition: opacity 0.45s ease;
 }
 .home-v2-slide-img.loaded { opacity: 1; }
-/* ล็อกกรอบ hero ให้ตรงสัดส่วนภาพแบนเนอร์ (1920×600 = 16:5) ทุกจอ เพื่อให้ภาพ
-   พอดีเป๊ะทั้ง PC และมือถือ. aspect-ratio กำหนดความสูงของ hero-main; ต้องส่ง
-   ความสูงนั้นลงไปให้ track + slide + img (ผ่าน height:100%) ไม่งั้นทุกชั้นยุบเป็น 0
-   (เดิมพึ่ง min-height:inherit ซึ่งถูกลบไปแล้ว). */
+/* ===== PC / จอกว้าง (ค่าเริ่มต้น): กรอบ 16:5 + cover — เต็มกรอบสวย ไม่มีขอบ ===== */
 .home-v2-hero-full .home-v2-hero-main {
   aspect-ratio: 16 / 5;
   min-height: 0;
@@ -13380,6 +13377,28 @@ html {
 }
 .home-v2-hero-full .home-v2-slider-track { min-height: 0; height: 100%; }
 .home-v2-hero-full .home-v2-slide.home-v2-slide-image { min-height: 0; height: 100%; padding: 0; }
+
+/* ===== มือถือ / จอแคบ: แบนเนอร์สูงขึ้น + เห็นเต็มใบ ไม่ตัด ไม่แหว่ง ===== */
+/* ภาพเป็นแนวนอนยาว (16:5). บนมือถือถ้าล็อก 16:5 กรอบเตี้ยมาก (~112px) อ่านไม่ออก
+   = ดูแหว่ง. แก้: ทำกรอบสูงขึ้น (16:9) + ใช้ contain เพื่อแสดงภาพเต็มทั้งใบ
+   (ไม่ตัดข้อความ 100%/1000 บาท/ตัวละคร) โดยมีพื้นเข้มกลืนธีมรองด้านบน-ล่างเล็กน้อย.
+   ผลลัพธ์: ภาพใหญ่ขึ้นเกือบ 2 เท่า อ่านออกชัด ครบทั้งใบ. */
+@media (max-width: 768px) {
+  .home-v2-mobile .home-v2-hero-full .home-v2-hero-main,
+  .home-v2-tablet .home-v2-hero-full .home-v2-hero-main {
+    aspect-ratio: 16 / 9;
+    background: #0a1420;
+  }
+  .home-v2-mobile .home-v2-hero-full .home-v2-slide.home-v2-slide-image,
+  .home-v2-tablet .home-v2-hero-full .home-v2-slide.home-v2-slide-image {
+    background: #0a1420 !important;
+  }
+  .home-v2-mobile .home-v2-hero-full .home-v2-slide-img,
+  .home-v2-tablet .home-v2-hero-full .home-v2-slide-img {
+    object-fit: contain;
+    object-position: center center;
+  }
+}
 
 /* Telegram OTP modal: anchor near the top so the on-screen keyboard (which
    pops up when the code input is focused) doesn't cover the input/confirm. */
