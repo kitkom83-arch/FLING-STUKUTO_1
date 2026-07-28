@@ -1788,24 +1788,15 @@ async function handleTelegramLoginSuccess(data) {
   forceFullRerenderAfterLogin();
 }
 
-// --- LINE login (OAuth 2.0 / OIDC) ---------------------------------------
-// Ask the backend for a LINE authorize URL (it stashes the CSRF state + nonce
-// server-side), then redirect the whole tab to LINE. LINE sends the member back
-// to our page with ?code&state, handled by handleLineCallback() on load.
+// --- LINE OA entry --------------------------------------------------------
+// Business flow: the "LINE" button opens our LINE Official Account (add-friend
+// link). Inside the OA chat the customer taps the LINE Login link we pinned,
+// which then runs the real LINE OAuth. So the on-site button just deep-links to
+// the OA instead of starting OAuth directly.
+const PG77_LINE_OA_URL = "https://lin.ee/T3Guebw";
 async function startLineLogin() {
-  if (state.loading.lineLogin) return;
-  state.loading.lineLogin = true; render();
-  try {
-    const data = await apiRequest("POST", "/auth/line/start", {}, { auth: false });
-    const url = data && (data.authorizeUrl || (data.data && data.data.authorizeUrl));
-    if (!url) throw new Error("no_authorize_url");
-    // Remember we started a LINE login so the callback can show a clean state.
-    try { localStorage.setItem("pg77_line_pending", "1"); } catch (_e) {}
-    window.location.assign(url); // full-page redirect to LINE
-  } catch (error) {
-    state.loading.lineLogin = false;
-    addToast("❌ " + (apiErrorMessage(error) || "เปิด LINE ไม่สำเร็จ"));
-    render();
+  try { window.open(PG77_LINE_OA_URL, "_blank", "noopener,noreferrer"); } catch (_e) {
+    try { window.location.assign(PG77_LINE_OA_URL); } catch (_e2) {}
   }
 }
 
