@@ -13914,6 +13914,13 @@ html {
 .slip-time-row .slip-time-ampm{flex:0 0 92px}
 .slip-time-row .slip-time-ampm .select-shell,.slip-time-row .slip-time-ampm select{height:100%}
 .slip-time-hhmm input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:pointer}
+/* จำนวนเงิน: บาท : สตางค์ (แนวเดียวกับช่องเวลา) */
+.slip-amount-row{display:flex;gap:8px;align-items:center}
+.slip-amount-row .slip-amount-baht{flex:1 1 auto}
+.slip-amount-row .slip-amount-satang{flex:0 0 74px}
+.slip-amount-row .slip-amount-satang input{text-align:center}
+.slip-amount-row .slip-amount-colon{font-size:20px;font-weight:700;color:#cdd6e4;padding:0 2px}
+.slip-amount-row .slip-amount-suffix{flex:0 0 auto;white-space:nowrap;padding-left:4px}
 
 /* Slip pending block: shown when a previous slip is still under review */
 .slip-pending-block{text-align:center;padding:28px 20px;border:1.5px dashed rgba(251,191,36,.4);border-radius:16px;background:rgba(251,191,36,.06)}

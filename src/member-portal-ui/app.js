@@ -520,7 +520,7 @@ const state = {
   form: {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
     registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
-    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipDate: "", slipTime: "", slipAmPm: "AM", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
+    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipBaht: "", slipSatang: "", slipDate: "", slipTime: "", slipAmPm: "AM", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
     revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", addBank: "", addBankAccount: "", addBankName: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
   errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "", addBank: {} }
@@ -1119,7 +1119,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipDate = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipDate = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.form.slipBaht = ""; state.form.slipSatang = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -1439,6 +1439,20 @@ function copyTextToClipboard(value, message) {
     addToast(ok ? message : "คัดลอกไม่สำเร็จ กรุณากดค้างเพื่อคัดลอก");
   });
 }
+// คัดลอกเลขบัญชีฝาก — เรียกตรงจากปุ่มในการ์ด (onclick) เพราะปุ่มอยู่ในการ์ดที่มี
+// data-action="select-deposit-account" และต้อง stopPropagation กันไม่ให้ไปเลือก
+// การ์ด ซึ่งทำให้ event ไม่ถึง delegated handler ที่ document. จึงคัดลอกเองตรงนี้.
+window.pg77CopyAccount = function (accountId) {
+  try {
+    const pool = (typeof depositAccountPool === "function") ? depositAccountPool() : [];
+    const account = pool.find((item) => item.id === accountId) || null;
+    const number = account ? String(account.number || account.masked || "").replace(/[^0-9]/g, "") : "";
+    if (!number) { addToast("ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้"); return; }
+    copyToClipboardRobust(number).then((ok) => {
+      addToast(ok ? ("คัดลอกเลขบัญชีแล้ว: " + number) : "คัดลอกไม่สำเร็จ กรุณากดค้างที่เลขบัญชีเพื่อคัดลอก");
+    });
+  } catch (_e) { addToast("คัดลอกไม่สำเร็จ"); }
+};
 async function submitLogin(phone, password) {
   if (state.loading.login) return;
   state.loading.login = true;
@@ -3254,7 +3268,7 @@ function depositAccountCarouselHtml() {
     const isActive = state.selectedDepositAccount === account.id;
     return `<article class="account-card bank-account-card${isActive ? " active" : ""}" data-action="select-deposit-account" data-account="${text(account.id)}" role="button" tabindex="0" style="--bank-accent:${bankThemeFor(code).color}">
       <div class="account-card-head">${bankLogoHtml(code, 46, account.logoUrl)}<div class="account-card-name"><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div>${isActive ? '<span class="account-selected-check">✓</span>' : `<em>${text(account.badge)}</em>`}</div>
-      <div class="account-number-row"><div class="account-number">${text(number)}</div><button class="account-copy-btn" data-action="copy-deposit-account" data-account="${text(account.id)}" onclick="event.stopPropagation()">คัดลอก</button></div>
+      <div class="account-number-row"><div class="account-number">${text(number)}</div><button type="button" class="account-copy-btn" data-account="${text(account.id)}" onclick="event.stopPropagation();window.pg77CopyAccount(this.getAttribute('data-account'));return false;">คัดลอก</button></div>
     </article>`;
   }).join("")}</div>`;
   return `<section class="deposit-section">${collapsibleSectionHead("accounts", "บัญชี / Payment ที่สะดวกที่สุด", sub)}${body}</section>`;
@@ -3406,8 +3420,14 @@ function slipFormHtml() {
   }
   // Product copy: slip is a SAFETY NET only — use it when a deposit is late.
   const headNote = '<div class="notice-alert warning slip-head-note">แนบสลิปใช้เพียงกรณีฝากเงินเกิน 5 นาที แล้วเครดิตไม่เข้าเท่านั้น</div>';
-  // Amount accepts decimals (e.g. 12.50). Time is what's printed on the slip (e.g. 10:25).
-  const amountField = `<div class="slip-field"><label class="field-label">จำนวนเงินตามสลิป <span class="field-hint">(ใส่ทศนิยมได้ เช่น 12.50)</span></label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div>${validationText(state.errors.slip.amount)}</div>`;
+  // จำนวนเงิน — แยกช่อง บาท : สตางค์ ให้อยู่แนวเดียวกับช่องเวลา (HH:MM)
+  const amountField = `<div class="slip-field"><label class="field-label">💰 จำนวนเงินตามสลิป <span class="field-hint">(บาท : สตางค์)</span></label>
+    <div class="slip-amount-row">
+      <div class="field-shell field-input-wrap slip-amount-baht"><input class="field-input" inputmode="numeric" data-field="slipBaht" value="${text(state.form.slipBaht)}" placeholder="0"></div>
+      <span class="slip-amount-colon">:</span>
+      <div class="field-shell field-input-wrap slip-amount-satang"><input class="field-input" inputmode="numeric" maxlength="2" data-field="slipSatang" value="${text(state.form.slipSatang)}" placeholder="00"></div>
+      <span class="input-suffix slip-amount-suffix">บาท</span>
+    </div>${validationText(state.errors.slip.amount)}</div>`;
   // วันที่ตามสลิป — ใช้ date picker ในตัวเบราว์เซอร์ (แตะแล้วมีปฏิทินเลือก)
   const dateField = `<div class="slip-field"><label class="field-label">📅 วันที่ตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input slip-date-input" type="date" data-field="slipDate" value="${text(state.form.slipDate)}"></div>${validationText(state.errors.slip.date)}</div>`;
   // เวลาตามสลิป — HH:MM + AM/PM ตามตัวอย่างที่ผู้ใช้ส่งมา
@@ -5188,11 +5208,18 @@ async function submitSlipDeposit() {
     render();
     return;
   }
-  const amount = Number(state.form.slipAmount || "0");
+  // รวมช่อง บาท : สตางค์ -> slipAmount (เช่น baht=12, satang=50 -> "12.50")
+  const baht = String(state.form.slipBaht || "").replace(/[^0-9]/g, "");
+  let satang = String(state.form.slipSatang || "").replace(/[^0-9]/g, "");
+  if (satang.length === 1) satang = satang + "0"; // "5" -> "50"
+  satang = satang.slice(0, 2);
+  const combinedAmount = baht ? (satang ? baht + "." + satang : baht) : "";
+  state.form.slipAmount = combinedAmount;
+  const amount = Number(combinedAmount || "0");
   state.errors.slip = {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
-    amount: !String(state.form.slipAmount || "").trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    amount: !baht || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
     date: !String(state.form.slipDate || "").trim() ? "กรุณาเลือกวันที่ตามสลิป" : "",
     time: !String(state.form.slipTime || "").trim() ? "กรุณากรอกเวลาตามสลิป" : "",
     file: state.form.slipUploaded ? "" : "กรุณาแนบสลิป"
@@ -6164,13 +6191,13 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
-const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
+const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "slipBaht", "slipSatang", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
 const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2", "addBank", "addBankAccount", "addBankName"]);
 // Fields that must keep the cursor / focus while typing (like a normal online
 // form). Typing here updates state silently — NO full re-render — so the input
 // is never rebuilt and the caret never jumps. Their preview/buttons don't need
 // to react on every keystroke, so this is safe.
-const noRerenderFieldKeys = new Set(["slipAmount", "slipTime"]);
+const noRerenderFieldKeys = new Set(["slipAmount", "slipBaht", "slipSatang", "slipTime"]);
 // Bank/date <select> + date fields whose new value is already shown natively by
 // the control and that nothing else in the form reacts to. Changing them used to
 // trigger a full overlay re-render, which rebuilt the whole modal and made it
@@ -6216,7 +6243,7 @@ function clearFieldError(key) {
   if (key === "depositAmount") state.errors.depositAmount = "";
   if (key === "walletAmount") state.errors.walletAmount = "";
   if (key === "qrPayment" || key === "qrAccount" || key === "qrAmount") state.errors.qr = "";
-  if (key === "slipAmount") state.errors.slip.amount = "";
+  if (key === "slipAmount" || key === "slipBaht" || key === "slipSatang") state.errors.slip.amount = "";
   if (key === "slipTime") state.errors.slip.time = "";
   if (key === "giftCode") { state.errors.gift = ""; state.giftCheckResult = null; }
   if (key === "confirmAmount") state.errors.confirm.amount = "";
