@@ -2367,6 +2367,21 @@ function homeV2AnnouncementHtml() {
   const row = items.map(([id, label]) => `<button data-action="open-announcement-detail" data-id="${text(id)}">${text(label)}</button>`).join('<span class="home-v2-announcement-dot">•</span>');
   return `<section class="home-v2-announcement" data-action="open-announcement-detail" data-id="${text(items[0][0])}"><span>ประกาศ</span><div class="home-v2-announcement-marquee"><div class="home-v2-announcement-track">${row}<span class="home-v2-announcement-dot">•</span>${row}</div></div></section>`;
 }
+// ปรับกรอบแบนเนอร์มือถือให้พอดีสัดส่วนภาพจริง (เรียกตอนภาพ mobile-art โหลดเสร็จ).
+// อ่าน naturalWidth/Height ของภาพที่ใหญ่สุดในสไลด์ที่ active แล้วเซ็ต aspect-ratio
+// ของ .home-v2-hero-main ให้ตรง → ภาพเต็มกรอบเป๊ะ ไม่มีขอบว่างบน-ล่าง.
+window.pg77FitMobileBanner = function (imgEl) {
+  try {
+    if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    var isMobile = (window.innerWidth || document.documentElement.clientWidth || 1024) <= 768;
+    if (!isMobile) return;
+    var hero = imgEl.closest(".home-v2-hero-full") && imgEl.closest(".home-v2-hero-full").querySelector(".home-v2-hero-main");
+    if (!hero) return;
+    // ใช้สัดส่วนของภาพ mobile-art (ทุก slide มักสัดส่วนเดียวกัน). เซ็ตให้กรอบตรงภาพ.
+    var ratio = imgEl.naturalWidth / imgEl.naturalHeight;
+    if (ratio > 0.2 && ratio < 6) hero.style.aspectRatio = String(ratio);
+  } catch (_e) { /* ignore */ }
+};
 function homeV2HeroHtml() {
   const banners = homeV2Banners();
   const activeIndex = ((state.activeBanner % banners.length) + banners.length) % banners.length;
@@ -2380,9 +2395,15 @@ function homeV2HeroHtml() {
       // fade in smoothly, keep a locked aspect ratio (no layout shift / "รก"
       // flashing on load), and hide itself cleanly if the URL ever 404s.
       const eager = index === activeIndex ? ` fetchpriority="high"` : "";
-      const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}" onload="this.classList.add('loaded')" onerror="this.style.display='none'">`;
-      // has-mobile-art = แอดมินตั้งรูปมือถือแยก (แนวตั้ง/จัตุรัส) → CSS แสดงแบบ
-      // เต็มใบ (cover) ในกรอบสูงขึ้น เพราะเป็นรูปที่ออกแบบมาสำหรับจอมือถือแล้ว.
+      // เมื่อใช้รูปมือถือแยก: พอภาพโหลดเสร็จ อ่านสัดส่วนจริง (naturalWidth/Height)
+      // แล้วเซ็ต aspect-ratio ของกรอบ hero ให้ตรงภาพเป๊ะ → ภาพเต็มกรอบพอดี ไม่มี
+      // ขอบว่างบน-ล่าง ไม่ว่าจะอัปโหลดรูปขนาด/สัดส่วนใดก็ตาม.
+      const fitAttr = banner.usingMobileArt
+        ? ` onload="this.classList.add('loaded');window.pg77FitMobileBanner&&window.pg77FitMobileBanner(this)"`
+        : ` onload="this.classList.add('loaded')"`;
+      const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}"${fitAttr} onerror="this.style.display='none'">`;
+      // has-mobile-art = แอดมินตั้งรูปมือถือแยก → กรอบปรับตามสัดส่วนภาพจริง (JS)
+      // + แสดงแบบ cover เต็มกรอบพอดี ไม่มีขอบว่าง.
       const mobileArtCls = banner.usingMobileArt ? " has-mobile-art" : "";
       return `<div class="home-v2-slide home-v2-slide-image${mobileArtCls} ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }

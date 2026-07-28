@@ -13398,18 +13398,17 @@ html {
     object-fit: contain;
     object-position: center center;
   }
-  /* รูปแบนเนอร์มือถือแยก: แอดมินอาจอัปโหลดรูปแนวไหนก็ได้ (แนวตั้ง/จัตุรัส/แนวนอน).
-     ใช้ contain เพื่อแสดงเต็มภาพ "ไม่ตัด ไม่แหว่ง" ทุกแนว. กรอบเป็นจัตุรัส (1:1)
-     เพื่อรองรับได้กว้าง — ภาพแนวนอนไม่เตี้ยเกิน, ภาพแนวตั้งไม่ยาวเกิน. มีพื้นเข้ม
-     กลืนธีมรองด้านที่เหลือ. */
+  /* รูปแบนเนอร์มือถือแยก: JS (pg77FitMobileBanner) จะเซ็ต aspect-ratio ของกรอบ
+     ให้ตรงสัดส่วนภาพจริงหลังโหลด → ใช้ cover ได้เต็มกรอบพอดี "ไม่มีขอบว่าง ไม่ตัด".
+     ค่า 16/9 ด้านล่างเป็นแค่ default กันกระตุกก่อน JS ทำงาน (ภาพส่วนใหญ่แนวนอน). */
   .home-v2-mobile .home-v2-hero-full .home-v2-hero-main:has(.home-v2-slide-image.has-mobile-art.active),
   .home-v2-tablet .home-v2-hero-full .home-v2-hero-main:has(.home-v2-slide-image.has-mobile-art.active) {
-    aspect-ratio: 1 / 1;
+    aspect-ratio: 16 / 9;
     background: #0a1420;
   }
   .home-v2-mobile .home-v2-hero-full .home-v2-slide-image.has-mobile-art .home-v2-slide-img,
   .home-v2-tablet .home-v2-hero-full .home-v2-slide-image.has-mobile-art .home-v2-slide-img {
-    object-fit: contain;
+    object-fit: cover;
   }
 }
 
