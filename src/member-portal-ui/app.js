@@ -1077,7 +1077,7 @@ function completeDemoLogin(message = "เข้าสู่ระบบสำเ
   state.errors.login = {};
   state.form.loginPassword = "";
   addToast(message);
-  render();
+  forceFullRerenderAfterLogin();
 }
 function registerMethodLabel(method = state.registerMethod) {
   return ({ phone: "เบอร์โทรศัพท์", line: "LINE", telegram: "Telegram", email: "Email" })[method] || "ยังไม่ได้เลือก";
@@ -1771,7 +1771,7 @@ async function handleTelegramLoginSuccess(data) {
   // requireProfile(). This avoids friction for people just browsing.
   state.activeModal = "";
   addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
-  render();
+  forceFullRerenderAfterLogin();
 }
 
 // --- LINE login (OAuth 2.0 / OIDC) ---------------------------------------
@@ -1858,7 +1858,7 @@ async function handleLineLoginSuccess(data) {
   if (bonus && bonus.granted && Number(bonus.amount) > 0) {
     addToast("🎁 รับโบนัสล็อกอิน LINE +" + money(bonus.amount) + " เครดิต");
   }
-  render();
+  forceFullRerenderAfterLogin();
 }
 
 // Gate for actions that need a completed profile (phone + approved bank account).
@@ -2004,7 +2004,8 @@ async function submitRegisterMember() {
     state.otp = null;
     state.loading.register = false;
     addToast("สมัครสมาชิกสำเร็จ");
-    render();
+    forceFullRerenderAfterLogin();
+    return;
   } catch (error) {
     // Map backend validation errors to the exact fields so they turn red.
     const mapped = mapRegisterServerErrors(error);
