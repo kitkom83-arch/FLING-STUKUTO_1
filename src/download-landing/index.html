@@ -172,49 +172,6 @@
 
   <div class="toast" id="toast">✅ คัดลอกลิงก์แล้ว</div>
 
-<script>
-  // ลิงก์หน้านี้ (สำหรับส่งให้เพื่อน) = URL ปัจจุบัน
-  var shareUrl = location.origin + location.pathname;
-  document.getElementById("shareLink").value = shareUrl;
-
-  // ดึงข้อมูลไฟล์ APK จริง (ขนาด/วันที่)
-  fetch("/downloads/pg77-app/info").then(function(r){return r.json();}).then(function(j){
-    if (j && j.success && j.data && j.data.available) {
-      var d = j.data;
-      if (d.sizeMB) {
-        document.getElementById("dlSize").textContent = "(" + d.sizeMB + " MB)";
-        document.getElementById("sizeTxt").textContent = "~" + d.sizeMB + " MB";
-      }
-      if (d.updatedAt) {
-        try {
-          var dt = new Date(d.updatedAt);
-          document.getElementById("dateTxt").textContent =
-            dt.toLocaleDateString("th-TH", { day:"numeric", month:"short", year:"numeric" });
-        } catch(e){}
-      }
-    }
-  }).catch(function(){});
-
-  // คัดลอกลิงก์ (มี fallback สำหรับเบราว์เซอร์เก่า / ไม่ secure)
-  function copyToClipboard(text){
-    return new Promise(function(resolve){
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(function(){resolve(true);}).catch(function(){resolve(fallback(text));});
-      } else { resolve(fallback(text)); }
-    });
-    function fallback(t){
-      try{
-        var ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";
-        document.body.appendChild(ta);ta.focus();ta.select();
-        var ok=document.execCommand("copy");document.body.removeChild(ta);return ok;
-      }catch(e){return false;}
-    }
-  }
-  var toast=document.getElementById("toast");
-  function showToast(msg){toast.textContent=msg;toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},1800);}
-  function doCopy(){copyToClipboard(shareUrl).then(function(ok){showToast(ok?"✅ คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย":"❌ คัดลอกไม่สำเร็จ");});}
-  document.getElementById("copyBtn").addEventListener("click", doCopy);
-  document.getElementById("copyLink2").addEventListener("click", doCopy);
-</script>
+<script src="/app/app.js"></script>
 </body>
 </html>
