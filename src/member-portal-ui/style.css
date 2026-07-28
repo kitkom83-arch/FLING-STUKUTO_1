@@ -13907,6 +13907,13 @@ html {
 .slip-preview img{display:block;width:100%;max-height:260px;object-fit:contain}
 .slip-actions{margin-top:6px}
 .upload-shell.is-uploaded{border-color:#38b26a;color:#38b26a}
+/* วันที่ + เวลา ตามสลิป */
+.slip-date-input::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:pointer}
+.slip-time-row{display:flex;gap:8px;align-items:stretch}
+.slip-time-row .slip-time-hhmm{flex:1 1 auto}
+.slip-time-row .slip-time-ampm{flex:0 0 92px}
+.slip-time-row .slip-time-ampm .select-shell,.slip-time-row .slip-time-ampm select{height:100%}
+.slip-time-hhmm input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:pointer}
 
 /* Slip pending block: shown when a previous slip is still under review */
 .slip-pending-block{text-align:center;padding:28px 20px;border:1.5px dashed rgba(251,191,36,.4);border-radius:16px;background:rgba(251,191,36,.06)}

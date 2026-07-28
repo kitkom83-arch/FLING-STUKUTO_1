@@ -466,7 +466,7 @@ const state = {
   revenueView: "main",
   revenueMetricType: "deposit",
   selectedPromotionId: "",
-  selectedDepositMethod: "auto",
+  selectedDepositMethod: "slip",
   selectedDepositAccount: "kbank",
   selectedWithdrawAccount: "bio",
   // Collapsible deposit sections (method/account pickers). key -> collapsed bool.
@@ -518,7 +518,7 @@ const state = {
   form: {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
     registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
-    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipTime: "", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
+    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipDate: "", slipTime: "", slipAmPm: "AM", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
     revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", addBank: "", addBankAccount: "", addBankName: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
   errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "", addBank: {} }
@@ -1117,7 +1117,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipDate = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -1399,14 +1399,43 @@ async function refreshHistory() {
   else addToast(state.apiMessage || "โหลดประวัติไม่สำเร็จ");
   render();
 }
+// คัดลอกแบบทนทาน: ลอง Clipboard API ก่อน ถ้าไม่ได้ (insecure context / permission)
+// ค่อย fallback ไป execCommand('copy') ที่ทำงานได้ทุกเบราว์เซอร์
+function copyToClipboardRobust(textValue) {
+  return new Promise((resolve) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(textValue).then(() => resolve(true)).catch(() => resolve(fallbackCopy(textValue)));
+      return;
+    }
+    resolve(fallbackCopy(textValue));
+  });
+}
+function fallbackCopy(textValue) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = textValue;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, textValue.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_e) { return false; }
+}
 function copyTextToClipboard(value, message) {
   const textValue = String(value || "").trim();
   if (!textValue || textValue === "-") {
     addToast("ไม่มีข้อมูลให้คัดลอก");
     return;
   }
-  if (navigator.clipboard) navigator.clipboard.writeText(textValue).catch(() => {});
-  addToast(message);
+  copyToClipboardRobust(textValue).then((ok) => {
+    addToast(ok ? message : "คัดลอกไม่สำเร็จ กรุณากดค้างเพื่อคัดลอก");
+  });
 }
 async function submitLogin(phone, password) {
   if (state.loading.login) return;
@@ -3133,21 +3162,16 @@ function depositAmountBlock(field, label, error) { return `${amountInputField(la
 // (auto/decimal/slip/confirm) only when real receiving accounts exist. Gateway
 // methods only when that provider is active in backoffice. Hides pure mock.
 function availableDepositMethods() {
-  const hasRealBank = Array.isArray(state.siteBankAccounts) && state.siteBankAccounts.length > 0;
-  // PRODUCT DECISION (2026-07-28): the member deposit page shows ONLY 3 channels:
-  //   1. auto             = ฝากออโต้ ฝากไว (ฝากจากธนาคาร)  — needs a real bank acct
-  //   2. truemoney-wallet = ฝากออโต้ TrueMoney wallet       — needs truemoney active
-  //   3. slip             = แนบสลิป (กรณีฝากแล้วยอดไม่เข้า)   — always available
-  // decimal / qr-pay / true-wallet-gift / confirm-deposit are intentionally
-  // HIDDEN here (code kept for future use, not deleted).
+  // PRODUCT DECISION (2026-07-28): the member deposit page shows ONLY the
+  //   แนบสลิป (slip upload) channel. ฝากออโต้ ฝากไว (auto) และ TrueMoney wallet
+  //   ถูกซ่อนไว้ชั่วคราวตามคำขอ (code kept for future use, not deleted).
   return depositData().depositMethods.filter((m) => {
     switch (m.id) {
-      case "truemoney-wallet": return Boolean(state.truemoneyEnabled || state.truemoneyWebhookEnabled);
-      // แนบสลิป: ALWAYS available (safety net when a deposit doesn't land).
+      // แนบสลิป: the only visible channel for now.
       case "slip": return true;
-      // ฝากออโต้ (bank transfer) needs a real receiving account.
-      case "auto": return hasRealBank;
-      // Hidden channels:
+      // Hidden channels (temporarily): ฝากออโต้ / TrueMoney / อื่น ๆ
+      case "auto":
+      case "truemoney-wallet":
       case "decimal":
       case "qr-pay":
       case "true-wallet-gift":
@@ -3339,7 +3363,14 @@ function slipFormHtml() {
   const headNote = '<div class="notice-alert warning slip-head-note">แนบสลิปใช้เพียงกรณีฝากเงินเกิน 5 นาที แล้วเครดิตไม่เข้าเท่านั้น</div>';
   // Amount accepts decimals (e.g. 12.50). Time is what's printed on the slip (e.g. 10:25).
   const amountField = `<div class="slip-field"><label class="field-label">จำนวนเงินตามสลิป <span class="field-hint">(ใส่ทศนิยมได้ เช่น 12.50)</span></label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div>${validationText(state.errors.slip.amount)}</div>`;
-  const timeField = `<div class="slip-field"><label class="field-label">เวลาที่โอนตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="เช่น 10:25 น."><span class="input-suffix">น.</span></div>${validationText(state.errors.slip.time)}</div>`;
+  // วันที่ตามสลิป — ใช้ date picker ในตัวเบราว์เซอร์ (แตะแล้วมีปฏิทินเลือก)
+  const dateField = `<div class="slip-field"><label class="field-label">📅 วันที่ตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input slip-date-input" type="date" data-field="slipDate" value="${text(state.form.slipDate)}"></div>${validationText(state.errors.slip.date)}</div>`;
+  // เวลาตามสลิป — HH:MM + AM/PM ตามตัวอย่างที่ผู้ใช้ส่งมา
+  const timeField = `<div class="slip-field"><label class="field-label">⏰ เวลาตามสลิป <span class="field-hint">(ชั่วโมง:นาที)</span></label>
+    <div class="slip-time-row">
+      <div class="field-shell field-input-wrap slip-time-hhmm"><input class="field-input" type="time" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="HH:MM"></div>
+      <div class="select-shell slip-time-ampm">${selectField("", "slipAmPm", state.form.slipAmPm || "AM", ["AM", "PM"], false)}</div>
+    </div>${validationText(state.errors.slip.time)}</div>`;
   // Preview: show the uploaded slip image inline so the member can double-check
   // before submitting (no need to re-open the picker).
   const preview = state.form.slipUploaded && state.form.slipImageData
@@ -3351,6 +3382,7 @@ function slipFormHtml() {
     <div class="slip-field"><label class="field-label">บัญชีธนาคารของท่าน (ต้นทาง)</label>${selectField("", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div>
     <div class="slip-field"><label class="field-label">บัญชีที่โอนเข้า (ปลายทาง)</label>${selectField("", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>
     ${amountField}
+    ${dateField}
     ${timeField}
     <div class="slip-field"><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell${uploadState}">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div>
     <div class="inline-actions slip-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
@@ -5116,6 +5148,7 @@ async function submitSlipDeposit() {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
     amount: !String(state.form.slipAmount || "").trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    date: !String(state.form.slipDate || "").trim() ? "กรุณาเลือกวันที่ตามสลิป" : "",
     time: !String(state.form.slipTime || "").trim() ? "กรุณากรอกเวลาตามสลิป" : "",
     file: state.form.slipUploaded ? "" : "กรุณาแนบสลิป"
   };
@@ -5145,7 +5178,8 @@ async function submitSlipDeposit() {
       // Manual (no-API) flow: send the slip image + the customer's own bank,
       // the target bank and the printed time so the admin can verify quickly.
       const slipUrl = await compressSlipDataUrl(state.form.slipImageData || "");
-      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; เวลาตามสลิป=${state.form.slipTime || "-"}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`, slipUrl);
+      const slipWhen = `${state.form.slipDate || "-"} ${state.form.slipTime || "-"} ${state.form.slipAmPm || ""}`.trim();
+      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; วันเวลาตามสลิป=${slipWhen}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`, slipUrl);
       const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
       state.lastDepositTicket = item;
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
@@ -5923,8 +5957,11 @@ function handleAction(action, element) {
     "copy-deposit-account": () => {
       const accountId = element.getAttribute("data-account") || state.selectedDepositAccount;
       const account = depositAccountPool().find((item) => item.id === accountId);
-      if (account && navigator.clipboard) navigator.clipboard.writeText(account.number).catch(() => {});
-      addToast(account ? "คัดลอกเลขบัญชีแล้ว" : "ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้");
+      const number = account ? String(account.number || "").replace(/[^0-9]/g, "") : "";
+      if (!number) { addToast("ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้"); return; }
+      copyToClipboardRobust(number).then((ok) => {
+        addToast(ok ? ("คัดลอกเลขบัญชีแล้ว: " + number) : "คัดลอกไม่สำเร็จ กรุณากดค้างที่เลขบัญชีเพื่อคัดลอก");
+      });
     },
     "deposit-back-main": () => { state.modalTabs.depositView = "main"; render(); },
     "deposit-back-drawer": () => { closeModal(); state.drawerOpen = true; render(); },
@@ -6009,8 +6046,8 @@ function handleAction(action, element) {
     "level-up": () => addToast("ยังไม่ผ่านเงื่อนไขอัพเลเวล"),
     "copy-link": () => {
       const link = (state.referral && state.referral.link) || (mock.revenue && mock.revenue.link) || "";
-      try { if (navigator.clipboard && link) navigator.clipboard.writeText(link); } catch (_e) {}
-      addToast("คัดลอกลิงก์แล้ว");
+      if (!link) { addToast("ยังไม่มีลิงก์ให้คัดลอก"); return; }
+      copyToClipboardRobust(link).then((ok) => addToast(ok ? "คัดลอกลิงก์แล้ว" : "คัดลอกไม่สำเร็จ"));
     },
     "open-share-popup": () => { state.sharePopupOpen = true; render(); },
     "close-share-popup": () => { state.sharePopupOpen = false; render(); },
