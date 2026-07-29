@@ -14337,12 +14337,14 @@ function requireAdminLogin(){
     var num = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(c[key]!=null?c[key]:"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
     var txt = function(label, key, ph){ return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(c[key]!=null?c[key]:"") + '" placeholder="' + esc(ph||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
     var dt = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" type="datetime-local" value="' + esc(c[key]||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
-    var head = function(t){ return '<div style="grid-column:1/-1;margin:14px 0 4px;font-weight:700;color:#12324d;font-size:14px;border-top:1px solid rgba(0,0,0,.1);padding-top:12px">' + t + '</div>'; };
+    // Sub-heading inside the grid. Spans the full row and gets generous top
+    // spacing + a divider so it never crowds the fields above/below it.
+    var head = function(t){ return '<div style="grid-column:1/-1;margin:24px 0 6px;font-weight:700;color:#12324d;font-size:14px;border-top:1px solid rgba(0,0,0,.12);padding-top:16px">' + t + '</div>'; };
     return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(255,209,102,.3);border-radius:12px;background:rgba(255,209,102,.04)">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
       + '<h4 style="margin:0;color:#ffd166">🎁 แนะนำเพื่อนรับเครดิตฟรี</h4>'
       + '<button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-referral-fc-toggle>' + (c.enabled?"เปิดใช้งาน":"ปิดใช้งาน") + '</button></div>'
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 14px;align-items:end">'
       + head("เครดิตฟรีแนะนำเพื่อน")
       + txt("ชื่อโบนัส","bonusName","แนะนำเพื่อน พารวย")
       + dt("วันเริ่มกิจกรรม","startAt") + dt("วันสิ้นสุดกิจกรรม","endAt")
@@ -14437,6 +14439,12 @@ function requireAdminLogin(){
       + '#referral-real-panel .ref-acc-sub{font-size:12px;font-weight:400;color:#5a6b85}'
       + '#referral-real-panel .ref-acc-caret{color:#5a6b85;font-size:12px;flex:0 0 auto}'
       + '#referral-real-panel .ref-acc-body{padding:16px}'
+      // Uniform control sizing inside sections so dropdowns and inputs line up
+      // and never visually collide with the labels/headings around them.
+      + '#referral-real-panel .ref-acc-body label{min-width:0}'
+      + '#referral-real-panel .ref-acc-body .search-input,#referral-real-panel .ref-acc-body .select{min-height:38px;box-sizing:border-box}'
+      + '#referral-real-panel .ref-acc-body .select{width:100%;max-width:100%}'
+      + '#referral-real-panel .ref-acc-body table{margin-top:6px}'
       // Summary card at the top.
       + '#referral-real-panel .ref-summary{margin-bottom:14px;padding:14px 16px;border-radius:12px;background:linear-gradient(145deg,#eaf1fb,#f4f7fc);border:1px solid #dfe7f3}'
       + '#referral-real-panel .ref-sum-head{font-size:14px;font-weight:700;color:#12324d;margin-bottom:10px}'
