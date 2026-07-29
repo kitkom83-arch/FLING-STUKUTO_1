@@ -358,7 +358,19 @@ function buildPromotionData(input) {
   if (input.minDeposit !== undefined) data.minDeposit = nullableDecimal(input.minDeposit);
   if (input.maxDeposit !== undefined) data.maxDeposit = nullableDecimal(input.maxDeposit);
   if (input.bonusValue !== undefined) data.bonusValue = nullableDecimal(input.bonusValue);
-  if (input.turnoverMultiplier !== undefined) data.turnoverMultiplier = toDecimal(input.turnoverMultiplier || "0.00");
+  if (input.turnoverMultiplier !== undefined) {
+    // Turnover x1 (or any 0<mult<=1) is invalid — it lets the player withdraw
+    // the bonus immediately with no real wagering (abuse). Require > 1, or 0
+    // (= promo with no turnover). Anything in (0,1] is rejected.
+    const mult = toDecimal(input.turnoverMultiplier || "0.00");
+    if (mult.gt(0) && mult.lte(1)) {
+      const error = new Error("ตัวคูณเทิร์นต้องมากกว่า 1 เท่า (x1 หรือน้อยกว่าใช้ไม่ได้ เพราะลูกค้าถอนโบนัสได้ทันที)");
+      error.statusCode = 400;
+      error.code = "invalid_turnover_multiplier";
+      throw error;
+    }
+    data.turnoverMultiplier = mult;
+  }
   if (input.turnoverMethod !== undefined) data.turnoverMethod = normalizeTurnoverMethod(input.turnoverMethod);
   if (input.maxWithdraw !== undefined) data.maxWithdraw = nullableDecimal(input.maxWithdraw);
   if (input.maxWithdrawMultiplier !== undefined) data.maxWithdrawMultiplier = nullableDecimal(input.maxWithdrawMultiplier);

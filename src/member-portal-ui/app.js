@@ -468,6 +468,9 @@ const state = {
   revenueView: "main",
   revenueMetricType: "deposit",
   selectedPromotionId: "",
+  activePromotionId: "",
+  hasActivePromotion: false,
+  promotionConfirm: null,
   selectedDepositMethod: "slip",
   selectedDepositAccount: "kbank",
   selectedWithdrawAccount: "bio",
@@ -1324,6 +1327,13 @@ async function refreshTurnoverDisplay() {
         mock.walletQuickMenu.turnoverCurrent = current;
         mock.walletQuickMenu.turnoverTarget = required;
       }
+      // Track which promotion the member currently has an ACTIVE turnover for,
+      // so its card button locks ("รับแล้ว") while other cards stay clickable
+      // (they just show a "you already have a promo" toast on click).
+      const reqs = Array.isArray(t.requirements) ? t.requirements : [];
+      const activePromo = reqs.find((r) => r && r.status === "active" && r.promotionId);
+      state.activePromotionId = activePromo ? activePromo.promotionId : "";
+      state.hasActivePromotion = Boolean(activePromo);
     }
   } catch (error) {
     /* turnover is optional; ignore if unavailable */
@@ -3774,11 +3784,20 @@ function promoThumbHtml(item, size = "") {
   return `<div class="promo-thumb-large promo-mock-thumb ${text(item.tone || "gold")} ${text(size)}"><span>${text(item.badge || "Promo")}</span><strong>${text(item.title)}</strong></div>`;
 }
 function promotionCardHtml(item) {
-  const selected = state.selectedPromotionId === item.id;
+  // A promo card is LOCKED ("รับแล้ว", disabled) only when it is the promotion
+  // the member currently holds an active turnover for. Other cards stay
+  // clickable — tapping them shows a "you already have a promo" toast, but the
+  // claimed card's button collapses so they can't double-claim it.
+  const claimed = state.activePromotionId && state.activePromotionId === item.id;
+  const selected = claimed || state.selectedPromotionId === item.id;
   const groupBadge = item.customerGroupLabel
     ? `<span class="status-pill" style="background:#ff6b6b;color:#fff;font-size:11px">👥 ${text(item.customerGroupLabel)}</span>`
     : "";
-  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${groupBadge}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(item.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></article>`;
+  const claimedBadge = claimed ? '<span class="status-pill success">รับแล้ว · กำลังทำเทิร์น</span>' : (selected ? '<span class="status-pill success">เลือกแล้ว</span>' : "");
+  const btn = claimed
+    ? `<button class="disabled-btn" disabled>รับแล้ว</button>`
+    : `<button class="primary-btn" data-action="claim-promotion" data-id="${text(item.id)}">รับโปรโมชั่น</button>`;
+  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${groupBadge}${claimedBadge}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button>${btn}</div></div></article>`;
 }
 function promotionsModalHtml() {
   const cards = state.loading.promotions ? '<div class="empty-box promotion-empty">กำลังโหลด...</div>' : mock.promotions.length ? `<div class="promotion-grid">${mock.promotions.map(promotionCardHtml).join("")}</div>` : '<div class="empty-box promotion-empty"><div class="promotion-empty-icon">🎁</div><div>ยังไม่มีโปรโมชั่น</div></div>';
@@ -3823,6 +3842,42 @@ function sanitizePromoDetailHtml(html) {
   s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
   s = s.replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
   return s;
+}
+
+// Confirmation popup shown BEFORE claiming a promo (guards against an
+// accidental tap locking the member's cash). Sits on top of everything, stays
+// until the member confirms / cancels / taps ×.
+function promoPopupHtml() {
+  const p = state.promotionConfirm;
+  if (!p) return "";
+  const busy = state.loading && state.loading.promotionClaim;
+  const row = (label, value) => `<div class="promo-confirm-row"><span>${text(label)}</span><strong>${text(value)}</strong></div>`;
+  const rows = [
+    ["ฝากขั้นต่ำ", p.min],
+    ["รับโบนัส", p.bonus],
+  ];
+  if (p.max && p.max !== "-") rows.push(["โบนัสสูงสุด", p.max]);
+  rows.push(["เทิร์น", p.turnover], ["ถอนสูงสุด", p.withdraw]);
+  const depositNote = p.requireDepositBeforeWithdraw
+    ? `<div class="promo-confirm-note">💳 ต้องฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนโปรนี้ได้</div>`
+    : "";
+  return `<div class="promo-confirm-wrap" data-action="promo-confirm-dismiss">
+    <div class="promo-confirm-card" data-stop="1">
+      <div class="promo-confirm-head">
+        <div class="promo-confirm-title">ยืนยันรับโปรโมชั่น</div>
+        <button class="promo-confirm-x" data-action="cancel-claim-promotion" aria-label="ปิด">×</button>
+      </div>
+      ${promoThumbHtml(p, "confirm")}
+      <div class="promo-confirm-name">${text(p.title)}</div>
+      <div class="promo-confirm-grid">${rows.map(([l, v]) => row(l, v)).join("")}</div>
+      ${depositNote}
+      <div class="promo-confirm-warn">⚠️ เมื่อยืนยัน ระบบจะหักเงินสดตามยอดฝากขั้นต่ำ + โบนัส เข้ากระเป๋าโบนัส และล็อกเงินสดที่เหลือจนกว่าจะทำเทิร์นครบ</div>
+      <div class="promo-confirm-actions">
+        <button class="secondary-btn" data-action="cancel-claim-promotion" ${busy ? "disabled" : ""}>ยกเลิก</button>
+        <button class="primary-btn" data-action="confirm-claim-promotion" ${busy ? "disabled" : ""}>${busy ? "กำลังรับ..." : "ยืนยันรับโบนัส"}</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }
@@ -5640,19 +5695,45 @@ async function submitAddBankAccount() {
   render();
 }
 
-async function claimPromotion(id) {
+// Step 1: the member taps "รับโปรโมชั่น" on a card. Instead of claiming
+// immediately we OPEN a confirmation popup (so an accidental tap doesn't lock
+// their cash into a promo). If they already hold an active promo, a different
+// card just shows a toast — no popup, no state change.
+function claimPromotion(id) {
   if (!state.loggedIn) {
     requireLogin(() => {});
     return;
   }
   const promotion = mock.promotions.find((item) => item.id === id) || mock.promotions[0];
   if (!promotion) return;
+
+  // Already have an active promo on a DIFFERENT card -> just warn, don't touch.
+  if (state.hasActivePromotion && state.activePromotionId && state.activePromotionId !== promotion.id) {
+    addToast("คุณมีโปรโมชั่นที่ยังทำเทิร์นไม่ครบอยู่ กรุณาทำเทิร์นให้ครบหรือถอนก่อนรับโปรใหม่");
+    return;
+  }
+  // This card is the one they already claimed -> nothing to do.
+  if (state.activePromotionId && state.activePromotionId === promotion.id) {
+    addToast("คุณรับโปรโมชั่นนี้แล้ว");
+    return;
+  }
+  // Open the confirmation popup.
+  state.promotionConfirm = promotion;
+  render();
+}
+
+function cancelClaimPromotion() {
+  state.promotionConfirm = null;
+  render();
+}
+
+// Step 2: the member pressed "ยืนยันรับโบนัส" in the popup -> real claim.
+async function confirmClaimPromotion() {
+  const promotion = state.promotionConfirm;
+  if (!promotion) return;
   state.selectedPromotionId = promotion.id;
   state.form.depositPromo = promotion.title;
   state.form.promotionSelect = promotion.title;
-  // Real claim against the backend (creates a PromotionClaim, pays bonus, sets
-  // a turnover requirement, blocks duplicate claims). Falls back to a soft
-  // "selected" state when not logged in with a real token.
   if (getAuthHeaders().Authorization && promotion.id) {
     if (state.loading.promotionClaim) return;
     state.loading.promotionClaim = true; render();
@@ -5661,11 +5742,13 @@ async function claimPromotion(id) {
       const bonus = data && (data.claim && data.claim.bonusAmount != null ? data.claim.bonusAmount : data.bonusAmount);
       state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "รับแล้ว" };
       if (data && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; }
+      state.promotionConfirm = null;
       await loadWallet().catch(() => {});
       addToast(bonus && Number(bonus) > 0 ? `รับโปรโมชั่นสำเร็จ +${money(bonus)}` : "รับโปรโมชั่นสำเร็จ");
     } catch (error) {
       const msg = apiErrorMessage(error) || "รับโปรโมชั่นไม่สำเร็จ";
-      // Duplicate claim / conditions not met -> show the reason instead of a fake success.
+      // Show the backend reason (insufficient cash / already in promo / expired).
+      state.promotionConfirm = null;
       state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: msg, status: "ไม่สำเร็จ" };
       addToast(msg);
     } finally {
@@ -5673,6 +5756,7 @@ async function claimPromotion(id) {
     }
     return;
   }
+  state.promotionConfirm = null;
   state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "เลือกแล้ว" };
   addToast("เลือกโปรโมชั่นแล้ว");
   render();
@@ -6292,6 +6376,9 @@ function handleAction(action, element) {
     "history-withdraw-bank": () => { state.modalTabs.historyWithdraw = "bank"; render(); },
     "history-withdraw-peer": () => { state.modalTabs.historyWithdraw = "peer"; render(); },
     "claim-promotion": () => claimPromotion(element.getAttribute("data-id") || state.promotionDetailId),
+    "confirm-claim-promotion": () => confirmClaimPromotion(),
+    "cancel-claim-promotion": () => cancelClaimPromotion(),
+    "promo-confirm-dismiss": () => cancelClaimPromotion(),
     "freebies-credits": () => { state.modalTabs.freebies = "credits"; render(); },
     "freebies-diamonds": () => { state.modalTabs.freebies = "diamonds"; render(); },
     "claim-free-credit": () => claimMemberReward("credits", element.getAttribute("data-index") || "0"),
@@ -6407,6 +6494,9 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const action = button.getAttribute("data-action");
   if (action === "overlay-close" && event.target !== button) return;
+  // The promo-confirm backdrop only dismisses when the backdrop itself is
+  // clicked (not a click that bubbled up from the card inside it).
+  if (action === "promo-confirm-dismiss" && event.target !== button) return;
   handleAction(action, button);
 });
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });

@@ -11816,6 +11816,8 @@ function requireAdminLogin(){
     var risks = [];
     if (!calcNum(f.bonusValue)) risks.push("ยังไม่ได้ตั้งมูลค่าโบนัส (สมาชิกจะได้ 0)");
     if (!calcNum(f.minDeposit)) risks.push("ไม่ได้ตั้งฝากขั้นต่ำ (ใช้ค่าเริ่มต้น 100)");
+    var multN = calcNum(f.turnoverMultiplier);
+    if (multN > 0 && multN <= 1) risks.push("⛔ ตัวคูณเทิร์น x" + multN + " ใช้ไม่ได้ — ต้องมากกว่า 1 เท่า (ลูกค้าถอนโบนัสได้ทันที)");
     var nowT = Date.now();
     if (f.endAt && new Date(f.endAt).getTime() < nowT) risks.push("⛔ วันสิ้นสุดเป็นอดีต — สมาชิกจะไม่เห็นโปรนี้");
     if (f.startAt && new Date(f.startAt).getTime() > nowT) risks.push("⏳ วันเริ่มยังไม่ถึง — โปรยังไม่แสดง");
@@ -11911,6 +11913,9 @@ function requireAdminLogin(){
   async function save(){
     if (state.busy) return;
     var f = state.editing; if (!f || !f.title.trim()) { state.msg = "กรุณากรอกชื่อโปรโมชั่น"; render(); return; }
+    // Turnover x1 (or any 0<mult<=1) is invalid — matches backend guard.
+    var multN = Number(f.turnoverMultiplier);
+    if (Number.isFinite(multN) && multN > 0 && multN <= 1) { state.msg = "⛔ ตัวคูณเทิร์นต้องมากกว่า 1 เท่า (x1 หรือน้อยกว่าใช้ไม่ได้ — ลูกค้าจะถอนโบนัสได้ทันที)"; render(); return; }
     // Capture the rich-text editor's current HTML into the form state before save.
     var rtEl = document.querySelector('[data-promo-rt-editor="description"]');
     if (rtEl) f.description = rtEl.innerHTML || "";
