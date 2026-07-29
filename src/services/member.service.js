@@ -10,6 +10,7 @@ function publicUser(user) {
   const isSocialPlaceholderPhone = String(user.phone || "").startsWith("tg:");
   const hasBank = Array.isArray(user.bankAccounts) && user.bankAccounts.length > 0;
   const needsProfile = isSocialPlaceholderPhone || (user.bankAccounts !== undefined && !hasBank);
+  const meta = user.metadata && typeof user.metadata === "object" ? user.metadata : {};
   return {
     id: user.id,
     siteId: user.siteId,
@@ -21,6 +22,7 @@ function publicUser(user) {
     status: user.status,
     rank: user.rank,
     points: user.points,
+    avatarUrl: typeof meta.avatarUrl === "string" ? meta.avatarUrl : "",
     needsProfile,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

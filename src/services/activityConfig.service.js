@@ -272,6 +272,17 @@ const DEFAULTS = {
       { id: "hot-break", name: "เกมแตก", icon: "💥", enabled: true, order: 5, lobbyCategory: "slot", games: [] },
     ],
   },
+  // Avatar gallery. Admin uploads a set of ready-made avatar images (via the
+  // shared /admin/uploads/image endpoint); members pick one for their profile.
+  // Each item: { id, url, enabled }. Only enabled items with a real url are
+  // shown to members, and a member can only set an avatar whose url is in this
+  // gallery (the member endpoint validates against it — no free-form upload,
+  // so no per-member storage cost or XSS surface).
+  avatar_gallery: {
+    enabled: true,
+    name: "รูปโปรไฟล์สำเร็จรูป (ให้สมาชิกเลือก)",
+    avatars: [],
+  },
 };
 
 function defaultFor(key) {

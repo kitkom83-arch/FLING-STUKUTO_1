@@ -20499,3 +20499,135 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (i){ s.code = i.value.replace(/\D/g, "").slice(0,6); }
   }, true);
 })();
+
+/* =====================================================================
+ * wireRealAvatarGallery()
+ * Admin uploads a set of ready-made profile avatars; members pick one for their
+ * profile (no member upload). Stored in activity-config "avatar_gallery"
+ * { enabled, name, avatars:[{id,url,enabled}] }. Uploads reuse the shared
+ * /admin/uploads/image endpoint (kind=avatar). Panel #avatargallery-panel on the
+ * settings-website page. Members read GET /site/avatars and set via
+ * POST /member/avatar (validated against this gallery).
+ * ===================================================================== */
+(function wireRealAvatarGallery(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", avatars:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/avatar_gallery", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "รูปโปรไฟล์สำเร็จรูป (ให้สมาชิกเลือก)";
+      state.avatars = Array.isArray(v.avatars) ? v.avatars.map(function(a,i){ return { id:a.id||(i+1), url:a.url||"", enabled:a.enabled!==false }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var avatars = state.avatars
+        .map(function(a,i){ return { id: a.id || (i+1), url: String(a.url||"").trim(), enabled: a.enabled !== false }; })
+        .filter(function(a){ return a.url; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, avatars: avatars } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/avatar_gallery", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกรูปโปรไฟล์สำเร็จ ✓ (สมาชิกเลือกได้ทันที)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  // Upload an image (base64 data URL) to /admin/uploads/image (kind=avatar),
+  // then push it as a new gallery item.
+  function uploadAvatar(){
+    if (!token()) { state.message = "กรุณาเข้าสู่ระบบก่อน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5*1024*1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+        try{
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "avatar" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          var url = (j && j.data && j.data.url) || "";
+          var maxId = state.avatars.reduce(function(m,a){ return Math.max(m, Number(a.id)||0); }, 0);
+          if (url) state.avatars.push({ id: maxId+1, url: url, enabled: true });
+          state.busy = false; state.message = "อัปโหลดรูปสำเร็จ ✓ (อย่าลืมกดบันทึก)"; render();
+        }catch(e){ state.busy = false; state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  function delAvatar(idx){ state.avatars.splice(idx, 1); render(); }
+
+  function gridHtml(){
+    if (!state.avatars.length) return '<div style="padding:14px;text-align:center;color:#8a94a6">ยังไม่มีรูปโปรไฟล์ กด "⬆️ อัปโหลดรูป" เพื่อเพิ่มชุดให้สมาชิกเลือก (แนะนำรูปสี่เหลี่ยมจัตุรัส 256×256px)</div>';
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px">'
+      + state.avatars.map(function(a, i){
+          return '<div class="panel panel-soft" style="padding:8px;text-align:center">'
+            + '<img src="' + esc(a.url) + '" alt="avatar" style="width:84px;height:84px;object-fit:cover;border-radius:50%;border:2px solid #2a3346;background:#0d1420" onerror="this.style.opacity=0.25" />'
+            + '<label style="display:flex;align-items:center;justify-content:center;gap:5px;color:#cfd6e4;font-size:12px;margin-top:6px"><input type="checkbox" data-av-i="' + i + ':enabled" ' + (a.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดง</label>'
+            + '<button class="btn btn-danger btn-small" style="margin-top:5px;width:100%" data-av-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button>'
+            + '</div>';
+        }).join("")
+      + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🖼️ รูปโปรไฟล์สำเร็จรูป</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🖼️ รูปโปรไฟล์สำเร็จรูป (จาก Admin API)</h3><div class="meta">อัปโหลดชุดรูปให้สมาชิกเลือกใช้เป็นรูปโปรไฟล์ (สมาชิกเลือกได้เท่านั้น อัปเองไม่ได้ — ประหยัดพื้นที่)</div></div><button class="btn btn-ghost btn-small" data-av-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-av-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดให้สมาชิกเลือกรูปโปรไฟล์ (ปิด = ซ่อนทั้งหมด)</label></div>'
+      + gridHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-av-upload ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลดรูป</button><button class="btn btn-green" data-av-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-website" || location.hash.indexOf("settings-website") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("avatargallery-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "avatargallery-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-av-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-av-upload]")){ uploadAvatar(); return; }
+    if (t.closest && t.closest("[data-av-save]")){ save(); return; }
+    var dl = t.closest && t.closest("[data-av-del]");
+    if (dl){ delAvatar(Number(dl.getAttribute("data-av-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-av-enabled]")){ state.enabled = t.checked; return; }
+    var f = t.closest && t.closest("[data-av-i]");
+    if (f){ var p = f.getAttribute("data-av-i").split(":"); var idx = Number(p[0]); if (state.avatars[idx]){ state.avatars[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3200);
+  // Re-inject guard: settings-website mock may redraw .page-grid.
+  setInterval(function(){ if (isPage() && !document.getElementById("avatargallery-panel")) ensureLoaded(); }, 1600);
+})();

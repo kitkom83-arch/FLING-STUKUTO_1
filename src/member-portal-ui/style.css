@@ -2988,6 +2988,68 @@ body:has(.drawer.open) .home-v2-bottom-nav {
   font-size: 22px;
 }
 
+/* Profile avatar image (member's chosen ready-made avatar). */
+.avatar-badge-img {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.avatar-badge-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* Avatar picker grid (choose a ready-made avatar). */
+.avatar-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 12px;
+  margin: 6px 0 4px;
+}
+.avatar-pick-item {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.avatar-pick-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.avatar-pick-item:hover {
+  transform: translateY(-1px);
+}
+.avatar-pick-item.active {
+  border-color: #a7d93b;
+  box-shadow: 0 0 0 2px rgba(167, 217, 59, 0.35);
+}
+.avatar-pick-check {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #a7d93b;
+  color: #0d1420;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .side-section {
   margin-top: 18px;
 }

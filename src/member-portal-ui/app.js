@@ -428,6 +428,10 @@ const state = {
   helpLinks: null,
   helpLinkView: null,
   featuredSections: null,
+  // Admin-managed ready-made profile avatars the member can choose from.
+  siteAvatars: [],
+  avatarPickerOpen: false,
+  savingAvatar: false,
   playMessage: "",
   playUrl: "",
   drawerOpen: false,
@@ -2939,6 +2943,38 @@ async function loadProfileGates() {
     }
   } catch (_e) { /* default: all gates on */ }
 }
+// Load the admin-managed ready-made avatar gallery (members pick one).
+async function loadAvatars() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/avatars`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && Array.isArray(payload.data.avatars)) {
+      state.siteAvatars = payload.data.avatars;
+      invalidateRenderCache();
+      renderNow();
+    }
+  } catch (_e) { /* no avatars configured */ }
+}
+// Save the member's chosen avatar (must be one from the gallery). Empty = clear.
+async function submitSetAvatar(url) {
+  if (state.savingAvatar) return;
+  state.savingAvatar = true;
+  invalidateRenderCache();
+  renderNow();
+  try {
+    const data = await apiRequest("POST", "/member/avatar", { url: url || "" });
+    if (data && data.user) {
+      state.member = { ...state.member, ...data.user };
+    }
+    state.avatarPickerOpen = false;
+    showToast(url ? "เปลี่ยนรูปโปรไฟล์แล้ว" : "ลบรูปโปรไฟล์แล้ว");
+  } catch (e) {
+    showToast(apiErrorMessage(e) || "บันทึกรูปไม่สำเร็จ");
+  }
+  state.savingAvatar = false;
+  invalidateRenderCache();
+  renderNow();
+}
 // Load whether slip auto-verify (EasySlip) is active, so the slip form can
 // auto-credit instead of always waiting for admin approval.
 async function loadDepositConfig() {
@@ -3732,6 +3768,17 @@ function localDebugInfoHtml() {
   const bankStatus = state.bankAccounts.length ? state.bankAccounts.map((account) => bankStatusLabel(account.rawStatus || account.status)).join(", ") : "-";
   return `<div class="local-debug-panel"><div class="menu-title">Local Debug Info</div><div class="debug-grid"><span>phone</span><strong>${text(phone)}</strong><span>username</span><strong>${text(username)}</strong><span>user id</span><strong>${text(userId)}</strong><span>bank status</span><strong>${text(bankStatus)}</strong><span>wallet balance</span><strong>${money(mock.user.balance)}</strong></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-debug-phone" ${phone === "-" ? "disabled" : ""}>Copy phone</button><button class="secondary-btn" data-action="copy-debug-user-id" ${userId === "-" ? "disabled" : ""}>Copy user id</button></div></div>`;
 }
+// Avatar shown in the profile header. Uses the member's chosen avatar image if
+// set (state.member.avatarUrl), else a letter badge fallback.
+function profileAvatarHtml() {
+  const url = String(state.member && state.member.avatarUrl ? state.member.avatarUrl : "").trim();
+  const initials = String(mock.user.username || "PG").slice(0, 2).toUpperCase();
+  if (url) {
+    return `<div class="avatar-badge avatar-badge-img"><img src="${text(url)}" alt="avatar" onerror="this.style.display='none';this.parentElement.textContent='${text(initials)}'" /></div>`;
+  }
+  return `<div class="avatar-badge">${text(initials)}</div>`;
+}
+
 function profileModalHtml() {
   const phone = state.member.phone || "-";
   const loadingBanks = state.loading.member || state.loading.bankAccounts;
@@ -3742,7 +3789,34 @@ function profileModalHtml() {
     ? `<button class="disabled-btn" disabled>เพิ่มบัญชีได้สูงสุด 3 บัญชี</button>`
     : `<button class="secondary-btn" data-action="open-add-bank" ${loadingBanks ? "disabled" : ""}>เพิ่มบัญชี</button>`;
   const bankHeadRow = `<div class="bank-list-head"><div class="menu-title">รายการบัญชีธนาคาร</div><span class="bank-count-pill">${activeCount}/3</span></div>`;
-  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user"><div class="avatar-badge">DM</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div></div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
+  // Show the "เปลี่ยนรูปโปรไฟล์" button only when the admin has published avatars.
+  const hasGallery = Array.isArray(state.siteAvatars) && state.siteAvatars.length > 0;
+  const changeAvatarBtn = hasGallery
+    ? `<button class="link-btn" data-action="open-avatar-picker" style="margin-top:4px">🖼️ เปลี่ยนรูปโปรไฟล์</button>`
+    : "";
+  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user">${profileAvatarHtml()}<div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div>${changeAvatarBtn}</div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
+}
+
+// Modal: pick a ready-made avatar from the admin gallery (or remove current).
+function avatarPickerModalHtml() {
+  const avatars = Array.isArray(state.siteAvatars) ? state.siteAvatars : [];
+  const currentUrl = String(state.member && state.member.avatarUrl ? state.member.avatarUrl : "").trim();
+  const busy = state.savingAvatar;
+  const grid = avatars.length
+    ? `<div class="avatar-pick-grid">${avatars
+        .map((a) => {
+          const url = String(a.url || "").trim();
+          if (!url) return "";
+          const active = url === currentUrl ? " active" : "";
+          return `<button class="avatar-pick-item${active}" data-action="pick-avatar" data-avatar-url="${text(url)}" ${busy ? "disabled" : ""}><img src="${text(url)}" alt="avatar" onerror="this.style.opacity=0.25" />${active ? '<span class="avatar-pick-check">✓</span>' : ""}</button>`;
+        })
+        .join("")}</div>`
+    : '<div class="empty-box">ยังไม่มีรูปโปรไฟล์ให้เลือก</div>';
+  const removeBtn = currentUrl
+    ? `<button class="${busy ? "disabled-btn" : "secondary-btn"}" data-action="remove-avatar" ${busy ? "disabled" : ""}>เอารูปออก (ใช้ตัวอักษร)</button>`
+    : "";
+  const body = `<div class="modal-block field-stack"><div class="helper-text">เลือกรูปโปรไฟล์ที่ต้องการ</div>${grid}${removeBtn}</div>`;
+  return modalShell("เลือกรูปโปรไฟล์", body, { backAction: "open-profile" });
 }
 function bankPickerHtml(selected, error) {
   const inv = error ? " field-invalid" : "";
@@ -5206,6 +5280,7 @@ function activeModalHtml() {
   if (state.activeModal === "withdraw-success") return withdrawSuccessModalHtml();
   if (state.activeModal === "playing-live") return playingLiveModalHtml();
   if (state.activeModal === "profile") return profileModalHtml();
+  if (state.activeModal === "avatar-picker") return avatarPickerModalHtml();
   if (state.activeModal === "add-bank") return addBankModalHtml();
   if (state.activeModal === "history") return historyModalHtml();
   if (state.activeModal === "promotions") return promotionsModalHtml();
@@ -6262,6 +6337,9 @@ function handleAction(action, element) {
     "open-wallet": () => requireLoginModal("wallet", () => loadMemberData(true)),
     "open-settings": () => setModal("settings"),
     "open-profile": () => requireLoginModal("profile", () => loadMemberData(true)),
+    "open-avatar-picker": () => { state.avatarPickerOpen = true; setModal("avatar-picker"); loadAvatars(); },
+    "pick-avatar": () => submitSetAvatar(element.getAttribute("data-avatar-url") || ""),
+    "remove-avatar": () => submitSetAvatar(""),
     "open-promotions": () => requireLoginModal("promotions", () => loadPromotions()),
     "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); loadRebate(); }),
     "open-tournaments": () => requireLogin(() => { setModal("tournaments"); loadTournaments(); }),
@@ -6805,6 +6883,7 @@ async function initApp() {
   loadWebAlerts();
   loadSiteConfig();
   loadProfileGates();
+  loadAvatars();
   loadDepositConfig();
   loadArticles();
   // Not silent: re-render the home once the admin-picked featured sections load

@@ -405,6 +405,24 @@ async function profileGates(req, res) {
   return success(res, { enabled, gates: out });
 }
 
+// Public avatar gallery. Admin uploads a set of ready-made avatars; members
+// pick one for their profile. Returns only enabled items with a valid image
+// url. The member "set avatar" endpoint validates the chosen url against this
+// same list, so members can never point their avatar at an arbitrary URL.
+async function avatars(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "avatar_gallery");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.avatars) ? value.avatars : [];
+  const out = enabled
+    ? list
+        .filter((a) => a && a.enabled !== false)
+        .map((a) => ({ id: String(a.id || ""), url: safeImg(a.url) }))
+        .filter((a) => a.url)
+    : [];
+  return success(res, { enabled, avatars: out });
+}
+
 // Public articles (CMS) - published only. Members read these in the news feed.
 async function articles(req, res) {
   return success(res, await articleService.listPublic({ siteId: req.siteId, query: req.query }));
@@ -420,6 +438,7 @@ module.exports = {
   webAlerts,
   featuredSections,
   profileGates,
+  avatars,
   depositConfig,
   articles,
   articleBySlug,

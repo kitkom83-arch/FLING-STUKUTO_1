@@ -10,6 +10,7 @@ const { signMemberToken, rotateAndSignMemberToken } = require("../services/sessi
 const authPolicyService = require("../services/authPolicy.service");
 const otpService = require("../services/otp.service");
 const authEventLog = require("../services/authEventLog.service");
+const activityConfig = require("../services/activityConfig.service");
 
 const bankCodeSchema = z
   .string()
@@ -283,6 +284,54 @@ async function completeProfile(req, res) {
   });
 }
 
+// Set the member's profile avatar. The member may ONLY choose an avatar whose
+// url is in the site's admin-managed avatar gallery (activity-config
+// "avatar_gallery"). This prevents free-form image URLs / uploads from members
+// (no per-member storage, no XSS surface). The chosen url is stored in
+// user.metadata.avatarUrl. Passing an empty/null url clears the avatar.
+const setAvatarSchema = z.object({
+  url: z.string().max(600).optional().nullable(),
+});
+
+async function setAvatar(req, res) {
+  const data = setAvatarSchema.parse(req.body || {});
+  const requested = String(data.url || "").trim();
+
+  // Load the gallery and build the set of allowed urls.
+  const cfg = await activityConfig.get(req.siteId, "avatar_gallery");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.avatars) ? value.avatars : [];
+  const allowed = new Set(
+    enabled
+      ? list
+          .filter((a) => a && a.enabled !== false)
+          .map((a) => String(a.url || "").trim())
+          .filter(Boolean)
+      : []
+  );
+
+  // Empty url = clear. Otherwise it must be one of the gallery avatars.
+  if (requested && !allowed.has(requested)) {
+    const error = new Error("รูปโปรไฟล์ที่เลือกไม่ถูกต้อง");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const current = await prisma.user.findUnique({ where: { id: req.user.id } });
+  const meta = current && current.metadata && typeof current.metadata === "object" ? { ...current.metadata } : {};
+  if (requested) meta.avatarUrl = requested;
+  else delete meta.avatarUrl;
+
+  const updated = await prisma.user.update({
+    where: { id: req.user.id },
+    data: { metadata: meta },
+    include: { bankAccounts: true },
+  });
+
+  return success(res, { user: publicUser(updated) });
+}
+
 // ---------------------------------------------------------------------------
 // Public auth configuration for the member frontend. Reports the enabled
 // sign-up / login methods for this tenant. No secrets.
@@ -397,6 +446,7 @@ module.exports = {
   login,
   me,
   completeProfile,
+  setAvatar,
   publicConfig,
   signupOtpStart,
   signupOtpVerify,
