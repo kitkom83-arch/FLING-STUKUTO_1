@@ -19,6 +19,8 @@ function campaignFromDb(row) {
     name: row.name,
     status: row.status,
     reward: rewardFromCampaign(row),
+    conditions:
+      (row.rewardPayload && row.rewardPayload.metadata && row.rewardPayload.metadata.conditions) || null,
     startsAt: row.startsAt,
     expiresAt: row.expiresAt,
     maxRedemptions: row.maxRedemptions,
@@ -193,6 +195,10 @@ function createCodeCenterPrismaStore(prisma) {
           campaignRedeems,
           memberRedeems,
         });
+
+        // Measurable eligibility (registration date / deposit / turnover). Uses
+        // the SAME transaction client so the reads are consistent with the redeem.
+        await codeCenterService.assertEligible({ siteId, userId, campaign: campaignRow, tx });
 
         const reward = campaignRow.reward;
         const isCredit = reward.type === "credit";

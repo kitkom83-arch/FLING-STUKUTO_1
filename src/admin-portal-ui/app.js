@@ -12410,6 +12410,14 @@ function requireAdminLogin(){
       turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawMode:"all_in", withdrawCap:"",
       // game selection (allowed games for the free credit)
       selCategories:[], selProviders:[], selGameIds:[],
+      // code validity window (empty = always valid)
+      startAt:"", endAt:"",
+      // ---- eligibility conditions (who may redeem) ----
+      condEnabled:false,
+      registeredWithinDays:"",            // สมัครภายใน N วัน
+      registeredAfter:"", registeredBefore:"", // ช่วงวันสมัคร
+      minDeposit:"", minDepositCount:"", depositPeriod:"thisMonth", // ยอดฝาก
+      minTurnover:"", turnoverPeriod:"lifetime", // ยอดเล่น
     };
   }
 
@@ -12423,6 +12431,20 @@ function requireAdminLogin(){
     var map = {};
     byCat.concat(byProv, byId).forEach(function(g){ map[g.id] = g; });
     return Object.keys(map).map(function(k){ return map[k]; });
+  }
+
+  // Short Thai summary of a campaign's eligibility conditions (for the list).
+  var COND_PERIOD_LABEL = { today:"วันนี้", "7d":"7 วัน", "30d":"30 วัน", thisMonth:"เดือนนี้", lifetime:"" };
+  function describeCampaignConditions(r){
+    var c = (r && r.conditions) || (r && r.reward && r.reward.metadata && r.reward.metadata.conditions) || null;
+    if (!c || typeof c !== "object") return "";
+    var parts = [];
+    if (c.registeredWithinDays) parts.push("สมัครภายใน " + c.registeredWithinDays + " วัน");
+    if (c.registeredAfter || c.registeredBefore) parts.push("ช่วงวันสมัคร");
+    if (c.minDeposit) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDeposit + "฿");
+    if (c.minDepositCount) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDepositCount + " ครั้ง");
+    if (c.minTurnover) parts.push("ยอดเล่น" + (COND_PERIOD_LABEL[c.turnoverPeriod]||"") + " ≥ " + c.minTurnover + "฿");
+    return parts.join(" · ");
   }
 
   async function save(){
@@ -12449,9 +12471,28 @@ function requireAdminLogin(){
         },
       };
     }
+    // Eligibility conditions (only sent when the admin turned them on). The
+    // backend (codeEligibility.normalizeConditions) drops any blank/zero field,
+    // so we can safely pass everything here.
+    var conditions = null;
+    if (f.condEnabled === true || f.condEnabled === "true") {
+      conditions = {
+        registeredWithinDays: f.registeredWithinDays === "" ? 0 : Number(f.registeredWithinDays),
+        registeredAfter: f.registeredAfter || "",
+        registeredBefore: f.registeredBefore || "",
+        minDeposit: f.minDeposit === "" ? 0 : Number(f.minDeposit),
+        minDepositCount: f.minDepositCount === "" ? 0 : Number(f.minDepositCount),
+        depositPeriod: f.depositPeriod || "thisMonth",
+        minTurnover: f.minTurnover === "" ? 0 : Number(f.minTurnover),
+        turnoverPeriod: f.turnoverPeriod || "lifetime",
+      };
+    }
     var body = {
       name: f.name.trim(), status: f.status,
       reward: reward,
+      conditions: conditions,
+      startAt: f.startAt || null,
+      endAt: f.endAt || null,
       maxRedemptions: f.maxRedemptions === "" ? 0 : Number(f.maxRedemptions),
       perMemberLimit: f.perMemberLimit === "" ? 1 : Number(f.perMemberLimit),
     };
@@ -12515,6 +12556,36 @@ function requireAdminLogin(){
         + '</div>'
         + '</div>';
     }
+
+    // ---- eligibility conditions block (who may redeem) ----
+    var periodOpts = [["today","วันนี้"],["7d","ภายใน 7 วัน"],["30d","ภายใน 30 วัน"],["thisMonth","เดือนนี้"],["lifetime","ตลอดชีพ"]];
+    var condOn = f.condEnabled === true || f.condEnabled === "true";
+    var condBody = "";
+    if (condOn) {
+      condBody = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px">'
+        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px">📅 เงื่อนไขวันสมัคร</div>'
+        + inp("สมัครภายในกี่วัน (0=ไม่ใช้)","registeredWithinDays","number")
+        + '<div></div>'
+        + inp("สมัครตั้งแต่วันที่ (ไม่บังคับ)","registeredAfter","datetime-local")
+        + inp("สมัครก่อนวันที่ (ไม่บังคับ)","registeredBefore","datetime-local")
+        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px;margin-top:4px">💰 เงื่อนไขยอดฝาก (เงินจริงที่โอนเข้า อนุมัติแล้ว)</div>'
+        + inp("ยอดฝากขั้นต่ำ (บาท, 0=ไม่ใช้)","minDeposit","number")
+        + inp("จำนวนครั้งฝากขั้นต่ำ (0=ไม่ใช้)","minDepositCount","number")
+        + selField("ช่วงเวลานับยอดฝาก","depositPeriod",periodOpts)
+        + '<div></div>'
+        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px;margin-top:4px">🎮 เงื่อนไขยอดเล่น</div>'
+        + inp("ยอดเล่นขั้นต่ำ (บาท, 0=ไม่ใช้)","minTurnover","number")
+        + selField("ช่วงเวลานับยอดเล่น","turnoverPeriod",periodOpts)
+        + '</div>';
+    }
+    var condBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px dashed rgba(147,197,253,.4);border-radius:10px;background:rgba(59,130,246,.05)">'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#93c5fd;font-weight:600;cursor:pointer">'
+      + '<input type="checkbox" data-cc-field="condEnabled"' + (condOn ? " checked" : "") + '/> 🎯 จำกัดสิทธิ์ผู้รับโค้ด (ตั้งเงื่อนไข)'
+      + '</label>'
+      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">เปิดเพื่อกำหนดว่าใครมีสิทธิ์กรอกโค้ดนี้ได้ (ตรวจตอนกดรับ ครั้งเดียว). ไม่เปิด = ทุกคนใช้ได้.</div>'
+      + condBody
+      + '</div>';
+
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
       + '<h4 style="margin:0 0 10px">สร้างแคมเปญโค้ดใหม่</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
@@ -12523,7 +12594,9 @@ function requireAdminLogin(){
       + [["credit","เครดิตฟรี"],["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
       + (isCredit ? '<div></div>' : inp("มูลค่ารางวัล","amount","number"))
       + inp("จำกัดใช้รวม (0=ไม่จำกัด)","maxRedemptions","number") + inp("จำกัดต่อคน","perMemberLimit","number") + inp("ป้ายกำกับ","label")
+      + inp("โค้ดเริ่มใช้ได้ (ไม่บังคับ)","startAt","datetime-local") + inp("โค้ดหมดอายุ (ไม่บังคับ)","endAt","datetime-local") + '<div></div>'
       + creditBlock
+      + condBlock
       + '</div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-cc-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-cc-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
@@ -12611,8 +12684,11 @@ function requireAdminLogin(){
         var on = r.status === "active";
         var rt = r.reward && r.reward.type ? (RT[r.reward.type]||r.reward.type) : "-";
         var amt = r.reward && r.reward.amount != null ? r.reward.amount : "";
+        var condSummary = describeCampaignConditions(r);
         return '<tr>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name)
+          + (condSummary ? '<div style="font-size:11px;color:#93c5fd;margin-top:2px">🎯 ' + esc(condSummary) + '</div>' : '')
+          + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(rt) + ' ' + esc(amt) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.codeCount != null ? r.codeCount : 0) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.redeemedCount != null ? r.redeemedCount : 0) + '</td>'
@@ -12655,13 +12731,17 @@ function requireAdminLogin(){
   }
 
   // Fields that change which inputs are visible -> re-render the form on change.
-  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1 };
+  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1, condEnabled:1 };
 
+  function readCcField(el){
+    // Checkboxes (e.g. condEnabled) use .checked; everything else uses .value.
+    return el.type === "checkbox" ? el.checked : el.value;
+  }
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-cc-field]");
     if (el && state.editing){
       var key = el.getAttribute("data-cc-field");
-      state.editing[key] = el.value;
+      state.editing[key] = readCcField(el);
       if (RERENDER_FIELDS[key]) render();
     }
   });
@@ -12669,7 +12749,7 @@ function requireAdminLogin(){
     var el = event.target.closest && event.target.closest("[data-cc-field]");
     if (el && state.editing){
       var key = el.getAttribute("data-cc-field");
-      state.editing[key] = el.value;
+      state.editing[key] = readCcField(el);
       if (RERENDER_FIELDS[key]) render();
     }
   });

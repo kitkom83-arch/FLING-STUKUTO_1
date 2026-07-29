@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const memberRewardWallet = require("./memberRewardWallet.service");
 const rankingActivity = require("./rankingActivity.service");
+const codeEligibility = require("./codeEligibility.service");
 
 const ACTIVE_STATUSES = new Set(["active"]);
 const CAMPAIGN_STATUSES = new Set(["draft", "active", "inactive"]);
@@ -112,6 +113,19 @@ function normalizeCampaignInput({ siteId, siteCode = null, admin = null, body = 
     });
   }
 
+  // Eligibility conditions (measurable: registration date, deposit amount/count,
+  // turnover) that gate WHO may redeem this code. Read from body.conditions (or
+  // reward.metadata.conditions as a fallback). Stored as campaign.conditions and
+  // also mirrored into reward.metadata.conditions so it survives the prisma store
+  // (which persists the reward payload but not a dedicated conditions column).
+  const conditions = codeEligibility.normalizeConditions(
+    body.conditions || (reward.metadata && reward.metadata.conditions) || {}
+  );
+  if (conditions) {
+    reward.metadata = reward.metadata || {};
+    reward.metadata.conditions = conditions;
+  }
+
   return {
     id: createId("campaign"),
     siteId,
@@ -119,6 +133,7 @@ function normalizeCampaignInput({ siteId, siteCode = null, admin = null, body = 
     name,
     status,
     reward,
+    conditions: conditions || null,
     startsAt: normalizeDate(body.startsAt || body.startAt),
     expiresAt: normalizeDate(body.expiresAt || body.endAt),
     maxRedemptions: Math.max(Number(body.maxRedemptions || body.max_redemptions || 0), 0),
@@ -136,6 +151,7 @@ function publicCampaign(row) {
     name: row.name,
     status: row.status,
     reward: row.reward,
+    conditions: row.conditions || (row.reward && row.reward.metadata && row.reward.metadata.conditions) || null,
     startsAt: row.startsAt,
     expiresAt: row.expiresAt,
     maxRedemptions: row.maxRedemptions,
@@ -174,6 +190,25 @@ function assertRedeemable({ campaign, codeRow, userId, campaignRedeems, memberRe
     throw error("Campaign redemption limit reached", 409);
   }
   if (memberRedeems >= campaign.perMemberLimit) throw error("Member redemption limit reached", 409);
+}
+
+/**
+ * Assert the member meets the campaign's measurable eligibility conditions
+ * (registration date, deposit amount/count, turnover). Reads real data via the
+ * shared prisma client. Throws 403 with a Thai reason when not eligible. Passes
+ * silently when the campaign has no conditions.
+ */
+async function assertEligible({ siteId, userId, campaign, tx = null }) {
+  const conditions =
+    (campaign && campaign.conditions) ||
+    (campaign && campaign.reward && campaign.reward.metadata && campaign.reward.metadata.conditions) ||
+    null;
+  if (!conditions || !Object.keys(conditions).length) return;
+  const prisma = tx || getPrismaClient();
+  const result = await codeEligibility.evaluateEligibility({ prisma, siteId, userId, campaign });
+  if (!result.eligible) {
+    throw error(result.reason || "ไม่ผ่านเงื่อนไขการรับโค้ด", 403, { code: result.code });
+  }
 }
 
 // Lazy prisma require so the memory-only smoke path (no DB) can still load this
@@ -223,6 +258,17 @@ async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
     ? (Number.isFinite(rawCap) && rawCap > 0 ? Number(rawCap.toFixed(2)) : amount)
     : 0;
   const requiredAmount = multiplier > 0 ? Number((amount * multiplier).toFixed(2)) : 0;
+  // Games this free credit may be played on (empty/absent = all games allowed).
+  // Stored in the marker note so the game-launch guard can enforce it while the
+  // turnover requirement is still active.
+  const allowedGames =
+    meta.allowedGames && typeof meta.allowedGames === "object"
+      ? {
+          categories: Array.isArray(meta.allowedGames.categories) ? meta.allowedGames.categories : [],
+          providers: Array.isArray(meta.allowedGames.providers) ? meta.allowedGames.providers : [],
+          gameIds: Array.isArray(meta.allowedGames.gameIds) ? meta.allowedGames.gameIds : [],
+        }
+      : null;
 
   // Core body runs against whatever transaction client it is given.
   const run = async (txClient) => {
@@ -261,6 +307,7 @@ async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
           creditAmount: amount,
           turnoverMethod,
           turnoverMultiplier: multiplier,
+          allowedGames,
           campaignId: campaign.id,
           campaignName: campaign.name,
           redeemLogId: log.id,
@@ -369,6 +416,7 @@ function createMemoryStore() {
         (row) => row.campaignId === campaign.id && row.memberId === userId && row.status === "success"
       ).length;
       assertRedeemable({ campaign, codeRow, userId, campaignRedeems, memberRedeems });
+      await assertEligible({ siteId, userId, campaign });
 
       const isCredit = campaign.reward.type === "credit";
       const log = {
@@ -478,6 +526,86 @@ async function listRedeemLogs(input) {
   return store.listRedeemLogs(input);
 }
 
+/**
+ * Resolve the "game lock" a member currently carries from an ACTIVE free-credit
+ * code (allowedGames restriction). While a code_credit turnover requirement is
+ * still ACTIVE (not yet completed/withdrawn) and its marker restricts games,
+ * the member may only launch games matching that restriction.
+ *
+ * Returns { categories, providers, gameIds, campaignName } when a restriction
+ * applies, else null (no restriction / no active free credit).
+ *
+ * Only ACTIVE requirements gate play. Once the turnover is met (status
+ * "completed") the lock is lifted so the member may play freely.
+ */
+async function getActiveGameLock(userId, siteId) {
+  const prisma = getPrismaClient();
+  if (!prisma || !userId || !siteId) return null;
+  const reqs = await prisma.turnoverRequirement.findMany({
+    where: { userId, siteId, status: "active" },
+    select: { note: true },
+  });
+  for (const req of reqs) {
+    if (!req.note) continue;
+    let meta;
+    try {
+      meta = JSON.parse(req.note);
+    } catch (_e) {
+      continue;
+    }
+    if (!meta || meta.kind !== "code_credit") continue;
+    const ag = meta.allowedGames;
+    if (!ag || typeof ag !== "object") continue;
+    const categories = Array.isArray(ag.categories) ? ag.categories : [];
+    const providers = Array.isArray(ag.providers) ? ag.providers : [];
+    const gameIds = Array.isArray(ag.gameIds) ? ag.gameIds : [];
+    // A restriction only applies when at least one filter is set.
+    if (categories.length || providers.length || gameIds.length) {
+      return { categories, providers, gameIds, campaignName: meta.campaignName || "" };
+    }
+  }
+  return null;
+}
+
+/**
+ * Given a game-lock (from getActiveGameLock) and a game descriptor, return true
+ * if the game is allowed. A game matches when it is in ANY of the configured
+ * filters (category OR provider OR explicit id). Case-insensitive on category
+ * and provider codes.
+ */
+function gameMatchesLock(lock, game) {
+  if (!lock) return true;
+  if (!game) return false;
+  const cat = String(game.category || "").toUpperCase();
+  const provider = String(game.providerCode || game.vendorCode || "").toUpperCase();
+  const id = String(game.id || "");
+  const cats = (lock.categories || []).map((c) => String(c).toUpperCase());
+  const provs = (lock.providers || []).map((p) => String(p).toUpperCase());
+  const ids = (lock.gameIds || []).map((x) => String(x));
+  if (cats.length && cats.indexOf(cat) >= 0) return true;
+  if (provs.length && provs.indexOf(provider) >= 0) return true;
+  if (ids.length && ids.indexOf(id) >= 0) return true;
+  return false;
+}
+
+/**
+ * Assert a member may launch a given game under any active free-credit game
+ * lock. Throws 403 with a Thai reason when the game is not allowed. No-op when
+ * there is no active lock.
+ */
+async function assertGameLaunchAllowed({ siteId, userId, game }) {
+  const lock = await getActiveGameLock(userId, siteId);
+  if (!lock) return;
+  if (gameMatchesLock(lock, game)) return;
+  const scope = [];
+  if (lock.categories && lock.categories.length) scope.push(lock.categories.join(", "));
+  if (lock.providers && lock.providers.length) scope.push(lock.providers.join(", "));
+  const scopeText = scope.length ? ` (${scope.join(" / ")})` : "";
+  throw error(`เครดิตฟรีนี้เล่นได้เฉพาะเกมที่กำหนด${scopeText} เท่านั้น`, 403, {
+    code: "game_locked_by_free_credit",
+  });
+}
+
 function configureStoreForSmoke(nextStore) {
   store = nextStore || createMemoryStore();
 }
@@ -503,6 +631,10 @@ module.exports = {
   publicCode,
   publicRedeemLog,
   assertRedeemable,
+  assertEligible,
+  getActiveGameLock,
+  gameMatchesLock,
+  assertGameLaunchAllowed,
   applyCreditReward,
   normalizeReward,
   error,

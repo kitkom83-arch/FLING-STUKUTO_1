@@ -7,6 +7,7 @@ const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/Oropla
 const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 const oroplayLiveGame = require("../services/oroplayLiveGame.service");
 const oroplayAdmin = require("../services/oroplayAdmin.service");
+const codeCenter = require("../services/codeCenter.service");
 
 const adapter = new MockGameProviderAdapter();
 let productionReadOnlyAdapter = null;
@@ -180,6 +181,14 @@ async function launch(req, res) {
       error.statusCode = 409;
       throw error;
     }
+    // Enforce free-credit game lock: if the member holds an active free credit
+    // that restricts which games it may be played on, block launching a game
+    // outside that allow-list.
+    await codeCenter.assertGameLaunchAllowed({
+      siteId: req.siteId,
+      userId: req.user && req.user.id,
+      game: { id: dbGame.id, category: dbGame.category, providerCode: dbGame.providerCode },
+    });
     const result = await oroplayLiveGame.launchLiveGame({
       user: req.user,
       siteId: req.siteId,
@@ -222,6 +231,28 @@ async function launch(req, res) {
     const error = new Error("Game is temporarily under maintenance");
     error.statusCode = 409;
     throw error;
+  }
+  // Enforce free-credit game lock (same as the live path). The catalog item may
+  // not carry id/category, so fall back to the DB game row when needed.
+  {
+    let lockGame = {
+      id: game.id,
+      category: game.category,
+      providerCode: game.providerCode || game.vendorCode || data.vendorCode,
+    };
+    if (!lockGame.category || !lockGame.id) {
+      const dbGame = await prisma.game.findUnique({
+        where: { providerCode_code: { providerCode: data.vendorCode, code: data.gameCode } },
+      }).catch(() => null);
+      if (dbGame) {
+        lockGame = { id: dbGame.id, category: dbGame.category, providerCode: dbGame.providerCode };
+      }
+    }
+    await codeCenter.assertGameLaunchAllowed({
+      siteId: req.siteId,
+      userId: req.user && req.user.id,
+      game: lockGame,
+    });
   }
   if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
   const launched = await gameAdapter.launchGame(req.user, game.gameCode || game.code, data.vendorCode, req.siteId);
