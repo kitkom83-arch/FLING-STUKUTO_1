@@ -19132,42 +19132,48 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<div style="font-size:22px;font-weight:800;color:#12203a;margin-top:6px">' + value + '</div></article>';
   }
 
-  // Render a 7-day "online" strip (like demowebs): show the last 7 dates and
-  // highlight the day the member last logged in. We only have lastLoginAt (not a
-  // per-day login log), so this marks the single most-recent login day.
-  function onlineWeekStrip(m){
-    var last = (m && m.lastLoginAt) ? new Date(m.lastLoginAt) : null;
-    var lastKey = last && !isNaN(last.getTime()) ? (last.getFullYear() + "-" + (last.getMonth()+1) + "-" + last.getDate()) : null;
-    var today = new Date();
-    var cells = [];
-    for (var i = 6; i >= 0; i--){
-      var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-      var key = d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate();
-      var on = lastKey === key;
-      cells.push('<span title="' + esc(key) + (on ? " (ล็อกอินล่าสุด)" : "") + '" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;font-size:11px;font-weight:700;'
-        + (on ? 'background:#16a34a;color:#fff' : 'background:#eef2f7;color:#8a94a6') + '">' + d.getDate() + '</span>');
-    }
-    return '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + cells.join("") + '</div>';
+  // Map a referralSource code to a readable Thai label (best-effort).
+  function referralSourceLabel(src){
+    var s = String(src || "").trim();
+    if (!s) return "-";
+    var map = {
+      ADVERTISEMENT: "โฆษณา", FRIEND: "เพื่อนแนะนำ", GOOGLE: "Google", FACEBOOK: "Facebook",
+      LINE: "LINE", TELEGRAM: "Telegram", DIRECT: "เข้าเว็บโดยตรง", AFFILIATE: "แนะนำเพื่อน"
+    };
+    return map[s.toUpperCase()] || s;
   }
-
+  // Render ALL of the member's bank accounts (demowebs shows multiple; we only
+  // showed the first before). Marks the primary one + shows status.
+  function bankAccountsBlock(list){
+    var arr = (list || []).filter(Boolean);
+    if (!arr.length) return '<div style="color:#8a94a6;font-size:13px;padding:8px 0">ไม่มีบัญชีธนาคาร</div>';
+    return arr.map(function(b, i){
+      var primary = b.isPrimary || i === 0;
+      var st = String(b.status || "").toLowerCase();
+      var stThai = st === "active" || st === "approved" ? "ใช้งาน" : st === "pending" ? "รออนุมัติ" : st === "rejected" ? "ถูกปฏิเสธ" : (b.status || "-");
+      var stColor = st === "active" || st === "approved" ? "#059669" : st === "pending" ? "#d97706" : "#dc2626";
+      return '<div style="border:1px solid #d8e2f0;border-radius:10px;padding:9px 11px;margin-top:8px;background:#f8fbff">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+        + '<strong style="color:#12203a;font-size:13px">' + esc(b.bankCode || b.bankName || "-") + (primary ? ' <span style="color:#1b4d9b;font-size:11px">(บัญชีหลัก)</span>' : "") + '</strong>'
+        + '<span style="color:' + stColor + ';font-size:12px;font-weight:700">' + esc(stThai) + '</span></div>'
+        + '<div style="color:#334;font-size:13px;margin-top:3px">' + esc(b.accountNumber || "-") + '</div>'
+        + '<div style="color:#52607a;font-size:12px">' + esc(b.accountName || "-") + '</div>'
+        + '</div>';
+    }).join("");
+  }
   function profileCard(m){
     var meta = (m && m.metadata && typeof m.metadata === "object") ? m.metadata : {};
-    var bank = (m && m.bankAccounts && m.bankAccounts[0]) || null;
+    var banks = (m && m.bankAccounts) || [];
     var bal = (m && m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var statusColor = m && m.status === "blocked" ? "#f87171" : (m && m.status === "deleted" ? "#9aa" : "#4ade80");
-    // vip tier / registered-from live in metadata (fallback to "-").
-    var vipTier = meta.vipTier || meta.memberLevel || "";
-    var regFrom = (m && m.referralSource) || meta.registeredFrom || "";
     var rows = [
       ["สถานะ", '<span style="color:' + statusColor + '">' + esc(m ? (m.status || "-") : "-") + '</span>'],
       ["เบอร์โทร", esc((m && m.phone) || "-")],
-      ["Ranking", esc((m && m.rank) || "สมาชิก")],
-      ["ระดับสมาชิก", esc(vipTier || "-")],
-      ["สมัครมาจาก", esc(regFrom || "-")],
+      ["Ranking", esc((m && (m.ranking || (meta && meta.ranking))) || "-")],
+      ["ระดับสมาชิก", esc((m && m.rank) || "สมาชิก")],
+      ["สมัครมาจาก", esc(referralSourceLabel(m && m.referralSource))],
       ["สมัครเมื่อ", esc(when(m && m.createdAt))],
       ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")],
-      ["ออนไลน์ 7 วันล่าสุด", onlineWeekStrip(m)],
-      ["บัญชีธนาคาร", esc(bankLine(bank))],
       ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
       ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
     ];
@@ -19185,6 +19191,10 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<button class="btn btn-ghost btn-small" data-md-points="remove">- แต้ม</button>'
       + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
       + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
+      + '</div>'
+      + '<div style="margin-top:14px;border-top:1px solid #e3ebf5;padding-top:10px">'
+      + '<div style="color:#52607a;font-weight:700;font-size:13px;margin-bottom:2px">บัญชีธนาคาร (' + banks.length + ')</div>'
+      + bankAccountsBlock(banks)
       + '</div></aside>';
   }
 
@@ -19311,9 +19321,24 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px">'
       + profileCard(m)
       + '<div>'
+      + (function(){
+          var lt = h.lifetimeTotals || {};
+          // Prefer true lifetime aggregates from the backend; fall back to the
+          // last-N-row sums if the backend hasn't been deployed yet.
+          var dpLife = lt.deposit != null ? lt.deposit : sum(deps,"amount");
+          var wdLife = lt.withdraw != null ? lt.withdraw : sum(wds,"amount");
+          var profit = lt.profit != null ? lt.profit : (num(dpLife) - num(wdLife));
+          var profitTone = num(profit) >= 0 ? "rgba(74,222,128,.10)" : "rgba(248,113,113,.10)";
+          return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px">'
+            + statCard("DP","ยอดฝากตลอดชีพ", money(dpLife), "rgba(37,125,240,.08)")
+            + statCard("WD","ยอดถอนตลอดชีพ", money(wdLife), "rgba(211,85,144,.08)")
+            + statCard("PF","กำไร (ฝาก-ถอน)", money(profit), profitTone)
+            + statCard("CM","Commission", money(lt.commission), "rgba(139,92,246,.08)")
+            + statCard("CB","Cashback", money(lt.cashback), "rgba(245,158,11,.08)")
+            + statCard("RF","ยอดแนะนำเพื่อน", money(lt.referralEarned), "rgba(6,182,212,.08)")
+            + '</div>';
+        })()
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px">'
-      + statCard("DP","ยอดฝากรวม", money(sum(deps,"amount")), "rgba(37,125,240,.08)")
-      + statCard("WD","ยอดถอนรวม", money(sum(wds,"amount")), "rgba(211,85,144,.08)")
       + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
       + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
       + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")

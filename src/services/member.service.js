@@ -399,6 +399,35 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     ...promotionClaims.map(publicPromotionClaim),
   ]).slice(0, take);
 
+  // Lifetime totals (aggregate over the WHOLE table, not just the last N rows)
+  // so the operator sees true ยอดฝากตลอดชีพ / ยอดถอนตลอดชีพ / กำไร like demowebs.
+  // Only approved/paid money counts. Commission/Cashback/referral are summed too.
+  const approvedDepositStatuses = ["approved", "auto_approved", "success", "completed"];
+  const paidWithdrawStatuses = ["approved", "paid", "success", "completed"];
+  const [depAgg, wdAgg, commAgg, rebAgg, refAgg] = await Promise.all([
+    prisma.depositTransaction.aggregate({
+      where: { ...memberWhere, status: { in: approvedDepositStatuses } },
+      _sum: { amount: true },
+    }),
+    prisma.withdrawTransaction.aggregate({
+      where: { ...memberWhere, status: { in: paidWithdrawStatuses } },
+      _sum: { amount: true },
+    }),
+    prisma.commissionClaim.aggregate({ where: memberWhere, _sum: { commissionAmount: true } }),
+    prisma.rebateClaim.aggregate({ where: memberWhere, _sum: { rebateAmount: true } }),
+    prisma.referral.aggregate({ where: { siteId: member.siteId, referrerId: member.id }, _sum: { bonusAmount: true } }),
+  ]);
+  const lifeDeposit = Number((depAgg._sum && depAgg._sum.amount) || 0);
+  const lifeWithdraw = Number((wdAgg._sum && wdAgg._sum.amount) || 0);
+  const lifetimeTotals = {
+    deposit: lifeDeposit,
+    withdraw: lifeWithdraw,
+    profit: lifeDeposit - lifeWithdraw, // house profit = ฝาก - ถอน (บวก = เว็บได้)
+    commission: Number((commAgg._sum && commAgg._sum.commissionAmount) || 0),
+    cashback: Number((rebAgg._sum && rebAgg._sum.rebateAmount) || 0),
+    referralEarned: Number((refAgg._sum && refAgg._sum.bonusAmount) || 0),
+  };
+
   return {
     member: publicUser(member),
     deposits,
@@ -417,6 +446,7 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     // a member's credit went, step by step.
     walletLedgerRows: walletLedgers,
     gameTransferRows: gameTransfers.map(publicGameTransfer),
+    lifetimeTotals,
     sources: {
       readOnly: true,
       noWriteActions: true,
