@@ -14092,6 +14092,20 @@ function requireAdminLogin(){
     state.unlocks = Array.isArray(v.unlockConditions) && v.unlockConditions.length
       ? v.unlockConditions.map(function(c,i){ return { rank: Number(c.rank||i+1), loss: c.loss!=null?String(c.loss):"0", deposit: c.deposit!=null?String(c.deposit):"0", play: c.play!=null?String(c.play):"0", message: String(c.message||""), enabled: c.enabled !== false }; })
       : [{ rank:1, loss:"0", deposit:"0", play:"0", message:"", enabled:true }];
+    // Tab 2 "กระเป๋าแนะนำเพื่อน" — 2 modes credit/cash.
+    var wm = function(m){ m = m||{}; return {
+      enabled: m.enabled === true,
+      minWithdraw: m.minWithdraw!=null?String(m.minWithdraw):"100",
+      maxWithdraw: m.maxWithdraw!=null?String(m.maxWithdraw):"500",
+      turnover: m.turnover!=null?String(m.turnover):"0",
+      withdrawCap: m.withdrawCap!=null?String(m.withdrawCap):"0",
+      calcType: String(m.calcType||"all"),
+      games: (Array.isArray(m.games)?m.games:[]).join(", "),
+      vendors: (Array.isArray(m.vendors)?m.vendors:[]).join(", ")
+    }; };
+    var wv = v.wallet || {};
+    state.wallet = { credit: wm(wv.credit), cash: wm(wv.cash) };
+    if (!state.walletTab) state.walletTab = "credit";
   }
 
   async function load(){
@@ -14127,7 +14141,9 @@ function requireAdminLogin(){
           depositType: state.form.depositType,
           calcBasis: state.form.calcBasis,
           tiers: (state.tiers||[]).map(function(t){ return { rank:Number(t.rank||0), percent:Number(t.percent||0), enabled:t.enabled!==false }; }),
-          unlockConditions: (state.unlocks||[]).map(function(c){ return { rank:Number(c.rank||0), loss:Number(c.loss||0), deposit:Number(c.deposit||0), play:Number(c.play||0), message:String(c.message||""), enabled:c.enabled!==false }; })
+          unlockConditions: (state.unlocks||[]).map(function(c){ return { rank:Number(c.rank||0), loss:Number(c.loss||0), deposit:Number(c.deposit||0), play:Number(c.play||0), message:String(c.message||""), enabled:c.enabled!==false }; }),
+          // Tab 2 wallet withdraw rules (credit + cash)
+          wallet: walletPayload()
         }
       };
       var res = await fetch(apiBase() + "/admin/activity-configs/referral", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
@@ -14217,6 +14233,53 @@ function requireAdminLogin(){
       + '</div>';
   }
 
+  // ---- Tab 2 "กระเป๋าแนะนำเพื่อน": referral wallet withdraw rules (credit/cash) ----
+  var WALLET_CALC = [["all","ทั้งหมด"],["slot","สล็อต"],["casino","คาสิโน"],["fishing","ยิงปลา"],["lotto","หวย"],["sport","กีฬา"]];
+  function walletPayload(){
+    var w = state.wallet || { credit:{}, cash:{} };
+    var one = function(m){
+      m = m || {};
+      var split = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
+      return {
+        enabled: m.enabled === true,
+        minWithdraw: Number(m.minWithdraw||0), maxWithdraw: Number(m.maxWithdraw||0),
+        turnover: Number(m.turnover||0), withdrawCap: Number(m.withdrawCap||0),
+        calcType: String(m.calcType||"all"), games: split(m.games), vendors: split(m.vendors)
+      };
+    };
+    return { credit: one(w.credit), cash: one(w.cash) };
+  }
+  function walletSectionHtml(){
+    var w = state.wallet || { credit:{}, cash:{} };
+    var mode = state.walletTab || "credit";
+    var m = w[mode] || {};
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    var pfx = 'data-referral-w="' + mode + '"';
+    var numField = function(label, key){
+      return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(m[key]!=null?m[key]:"") + '" ' + pfx + ' data-referral-wk="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    };
+    var txtField = function(label, key, ph){
+      return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(m[key]!=null?m[key]:"") + '" placeholder="' + esc(ph||"") + '" ' + pfx + ' data-referral-wk="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    };
+    var tabBtn = function(k, label){ return '<button class="btn btn-small ' + (mode===k?"btn-blue":"btn-ghost") + '" data-referral-wtab="' + k + '">' + label + '</button>'; };
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(92,200,255,.25);border-radius:12px;background:rgba(92,200,255,.04)">'
+      + '<h4 style="margin:0 0 10px;color:#5cc8ff">👛 กระเป๋าแนะนำเพื่อน (ตั้งค่าการถอน)</h4>'
+      + '<div style="display:flex;gap:8px;margin-bottom:12px">' + tabBtn("credit","ถอนเครดิต") + tabBtn("cash","ถอนเงินสด") + '</div>'
+      + '<label style="display:block;margin-bottom:12px"><span style="' + lbl + '">สถานะโหมดนี้</span>'
+      + '<button class="btn btn-small ' + (m.enabled?"btn-green":"btn-ghost") + '" ' + pfx + ' data-referral-wk="enabled">' + (m.enabled?"เปิดใช้งาน":"ปิดใช้งาน") + '</button></label>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
+      + numField("ถอนขั้นต่ำ (บาท)","minWithdraw")
+      + numField("ถอนสูงสุด (บาท)","maxWithdraw")
+      + numField("ทำเทิร์น (เท่า)","turnover")
+      + numField("อั้นถอน (เท่า, 0=ไม่อั้น)","withdrawCap")
+      + '<label><span style="' + lbl + '">ประเภทการคำนวณ</span>' + sel(m.calcType||"all", WALLET_CALC, pfx + ' data-referral-wk="calcType"') + '</label>'
+      + txtField("ประเภทเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกเกม)","games","เช่น สล็อต, คาสิโน")
+      + txtField("ค่ายเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกค่าย)","vendors","เช่น PG, JILI")
+      + '</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#8a94a6">💡 กระเป๋าแนะนำเพื่อนคือเครดิตที่ได้จากการชวนเพื่อน · ตั้งเงื่อนไขการถอนแยกจากกระเป๋าหลักได้</div>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
@@ -14235,6 +14298,7 @@ function requireAdminLogin(){
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
       + calcConditionsHtml()
+      + walletSectionHtml()
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
@@ -14282,6 +14346,11 @@ function requireAdminLogin(){
     if (udel){ var ui = Number(udel.getAttribute("data-referral-unlock-del")); state.unlocks.splice(ui,1); state.unlocks.forEach(function(x,i){ x.rank=i+1; }); render(); return; }
     var utog = t.closest && t.closest("[data-referral-unlock][data-referral-uk='enabled']");
     if (utog){ var uidx = Number(utog.getAttribute("data-referral-unlock")); state.unlocks[uidx].enabled = !state.unlocks[uidx].enabled; render(); return; }
+    // ---- Tab 2 wallet controls ----
+    var wtab = t.closest && t.closest("[data-referral-wtab]");
+    if (wtab){ state.walletTab = wtab.getAttribute("data-referral-wtab"); render(); return; }
+    var wtog = t.closest && t.closest("[data-referral-w][data-referral-wk='enabled']");
+    if (wtog){ var wm = wtog.getAttribute("data-referral-w"); state.wallet[wm].enabled = !state.wallet[wm].enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="service-referral"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -14294,10 +14363,16 @@ function requireAdminLogin(){
     // Unlock condition inputs (silent)
     var uin = event.target.closest && event.target.closest("[data-referral-unlock][data-referral-uk]");
     if (uin && uin.getAttribute("data-referral-uk") !== "enabled"){ var i2 = Number(uin.getAttribute("data-referral-unlock")); state.unlocks[i2][uin.getAttribute("data-referral-uk")] = uin.value; return; }
+    // Wallet fields (silent)
+    var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk]");
+    if (win && win.getAttribute("data-referral-wk") !== "enabled"){ var wm2 = win.getAttribute("data-referral-w"); state.wallet[wm2][win.getAttribute("data-referral-wk")] = win.value; return; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");
-    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; return; }
+    // Wallet calcType select
+    var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk='calcType']");
+    if (win){ var wm3 = win.getAttribute("data-referral-w"); state.wallet[wm3].calcType = win.value; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2800);

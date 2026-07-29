@@ -122,6 +122,24 @@ const DEFAULTS = {
     unlockConditions: [
       { rank: 1, loss: 0, deposit: 0, play: 0, message: "", enabled: true },
     ],
+    // ---- TAB 2 "กระเป๋าแนะนำเพื่อน" — the referral wallet's own withdraw rules,
+    // with two independent modes: ถอนเครดิต (credit) + ถอนเงินสด (cash).
+    wallet: {
+      credit: {
+        enabled: false,
+        minWithdraw: 100, maxWithdraw: 500,
+        turnover: 0, withdrawCap: 0, // 0 = ไม่กำหนด/ไม่อั้น
+        calcType: "all", // all | slot | casino ... (ประเภทการคำนวณ)
+        games: [],   // ประเภทเกมส์ที่เล่นได้ (empty = ทุกประเภท)
+        vendors: [], // ค่ายเกมส์ที่เล่นได้ (empty = ทุกค่าย)
+      },
+      cash: {
+        enabled: false,
+        minWithdraw: 100, maxWithdraw: 500,
+        turnover: 0, withdrawCap: 0,
+        calcType: "all", games: [], vendors: [],
+      },
+    },
   },
   // VIP tier system. Members are placed into a tier based on lifetime/monthly
   // deposit, turnover (play) and loss thresholds. Highest matched tier wins.

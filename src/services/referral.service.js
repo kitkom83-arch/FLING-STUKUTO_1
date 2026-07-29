@@ -54,7 +54,30 @@ async function getConfig(siteId) {
     calcBasis: ["deposit", "loss", "play"].includes(v.calcBasis) ? v.calcBasis : "deposit",
     tiers,
     unlockConditions,
+    // Tab 2 "กระเป๋าแนะนำเพื่อน" — referral wallet withdraw rules (credit + cash).
+    wallet: sanitizeWallet(v.wallet),
   };
+}
+
+// Sanitize the referral-wallet withdraw settings (2 modes: credit + cash).
+function sanitizeWallet(w) {
+  const one = (m) => {
+    m = m && typeof m === "object" ? m : {};
+    const arr = (x) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 100) : []);
+    const num = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? n : 0; };
+    return {
+      enabled: m.enabled === true,
+      minWithdraw: num(m.minWithdraw),
+      maxWithdraw: num(m.maxWithdraw),
+      turnover: num(m.turnover),
+      withdrawCap: num(m.withdrawCap),
+      calcType: String(m.calcType || "all"),
+      games: arr(m.games),
+      vendors: arr(m.vendors),
+    };
+  };
+  const src = w && typeof w === "object" ? w : {};
+  return { credit: one(src.credit), cash: one(src.cash) };
 }
 
 async function findUserByReferralCode(siteId, code) {
