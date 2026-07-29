@@ -11939,11 +11939,23 @@ function requireAdminLogin(){
     input.click();
   }
 
+  // Warn (in-form) when the promo's date window means members won't see it —
+  // the #1 cause of "ตั้งโปรแล้วไม่ขึ้น": endAt set to a past date/time.
+  function promoDateWarnHtml(f){
+    var nowT = Date.now();
+    var warns = [];
+    if (f.endAt){ var e = new Date(f.endAt).getTime(); if (!isNaN(e) && e < nowT) warns.push("⛔ วันสิ้นสุดเป็นอดีต — โปรนี้หมดอายุแล้ว สมาชิกจะไม่เห็น (แก้วันสิ้นสุดให้เป็นอนาคต)"); }
+    if (f.startAt){ var s = new Date(f.startAt).getTime(); if (!isNaN(s) && s > nowT) warns.push("⏳ วันเริ่มเป็นอนาคต — โปรนี้ยังไม่แสดงจนกว่าจะถึงวันเริ่ม"); }
+    if (f.startAt && f.endAt){ var s2 = new Date(f.startAt).getTime(), e2 = new Date(f.endAt).getTime(); if (!isNaN(s2)&&!isNaN(e2)&&e2<s2) warns.push("⚠️ วันสิ้นสุดมาก่อนวันเริ่ม — ตรวจสอบวันที่"); }
+    if (!warns.length) return '';
+    return '<div style="grid-column:1/-1;padding:8px 11px;border-radius:8px;background:rgba(180,83,9,.15);border:1px solid rgba(180,83,9,.5);color:#ffcf99;font-size:12px;line-height:1.6">' + warns.map(esc).join("<br>") + '</div>';
+  }
+
   function formHtml(){
     if (!state.editing) return '';
     var f = state.editing;
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
-      + '<h4 style="margin:0 0 10px">' + (f.id ? "แก้ไขโปรโมชั่น" : "สร้างโปรโมชั่นใหม่") + '</h4>'
+      + '<h4 style="margin:0 0 10px;color:#1a2b45">' + (f.id ? "แก้ไขโปรโมชั่น" : "สร้างโปรโมชั่นใหม่") + '</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อโปรโมชั่น","title") + sel("ประเภทโบนัส","bonusType",[["percent","เปอร์เซ็นต์ (%)"],["fixed","จำนวนคงที่ (บาท)"]]) + inp("มูลค่าโบนัส","bonusValue","number")
       + inp("โบนัสสูงสุด (เพดาน)","maxBonus","number") + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number")
@@ -11953,6 +11965,7 @@ function requireAdminLogin(){
       + chkField("💳 ต้องฝากก่อนถึงจะถอนได้","requireDepositBeforeWithdraw","สมาชิกต้องมีการฝากอย่างน้อย 1 ครั้งก่อนถอนโปรนี้")
       + '<div></div>'
       + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
+      + promoDateWarnHtml(f)
       + '<div></div>'
       + richText("รายละเอียด / เงื่อนไข (จัดรูปแบบได้)","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
       + inpFull("แท็ก / ป้ายกำกับ (คั่นด้วย ,)","tags","เช่น ใหม่, ฮิต, แนะนำ")
@@ -11990,13 +12003,20 @@ function requireAdminLogin(){
       + state.rows.map(function(r){
         var on = r.status === "active";
         var bonusLabel = r.bonusType === "percent" ? (r.bonusValue + "%") : ("฿" + r.bonusValue);
+        // Show WHY a promo won't appear to members: expired / not-started, not just active/off.
+        // Members only see active promos within [startAt, endAt].
+        var nowT = Date.now();
+        var expired = on && r.endAt && new Date(r.endAt).getTime() < nowT;
+        var notStarted = on && r.startAt && new Date(r.startAt).getTime() > nowT;
+        var stLabel = !on ? "ปิด" : expired ? "หมดอายุ" : notStarted ? "ยังไม่เริ่ม" : "แสดงอยู่";
+        var stColor = !on ? "#666" : expired ? "#b45309" : notStarted ? "#8a5cf6" : "#0f7b3d";
         return '<tr>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.title) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.bonusType === "percent" ? "เปอร์เซ็นต์" : "คงที่") + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(bonusLabel) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.minDeposit != null ? "฿"+esc(r.minDeposit) : "-") + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.turnoverMultiplier || "0") + 'x</td>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span title="' + (expired?"เลยวันสิ้นสุดแล้ว สมาชิกจะไม่เห็น":notStarted?"ยังไม่ถึงวันเริ่ม":"") + '" style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + stColor + '">' + stLabel + '</span></td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-promo-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
           + '<button data-promo-toggle="' + esc(r.id) + '" data-promo-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px;margin-right:4px">' + (on?"ปิด":"เปิด") + '</button>'
           + '<button data-promo-del="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #b3261e;background:transparent;color:#ff6b6b;cursor:pointer;font-size:12px">ลบ</button></td>'
@@ -12035,7 +12055,19 @@ function requireAdminLogin(){
 
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-promo-field]");
-    if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; renderCalc(); }
+    if (el && state.editing){
+      var k = el.getAttribute("data-promo-field");
+      state.editing[k] = el.value;
+      // Date fields drive the "will members see it?" warning -> re-render form.
+      // (datetime-local doesn't have a caret-jump issue like free-text.)
+      if (k === "startAt" || k === "endAt") render();
+      else renderCalc();
+    }
+  });
+  // customerGroup / status changes -> re-render so preview + warnings refresh.
+  document.addEventListener("change", function(event){
+    var sel = event.target.closest && event.target.closest('[data-promo-field="customerGroup"], [data-promo-field="startAt"], [data-promo-field="endAt"]');
+    if (sel && state.editing){ state.editing[sel.getAttribute("data-promo-field")] = sel.value; render(); }
   });
   // ติ๊กเลือก วัน/เกม/ค่าย → sync เข้า CSV field + อัปเดตหน้าตา chip
   document.addEventListener("change", function(event){
