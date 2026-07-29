@@ -14070,7 +14070,9 @@ function requireAdminLogin(){
   var BONUS_TYPES = [["credit","เครดิต"],["point","แต้ม/เพชร"]];
   var STATUS_LABEL = { pending:"รอเงื่อนไข", qualified:"ครบเงื่อนไข", rewarded:"จ่ายแล้ว" };
 
-  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null };
+  // openSection: which accordion panel is expanded (only one at a time so the
+  // page stays short + nothing overlaps). null = all collapsed.
+  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null, openSection:"basic" };
 
   function applyConfig(row){
     var v = (row && row.value) || {};
@@ -14365,6 +14367,47 @@ function requireAdminLogin(){
       + '</div>';
   }
 
+  // ---- Accordion wrapper: each config group becomes a collapsible dropdown so
+  // the page is short and nothing overlaps. Only one section open at a time. ----
+  function accordion(id, icon, title, subtitle, innerHtml){
+    var open = state.openSection === id;
+    return '<div class="ref-acc' + (open?" open":"") + '">'
+      + '<button type="button" class="ref-acc-head" data-referral-section="' + id + '">'
+      + '<span class="ref-acc-title">' + icon + ' ' + esc(title)
+      + (subtitle ? '<span class="ref-acc-sub">' + esc(subtitle) + '</span>' : '')
+      + '</span>'
+      + '<span class="ref-acc-caret">' + (open ? '▲' : '▼') + '</span>'
+      + '</button>'
+      + (open ? '<div class="ref-acc-body">' + innerHtml + '</div>' : '')
+      + '</div>';
+  }
+
+  // ---- Summary card: shows a quick read-only overview of what is configured
+  // so the operator can verify settings at a glance without opening each group.
+  function summaryHtml(){
+    var f = state.form || {};
+    var chip = function(label, value){ return '<div class="ref-sum-chip"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>'; };
+    var bt = f.bonusType === "point" ? "แต้ม/เพชร" : "เครดิต";
+    var basis = ({deposit:"ยอดฝาก",loss:"ยอดเสีย",play:"ยอดเล่น"})[f.calcBasis] || "ยอดฝาก";
+    var tiers = (state.tiers||[]).filter(function(t){ return t.enabled; });
+    var tierText = tiers.length ? tiers.map(function(t){ return "ชั้น"+t.rank+" "+t.percent+"%"; }).join(" · ") : "—";
+    var wc = (state.wallet && state.wallet.credit) || {};
+    var walletText = wc.enabled ? ("ถอน "+money(wc.minWithdraw)+"-"+money(wc.maxWithdraw)+(Number(wc.turnover)>0?(" · เทิร์น x"+wc.turnover):"")) : "ปิด";
+    var fcOn = state.fc && state.fc.enabled;
+    return '<div class="ref-summary">'
+      + '<div class="ref-sum-head">📋 สรุปการตั้งค่าปัจจุบัน</div>'
+      + '<div class="ref-sum-grid">'
+      + chip("สถานะระบบ", state.enabled ? "เปิด" : "ปิด")
+      + chip("ประเภทโบนัส", bt)
+      + chip("โบนัส/เพื่อน", money(f.bonusAmount) + (f.bonusType==="point"?" แต้ม":" บาท"))
+      + chip("เพื่อนฝากขั้นต่ำ", money(f.minDeposit))
+      + chip("คิดจาก", basis)
+      + chip("ระดับขั้น", tierText)
+      + chip("กระเป๋าแนะนำเพื่อน", walletText)
+      + chip("เครดิตฟรี", fcOn ? "เปิด" : "ปิด")
+      + '</div></div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
@@ -14384,26 +14427,49 @@ function requireAdminLogin(){
       + '#referral-real-panel td{color:#2a3b52}'
       + '#referral-real-panel input,#referral-real-panel select,#referral-real-panel textarea{color:#12324d;background:#fff;border:1px solid #cfd8e6}'
       + '#referral-real-panel input::placeholder,#referral-real-panel textarea::placeholder{color:#9aa7b8}'
+      // Accordion (dropdown) styling: each section is a collapsible card so the
+      // page stays short and headers can never overlap the fields below them.
+      + '#referral-real-panel .ref-acc{border:1px solid #e1e7f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}'
+      + '#referral-real-panel .ref-acc.open{border-color:#b9c9e6;box-shadow:0 2px 10px rgba(18,50,77,.06)}'
+      + '#referral-real-panel .ref-acc-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;background:#f4f7fc;border:0;cursor:pointer;text-align:left}'
+      + '#referral-real-panel .ref-acc.open .ref-acc-head{background:#eaf1fb;border-bottom:1px solid #dfe7f3}'
+      + '#referral-real-panel .ref-acc-title{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:700;color:#12324d}'
+      + '#referral-real-panel .ref-acc-sub{font-size:12px;font-weight:400;color:#5a6b85}'
+      + '#referral-real-panel .ref-acc-caret{color:#5a6b85;font-size:12px;flex:0 0 auto}'
+      + '#referral-real-panel .ref-acc-body{padding:16px}'
+      // Summary card at the top.
+      + '#referral-real-panel .ref-summary{margin-bottom:14px;padding:14px 16px;border-radius:12px;background:linear-gradient(145deg,#eaf1fb,#f4f7fc);border:1px solid #dfe7f3}'
+      + '#referral-real-panel .ref-sum-head{font-size:14px;font-weight:700;color:#12324d;margin-bottom:10px}'
+      + '#referral-real-panel .ref-sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}'
+      + '#referral-real-panel .ref-sum-chip{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:9px;background:#fff;border:1px solid #e1e7f0}'
+      + '#referral-real-panel .ref-sum-chip span{color:#5a6b85;font-size:11.5px}'
+      + '#referral-real-panel .ref-sum-chip strong{color:#12324d;font-size:14px;font-weight:700}'
       + '</style>';
     return scopedCss
       + '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">ตั้งค่าโบนัส + ดูรายการจริง · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
+      + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">กดหัวข้อเพื่อกาง/พับแต่ละส่วน · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
       + '<button class="btn btn-ghost btn-small" data-referral-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-referral-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทโบนัส</span>' + sel(f.bonusType, BONUS_TYPES, 'data-referral-f="bonusType"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
-      + '</div>'
-      + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
-      + calcConditionsHtml()
-      + walletSectionHtml()
-      + freeCreditSectionHtml()
+      + summaryHtml()
+      // 1) ตั้งค่าพื้นฐาน
+      + accordion("basic", "⚙️", "ตั้งค่าพื้นฐาน", "สถานะระบบ · ประเภทโบนัส · โบนัสต่อเพื่อน · กติกา",
+          '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-referral-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทโบนัส</span>' + sel(f.bonusType, BONUS_TYPES, 'data-referral-f="bonusType"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
+          + '</div>'
+          + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>')
+      // 2) เงื่อนไขการคำนวณ (Tab 1)
+      + accordion("calc", "📊", "เงื่อนไขการคำนวณ", "รูปแบบคำนวณ · ระดับขั้น % · เงื่อนไขปลดล็อค", calcConditionsHtml())
+      // 3) กระเป๋าแนะนำเพื่อน (Tab 2)
+      + accordion("wallet", "👛", "กระเป๋าแนะนำเพื่อน", "ตั้งค่าการถอนโบนัสแนะนำเพื่อน", walletSectionHtml())
+      // 4) แนะนำเพื่อนรับเครดิตฟรี (Tab 3)
+      + accordion("freecredit", "🎁", "แนะนำเพื่อนรับเครดิตฟรี", "แคมเปญเครดิตฟรีจากการชวนเพื่อน", freeCreditSectionHtml())
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
-      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
-      + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
+      // 5) รายการแนะนำเพื่อน (list)
+      + accordion("list", "👥", "รายการแนะนำเพื่อน", "ประวัติการแนะนำ + สถานะการจ่าย", listHtml())
       + '</section>';
   }
 
@@ -14432,6 +14498,9 @@ function requireAdminLogin(){
     var t = event.target;
     if (t.closest && t.closest("[data-referral-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-referral-save]")){ save(); return; }
+    // Accordion header: toggle this section open, collapse others.
+    var accHead = t.closest && t.closest("[data-referral-section]");
+    if (accHead){ var sid = accHead.getAttribute("data-referral-section"); state.openSection = (state.openSection === sid) ? null : sid; render(); return; }
     if (t.closest && t.closest("[data-referral-toggle]")){ state.enabled = !state.enabled; render(); return; }
     // ---- Tab 1 tier / unlock row controls ----
     if (t.closest && t.closest("[data-referral-tier-add]")){
