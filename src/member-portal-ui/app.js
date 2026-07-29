@@ -6816,7 +6816,30 @@ async function handleTelegramTapLogin() {
   }
 }
 
+// Admin "เข้าสู่ระบบแทนสมาชิก": the admin opens /member/#imp_token=<token> in a
+// new tab. We consume the token from the hash, store it as the member session,
+// and clean the URL so the token isn't left visible / re-usable on reload.
+function consumeImpersonateToken() {
+  try {
+    const hash = String(window.location.hash || "");
+    const m = /(?:^#|&)imp_token=([^&]+)/.exec(hash);
+    if (!m || !m[1]) return false;
+    const token = decodeURIComponent(m[1]);
+    if (!token) return false;
+    saveAuth(token);
+    // Strip the token from the hash but keep the rest of the app working.
+    try {
+      const cleaned = hash.replace(/(?:^#|&)imp_token=[^&]*/, "").replace(/^#&/, "#");
+      const newHash = cleaned === "#" ? "" : cleaned;
+      window.history.replaceState(null, "", location.pathname + location.search + newHash);
+    } catch (_e) { /* ignore */ }
+    return true;
+  } catch (_e) { return false; }
+}
+
 async function initApp() {
+  // Admin impersonation deep link -> log in as that member (troubleshooting).
+  consumeImpersonateToken();
   // Telegram recovery deep link -> show the reset-password page.
   const resetFromHash = resetPasswordFromHash();
   if (resetFromHash) {

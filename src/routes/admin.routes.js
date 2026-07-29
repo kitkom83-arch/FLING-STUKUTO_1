@@ -235,6 +235,7 @@ router.post("/members/:id/credit/remove", protectedSite, can("members.update"), 
 router.post("/members/:id/points/add", protectedSite, can("members.update"), asyncHandler(adminController.addPoints));
 router.post("/members/:id/points/remove", protectedSite, can("members.update"), asyncHandler(adminController.removePoints));
 router.delete("/members/:id", protectedSite, can("members.update"), asyncHandler(adminController.deleteMember));
+router.post("/members/:id/impersonate", protectedSite, can("members.update"), asyncHandler(adminController.impersonateMember));
 router.get("/members/:id/game-balance", protectedSite, can("members.view"), asyncHandler(adminController.checkMemberGameBalance));
 router.post("/members/:id/game-reclaim", protectedSite, can("members.update"), asyncHandler(adminController.reclaimMemberGameCredit));
 

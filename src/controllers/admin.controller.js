@@ -456,6 +456,60 @@ async function deleteMember(req, res) {
   return success(res, await memberService.deleteMember({ id: req.params.id, reason, admin: req.admin, req, siteId: req.siteId }));
 }
 
+// POST /admin/members/:id/impersonate — "เข้าสู่ระบบแทนสมาชิก" (login as member).
+// Issues a member JWT the admin can use to open the member frontend and see
+// exactly what the customer sees (troubleshooting). SAFETY: does NOT rotate the
+// member's tokenVersion, so the customer's own active session is NOT kicked out.
+// The token carries imp:true + the acting admin id so it can be audited/flagged.
+// Every use is written to the admin audit log with a reason.
+async function impersonateMember(req, res) {
+  const { reason } = reasonSchema.parse(req.body);
+  const member = await prisma.user.findFirst({
+    where: { id: req.params.id, siteId: req.siteId },
+    include: { site: true },
+  });
+  if (!member) {
+    const error = new Error("Member not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (member.status === "deleted") {
+    const error = new Error("สมาชิกถูกลบแล้ว");
+    error.statusCode = 400;
+    throw error;
+  }
+  // Sign a member token WITHOUT bumping tokenVersion (keep the customer's session
+  // alive). Add imp/impBy claims + a short 30-min expiry for the impersonation.
+  const token = jwt.sign(
+    {
+      sub: member.id,
+      type: "member",
+      phone: member.phone,
+      siteId: member.siteId,
+      siteCode: member.site && member.site.code,
+      tv: Number(member.tokenVersion || 0),
+      imp: true,
+      impBy: req.admin && req.admin.id,
+    },
+    env.jwtSecret,
+    { expiresIn: "30m" }
+  );
+  await logAdminAction({
+    admin: req.admin,
+    action: "member.impersonate",
+    targetType: "user",
+    targetId: member.id,
+    metadata: { reason, username: member.username, phone: member.phone },
+    req,
+  });
+  return success(res, {
+    token,
+    member: { id: member.id, username: member.username, phone: member.phone },
+    siteCode: (member.site && member.site.code) || req.siteCode || "PG77",
+    expiresInMinutes: 30,
+  });
+}
+
 // Load a member (with the site relation) so OroPlay live-game helpers can build
 // the deterministic playerCode. 404 if not found in this site.
 async function loadMemberForGame(req) {
@@ -740,6 +794,7 @@ module.exports = {
   blockMember,
   unblockMember,
   deleteMember,
+  impersonateMember,
   checkMemberGameBalance,
   reclaimMemberGameCredit,
   oroplayDashboard,

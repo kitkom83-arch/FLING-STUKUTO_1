@@ -19190,6 +19190,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<button class="btn btn-orange btn-small" data-md-points="add">+ แต้ม</button>'
       + '<button class="btn btn-ghost btn-small" data-md-points="remove">- แต้ม</button>'
       + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
+      + '<button class="btn btn-ghost btn-small" data-md-impersonate title="เปิดหน้าสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น">🔑 เข้าสู่ระบบแทน</button>'
       + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
       + '</div>'
       + '<div style="margin-top:14px;border-top:1px solid #e3ebf5;padding-top:10px">'
@@ -19447,6 +19448,30 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
   }
 
+  // "เข้าสู่ระบบแทนสมาชิก" — get a member token from the backend, then open the
+  // member frontend in a NEW tab carrying that token in the URL hash. The member
+  // app reads #imp_token=... and logs in as that member (read-only troubleshoot).
+  // Does NOT kick the customer's own session (backend doesn't rotate tokenVersion).
+  async function impersonateAction(){
+    var id = state.id; if (!id || !token()) return;
+    var reason = await window.pg77AskReason({ title: "เข้าสู่ระบบแทนสมาชิก", message: "เปิดหน้าเว็บสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น (ไม่เตะ session ของลูกค้า) — ระบุเหตุผล", confirmLabel: "เข้าสู่ระบบแทน", confirmClass: "btn-blue" });
+    if (reason == null) return;
+    state.busy = true; state.message = "กำลังสร้างเซสชันสมาชิก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/impersonate", { method:"POST", headers: headers(), body: JSON.stringify({ reason: reason }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) ? json.data : json;
+      if (!d || !d.token) throw new Error("ไม่ได้รับ token");
+      // Member frontend is served at /member/ on the same origin. Pass the token
+      // via the URL hash so it never hits the server logs as a query string.
+      var url = "/member/#imp_token=" + encodeURIComponent(d.token);
+      window.open(url, "_blank");
+      state.message = "เปิดหน้าสมาชิกในแท็บใหม่แล้ว ✓ (เซสชันหมดอายุใน 30 นาที)";
+    }catch(e){ state.message = "เข้าสู่ระบบแทนไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   // READ-ONLY: ask OroPlay how much credit is parked in the game for this member.
   async function checkGameBalance(){
     var id = state.id; if (!id || !token()) return;
@@ -19498,6 +19523,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (pt){ event.preventDefault(); event.stopImmediatePropagation(); pointsAction(pt.getAttribute("data-md-points")); return; }
     var stt = t.closest("[data-md-status]");
     if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
+    if (t.closest("[data-md-impersonate]")){ event.preventDefault(); event.stopImmediatePropagation(); impersonateAction(); return; }
     if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
     if (t.closest("[data-md-gamecheck]")){ event.preventDefault(); event.stopImmediatePropagation(); checkGameBalance(); return; }
     if (t.closest("[data-md-gamereclaim]")){ event.preventDefault(); event.stopImmediatePropagation(); reclaimGame(); return; }
