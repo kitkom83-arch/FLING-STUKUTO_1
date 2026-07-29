@@ -19144,9 +19144,11 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function bankLine(b){ if (!b) return "-"; return ((b.bankCode || b.bankName || "") + " " + (b.accountNumber || "") + (b.accountName ? (" (" + b.accountName + ")") : "")).trim() || "-"; }
 
   function statCard(icon, label, value, tone){
-    return '<article class="panel" style="padding:14px;border-radius:16px;background:' + (tone || "#f5f8fc") + ';border:1px solid #d8e2f0">'
-      + '<div style="display:flex;align-items:center;gap:8px;color:#52607a;font-size:13px;font-weight:600"><span style="font-weight:800">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
-      + '<div style="font-size:22px;font-weight:800;color:#12203a;margin-top:6px">' + value + '</div></article>';
+    // Compact, equal-height stat card: small icon chip + label on top, big number
+    // below. min-height keeps every card the same size even if a label wraps.
+    return '<article class="panel" style="padding:12px 14px;border-radius:14px;background:' + (tone || "#f5f8fc") + ';border:1px solid #d8e2f0;min-height:78px;display:flex;flex-direction:column;justify-content:center">'
+      + '<div style="display:flex;align-items:center;gap:7px;color:#52607a;font-size:12px;font-weight:600;line-height:1.2"><span style="display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;padding:0 5px;border-radius:6px;background:rgba(27,77,155,.10);color:#1b4d9b;font-size:10px;font-weight:800">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
+      + '<div style="font-size:21px;font-weight:800;color:#12203a;margin-top:5px">' + value + '</div></article>';
   }
 
   // Map a referralSource code to a readable Thai label (best-effort).
@@ -19183,33 +19185,41 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var banks = (m && m.bankAccounts) || [];
     var bal = (m && m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var statusColor = m && m.status === "blocked" ? "#f87171" : (m && m.status === "deleted" ? "#9aa" : "#4ade80");
+    // Profile info rows. Credit/points are shown in the stat cards on the right,
+    // so we keep the profile card to identity + account info only (less clutter).
     var rows = [
-      ["สถานะ", '<span style="color:' + statusColor + '">' + esc(m ? (m.status || "-") : "-") + '</span>'],
+      ["สถานะ", '<span style="color:' + statusColor + ';font-weight:700">' + esc(m ? (m.status || "-") : "-") + '</span>'],
       ["เบอร์โทร", esc((m && m.phone) || "-")],
       ["Ranking", esc((m && (m.ranking || (meta && meta.ranking))) || "-")],
       ["ระดับสมาชิก", esc((m && m.rank) || "สมาชิก")],
       ["สมัครมาจาก", esc(referralSourceLabel(m && m.referralSource))],
       ["สมัครเมื่อ", esc(when(m && m.createdAt))],
-      ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")],
-      ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
-      ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
+      ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")]
     ];
     if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#c2410c;font-weight:700">' + esc(meta.blockReason) + '</span>']);
     var isBlocked = m && m.status === "blocked";
+    var groupTitle = function(t){ return '<div style="color:#8a94a6;font-size:11px;font-weight:700;letter-spacing:.3px;margin:12px 0 6px">' + t + '</div>'; };
     return '<aside class="panel panel-body" style="align-self:start">'
-      + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">'
+      + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">'
       + '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#1b4d9b,#163e7d);display:grid;place-items:center;color:#fff;font-weight:700">' + esc(String(nameOf(m)).slice(0,2).toUpperCase()) + '</div>'
       + '<div><strong style="color:#12203a;font-size:17px">' + esc(nameOf(m)) + '</strong><div style="color:#52607a;font-size:12px;font-weight:600">' + esc((m && m.username) || "") + '</div></div></div>'
-      + '<div style="display:grid;gap:9px;font-size:14px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#52607a;font-weight:600">' + r[0] + '</span><span style="color:#12203a;text-align:right;font-weight:700">' + r[1] + '</span></div>'; }).join("") + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">'
+      + '<div style="display:grid;gap:8px;font-size:13.5px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#52607a;font-weight:600">' + r[0] + '</span><span style="color:#12203a;text-align:right;font-weight:700">' + r[1] + '</span></div>'; }).join("") + '</div>'
+      // Action group 1: money (credit / points) — grid so buttons align neatly.
+      + groupTitle("จัดการเงิน / แต้ม")
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
       + '<button class="btn btn-blue btn-small" data-md-credit="add">+ เครดิต</button>'
-      + '<button class="btn btn-ghost btn-small" data-md-credit="remove">- เครดิต</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-credit="remove">− เครดิต</button>'
       + '<button class="btn btn-orange btn-small" data-md-points="add">+ แต้ม</button>'
-      + '<button class="btn btn-ghost btn-small" data-md-points="remove">- แต้ม</button>'
-      + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
-      + '<button class="btn btn-ghost btn-small" data-md-impersonate title="เปิดหน้าสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น">🔑 เข้าสู่ระบบแทน</button>'
-      + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-points="remove">− แต้ม</button>'
       + '</div>'
+      // Action group 2: account (impersonate / block / delete).
+      + groupTitle("จัดการบัญชีสมาชิก")
+      + '<div style="display:grid;gap:8px">'
+      + '<button class="btn btn-ghost btn-small" data-md-impersonate title="เปิดหน้าสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น" style="text-align:center">🔑 เข้าสู่ระบบแทนสมาชิก</button>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
+      + '<button class="btn btn-danger btn-small" data-md-delete>ลบสมาชิก</button>'
+      + '</div></div>'
       + '<div style="margin-top:14px;border-top:1px solid #e3ebf5;padding-top:10px">'
       + '<div style="color:#52607a;font-weight:700;font-size:13px;margin-bottom:2px">บัญชีธนาคาร (' + banks.length + ')</div>'
       + bankAccountsBlock(banks)
@@ -19429,22 +19439,33 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
           var wdLife = lt.withdraw != null ? lt.withdraw : sum(wds,"amount");
           var profit = lt.profit != null ? lt.profit : (num(dpLife) - num(wdLife));
           var profitTone = num(profit) >= 0 ? "rgba(74,222,128,.10)" : "rgba(248,113,113,.10)";
-          return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px">'
+          var sectionLabel = function(t){ return '<div style="color:#8a94a6;font-size:11px;font-weight:700;letter-spacing:.3px;margin:0 0 8px">' + t + '</div>'; };
+          // Fixed 3-column grid so every card is the SAME width (no ragged rows).
+          return sectionLabel("📊 ยอดสะสม (ตลอดชีพ)")
+            + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px">'
             + statCard("DP","ยอดฝากตลอดชีพ", money(dpLife), "rgba(37,125,240,.08)")
             + statCard("WD","ยอดถอนตลอดชีพ", money(wdLife), "rgba(211,85,144,.08)")
             + statCard("PF","กำไร (ฝาก-ถอน)", money(profit), profitTone)
             + statCard("CM","Commission", money(lt.commission), "rgba(139,92,246,.08)")
             + statCard("CB","Cashback", money(lt.cashback), "rgba(245,158,11,.08)")
             + statCard("RF","ยอดแนะนำเพื่อน", money(lt.referralEarned), "rgba(6,182,212,.08)")
+            + '</div>'
+            + sectionLabel("💰 ยอดปัจจุบัน")
+            + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px">'
+            + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
+            + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
+            + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
             + '</div>';
         })()
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px">'
-      + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
-      + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
-      + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
-      + '</div>'
       + gameInsightBlock(h.topGames, h.gameHourHeatmap)
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
+      // History section: clearly separated with a heading + border so the tab
+      // strip doesn't blend into the stat cards above.
+      + '<div style="border-top:1px solid #e3ebf5;padding-top:14px;margin-top:2px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap">'
+      + '<div style="font-weight:700;color:#12203a;font-size:15px">📋 ประวัติสมาชิก</div>'
+      + '<button class="btn btn-ghost btn-small" data-export-mock>Export to Excel</button>'
+      + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'
       + tabBtn("deposits","รายการฝาก", (deps||[]).length)
       + tabBtn("withdrawals","รายการถอน", (wds||[]).length)
       + tabBtn("ledger","💰 เดินเงิน", (ledger||[]).length)
@@ -19453,9 +19474,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + tabBtn("prepromo","ฝากก่อนรับโปร", (prepromo||[]).length)
       + tabBtn("debt","ยอดค้างชำระ", (debts||[]).length)
       + tabBtn("usage","กิจกรรม", (usage||[]).length)
-      + '<button class="btn btn-ghost btn-small" data-export-mock style="margin-left:auto">Export to Excel</button>'
       + '</div>'
       + tabTable
+      + '</div>'
       + '</div></div></section>';
   }
 
