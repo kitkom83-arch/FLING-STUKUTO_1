@@ -101,6 +101,7 @@ function clearAuth() {
   clearLegacyAuth();
   // Reset the one-shot post-login reload guard so the NEXT login reloads once too.
   try { sessionStorage.removeItem("pg77_post_login_reloaded"); } catch (_e) {}
+  try { sessionStorage.removeItem("pg77_impersonation"); } catch (_e) {}
   try { if (typeof stopIdleTimer === "function") stopIdleTimer(); } catch (_e) {}
 }
 
@@ -6827,6 +6828,10 @@ function consumeImpersonateToken() {
     const token = decodeURIComponent(m[1]);
     if (!token) return false;
     saveAuth(token);
+    // Mark THIS tab as an admin-impersonation session (used to show a banner so
+    // the operator knows they're viewing as the customer). sessionStorage keeps
+    // it per-tab, so a normal member tab is unaffected.
+    try { sessionStorage.setItem("pg77_impersonation", "1"); } catch (_e) {}
     // Strip the token from the hash but keep the rest of the app working.
     try {
       const cleaned = hash.replace(/(?:^#|&)imp_token=[^&]*/, "").replace(/^#&/, "#");
@@ -6837,9 +6842,29 @@ function consumeImpersonateToken() {
   } catch (_e) { return false; }
 }
 
+// True when the current tab is an admin viewing-as-member (impersonation) tab.
+function isImpersonationTab() {
+  try { return sessionStorage.getItem("pg77_impersonation") === "1"; } catch (_e) { return false; }
+}
+
+// Fixed banner shown ONLY in an impersonation tab, so the operator never
+// mistakes it for a real customer session. Injected once, on init.
+function applyImpersonationBanner() {
+  try {
+    if (!isImpersonationTab()) return;
+    if (document.getElementById("pg77-impersonation-bar")) return;
+    var bar = document.createElement("div");
+    bar.id = "pg77-impersonation-bar";
+    bar.textContent = "👁️ โหมดแอดมินดูแทนสมาชิก (อ่านข้อมูลลูกค้า) · เซสชันหมดอายุอัตโนมัติใน 30 นาที";
+    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font-size:13px;font-weight:700;text-align:center;padding:6px 10px;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.3)";
+    document.body.appendChild(bar);
+  } catch (_e) { /* ignore */ }
+}
+
 async function initApp() {
   // Admin impersonation deep link -> log in as that member (troubleshooting).
   consumeImpersonateToken();
+  applyImpersonationBanner();
   // Telegram recovery deep link -> show the reset-password page.
   const resetFromHash = resetPasswordFromHash();
   if (resetFromHash) {

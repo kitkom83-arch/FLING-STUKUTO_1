@@ -27,6 +27,21 @@ async function auth(req, res, next) {
     if (user.status === "blocked") return fail(res, "User is blocked", 403);
     if (user.status === "deleted") return fail(res, "Authentication required", 401);
 
+    // Admin "เข้าสู่ระบบแทนสมาชิก" (impersonation). The token carries imp:true and
+    // is issued WITHOUT bumping tokenVersion, so it must ALSO be EXEMPT from the
+    // single-session check below — otherwise the admin's view would break the
+    // moment the customer logs in (tokenVersion bump), and it wouldn't work at all
+    // if the customer is offline with an older tv. It never disturbs the customer:
+    // impersonation doesn't rotate tokenVersion, so the customer's own session
+    // stays valid. Flagged on req for downstream awareness.
+    const isImpersonation = payload.imp === true;
+    if (isImpersonation) {
+      req.user = user;
+      req.isImpersonation = true;
+      req.impersonatedBy = payload.impBy || null;
+      return next();
+    }
+
     // SINGLE-SESSION: the token carries the tokenVersion (tv) it was issued with.
     // Every login bumps user.tokenVersion, so a token from an older session no
     // longer matches and is rejected here -> only the LATEST login stays valid.
