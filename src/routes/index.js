@@ -55,6 +55,7 @@ router.get("/site/web-alerts", asyncHandler(siteController.webAlerts));
 router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));
 router.get("/site/profile-gates", asyncHandler(siteController.profileGates));
 router.get("/site/avatars", asyncHandler(siteController.avatars));
+router.get("/site/register-sources", asyncHandler(siteController.registerSources));
 router.get("/site/deposit-config", asyncHandler(siteController.depositConfig));
 router.get("/site/articles", asyncHandler(siteController.articles));
 router.get("/site/articles/:slug", asyncHandler(siteController.articleBySlug));

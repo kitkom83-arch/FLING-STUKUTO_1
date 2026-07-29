@@ -20829,3 +20829,118 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   // Re-inject guard: settings-website mock may redraw .page-grid.
   setInterval(function(){ if (isPage() && !document.getElementById("avatargallery-panel")) ensureLoaded(); }, 1600);
 })();
+
+/* =====================================================================
+ * wireRegisterSources()
+ * Admin manages "ช่องทางการสมัคร" (how the member heard about us). The member
+ * register form shows these in the "รู้จักเราจากช่องทางไหน" dropdown and stores
+ * the chosen key as user.referralSource (shown in member detail "สมัครมาจาก").
+ * Stored in activity-config "register_sources" { enabled, name,
+ * sources:[{id,key,name,enabled}] }. Panel #regsources-panel on settings-register.
+ * Members read GET /site/register-sources. NO migration.
+ * ===================================================================== */
+(function wireRegisterSources(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", sources:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/register_sources", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "ช่องทางการสมัคร";
+      state.sources = Array.isArray(v.sources) ? v.sources.map(function(s,i){ return { id:s.id||(i+1), key:s.key||"", name:s.name||"", enabled:s.enabled!==false }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var sources = state.sources
+        .map(function(s,i){ return { id: s.id || (i+1), key: String(s.key||"").trim().toUpperCase().replace(/\s+/g,"_"), name: String(s.name||"").trim(), enabled: s.enabled !== false }; })
+        .filter(function(s){ return s.name && s.key; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, sources: sources } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/register_sources", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกช่องทางการสมัครสำเร็จ ✓ (สมาชิกเห็นในฟอร์มสมัครทันที)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function addRow(){ var maxId = state.sources.reduce(function(m,s){ return Math.max(m, Number(s.id)||0); }, 0); state.sources.push({ id: maxId+1, key:"", name:"", enabled:true }); render(); }
+  function delRow(idx){ state.sources.splice(idx, 1); render(); }
+
+  function rowsHtml(){
+    if (!state.sources.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีช่องทาง กด "+ เพิ่มช่องทาง"</div>';
+    return '<table class="table" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">ชื่อที่แสดง</th>'
+      + '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">คีย์ (เก็บใน DB)</th>'
+      + '<th style="text-align:center;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">แสดง</th>'
+      + '<th style="padding:8px 6px;border-bottom:2px solid #d8e2f0"></th></tr></thead><tbody>'
+      + state.sources.map(function(s, i){
+          return '<tr>'
+            + '<td style="padding:5px 6px"><input class="search-input" style="width:100%" data-rs-i="' + i + ':name" value="' + esc(s.name) + '" placeholder="เช่น เพื่อนแนะนำมา" ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px"><input class="search-input" style="width:100%" data-rs-i="' + i + ':key" value="' + esc(s.key) + '" placeholder="เช่น AFFILIATE" ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px;text-align:center"><input type="checkbox" data-rs-i="' + i + ':enabled" ' + (s.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px;text-align:right"><button class="btn btn-danger btn-small" data-rs-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button></td>'
+            + '</tr>';
+        }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📝 ช่องทางการสมัคร</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📝 ช่องทางการสมัคร (จาก Admin API)</h3><div class="meta">รายการ "รู้จักเราจากช่องทางไหน" ที่สมาชิกเลือกตอนสมัคร (เก็บเป็น สมัครมาจาก ในข้อมูลสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-rs-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-rs-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานช่องทางการสมัคร (ปิด = สมาชิกไม่ต้องเลือก)</label></div>'
+      + rowsHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-rs-add ' + (state.busy?"disabled":"") + '>+ เพิ่มช่องทาง</button><button class="btn btn-green" data-rs-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-register" || location.hash.indexOf("settings-register") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("regsources-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "regsources-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rs-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-rs-add]")){ addRow(); return; }
+    if (t.closest && t.closest("[data-rs-save]")){ save(); return; }
+    var dl = t.closest && t.closest("[data-rs-del]");
+    if (dl){ delRow(Number(dl.getAttribute("data-rs-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="settings-register"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-rs-i]");
+    if (f){ var p = f.getAttribute("data-rs-i").split(":"); var idx = Number(p[0]); if (state.sources[idx]){ state.sources[idx][p[1]] = f.value; } }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rs-enabled]")){ state.enabled = t.checked; return; }
+    var f = t.closest && t.closest("[data-rs-i]");
+    if (f){ var p = f.getAttribute("data-rs-i").split(":"); var idx = Number(p[0]); if (state.sources[idx]){ state.sources[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3300);
+  setInterval(function(){ if (isPage() && !document.getElementById("regsources-panel")) ensureLoaded(); }, 1600);
+})();

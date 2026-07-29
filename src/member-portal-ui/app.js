@@ -433,6 +433,8 @@ const state = {
   siteAvatars: [],
   avatarPickerOpen: false,
   savingAvatar: false,
+  // Admin-managed "ช่องทางการสมัคร" list (รู้จักเราจากช่องทางไหน). Each: {key,name}.
+  registerSources: [],
   playMessage: "",
   playUrl: "",
   drawerOpen: false,
@@ -2956,6 +2958,27 @@ async function loadAvatars() {
     }
   } catch (_e) { /* no avatars configured */ }
 }
+// Load the admin-managed "ช่องทางการสมัคร" list for the register form dropdown.
+async function loadRegisterSources() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/register-sources`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && Array.isArray(payload.data.sources)) {
+      state.registerSources = payload.data.sources;
+      invalidateRenderCache();
+      renderNow();
+    }
+  } catch (_e) { /* fall back to built-in list */ }
+}
+// Options for the "รู้จักเราจากช่องทางไหน" register dropdown. Prefer the admin-
+// managed list (state.registerSources from /site/register-sources); fall back to a
+// built-in set so the form still works before the config loads / if it's empty.
+function registerSourceOptions() {
+  const list = Array.isArray(state.registerSources) ? state.registerSources : [];
+  const labels = list.map((s) => String((s && s.label) || "").trim()).filter(Boolean);
+  if (labels.length) return labels;
+  return ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE", "Line", "TIKTOK", "อื่นๆ"];
+}
 // Save the member's chosen avatar (must be one from the gallery). Empty = clear.
 async function submitSetAvatar(url) {
   if (state.savingAvatar) return;
@@ -3323,7 +3346,7 @@ function registerStepThreeHtml() {
     ["ชื่อบัญชี", state.form.registerName || "-"],
     ["โบนัส", state.form.registerBonus || "-"]
   ];
-  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
+  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, registerSourceOptions(), errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
 // OTP block shown on the last register step when the tenant requires sign-up OTP.
 function registerOtpBlockHtml() {
@@ -6932,6 +6955,7 @@ async function initApp() {
   loadSiteConfig();
   loadProfileGates();
   loadAvatars();
+  loadRegisterSources();
   loadDepositConfig();
   loadArticles();
   // Not silent: re-render the home once the admin-picked featured sections load

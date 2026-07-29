@@ -423,6 +423,23 @@ async function avatars(req, res) {
   return success(res, { enabled, avatars: out });
 }
 
+// Public "ช่องทางการสมัคร" (register sources) list. The member register form
+// shows these in the "รู้จักเราจากช่องทางไหน" dropdown. Admin-managed via
+// activity-config "register_sources". Returns only enabled items with a name.
+async function registerSources(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "register_sources");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.sources) ? value.sources : [];
+  const out = enabled
+    ? list
+        .filter((s) => s && s.enabled !== false)
+        .map((s) => ({ key: String(s.key || s.name || "").trim(), name: String(s.name || s.key || "").trim() }))
+        .filter((s) => s.name)
+    : [];
+  return success(res, { enabled, sources: out });
+}
+
 // Public articles (CMS) - published only. Members read these in the news feed.
 async function articles(req, res) {
   return success(res, await articleService.listPublic({ siteId: req.siteId, query: req.query }));
@@ -439,6 +456,7 @@ module.exports = {
   featuredSections,
   profileGates,
   avatars,
+  registerSources,
   depositConfig,
   articles,
   articleBySlug,

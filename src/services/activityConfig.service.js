@@ -283,6 +283,22 @@ const DEFAULTS = {
     name: "รูปโปรไฟล์สำเร็จรูป (ให้สมาชิกเลือก)",
     avatars: [],
   },
+  // "ช่องทางการสมัคร" (how the member heard about us). Admin manages the list;
+  // the member picks one on the register form ("รู้จักเราจากช่องทางไหน"), and it's
+  // stored as user.referralSource (shown in the member detail "สมัครมาจาก"). Each
+  // item: { id, key, name, enabled }. key = the stored code (e.g. FACEBOOK).
+  register_sources: {
+    enabled: true,
+    name: "ช่องทางการสมัคร (รู้จักเราจากช่องทางไหน)",
+    sources: [
+      { id: 1, key: "YOUTUBE", name: "YOUTUBE", enabled: true },
+      { id: 2, key: "AFFILIATE", name: "เพื่อนแนะนำมา", enabled: true },
+      { id: 3, key: "ADVERTISEMENT", name: "ป้ายโฆษณาตามเว็บ", enabled: true },
+      { id: 4, key: "FACEBOOK", name: "FACEBOOK", enabled: true },
+      { id: 5, key: "GOOGLE", name: "GOOGLE", enabled: true },
+      { id: 6, key: "LINE", name: "LINE", enabled: true },
+    ],
+  },
 };
 
 function defaultFor(key) {
