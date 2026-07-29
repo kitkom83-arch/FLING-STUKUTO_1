@@ -19289,6 +19289,51 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     return '<button class="btn ' + (active ? "btn-blue" : "btn-ghost") + ' btn-small" data-md-tab="' + id + '">' + esc(label) + ' (' + count + ')</button>';
   }
 
+  // demowebs-style "ลูกค้าเล่นเกม (10 เกม)" + "ช่วงเวลาเล่นเกม" heatmap. topGames =
+  // [{provider,gameCode,count}], heat = {days:[7][24], max, total}. Both from the
+  // backend (member.service getMemberHistory). Renders nothing if no play data.
+  function gameInsightBlock(topGames, heat){
+    var games = topGames || [];
+    var h = heat || { days: [], max: 0, total: 0 };
+    if (!games.length && (!h.total)) return "";
+    var DOW = ["อา","จ","อ","พ","พฤ","ศ","ส"];
+    // top games list
+    var gamesHtml = games.length
+      ? '<table class="table" style="width:100%;border-collapse:collapse;font-size:13px;color:#12203a"><thead><tr>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">#</th>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">เกม</th>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">ค่าย</th>'
+        + '<th style="text-align:right;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">จำนวนการเล่น</th></tr></thead><tbody>'
+        + games.map(function(g, i){ return '<tr><td style="padding:5px 6px">' + (i+1) + '</td><td style="padding:5px 6px;font-weight:600">' + esc(g.gameCode || "-") + '</td><td style="padding:5px 6px;color:#52607a">' + esc(g.provider || "-") + '</td><td style="padding:5px 6px;text-align:right;font-weight:700">' + num(g.count).toLocaleString("th-TH") + '</td></tr>'; }).join("")
+        + '</tbody></table>'
+      : '<div style="color:#8a94a6;padding:10px;text-align:center">ยังไม่มีข้อมูลการเล่นเกม</div>';
+    // heatmap 7 days x 24 hours; cell color intensity by count/max
+    var heatHtml = "";
+    if (h.total && h.days && h.days.length === 7){
+      var hoursHead = '<td style="width:26px"></td>';
+      for (var hr = 0; hr < 24; hr += 2) hoursHead += '<td colspan="2" style="font-size:9px;color:#8a94a6;text-align:left;padding:0 1px">' + (hr < 10 ? "0" + hr : hr) + '</td>';
+      var rows = "";
+      for (var d = 0; d < 7; d++){
+        var cells = '<td style="font-size:11px;color:#52607a;padding-right:4px;text-align:right">' + DOW[d] + '</td>';
+        for (var hh = 0; hh < 24; hh++){
+          var v = h.days[d][hh] || 0;
+          var ratio = h.max > 0 ? v / h.max : 0;
+          var bg = v === 0 ? "#eef2f7" : "rgba(27,77,155," + (0.15 + ratio * 0.8).toFixed(2) + ")";
+          cells += '<td title="' + DOW[d] + ' ' + (hh<10?"0":"") + hh + ':00 · ' + v + ' ครั้ง" style="width:12px;height:14px;background:' + bg + ';border:1px solid #fff"></td>';
+        }
+        rows += '<tr>' + cells + '</tr>';
+      }
+      heatHtml = '<div style="overflow-x:auto"><table style="border-collapse:collapse"><thead><tr>' + hoursHead + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+        + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">รวม ' + num(h.total).toLocaleString("th-TH") + ' ครั้ง (90 วันล่าสุด) · เข้มขึ้น = เล่นบ่อยขึ้น</div>';
+    } else {
+      heatHtml = '<div style="color:#8a94a6;padding:10px;text-align:center">ยังไม่มีข้อมูลช่วงเวลาเล่นเกม</div>';
+    }
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-bottom:14px">'
+      + '<div class="panel" style="padding:12px;border:1px solid #e3ebf5;border-radius:12px"><div style="font-weight:700;color:#12203a;margin-bottom:8px">🎮 เกมที่เล่นบ่อย (10 อันดับ)</div>' + gamesHtml + '</div>'
+      + '<div class="panel" style="padding:12px;border:1px solid #e3ebf5;border-radius:12px"><div style="font-weight:700;color:#12203a;margin-bottom:8px">⏰ ช่วงเวลาเล่นเกม</div>' + heatHtml + '</div>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><h3>ข้อมูลสมาชิก (จริง)</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
     var m = state.member || {};
@@ -19344,6 +19389,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
       + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
       + '</div>'
+      + gameInsightBlock(h.topGames, h.gameHourHeatmap)
       + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
       + tabBtn("deposits","รายการฝาก", (deps||[]).length)
       + tabBtn("withdrawals","รายการถอน", (wds||[]).length)

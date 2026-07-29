@@ -428,6 +428,37 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     referralEarned: Number((refAgg._sum && refAgg._sum.bonusAmount) || 0),
   };
 
+  // Top games (most-played) + a day-of-week x hour play heatmap, like demowebs'
+  // "ลูกค้าเล่นเกม (10 เกมล่าสุด)" + "ช่วงเวลาเล่นเกม". Both from GameBetHistoryMock
+  // over the last 90 days (cap rows so it stays light). Best-effort; on any error
+  // returns empty so the member detail never breaks.
+  let topGames = [];
+  const gameHourHeatmap = { days: Array.from({ length: 7 }, () => new Array(24).fill(0)), max: 0, total: 0 };
+  try {
+    const since90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const betsForHeat = await prisma.gameBetHistoryMock.findMany({
+      where: { ...memberWhere, playedAt: { gte: since90 } },
+      select: { gameCode: true, provider: true, playedAt: true },
+      take: 5000,
+    });
+    const gameCount = new Map();
+    for (const b of betsForHeat) {
+      const key = (b.provider || "") + "::" + (b.gameCode || "");
+      const g = gameCount.get(key) || { provider: b.provider || "-", gameCode: b.gameCode || "-", count: 0 };
+      g.count += 1;
+      gameCount.set(key, g);
+      const d = new Date(b.playedAt);
+      const dow = d.getDay(); // 0=Sun..6=Sat
+      const hour = d.getHours();
+      if (dow >= 0 && dow < 7 && hour >= 0 && hour < 24) {
+        gameHourHeatmap.days[dow][hour] += 1;
+        gameHourHeatmap.total += 1;
+        if (gameHourHeatmap.days[dow][hour] > gameHourHeatmap.max) gameHourHeatmap.max = gameHourHeatmap.days[dow][hour];
+      }
+    }
+    topGames = Array.from(gameCount.values()).sort((a, b) => b.count - a.count).slice(0, 10);
+  } catch (_e) { /* best-effort: leave topGames empty + zero heatmap */ }
+
   return {
     member: publicUser(member),
     deposits,
@@ -447,6 +478,8 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     walletLedgerRows: walletLedgers,
     gameTransferRows: gameTransfers.map(publicGameTransfer),
     lifetimeTotals,
+    topGames,
+    gameHourHeatmap,
     sources: {
       readOnly: true,
       noWriteActions: true,
