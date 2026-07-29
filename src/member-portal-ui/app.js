@@ -830,12 +830,23 @@ function normalizePromotion(item, index) {
   const bonus = item.bonusType === "percent" ? `รับโบนัส ${money(item.bonusValue).replace(".00", "")}%` : item.bonusValue ? `รับโบนัส ${money(item.bonusValue)}` : "ตามเงื่อนไข";
   const imageUrl = meta.image || meta.imageUrl || "";
   const arr = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : [];
+  // Customer-group targeting (from metadata.customerGroup / conditions) — used
+  // to show a "เฉพาะกลุ่ม" badge; the backend claim endpoint is the hard gate.
+  const customerGroup = meta.customerGroup || (meta.conditions && meta.conditions.customerGroup) || "any";
+  const CUSTOMER_GROUP_LABEL = {
+    new_member: "เฉพาะสมาชิกใหม่",
+    deposit_today: "ต้องฝากวันนี้",
+    no_deposit: "ยังไม่เคยฝาก",
+    has_deposit: "เคยฝากแล้ว",
+    line_member: "เชื่อม LINE",
+  };
   return {
     id: item.id || item.code || `promotion-${index}`,
     title: item.title || item.name || `โปรโมชั่น ${index + 1}`,
     min: money(min),
     max: (maxBonusRaw === "-" || maxBonusRaw == null || maxBonusRaw === "") ? "-" : money(maxBonusRaw),
     detail: meta.description || item.description || item.detail || item.conditions || "ไม่มีรายละเอียดเพิ่มเติม",
+    detailHtml: meta.description || "",
     imageUrl,
     image: item.code || `PROMO ${index + 1}`,
     badge: normalizeStatus(item.status || "active"),
@@ -847,6 +858,9 @@ function normalizePromotion(item, index) {
     days: arr(meta.days),
     games: arr(meta.games),
     brands: arr(meta.brands),
+    customerGroup,
+    customerGroupLabel: (customerGroup && customerGroup !== "any") ? (CUSTOMER_GROUP_LABEL[customerGroup] || "") : "",
+    requireDepositBeforeWithdraw: meta.requireDepositBeforeWithdraw === true,
     startAt: item.startAt || "",
     endAt: item.endAt || "",
     status: normalizeStatus(item.status || "active")
@@ -3761,7 +3775,10 @@ function promoThumbHtml(item, size = "") {
 }
 function promotionCardHtml(item) {
   const selected = state.selectedPromotionId === item.id;
-  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(item.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></article>`;
+  const groupBadge = item.customerGroupLabel
+    ? `<span class="status-pill" style="background:#ff6b6b;color:#fff;font-size:11px">👥 ${text(item.customerGroupLabel)}</span>`
+    : "";
+  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${groupBadge}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(item.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></article>`;
 }
 function promotionsModalHtml() {
   const cards = state.loading.promotions ? '<div class="empty-box promotion-empty">กำลังโหลด...</div>' : mock.promotions.length ? `<div class="promotion-grid">${mock.promotions.map(promotionCardHtml).join("")}</div>` : '<div class="empty-box promotion-empty"><div class="promotion-empty-icon">🎁</div><div>ยังไม่มีโปรโมชั่น</div></div>';
@@ -3782,7 +3799,30 @@ function promotionDetailModalHtml() {
     ? `<div style="margin-top:8px"><div class="helper-text" style="margin-bottom:4px">${text(label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${items.map((x) => `<span class="status-pill primary" style="font-size:12px">${text(x)}</span>`).join("")}</div></div>`
     : "";
   const extraChips = chipRow("วันที่ใช้ได้", promotion.days) + chipRow("เกมที่ร่วมรายการ", promotion.games) + chipRow("ค่ายที่ร่วมรายการ", promotion.brands) + chipRow("แท็ก", promotion.tags);
-  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div><div class="helper-text" style="white-space:pre-line">${text(promotion.detail)}</div></div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}${dateRange}</div>${extraChips}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
+  // Group badge + "ต้องฝากก่อนถอน" notice under the title.
+  const groupBadge = promotion.customerGroupLabel
+    ? `<span class="status-pill" style="background:#ff6b6b;color:#fff;font-size:12px;margin-top:6px;display:inline-block">👥 ${text(promotion.customerGroupLabel)}</span>`
+    : "";
+  const depositNote = promotion.requireDepositBeforeWithdraw
+    ? `<div class="helper-text" style="margin-top:6px;color:#ffb020">💳 ต้องฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนโปรนี้ได้</div>`
+    : "";
+  // The admin description is rich-text HTML (sanitized server-side). Render it
+  // as HTML; fall back to plain text when it looks like plain text.
+  const detailBody = promotion.detailHtml
+    ? `<div class="helper-text promo-rich-detail" style="line-height:1.6">${sanitizePromoDetailHtml(promotion.detailHtml)}</div>`
+    : `<div class="helper-text" style="white-space:pre-line">${text(promotion.detail)}</div>`;
+  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div>${groupBadge}${detailBody}${depositNote}</div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}${dateRange}</div>${extraChips}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
+}
+
+// Defense-in-depth client sanitizer for the promo rich-text (already sanitized
+// server-side). Strips script/style/iframe + on* handlers + javascript: URLs.
+function sanitizePromoDetailHtml(html) {
+  let s = String(html || "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*\/?>/gi, "");
+  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  s = s.replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
+  return s;
 }
 
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }

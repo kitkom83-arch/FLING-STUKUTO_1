@@ -11673,7 +11673,18 @@ function requireAdminLogin(){
   }
   async function refresh(){ await load(); render(); }
 
-  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", turnoverMethod:"credit", maxWithdraw:"", maxWithdrawMultiplier:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"", calcDeposit:"" }; }
+  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", turnoverMethod:"credit", maxWithdraw:"", maxWithdrawMultiplier:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"", customerGroup:"any", requireDepositBeforeWithdraw:false, calcDeposit:"" }; }
+
+  // Customer-group dropdown — mirrors codeEligibility.CUSTOMER_GROUP_LABEL.
+  // "any" = ทุกคน (ไม่กรอง). Others map to a measurable rule enforced server-side.
+  var CUSTOMER_GROUP_OPTS = [
+    ["any","ทุกคน (ไม่จำกัดกลุ่ม)"],
+    ["new_member","เฉพาะสมาชิกใหม่ (สมัคร ≤ 7 วัน)"],
+    ["deposit_today","ต้องฝากภายในวันนี้"],
+    ["no_deposit","เฉพาะสมาชิกที่ยังไม่เคยฝาก"],
+    ["has_deposit","เฉพาะสมาชิกที่เคยฝากแล้ว"],
+    ["line_member","เฉพาะลูกค้าที่เชื่อม LINE"],
+  ];
 
   // Promotion Calculator — pure preview mirroring the REAL backend
   // (promotion.service.js calculateDepositBonus + resolveWithdrawCap):
@@ -11721,6 +11732,34 @@ function requireAdminLogin(){
   function renderCalc(){
     var out = document.getElementById("promo-calc-output");
     if (out) out.innerHTML = calcOutputHtml();
+    var card = document.getElementById("promo-card-preview");
+    if (card && state.editing) card.innerHTML = promoCardPreviewHtml(state.editing);
+  }
+
+  // Visual card preview — a compact mock of the member-facing promo card so the
+  // operator sees the image + title + key terms + a "รับโปร" button as customers
+  // will. Mirrors member-portal promotionCardHtml styling loosely.
+  function promoCardPreviewHtml(f){
+    var groupLabel = "";
+    var gl = { new_member:"สมาชิกใหม่", deposit_today:"ต้องฝากวันนี้", no_deposit:"ยังไม่เคยฝาก", has_deposit:"เคยฝากแล้ว", line_member:"เชื่อม LINE" };
+    if (f.customerGroup && f.customerGroup !== "any" && gl[f.customerGroup]) groupLabel = gl[f.customerGroup];
+    var bonusText = f.bonusType === "fixed" ? ("โบนัส ฿" + (f.bonusValue||0)) : ("โบนัส " + (f.bonusValue||0) + "%");
+    var minText = f.minDeposit ? ("ฝากขั้นต่ำ ฿" + f.minDeposit) : "ไม่กำหนดขั้นต่ำ";
+    var turnText = f.turnoverMultiplier ? ("เทิร์น " + f.turnoverMultiplier + "x") : "ไม่มีเทิร์น";
+    var img = f.image
+      ? '<img src="' + esc(f.image) + '" alt="promo" style="width:100%;height:120px;object-fit:cover;display:block" onerror="this.style.display=\'none\'"/>'
+      : '<div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0b64d1,#7CFC9E);color:#fff;font-weight:700;font-size:15px">' + esc(f.title || "โปรโมชั่น") + '</div>';
+    var chip = function(t){ return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#eef4ff;color:#0b64d1;margin:0 4px 4px 0">' + esc(t) + '</span>'; };
+    var id = f.id ? esc(f.id) : "";
+    return '<div id="promo-card-preview" style="width:280px;border-radius:12px;overflow:hidden;background:#fff;color:#1a2233;box-shadow:0 4px 14px rgba(0,0,0,.25)">'
+      + '<div style="position:relative">' + img
+      + (groupLabel ? '<span style="position:absolute;top:8px;left:8px;padding:2px 9px;border-radius:999px;font-size:11px;background:#ff6b6b;color:#fff;font-weight:600">👥 ' + esc(groupLabel) + '</span>' : '')
+      + '</div>'
+      + '<div style="padding:11px 13px">'
+      + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">' + esc(f.title || "ชื่อโปรโมชั่น") + '</div>'
+      + '<div style="margin-bottom:8px">' + chip(bonusText) + chip(minText) + chip(turnText) + (f.requireDepositBeforeWithdraw ? chip("ต้องฝากก่อนถอน") : "") + '</div>'
+      + '<button data-promo-preview-claim="' + id + '" style="width:100%;padding:8px 0;border:none;border-radius:8px;background:linear-gradient(90deg,#0b64d1,#3a8bff);color:#fff;font-weight:700;font-size:14px;cursor:pointer">รับโปรโมชั่น</button>'
+      + '</div></div>';
   }
 
   function toDatetimeLocal(v){ if(!v) return ""; try{ var d=new Date(v); if(isNaN(d.getTime()))return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }catch(_e){ return ""; } }
@@ -11728,6 +11767,9 @@ function requireAdminLogin(){
   async function save(){
     if (state.busy) return;
     var f = state.editing; if (!f || !f.title.trim()) { state.msg = "กรุณากรอกชื่อโปรโมชั่น"; render(); return; }
+    // Capture the rich-text editor's current HTML into the form state before save.
+    var rtEl = document.querySelector('[data-promo-rt-editor="description"]');
+    if (rtEl) f.description = rtEl.innerHTML || "";
     state.busy = true; render();
     var splitList = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
     var body = {
@@ -11750,6 +11792,8 @@ function requireAdminLogin(){
         days: splitList(f.days),
         games: splitList(f.games),
         brands: splitList(f.brands),
+        customerGroup: f.customerGroup || "any",
+        requireDepositBeforeWithdraw: f.requireDepositBeforeWithdraw === true,
       },
     };
     try {
@@ -11838,6 +11882,34 @@ function requireAdminLogin(){
       + (hint ? '<span style="font-size:10px;font-weight:400;color:#9fb0c9">' + esc(hint) + '</span>' : '')
       + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px">' + chips + '</div></div>';
   }
+  // A single toggle field (checkbox styled as a switch-ish chip).
+  function chkField(label, key, hint){
+    var f = state.editing;
+    var on = f[key] === true;
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<label style="display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:8px;cursor:pointer;user-select:none;'
+      + 'border:1px solid ' + (on?"#7CFC9E":"rgba(255,255,255,.22)") + ';background:' + (on?"rgba(124,252,158,.12)":"#1b1f27") + ';color:' + (on?"#d7ffe4":"#cdd6e6") + '">'
+      + '<input type="checkbox" data-promo-toggle-field="' + key + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0;width:16px;height:16px"/>' + (on?"เปิดใช้":"ปิดอยู่") + '</label>'
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#9fb0c9">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+
+  // Rich-text description — a contenteditable box with a small toolbar
+  // (bold/italic/underline/list/link). Value is captured as sanitized HTML on
+  // save. The backend also sanitizes, so this is convenience only.
+  function richText(label, key, ph){
+    var f = state.editing;
+    var val = f[key] || "";
+    var btn = function(cmd, txt, arg){ return '<button type="button" data-promo-rt="' + cmd + '"' + (arg?' data-promo-rt-arg="'+esc(arg)+'"':'') + ' style="padding:3px 9px;border-radius:5px;border:1px solid rgba(255,255,255,.2);background:#161b23;color:#cdd6e6;cursor:pointer;font-size:12px">' + txt + '</button>'; };
+    return '<div style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px">'
+      + btn("bold","<b>B</b>") + btn("italic","<i>I</i>") + btn("underline","<u>U</u>")
+      + btn("insertUnorderedList","• รายการ") + btn("insertOrderedList","1. ลำดับ")
+      + btn("formatBlock","หัวข้อ","H3") + btn("createLink","🔗 ลิงก์") + btn("removeFormat","ล้างรูปแบบ")
+      + '</div>'
+      + '<div data-promo-rt-editor="' + key + '" contenteditable="true" data-ph="' + esc(ph||"") + '" style="min-height:90px;padding:9px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px;line-height:1.6;overflow:auto">' + val + '</div>'
+      + '<span style="font-size:10px;font-weight:400;color:#9fb0c9">รองรับ ตัวหนา/เอียง/ขีดเส้น/รายการ/ลิงก์ · โค้ดอันตราย (script) จะถูกตัดออกอัตโนมัติ</span></div>';
+  }
+
   // Upload a promotion image via the shared /admin/uploads/image endpoint.
   function pickPromoImage(){
     if (!state.editing) return;
@@ -11873,9 +11945,12 @@ function requireAdminLogin(){
       + inp("โบนัสสูงสุด (เพดาน)","maxBonus","number") + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number")
       + inp("ตัวคูณเทิร์น (เท่า)","turnoverMultiplier","number") + sel("วิธีคิดเทิร์น","turnoverMethod",[["credit","× ยอดเครดิตที่ได้รับ (ฝาก+โบนัส)"],["overturn","× ยอดฝาก"]]) + inp("ถอนสูงสุด (บาท)","maxWithdraw","number")
       + inp("อั้นถอน (เท่าของเครดิต)","maxWithdrawMultiplier","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]]) + '<div></div>'
+      + sel("👥 ประเภทลูกค้าที่ใช้ได้","customerGroup",CUSTOMER_GROUP_OPTS)
+      + chkField("💳 ต้องฝากก่อนถึงจะถอนได้","requireDepositBeforeWithdraw","สมาชิกต้องมีการฝากอย่างน้อย 1 ครั้งก่อนถอนโปรนี้")
+      + '<div></div>'
       + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
       + '<div></div>'
-      + txtarea("รายละเอียด / เงื่อนไข","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
+      + richText("รายละเอียด / เงื่อนไข (จัดรูปแบบได้)","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
       + inpFull("แท็ก / ป้ายกำกับ (คั่นด้วย ,)","tags","เช่น ใหม่, ฮิต, แนะนำ")
       + chkGroup("📆 วันที่แสดงโปร (ติ๊กเลือกวัน)","days","ไม่ติ๊กเลย = แสดงทุกวัน",DAY_OPTS)
       + chkGroup("🎮 เกมที่เล่นได้ (ติ๊กเลือกประเภท)","games","ไม่ติ๊กเลย = เล่นได้ทุกเกม",GAME_OPTS)
@@ -11893,8 +11968,11 @@ function requireAdminLogin(){
       + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:6px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px"/></label>'
       + '</div>'
       + '<div id="promo-calc-output">' + calcOutputHtml() + '</div>'
-      + '<div style="margin-top:8px;font-size:11px;color:#9fb0c9;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = เครดิตรวม × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#9fb0c9;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = ' + (f.turnoverMethod==="overturn"?"ยอดฝาก":"เครดิตรวม") + ' × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
       + '</div>'
+      + '<div style="margin-top:12px;border:1px dashed rgba(92,200,255,.35);border-radius:10px;padding:12px;background:rgba(92,200,255,.05)">'
+      + '<strong style="font-size:14px;color:#5cc8ff">🖼️ ตัวอย่างการ์ดโปร (ที่สมาชิกเห็น)</strong>'
+      + '<div style="margin-top:8px">' + promoCardPreviewHtml(f) + '</div></div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:8px 18px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-weight:600"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-promo-cancel style="padding:8px 18px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#cdd6e6;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
@@ -11975,11 +12053,45 @@ function requireAdminLogin(){
       chip.style.color = on?"#d7ffe4":"#cdd6e6";
     }
   });
+  // Rich-text toolbar buttons + single toggle fields.
+  document.addEventListener("click", function(event){
+    var rt = event.target.closest && event.target.closest("[data-promo-rt]");
+    if (rt && state.editing){
+      event.preventDefault();
+      var cmd = rt.getAttribute("data-promo-rt");
+      var arg = rt.getAttribute("data-promo-rt-arg") || null;
+      var ed = document.querySelector('[data-promo-rt-editor="description"]');
+      if (ed){
+        ed.focus();
+        if (cmd === "createLink"){ var url = window.prompt("ใส่ลิงก์ (URL):", "https://"); if (url){ try{ document.execCommand("createLink", false, url); }catch(_e){} } }
+        else if (cmd === "formatBlock"){ try{ document.execCommand("formatBlock", false, arg || "H3"); }catch(_e){} }
+        else { try{ document.execCommand(cmd, false, null); }catch(_e){} }
+        state.editing.description = ed.innerHTML || "";
+        var card = document.getElementById("promo-card-preview"); if (card) card.innerHTML = promoCardPreviewHtml(state.editing);
+      }
+      return;
+    }
+    var tf = event.target.closest && event.target.closest("[data-promo-toggle-field]");
+    if (tf && state.editing){
+      var key = tf.getAttribute("data-promo-toggle-field");
+      state.editing[key] = tf.checked;
+      render();
+      return;
+    }
+  });
+  // Keep the form state in sync when the rich-text editor content changes.
+  document.addEventListener("input", function(event){
+    var ed = event.target.closest && event.target.closest("[data-promo-rt-editor]");
+    if (ed && state.editing){
+      state.editing[ed.getAttribute("data-promo-rt-editor")] = ed.innerHTML || "";
+      var card = document.getElementById("promo-card-preview"); if (card) card.innerHTML = promoCardPreviewHtml(state.editing);
+    }
+  });
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-promo-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
     var ed = t.closest && t.closest("[data-promo-edit]");
-    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), turnoverMethod:r.turnoverMethod||"credit", maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), maxWithdrawMultiplier:r.maxWithdrawMultiplier==null?"":String(r.maxWithdrawMultiplier), calcDeposit:"", status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands) }; render(); } return; }
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), turnoverMethod:r.turnoverMethod||"credit", maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), maxWithdrawMultiplier:r.maxWithdrawMultiplier==null?"":String(r.maxWithdrawMultiplier), calcDeposit:"", status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands), customerGroup:(meta.customerGroup||(meta.conditions&&meta.conditions.customerGroup)||"any"), requireDepositBeforeWithdraw:meta.requireDepositBeforeWithdraw===true }; render(); } return; }
     if (t.closest && t.closest("[data-promo-save]")){ save(); return; }
     if (t.closest && t.closest("[data-promo-upload]")){ pickPromoImage(); return; }
     if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }

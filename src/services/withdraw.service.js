@@ -128,6 +128,34 @@ async function assertCodeCreditWithdraw(userId, siteId, amount) {
   }
 }
 
+// Enforce a promotion's per-promo "ต้องฝากก่อนถึงถอนได้" rule. When a claimed
+// promotion's turnover requirement note is a promotion marker with
+// requireDepositBeforeWithdraw=true, the member must have made at least one
+// APPROVED deposit before any withdrawal. Soft (no-op) when no such marker.
+async function assertPromotionRequireDeposit(userId, siteId) {
+  const reqs = await prisma.turnoverRequirement.findMany({
+    where: { userId, siteId, status: { in: ["active", "completed"] } },
+    select: { note: true },
+  });
+  const needsDeposit = reqs.some((r) => {
+    if (!r.note) return false;
+    try {
+      const m = JSON.parse(r.note);
+      return m && m.kind === "promotion" && m.requireDepositBeforeWithdraw === true;
+    } catch (_e) { return false; }
+  });
+  if (!needsDeposit) return;
+  const depositCount = await prisma.depositTransaction.count({
+    where: { userId, siteId, status: "approved" },
+  });
+  if (depositCount < 1) {
+    const error = new Error("โปรโมชั่นนี้ต้องมีการฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนได้");
+    error.statusCode = 400;
+    error.code = "PROMO_REQUIRE_DEPOSIT";
+    throw error;
+  }
+}
+
 async function createWithdrawal(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
   const account = await prisma.userBankAccount.findFirst({
@@ -149,6 +177,11 @@ async function createWithdrawal(userId, siteId, data) {
   //            above the cap is forfeited at approval.
   // Soft by design: no active/completed code_credit reward -> normal withdrawal.
   await assertCodeCreditWithdraw(userId, siteId, amount);
+
+  // Per-promotion "ต้องฝากก่อนถึงถอนได้": a claimed promotion whose turnover
+  // requirement note marks requireDepositBeforeWithdraw blocks withdrawal until
+  // the member has at least one APPROVED deposit. Soft when no such marker.
+  await assertPromotionRequireDeposit(userId, siteId);
 
   // Two-wallet payout resolution.
   // - In a promotion (turnover already met, since assertWithdrawAllowed passed):

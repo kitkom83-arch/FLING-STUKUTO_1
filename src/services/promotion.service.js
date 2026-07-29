@@ -1,6 +1,7 @@
 const prisma = require("../config/prisma");
 const { toDecimal } = require("../utils/money");
 const { createWalletMovement, activatePromotionWallet } = require("./wallet.service");
+const codeEligibility = require("./codeEligibility.service");
 
 function duplicateClaimError() {
   const error = new Error("Promotion already claimed");
@@ -57,9 +58,9 @@ function calculateBonus(promotion) {
   return toDecimal("0.00");
 }
 
-async function listPromotions(siteId) {
+async function listPromotions(siteId, userId = null) {
   const now = new Date();
-  return prisma.promotion.findMany({
+  const rows = await prisma.promotion.findMany({
     where: {
       siteId,
       status: "active",
@@ -68,6 +69,28 @@ async function listPromotions(siteId) {
     },
     orderBy: { createdAt: "asc" },
   });
+  // Customer-group filtering: only hide group-restricted promos when we KNOW
+  // the member (a signed-in request). Anonymous callers still see everything
+  // (the card shows the group badge; the claim endpoint is the hard gate).
+  if (!userId) return rows;
+  const visible = [];
+  for (const p of rows) {
+    const conditions = p.metadata && p.metadata.conditions;
+    if (!conditions || typeof conditions !== "object" || !Object.keys(conditions).length) {
+      visible.push(p);
+      continue;
+    }
+    try {
+      const verdict = await codeEligibility.evaluateEligibility({
+        prisma, siteId, userId, campaign: { conditions }, now,
+      });
+      if (verdict.eligible) visible.push(p);
+    } catch (_e) {
+      // On evaluation error, fail-open (show the promo; claim guard still runs).
+      visible.push(p);
+    }
+  }
+  return visible;
 }
 
 async function listAdminPromotionConfigs(siteId) {
@@ -104,6 +127,22 @@ async function claimPromotion(userId, siteId, promotionId) {
         const error = new Error("Promotion not found");
         error.statusCode = 404;
         throw error;
+      }
+
+      // Customer-group / eligibility gate — a promo can be limited to a
+      // measurable member group (fresh signup, must-deposit-today, LINE-only…).
+      // Uses the shared code-center eligibility engine against real data.
+      const conditions = promotion.metadata && promotion.metadata.conditions;
+      if (conditions && typeof conditions === "object" && Object.keys(conditions).length) {
+        const verdict = await codeEligibility.evaluateEligibility({
+          prisma: tx, siteId, userId, campaign: { conditions },
+        });
+        if (!verdict.eligible) {
+          const error = new Error(verdict.reason || "คุณไม่ตรงเงื่อนไขของโปรโมชั่นนี้");
+          error.statusCode = 403;
+          error.code = verdict.code || "not_eligible";
+          throw error;
+        }
       }
 
       const existingClaim = await tx.promotionClaim.findFirst({
@@ -155,8 +194,17 @@ async function claimPromotion(userId, siteId, promotionId) {
 
       const base = promotion.minDeposit ? toDecimal(promotion.minDeposit) : bonusAmount;
       const creditBase = base.plus(bonusAmount);
-      const requiredAmount = creditBase.mul(toDecimal(promotion.turnoverMultiplier || "0.00"));
+      // Turnover base honours the promo's method (matches the admin preview):
+      //   "overturn" (เทิร์นโอเวอร์) = ยอดฝาก (deposit portion) × multiplier
+      //   "credit"   (เทิร์นเครดิต)  = เครดิตรวม (ฝาก+โบนัส)   × multiplier  [default]
+      const mult = toDecimal(promotion.turnoverMultiplier || "0.00");
+      const turnoverBase = promotion.turnoverMethod === "overturn" ? base : creditBase;
+      const requiredAmount = turnoverBase.mul(mult);
       const maxWithdrawCap = resolveWithdrawCap(promotion, creditBase);
+      // Marker so the withdraw guard can enforce "ต้องฝากก่อนถอน" per-promo.
+      const noteMarker = promotion.metadata && promotion.metadata.requireDepositBeforeWithdraw
+        ? JSON.stringify({ kind: "promotion", requireDepositBeforeWithdraw: true, promotionId })
+        : null;
       const turnover = await tx.turnoverRequirement.create({
         data: {
           userId,
@@ -167,6 +215,7 @@ async function claimPromotion(userId, siteId, promotionId) {
           currentAmount: toDecimal("0.00"),
           creditBase,
           maxWithdrawCap,
+          note: noteMarker,
           status: requiredAmount.gt(0) ? "active" : "completed",
         },
       });
@@ -195,21 +244,55 @@ const PROMOTION_SELECT = {
 };
 
 // Sanitize the rich promotion detail bag stored in Promotion.metadata.
-// { description, image, maxBonus, tags[], days[], games[], brands[] }.
+// { description, image, maxBonus, tags[], days[], games[], brands[],
+//   customerGroup, conditions, requireDepositBeforeWithdraw }.
+// description may contain admin rich-text HTML (sanitized to a safe subset).
 function buildPromotionMetadata(input) {
   if (input === undefined || input === null) return undefined;
   const m = (typeof input === "object" && !Array.isArray(input)) ? input : {};
   const arr = (v) => Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean).slice(0, 60) : [];
   const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
-  return {
-    description: String(m.description || "").slice(0, 2000),
+  const out = {
+    description: sanitizePromoHtml(String(m.description || "")).slice(0, 4000),
     image: String(m.image || "").slice(0, 500),
     maxBonus: num(m.maxBonus),
     tags: arr(m.tags),
     days: arr(m.days),
     games: arr(m.games),
     brands: arr(m.brands),
+    requireDepositBeforeWithdraw: m.requireDepositBeforeWithdraw === true || m.requireDepositBeforeWithdraw === "true" || m.requireDepositBeforeWithdraw === 1,
   };
+  // Customer-group targeting (dropdown มาตรฐาน) — reuse the code-center
+  // eligibility engine so a promo can be limited to a measurable member group.
+  // The admin form may send either metadata.customerGroup (dropdown) and/or a
+  // full metadata.conditions bag. We normalize both into conditions[].
+  const condInput = (m.conditions && typeof m.conditions === "object") ? { ...m.conditions } : {};
+  if (m.customerGroup !== undefined && condInput.customerGroup === undefined) {
+    condInput.customerGroup = m.customerGroup;
+  }
+  const conditions = codeEligibility.normalizeConditions(condInput);
+  if (conditions) {
+    out.conditions = conditions;
+    if (conditions.customerGroup) out.customerGroup = conditions.customerGroup;
+  } else {
+    out.customerGroup = "any";
+  }
+  return out;
+}
+
+// Allow a small safe subset of HTML in the promotion description (bold/italic/
+// underline, lists, line breaks, links, headings). Everything else — scripts,
+// event handlers, style, iframes — is stripped. Fail-closed toward plain text.
+function sanitizePromoHtml(html) {
+  if (!html) return "";
+  let s = String(html);
+  // Drop dangerous elements entirely (with their content).
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*\/?>/gi, "");
+  // Remove on* event handler attributes and javascript: URLs.
+  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  s = s.replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, "$1=\"#\"");
+  return s;
 }
 
 function nullableDecimal(value) {
@@ -448,4 +531,7 @@ module.exports = {
   calculateBonus,
   calculateDepositBonus,
   resolveMaxBonus,
+  // exported for smoke tests
+  __testBuildPromotionMetadata: buildPromotionMetadata,
+  __testSanitizePromoHtml: sanitizePromoHtml,
 };
