@@ -11869,8 +11869,12 @@ function requireAdminLogin(){
   var BRAND_OPTS = ["PG","JILI","JOKER","PRAGMATIC","HABANERO","SPADEGAMING","MICROGAMING","CQ9","ADVANTPLAY","NEXTSPIN","FACHAI","AMB","SEXY","DREAM","SA GAMING"];
   var GAME_OPTS = ["สล็อต (SLOT)","คาสิโนสด (CASINO)","ยิงปลา (FISHING)","หวย (LOTTO)","กีฬา (SPORT)","เกมโต๊ะ (TABLE)","กราฟ (GRAPH)","คีโน (KENO)"];
   function csvList(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }
-  function chkGroup(label, key, opts, hint){
+  // Call sites pass (label, key, hint, OPTS). Be tolerant of arg order: whichever
+  // of the last two args is the array is the options list, the other is the hint.
+  function chkGroup(label, key, a, b){
     var f = state.editing;
+    var opts = Array.isArray(a) ? a : (Array.isArray(b) ? b : []);
+    var hint = Array.isArray(a) ? b : a;
     var picked = csvList(f[key]);
     var chips = opts.map(function(o){
       var on = picked.indexOf(o) >= 0;
