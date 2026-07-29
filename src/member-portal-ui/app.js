@@ -982,9 +982,14 @@ const CATALOG_BADGE_BY_CATEGORY = {
   other: "ฮิต",
 };
 
+// Admin per-vendor badge (from OroPlay settings) -> Thai label. Overrides the
+// default category badge when the admin has tagged the provider.
+const CATALOG_ADMIN_BADGE_TH = { hit: "🔥 ฮิต", "new": "🆕 ใหม่", event: "🎉 กิจกรรม" };
+
 function normalizeCatalogGame(item, index) {
   const category = String(item.category || "other").toLowerCase();
   const thumb = String(item.thumbnail || "").trim();
+  const adminBadge = CATALOG_ADMIN_BADGE_TH[String(item.badge || "").toLowerCase()] || "";
   return {
     name: item.gameName || item.gameCode || "-",
     category: CATALOG_CATEGORY_TH[category] || "เกมโปรด",
@@ -994,7 +999,9 @@ function normalizeCatalogGame(item, index) {
     gameCode: item.gameCode || "",
     // Real game art from OroPlay (skip the placeholder svg).
     thumbnail: thumb && !thumb.includes("game-art.svg") ? thumb : "",
-    badge: item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต"),
+    // Admin vendor badge wins; else "เกมใหม่" for new; else category default.
+    badge: adminBadge || (item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต")),
+    adminBadge, // set when the provider is admin-tagged (for optional styling)
     underMaintenance: Boolean(item.underMaintenance),
     bg: CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length],
   };
@@ -1042,7 +1049,7 @@ async function loadFeaturedSections(silent = false) {
         lobbyCategory: String(s.lobbyCategory || "").trim(),
         games: (Array.isArray(s.games) ? s.games : []).map((g, i) => normalizeCatalogGame({
           gameName: g.gameName, gameCode: g.gameCode, vendorCode: g.vendorCode,
-          provider: g.provider, category: g.category, thumbnail: g.thumbnail,
+          provider: g.provider, category: g.category, thumbnail: g.thumbnail, badge: g.badge,
         }, i)),
       })).filter((s) => s.games.length > 0 || s.lobbyCategory);
       if (!silent) render();

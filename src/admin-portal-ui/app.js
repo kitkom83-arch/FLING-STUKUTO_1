@@ -19951,7 +19951,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
     history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
-    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendors:null }
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendors:null, catFilter:"" }
   };
 
   function ensureMenu(){
@@ -20053,6 +20053,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     try {
       var cfg = await getJson("/admin/oroplay/settings");
       s.disabledVendors = (cfg && cfg.disabledVendors) || [];
+      s.vendorBadges = (cfg && cfg.vendorBadges) || {};
       // also load the vendor list so we can toggle each one
       var v = await getJson("/admin/oroplay/vendors");
       s.vendors = (v && v.vendors) || [];
@@ -20062,29 +20063,56 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     } catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
-  async function toggleVendor(code){
+  async function persistSettings(){
     var s = st.settings;
-    var idx = s.disabledVendors.indexOf(code);
-    if (idx >= 0) s.disabledVendors.splice(idx, 1); else s.disabledVendors.push(code);
     s.busy = true; render();
     try {
-      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors }) });
+      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       s.msg = "บันทึกแล้ว ✓";
     } catch(e){ s.msg = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
+  function toggleVendor(code){
+    var s = st.settings;
+    var idx = s.disabledVendors.indexOf(code);
+    if (idx >= 0) s.disabledVendors.splice(idx, 1); else s.disabledVendors.push(code);
+    persistSettings();
+  }
+  function setBadge(code, badge){
+    var s = st.settings;
+    if (!badge) delete s.vendorBadges[code]; else s.vendorBadges[code] = badge;
+    persistSettings();
+  }
+  var BADGE_OPTS = [["","— ไม่มีป้าย —"],["hit","🔥 ฮิต"],["new","🆕 ใหม่"],["event","🎉 กิจกรรม"]];
+  var BADGE_LABEL = { hit:"🔥 ฮิต", "new":"🆕 ใหม่", event:"🎉 กิจกรรม" };
+  function vendorCategory(v){ return String((v && (v.category || v.type || v.gameType)) || "").toLowerCase(); }
   function settingsHtml(){
     var s = st.settings;
     var vlist = s.vendors || [];
-    var cards = vlist.length ? vlist.map(function(v){
+    // category tabs (from vendor list) — demowebs manages providers per game category
+    var cats = {};
+    vlist.forEach(function(v){ var c = vendorCategory(v); if (c) cats[c] = (cats[c]||0)+1; });
+    var catKeys = Object.keys(cats).sort();
+    var catTabs = catKeys.length ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">'
+      + '<button class="btn btn-small ' + (!s.catFilter?"btn-green":"btn-ghost") + '" data-oro-cat="">ทั้งหมด (' + vlist.length + ')</button>'
+      + catKeys.map(function(c){ return '<button class="btn btn-small ' + (s.catFilter===c?"btn-green":"btn-ghost") + '" data-oro-cat="' + esc(c) + '">' + esc(c.toUpperCase()) + ' (' + cats[c] + ')</button>'; }).join("")
+      + '</div>') : "";
+    var shown = s.catFilter ? vlist.filter(function(v){ return vendorCategory(v) === s.catFilter; }) : vlist;
+    var cards = shown.length ? shown.map(function(v){
       var code = v.code || v.vendorCode || v.id || v;
       var name = v.name || v.vendorName || code;
       var off = s.disabledVendors.indexOf(code) >= 0;
-      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
-        + '<div><strong style="color:#12203a">' + esc(name) + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
-        + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>';
+      var badge = s.vendorBadges[code] || "";
+      var badgeSel = '<select class="select" style="max-width:130px;font-size:12px" data-oro-badge="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>'
+        + BADGE_OPTS.map(function(o){ return '<option value="' + o[0] + '" ' + (badge===o[0]?"selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select>';
+      return '<div style="padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+        + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
+        + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="color:#8a94a6;font-size:11px">ป้ายบนการ์ดเกม:</span>' + badgeSel + '</div>'
+        + '</div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
     var cfg = s.agentConfig || {};
     var configCard = '<div style="margin-bottom:16px;padding:14px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
@@ -20102,7 +20130,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
       + configCard
-      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิดแล้วสมาชิกจะไม่เห็นค่ายนั้นในหน้าเล่น)</div>'
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = แสดง 🔥ฮิต/🆕ใหม่/🎉กิจกรรม บนการ์ดเกมของค่ายนั้น)</div>'
+      + catTabs
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
       + '</section>';
   }
@@ -20306,6 +20335,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (t.closest("[data-oro-stats-refresh]")){ event.preventDefault(); st.stats.loaded=false; loadStats(); return; }
     if (t.closest("[data-oro-settings-refresh]")){ event.preventDefault(); st.settings.loaded=false; loadSettings(); return; }
     var vt = t.closest("[data-oro-vtoggle]"); if (vt){ event.preventDefault(); toggleVendor(vt.getAttribute("data-oro-vtoggle")); return; }
+    var vc = t.closest("[data-oro-cat]"); if (vc){ event.preventDefault(); st.settings.catFilter = vc.getAttribute("data-oro-cat") || ""; render(); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
     if (t.closest("[data-oro-psearch-btn]")){ event.preventDefault(); searchMembers("players"); return; }
@@ -20324,6 +20354,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var t = event.target; if (!t || !t.closest) return;
     var hd = t.closest("[data-oro-hdays]"); if (hd){ st.history.days = Number(t.value)||1; loadHistory(); return; }
     var sd = t.closest("[data-oro-stats-days]"); if (sd){ st.stats.days = Number(t.value)||7; st.stats.loaded=false; loadStats(); return; }
+    var bd = t.closest("[data-oro-badge]"); if (bd){ setBadge(bd.getAttribute("data-oro-badge"), t.value); return; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
   setTimeout(ensureMenu, 1300);
