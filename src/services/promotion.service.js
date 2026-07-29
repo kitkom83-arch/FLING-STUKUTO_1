@@ -1,6 +1,6 @@
 const prisma = require("../config/prisma");
 const { toDecimal } = require("../utils/money");
-const { createWalletMovement, activatePromotionWallet } = require("./wallet.service");
+const { createWalletMovement, activatePromotionWallet, ensureWallet } = require("./wallet.service");
 const codeEligibility = require("./codeEligibility.service");
 
 function duplicateClaimError() {
@@ -150,6 +150,38 @@ async function claimPromotion(userId, siteId, promotionId) {
         select: { id: true },
       });
       if (existingClaim) throw duplicateClaimError();
+
+      // GUARD 1 — no stacking: a member who still has an ACTIVE promotion
+      // turnover requirement (unmet เทิร์น / โบนัสค้าง) cannot claim another
+      // promotion. They must finish/clear the current promo first.
+      const activePromoTurnover = await tx.turnoverRequirement.findFirst({
+        where: { userId, siteId, status: "active", promotionId: { not: null } },
+        select: { id: true },
+      });
+      if (activePromoTurnover) {
+        const error = new Error("คุณมีโปรโมชั่นที่ยังทำเทิร์นไม่ครบอยู่ กรุณาทำเทิร์นให้ครบหรือถอนก่อนรับโปรใหม่");
+        error.statusCode = 409;
+        error.code = "promotion_in_progress";
+        throw error;
+      }
+
+      // GUARD 2 — must have enough CASH: a deposit promo requires the member to
+      // already hold at least minDeposit in the CASH wallet (real deposited
+      // money). On claim we deduct that cash and move it into the bonus wallet
+      // together with the granted bonus. No cash = cannot claim.
+      const requiredCash = promotion.minDeposit ? toDecimal(promotion.minDeposit) : toDecimal("0.00");
+      if (requiredCash.gt(0)) {
+        const wallet = await ensureWallet(userId, tx, siteId);
+        const cash = toDecimal(wallet.cashBalance);
+        if (cash.lt(requiredCash)) {
+          const error = new Error(
+            `เงินสดในกระเป๋าไม่พอรับโปรนี้ ต้องมีเงินสดอย่างน้อย ${requiredCash.toFixed(2)} บาท (คุณมี ${cash.toFixed(2)} บาท) — กรุณาฝากเงินก่อน`
+          );
+          error.statusCode = 400;
+          error.code = "insufficient_cash_for_promotion";
+          throw error;
+        }
+      }
 
       const bonusAmount = calculateBonus(promotion);
       const claim = await tx.promotionClaim.create({

@@ -307,7 +307,18 @@ async function activatePromotionWallet({
   const wallet = await ensureWallet(userId, tx, siteId);
   const cash = toDecimal(wallet.cashBalance);
   const requested = toDecimal(depositPortion || "0.00");
-  const moveAmount = requested.gt(cash) ? cash : requested;
+  // Strict: a deposit-promo requires the full deposit portion to exist in cash.
+  // If the caller asked to move more cash than the player holds, fail closed
+  // (the claim guard should have caught it — this is the last-line safety).
+  if (requested.gt(cash)) {
+    const error = new Error(
+      `เงินสดในกระเป๋าไม่พอสำหรับโปรโมชั่นนี้ (ต้องมี ${requested.toFixed(2)} บาท มี ${cash.toFixed(2)} บาท)`
+    );
+    error.statusCode = 400;
+    error.code = "insufficient_cash_for_promotion";
+    throw error;
+  }
+  const moveAmount = requested;
 
   let moved = toDecimal("0.00");
   if (moveAmount.gt(0)) {
