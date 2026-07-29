@@ -9269,7 +9269,24 @@ function requireAdminLogin(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิก')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.members||[];
     const rows=raQuickFilterRows('members-info',allRows);
-    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raValue(row,'phone','-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','ออนไลน์ 7 วัน','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raValue(row,'phone','-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${raOnline7(row)}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+  }
+
+  // "ออนไลน์ 7 วันล่าสุด" cell (demowebs-style): a 7-day strip; each day the
+  // member had activity (from row.activeDays7 = ["YYYY-MM-DD",...] set by the
+  // backend from wallet-ledger movements) is highlighted. Shows the day-of-month.
+  function raOnline7(row){
+    const active=new Set(Array.isArray(row&&row.activeDays7)?row.activeDays7:[]);
+    if(!active.size&&(!row||!row.activeDays7))return '<span style="color:#9aa;font-size:12px">ไม่มีข้อมูล</span>';
+    let cells='';
+    for(let i=6;i>=0;i--){
+      const d=new Date(Date.now()-i*24*60*60*1000);
+      const key=d.toISOString().slice(0,10);
+      const dom=d.getDate();
+      const on=active.has(key);
+      cells+=`<span title="${key}${on?' · ออนไลน์':''}" style="display:inline-block;min-width:18px;text-align:center;font-size:11px;line-height:18px;border-radius:4px;margin:0 1px;${on?'background:#1b4d9b;color:#fff;font-weight:700':'background:#eef2f7;color:#9aa'}">${dom}</span>`;
+    }
+    return `<div style="white-space:nowrap">${cells}</div>`;
   }
 
   function renderRealBankPendingPage(){
@@ -19219,6 +19236,40 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td>' + esc(r.eventType || "-") + '</td><td>' + esc(r.gameName || r.provider || "-") + '</td><td style="text-align:right">' + (r.amount != null ? money(r.amount) : "-") + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
     return tableWrap(["เวลา","ประเภท","รายละเอียด","จำนวน"], body);
   }
+  // ประวัติ "ฝากก่อนรับโปร" = promotion deposits + claims (prePromotionRows).
+  function prePromoTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      var kind = r.eventType === "promotion_claim" ? "รับโบนัส" : "ฝากรับโปร";
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td><span style="font-weight:600">' + esc(kind) + '</span></td>'
+        + '<td>' + esc(r.promotionTitle || r.promotionId || "-") + '</td>'
+        + '<td style="text-align:right">' + money(r.amount) + '</td>'
+        + '<td>' + esc(r.status || "-") + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["เวลา","ประเภท","โปรโมชั่น","จำนวน","สถานะ"], body);
+  }
+  // ประวัติ "ยอดค้างชำระ" = turnover requirements (debtRows). แสดงต้องทำ/ทำแล้ว/คงเหลือ.
+  function debtTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      var remaining = num(r.remainingAmount);
+      var stThai = String(r.status || "").toLowerCase();
+      var stLabel = stThai === "active" ? "กำลังทำเทิร์น" : stThai === "completed" ? "ครบแล้ว" : (r.status || "-");
+      var stColor = stThai === "completed" ? "#059669" : "#d97706";
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td>' + esc(r.promotionTitle || r.promotionId || "-") + '</td>'
+        + '<td style="text-align:right">' + money(r.requiredAmount) + '</td>'
+        + '<td style="text-align:right">' + money(r.currentAmount) + '</td>'
+        + '<td style="text-align:right;font-weight:700;color:' + (remaining > 0 ? "#d97706" : "#059669") + '">' + money(remaining) + '</td>'
+        + '<td style="color:' + stColor + ';font-weight:700">' + esc(stLabel) + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:12px">ไม่มียอดค้างทำเทิร์น</td></tr>';
+    return tableWrap(["เวลา","โปรโมชั่น","ต้องทำ","ทำแล้ว","คงเหลือ","สถานะ"], body);
+  }
   // Translate a wallet-ledger `type` into a readable Thai label + a direction
   // (in = credit added, out = credit removed) so the money trail is legible.
   function ledgerTypeLabel(t){
@@ -19343,6 +19394,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var plays = h.playRows || [];
     var usage = h.usageRows || [];
     var debts = h.debtRows || [];
+    var prepromo = h.prePromotionRows || [];
     var ledger = h.walletLedgerRows || [];
     var transfers = h.gameTransferRows || [];
     var bal = (m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
@@ -19359,6 +19411,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       : state.tab === "play" ? playTable(plays)
       : state.tab === "ledger" ? ledgerTable(ledger)
       : state.tab === "game" ? (gameActionBar + gameTransferTable(transfers))
+      : state.tab === "prepromo" ? prePromoTable(prepromo)
+      : state.tab === "debt" ? debtTable(debts)
       : usageTable(usage);
     return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
@@ -19396,6 +19450,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + tabBtn("ledger","💰 เดินเงิน", (ledger||[]).length)
       + tabBtn("game","🎮 เข้า-ออกเกม", (transfers||[]).length)
       + tabBtn("play","การเล่น", (plays||[]).length)
+      + tabBtn("prepromo","ฝากก่อนรับโปร", (prepromo||[]).length)
+      + tabBtn("debt","ยอดค้างชำระ", (debts||[]).length)
       + tabBtn("usage","กิจกรรม", (usage||[]).length)
       + '<button class="btn btn-ghost btn-small" data-export-mock style="margin-left:auto">Export to Excel</button>'
       + '</div>'

@@ -40,7 +40,7 @@ async function listMembers(query = {}, siteId = null) {
       { phone: { contains: search, mode: "insensitive" } },
     ];
   }
-  return prisma.user.findMany({
+  const members = await prisma.user.findMany({
     where,
     orderBy: { createdAt: "desc" },
     skip,
@@ -50,6 +50,37 @@ async function listMembers(query = {}, siteId = null) {
       bankAccounts: true,
     },
   });
+
+  // Attach "online 7 วันล่าสุด" activity to each member (demowebs-style). We
+  // DON'T track per-day logins in a separate table; instead we derive the days a
+  // member was ACTIVE from their wallet-ledger movements (deposit/withdraw/play/
+  // bonus all write a ledger row) over the last 7 days. ONE grouped query for the
+  // whole page (no N+1). activeDays7 = array of "YYYY-MM-DD" the member was active.
+  try {
+    const ids = members.map((m) => m.id).filter(Boolean);
+    if (ids.length) {
+      const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const ledgers = await prisma.walletLedger.findMany({
+        where: { siteId: members[0].siteId, userId: { in: ids }, createdAt: { gte: since } },
+        select: { userId: true, createdAt: true },
+        take: 20000,
+      });
+      const byUser = new Map();
+      for (const l of ledgers) {
+        const day = new Date(l.createdAt).toISOString().slice(0, 10);
+        let set = byUser.get(l.userId);
+        if (!set) { set = new Set(); byUser.set(l.userId, set); }
+        set.add(day);
+      }
+      for (const m of members) {
+        const set = byUser.get(m.id);
+        m.activeDays7 = set ? Array.from(set).sort() : [];
+      }
+    }
+  } catch (_e) {
+    for (const m of members) m.activeDays7 = m.activeDays7 || [];
+  }
+  return members;
 }
 
 async function getMember(id, siteId = null) {
