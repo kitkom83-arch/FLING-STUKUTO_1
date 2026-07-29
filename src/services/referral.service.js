@@ -157,12 +157,79 @@ async function registerReferral({ siteId, referredUserId, code, tx = prisma }) {
   });
 }
 
+// Compute the referrer payout for a qualifying deposit.
+//
+// Back-compat: when no enabled tiers are configured, we keep the original
+// behaviour — a flat `bonusAmount` (the "โบนัสต่อเพื่อน 1 คน" field).
+//
+// When tiers ARE configured (demowebs "ระดับขั้นแนะนำเพื่อน"), the payout is a
+// PERCENTAGE of a base amount chosen by `calcBasis`:
+//   - deposit -> the referred member's deposit amount (available at approval)
+//   - loss/play -> not known at deposit time, so we fall back to depositAmount
+//     as the base (conservative; a future loss/play hook can re-compute).
+// The tier that applies is the highest-rank tier whose matching unlock
+// threshold (unlockConditions[rank].deposit) is met by the deposit. If no
+// unlock rows exist, tier 1 (lowest rank) applies immediately.
+//
+// Returns { amount, tierRank, percent, basis, mode } where mode is "flat" or
+// "tier". Amount is a plain Number (rounded to 2dp).
+function computeReferralPayout(cfg, { depositAmount }) {
+  const dep = toDecimal(depositAmount);
+  const enabledTiers = (cfg.tiers || [])
+    .filter((t) => t.enabled && Number(t.percent) > 0)
+    .sort((a, b) => a.rank - b.rank);
+
+  // No usable tiers -> flat bonus (original behaviour).
+  if (enabledTiers.length === 0) {
+    return {
+      amount: Number(toDecimal(cfg.bonusAmount).toFixed(2)),
+      tierRank: null,
+      percent: null,
+      basis: cfg.calcBasis,
+      mode: "flat",
+    };
+  }
+
+  // Base amount for the percentage. Only "deposit" is knowable at approval;
+  // loss/play fall back to the deposit so the referrer still gets paid.
+  const base = dep;
+
+  // Highest-rank tier whose unlock threshold is satisfied by this deposit.
+  // unlockConditions is keyed by rank; a missing/zero threshold means "no
+  // requirement" so that tier is always unlocked.
+  const unlockByRank = {};
+  for (const c of cfg.unlockConditions || []) {
+    if (c.enabled === false) continue;
+    unlockByRank[Number(c.rank)] = c;
+  }
+  let chosen = null;
+  for (const t of enabledTiers) {
+    const uc = unlockByRank[t.rank];
+    const need = uc ? toDecimal(uc.deposit || 0) : toDecimal(0);
+    if (dep.gte(need)) chosen = t; // keep climbing while thresholds are met
+    else break; // ordered by rank; once a threshold fails, stop
+  }
+  if (!chosen) chosen = enabledTiers[0]; // safety: at least tier 1
+
+  const amount = base.mul(toDecimal(chosen.percent)).div(100);
+  return {
+    amount: Number(amount.toFixed(2)),
+    tierRank: chosen.rank,
+    percent: chosen.percent,
+    basis: cfg.calcBasis,
+    mode: "tier",
+  };
+}
+
 // Hook called when a deposit is approved for the referred member. If the
 // deposit meets the config minDeposit and the referral is still pending, the
 // referrer is rewarded once. Runs inside the deposit approval transaction.
 async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmount, req = null }) {
   const cfg = await getConfig(siteId);
-  if (!cfg.enabled || cfg.bonusAmount <= 0) return null;
+  if (!cfg.enabled) return null;
+  // Payout can come from a flat bonus OR a tier percentage; require at least one.
+  const hasTiers = (cfg.tiers || []).some((t) => t.enabled && Number(t.percent) > 0);
+  if (cfg.bonusAmount <= 0 && !hasTiers) return null;
 
   const referral = await tx.referral.findUnique({ where: { referredId: referredUserId } });
   if (!referral || referral.status === "rewarded") return null;
@@ -183,6 +250,21 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
     }
   }
 
+  // Compute the actual payout (flat bonus or tier percentage of the deposit).
+  const payout = computeReferralPayout(cfg, { depositAmount });
+  const payAmount = toDecimal(payout.amount);
+  if (payAmount.lte(0)) {
+    // Nothing to pay (e.g. 0% tier) — mark qualified so we don't retry forever.
+    await tx.referral.update({
+      where: { id: referral.id },
+      data: { status: "qualified", qualifiedAt: referral.qualifiedAt || new Date() },
+    });
+    return { rewarded: false, reason: "zero_payout" };
+  }
+  const noteSuffix = payout.mode === "tier"
+    ? ` tier ${payout.tierRank} (${payout.percent}% of ${payout.basis})`
+    : "";
+
   // Pay the referrer.
   if (cfg.bonusType === "point") {
     // Add points directly inside the current transaction (point.service opens
@@ -190,7 +272,7 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
     const referrer = await tx.user.findUnique({ where: { id: referral.referrerId } });
     if (referrer) {
       const before = toDecimal(referrer.points);
-      const delta = toDecimal(cfg.bonusAmount);
+      const delta = payAmount;
       const after = before.plus(delta);
       await tx.user.update({ where: { id: referral.referrerId }, data: { points: after } });
       await tx.pointLedger.create({
@@ -215,12 +297,12 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
       userId: referral.referrerId,
       siteId,
       type: "commission",
-      amount: cfg.bonusAmount,
+      amount: payout.amount,
       referenceType: "referral",
       referenceId: referral.id,
       createdByType: "system",
       createdById: null,
-      note: `Referral bonus (referred ${referredUserId})`,
+      note: `Referral bonus (referred ${referredUserId})${noteSuffix}`,
     });
   }
 
@@ -231,7 +313,7 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
       qualifiedAt: referral.qualifiedAt || new Date(),
       rewardedAt: new Date(),
       bonusType: cfg.bonusType,
-      bonusAmount: toDecimal(cfg.bonusAmount).toFixed(2),
+      bonusAmount: payAmount.toFixed(2),
     },
   });
 }
@@ -333,4 +415,6 @@ module.exports = {
   awardOnQualifyingDeposit,
   getMyReferral,
   listAdminReferrals,
+  // Exposed for unit tests of the tier/flat payout logic.
+  __testComputeReferralPayout: computeReferralPayout,
 };
