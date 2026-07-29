@@ -960,6 +960,7 @@ model WalletAccount {
   cashBalance       Decimal  @default(0.00) @db.Decimal(18, 2)
   bonusBalance      Decimal  @default(0.00) @db.Decimal(18, 2)
   frozenCashBalance Decimal  @default(0.00) @db.Decimal(18, 2)
+  referralBalance   Decimal  @default(0.00) @db.Decimal(18, 2)
   currency          String   @default("THB")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt

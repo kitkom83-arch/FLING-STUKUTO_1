@@ -292,12 +292,15 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
     }
   } else {
     const walletService = require("./wallet.service");
+    // Pay into the dedicated referral pocket so it carries its own withdraw
+    // rules (Tab 2 "กระเป๋าแนะนำเพื่อน") and stays separate from cash.
     await walletService.createWalletMovement({
       tx,
       userId: referral.referrerId,
       siteId,
       type: "commission",
       amount: payout.amount,
+      walletKind: "referral",
       referenceType: "referral",
       referenceId: referral.id,
       createdByType: "system",
@@ -315,6 +318,80 @@ async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmo
       bonusType: cfg.bonusType,
       bonusAmount: payAmount.toFixed(2),
     },
+  });
+}
+
+// Member-facing: move earnings from the referral pocket into the main cash
+// wallet so they can then be withdrawn like normal cash. This is where the
+// Tab 2 "กระเป๋าแนะนำเพื่อน" withdraw rules are enforced (min/max/cap). We move
+// into cash (rather than paying out directly) so the existing, well-tested
+// withdrawal flow stays untouched.
+//
+// Rule source: cfg.wallet.credit (referral bonus is paid as credit). If that
+// mode is disabled we fall back to cfg.wallet.cash, and if neither is enabled
+// we apply no extra limits (just the pocket balance).
+async function redeemReferralWallet({ siteId, userId, amount }) {
+  const cfg = await getConfig(siteId);
+  const walletService = require("./wallet.service");
+  const wallet = await walletService.ensureWallet(userId, prisma, siteId);
+  const available = toDecimal(wallet.referralBalance || 0);
+
+  const req = toDecimal(amount);
+  if (!req.isFinite() || req.lte(0)) {
+    const e = new Error("จำนวนเงินไม่ถูกต้อง"); e.statusCode = 400; throw e;
+  }
+  if (req.gt(available)) {
+    const e = new Error("ยอดกระเป๋าแนะนำเพื่อนไม่พอ"); e.statusCode = 400; throw e;
+  }
+
+  // Pick the active rule set (credit first, then cash).
+  const w = cfg.wallet || {};
+  const rule = (w.credit && w.credit.enabled) ? w.credit
+    : ((w.cash && w.cash.enabled) ? w.cash : null);
+
+  if (rule) {
+    const amt = Number(req.toFixed(2));
+    if (rule.minWithdraw > 0 && amt < rule.minWithdraw) {
+      const e = new Error(`ถอนกระเป๋าแนะนำเพื่อนขั้นต่ำ ${rule.minWithdraw.toFixed(2)} บาท`); e.statusCode = 400; throw e;
+    }
+    if (rule.maxWithdraw > 0 && amt > rule.maxWithdraw) {
+      const e = new Error(`ถอนกระเป๋าแนะนำเพื่อนสูงสุด ${rule.maxWithdraw.toFixed(2)} บาท/ครั้ง`); e.statusCode = 400; throw e;
+    }
+    // withdrawCap = lifetime/at-once ceiling on how much of the pocket may be
+    // cashed out. Enforce as a per-transaction ceiling here (conservative).
+    if (rule.withdrawCap > 0 && amt > rule.withdrawCap) {
+      const e = new Error(`ถอนกระเป๋าแนะนำเพื่อนได้ไม่เกิน ${rule.withdrawCap.toFixed(2)} บาท`); e.statusCode = 400; throw e;
+    }
+  }
+
+  // Atomic: debit referral pocket, credit cash pocket. Two ledger rows keep a
+  // clear audit trail (referral out -> cash in).
+  return prisma.$transaction(async (tx) => {
+    const refId = `refwallet_${userId}_${Date.now()}`;
+    await walletService.createWalletMovement({
+      tx, userId, siteId,
+      type: "wallet_transfer_out",
+      amount: Number(req.toFixed(2)),
+      walletKind: "referral",
+      referenceType: "referral_redeem", referenceId: refId,
+      createdByType: "member", createdById: userId,
+      note: "โอนกระเป๋าแนะนำเพื่อน → กระเป๋าหลัก",
+    });
+    await walletService.createWalletMovement({
+      tx, userId, siteId,
+      type: "wallet_transfer_in",
+      amount: Number(req.toFixed(2)),
+      walletKind: "cash",
+      referenceType: "referral_redeem", referenceId: refId,
+      createdByType: "member", createdById: userId,
+      note: "รับจากกระเป๋าแนะนำเพื่อน",
+    });
+    const after = await walletService.ensureWallet(userId, tx, siteId);
+    return {
+      moved: Number(req.toFixed(2)),
+      referralBalance: Number(toDecimal(after.referralBalance || 0).toFixed(2)),
+      cashBalance: Number(toDecimal(after.cashBalance || 0).toFixed(2)),
+    };
   });
 }
 
@@ -338,6 +415,23 @@ async function getMyReferral({ siteId, userId, baseUrl = "" }) {
   });
   const rewarded = referrals.filter((r) => r.status === "rewarded");
   const totalEarned = rewarded.reduce((sum, r) => sum.plus(toDecimal(r.bonusAmount)), toDecimal(0));
+
+  // Referral wallet pocket balance + withdraw rule (Tab 2) for the member UI.
+  const walletService = require("./wallet.service");
+  const acct = await walletService.getWalletSummary(userId, siteId);
+  const refBal = Number(toDecimal(acct.referralBalance || 0).toFixed(2));
+  const wcfg = cfg.wallet || {};
+  const activeRule = (wcfg.credit && wcfg.credit.enabled) ? wcfg.credit
+    : ((wcfg.cash && wcfg.cash.enabled) ? wcfg.cash : null);
+  const walletRule = activeRule
+    ? {
+        enabled: true,
+        minWithdraw: Number(activeRule.minWithdraw || 0),
+        maxWithdraw: Number(activeRule.maxWithdraw || 0),
+        turnover: Number(activeRule.turnover || 0),
+        withdrawCap: Number(activeRule.withdrawCap || 0),
+      }
+    : { enabled: false };
 
   // Public-facing tier ladder (only enabled tiers, sorted, with their unlock
   // deposit threshold) so the member can see "ชวนถึงชั้นไหน ได้กี่ %".
@@ -386,6 +480,8 @@ async function getMyReferral({ siteId, userId, baseUrl = "" }) {
     calcBasis: cfg.calcBasis,
     tierLadder,
     freeCredit,
+    referralBalance: refBal,
+    walletRule,
     summary: {
       invited: referrals.length,
       rewarded: rewarded.length,
@@ -452,6 +548,7 @@ module.exports = {
   getConfig,
   registerReferral,
   awardOnQualifyingDeposit,
+  redeemReferralWallet,
   getMyReferral,
   listAdminReferrals,
   // Exposed for unit tests of the tier/flat payout logic.

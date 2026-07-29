@@ -20,4 +20,19 @@ async function myReferral(req, res) {
   );
 }
 
-module.exports = { myReferral };
+// POST /member/referral/redeem — move referral-pocket earnings into the main
+// cash wallet (subject to the Tab 2 withdraw rules), from where the member can
+// withdraw them normally.
+async function redeem(req, res) {
+  const amount = (req.body && req.body.amount);
+  return success(
+    res,
+    await referralService.redeemReferralWallet({
+      siteId: req.siteId,
+      userId: req.user.id,
+      amount,
+    })
+  );
+}
+
+module.exports = { myReferral, redeem };

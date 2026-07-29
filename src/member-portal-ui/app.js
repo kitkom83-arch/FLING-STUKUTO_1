@@ -3959,6 +3959,23 @@ function revenueModalHtml() {
     : `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้จากการแนะนำเพื่อน</div><div class="menu-desc">${money(earned)}</div></div></div>`;
   const rulesRow = r && r.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:8px">${text(r.rules)}</div>` : "";
 
+  // Referral wallet pocket: balance + a "โอนเข้ากระเป๋าหลัก" button. The button
+  // is disabled when empty or while a redeem is in flight. Withdraw min/max/cap
+  // hints come from the admin Tab 2 rule.
+  const refBal = r ? Number(r.referralBalance || 0) : 0;
+  const wr = (r && r.walletRule) || { enabled: false };
+  const wrHint = (wr.enabled && (wr.minWithdraw > 0 || wr.maxWithdraw > 0 || wr.withdrawCap > 0))
+    ? `<div class="helper-text" style="margin-top:4px">${[
+        wr.minWithdraw > 0 ? `ถอนขั้นต่ำ ${money(wr.minWithdraw)}` : "",
+        wr.maxWithdraw > 0 ? `สูงสุด ${money(wr.maxWithdraw)}/ครั้ง` : "",
+        wr.withdrawCap > 0 ? `เพดาน ${money(wr.withdrawCap)}` : "",
+      ].filter(Boolean).join(" · ")}</div>`
+    : "";
+  const redeeming = state.loading.referralRedeem;
+  const refWalletCard = r
+    ? `<div class="referral-wallet-card"><div class="referral-wallet-top"><div><div class="menu-desc">กระเป๋าแนะนำเพื่อน</div><div class="referral-wallet-amount">${money(refBal)} บาท</div></div><button class="primary-btn" data-action="redeem-referral-wallet"${(refBal <= 0 || redeeming) ? " disabled" : ""}>${redeeming ? "กำลังโอน..." : "โอนเข้ากระเป๋าหลัก"}</button></div>${wrHint}</div>`
+    : "";
+
   // Tier ladder: show the member how much % they earn per tier and the deposit
   // a referred friend must reach to unlock each tier.
   const basisLabel = { deposit: "ยอดฝาก", loss: "ยอดเสีย", play: "ยอดเล่น" }[(r && r.calcBasis) || "deposit"] || "ยอดฝาก";
@@ -3973,7 +3990,7 @@ function revenueModalHtml() {
     ? `<div class="referral-freecredit"><div class="referral-fc-tag">🎁 แคมเปญพิเศษ</div><div class="menu-title">${text(fc.bonusName)}</div><div class="referral-fc-grid"><div><span>รับทันที</span><strong>${money(fc.creditInstant)}</strong></div><div><span>รับเพิ่มเมื่อครบเงื่อนไข</span><strong>${money(fc.creditConditional)}</strong></div>${fc.turnover > 0 ? `<div><span>ทำเทิร์น</span><strong>x${text(fc.turnover)}</strong></div>` : ""}${fc.withdrawCap > 0 ? `<div><span>ถอนได้สูงสุด</span><strong>${money(fc.withdrawCap)}</strong></div>` : ""}</div>${fc.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:6px">${text(fc.rules)}</div>` : ""}</div>`
     : "";
 
-  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}${fcBanner}${tierRows}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
+  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}${refWalletCard}${fcBanner}${tierRows}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
 }
 
 function shopTabsHtml() {
@@ -4613,6 +4630,28 @@ async function loadReferral() {
     const data = await apiGet("/member/referral");
     if (data) { state.referral = data; render(); }
   } catch (_e) { /* keep mock */ }
+}
+// Move the whole referral-pocket balance into the main cash wallet (subject to
+// the admin Tab 2 withdraw rules enforced server-side).
+async function redeemReferralWallet() {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนถอนกระเป๋าแนะนำเพื่อน"); return; }
+  const r = state.referral;
+  const bal = r ? Number(r.referralBalance || 0) : 0;
+  if (bal <= 0) { addToast("ยังไม่มียอดในกระเป๋าแนะนำเพื่อน"); return; }
+  if (state.loading.referralRedeem) return;
+  state.loading.referralRedeem = true; render();
+  try {
+    const data = await apiPost("/member/referral/redeem", { amount: bal });
+    if (data) {
+      addToast(`โอน ${money(data.moved)} เข้ากระเป๋าหลักแล้ว`);
+      await loadReferral();
+      if (typeof loadWallet === "function") { try { await loadWallet(); } catch (_e) {} }
+    }
+  } catch (e) {
+    addToast((e && e.message) || "ถอนกระเป๋าแนะนำเพื่อนไม่สำเร็จ");
+  } finally {
+    state.loading.referralRedeem = false; render();
+  }
 }
 async function loadRebate() {
   if (!getAuthHeaders().Authorization) return;
@@ -6444,6 +6483,7 @@ function handleAction(action, element) {
     },
     "open-share-popup": () => { state.sharePopupOpen = true; render(); },
     "close-share-popup": () => { state.sharePopupOpen = false; render(); },
+    "redeem-referral-wallet": () => redeemReferralWallet(),
     "share-option": () => addToast(`แชร์ผ่าน ${element.getAttribute("data-label") || "SMS"} แบบ mock`),
     "revenue-bank": () => addToast("ส่งคำขอถอนเข้าบัญชีแบบ mock แล้ว"),
     "revenue-credit": () => addToast("ส่งคำขอถอนเข้าเครดิตแบบ mock แล้ว"),

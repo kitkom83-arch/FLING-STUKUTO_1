@@ -27,11 +27,13 @@ const DEBIT_TYPES = new Set([
 // cash   = เงินฝากเพียวๆ เล่น/ถอนได้อิสระเมื่อไม่ติดโปร
 // bonus  = เงินติดโปร (ล็อกเทิร์น) เล่นได้เฉพาะระหว่างติดโปร
 // frozen = เงินสดที่ถูก freeze ชั่วคราวระหว่างติดโปร (โชว์ให้เห็นแต่ใช้ไม่ได้)
-const WALLET_KINDS = new Set(["cash", "bonus", "frozen"]);
+// referral = กระเป๋าแนะนำเพื่อน (คอมมิชชั่น) มีเงื่อนไขการถอนแยกจากกระเป๋าหลัก
+const WALLET_KINDS = new Set(["cash", "bonus", "frozen", "referral"]);
 const WALLET_KIND_FIELDS = {
   cash: "cashBalance",
   bonus: "bonusBalance",
   frozen: "frozenCashBalance",
+  referral: "referralBalance",
 };
 
 function walletKindField(walletKind) {
@@ -60,6 +62,7 @@ async function ensureWallet(userId, tx = prisma, siteId = null) {
       cashBalance: new Prisma.Decimal("0.00"),
       bonusBalance: new Prisma.Decimal("0.00"),
       frozenCashBalance: new Prisma.Decimal("0.00"),
+      referralBalance: new Prisma.Decimal("0.00"),
       currency: "THB",
     },
   });
@@ -72,6 +75,7 @@ async function getWalletSummary(userId, siteId = null) {
     cashBalance: wallet.cashBalance,
     bonusBalance: wallet.bonusBalance,
     frozenCashBalance: wallet.frozenCashBalance,
+    referralBalance: wallet.referralBalance,
     currency: wallet.currency,
   };
 }
