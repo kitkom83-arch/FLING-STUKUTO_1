@@ -14246,12 +14246,12 @@ function requireAdminLogin(){
       + '<label><span style="' + lbl + '">ประเภทการฝากที่นับ</span>' + sel(f.depositType, DEPOSIT_TYPE, 'data-referral-f="depositType"') + '</label>'
       + '<label><span style="' + lbl + '">คำนวณเปอร์เซ็นต์จาก</span>' + sel(f.calcBasis, CALC_BASIS, 'data-referral-f="calcBasis"') + '</label>'
       + '</div>'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:13px;color:#e6eaf2">🏆 ระดับขั้นแนะนำเพื่อน (เปอร์เซ็นต์ต่อชั้น)</strong>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:14px;color:#12324d">🏆 ระดับขั้นแนะนำเพื่อน (เปอร์เซ็นต์ต่อชั้น)</strong>'
       + '<button class="btn btn-small btn-blue" data-referral-tier-add>+ เพิ่มชั้น</button></div>'
       + '<div style="overflow-x:auto;margin-bottom:14px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['อันดับ','เปอร์เซ็นต์','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + (tierRows || '<tr><td colspan="4" style="padding:8px;color:#8a94a6">ยังไม่มีชั้น</td></tr>') + '</tbody></table></div>'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:13px;color:#e6eaf2">🔓 เงื่อนไขปลดล็อค (เพื่อนต้องถึงยอดจึงปลดชั้น · 0 = ไม่กำหนด)</strong>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:14px;color:#12324d">🔓 เงื่อนไขปลดล็อค (เพื่อนต้องถึงยอดจึงปลดชั้น · 0 = ไม่กำหนด)</strong>'
       + '<button class="btn btn-small btn-blue" data-referral-unlock-add>+ เพิ่มเงื่อนไข</button></div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['อันดับ','ยอดเสีย','ยอดฝาก','ยอดเล่น','ข้อความ','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
@@ -14302,7 +14302,7 @@ function requireAdminLogin(){
       + txtField("ประเภทเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกเกม)","games","เช่น สล็อต, คาสิโน")
       + txtField("ค่ายเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกค่าย)","vendors","เช่น PG, JILI")
       + '</div>'
-      + '<div style="margin-top:8px;font-size:11px;color:#8a94a6">💡 กระเป๋าแนะนำเพื่อนคือเครดิตที่ได้จากการชวนเพื่อน · ตั้งเงื่อนไขการถอนแยกจากกระเป๋าหลักได้</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#5a6b85">💡 กระเป๋าแนะนำเพื่อนคือเครดิตที่ได้จากการชวนเพื่อน · ตั้งเงื่อนไขการถอนแยกจากกระเป๋าหลักได้</div>'
       + '</div>';
   }
 
@@ -14335,7 +14335,7 @@ function requireAdminLogin(){
     var num = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(c[key]!=null?c[key]:"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
     var txt = function(label, key, ph){ return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(c[key]!=null?c[key]:"") + '" placeholder="' + esc(ph||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
     var dt = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" type="datetime-local" value="' + esc(c[key]||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
-    var head = function(t){ return '<div style="grid-column:1/-1;margin:8px 0 2px;font-weight:600;color:#e6eaf2;font-size:13px;border-top:1px solid rgba(255,255,255,.06);padding-top:10px">' + t + '</div>'; };
+    var head = function(t){ return '<div style="grid-column:1/-1;margin:14px 0 4px;font-weight:700;color:#12324d;font-size:14px;border-top:1px solid rgba(0,0,0,.1);padding-top:12px">' + t + '</div>'; };
     return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(255,209,102,.3);border-radius:12px;background:rgba(255,209,102,.04)">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
       + '<h4 style="margin:0;color:#ffd166">🎁 แนะนำเพื่อนรับเครดิตฟรี</h4>'
@@ -14370,7 +14370,23 @@ function requireAdminLogin(){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
     }
     var f = state.form;
-    return '<section class="panel panel-body" style="margin-bottom:16px">'
+    // Scoped style: this panel sits on a WHITE card, but the label/small colours
+    // (#8a94a6 / #e6eaf2) were tuned for dark cards -> too faint. Darken every
+    // text tone inside #referral-real-panel so it's readable on white, and give
+    // the section-heading rows spacing so they don't overlap the fields.
+    var scopedCss = '<style>'
+      + '#referral-real-panel label span{color:#2a3b52 !important}'
+      + '#referral-real-panel h4{color:#12324d !important}'
+      + '#referral-real-panel strong{color:#12324d}'
+      + '#referral-real-panel .section-head h3{color:#12324d}'
+      + '#referral-real-panel .section-head .meta{color:#5a6b85}'
+      + '#referral-real-panel th{color:#5a6b85 !important}'
+      + '#referral-real-panel td{color:#2a3b52}'
+      + '#referral-real-panel input,#referral-real-panel select,#referral-real-panel textarea{color:#12324d;background:#fff;border:1px solid #cfd8e6}'
+      + '#referral-real-panel input::placeholder,#referral-real-panel textarea::placeholder{color:#9aa7b8}'
+      + '</style>';
+    return scopedCss
+      + '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">ตั้งค่าโบนัส + ดูรายการจริง · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
       + '<button class="btn btn-ghost btn-small" data-referral-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
