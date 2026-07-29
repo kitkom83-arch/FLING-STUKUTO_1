@@ -299,6 +299,20 @@ const DEFAULTS = {
       { id: 6, key: "LINE", name: "LINE", enabled: true },
     ],
   },
+  // Deposit-earns-points ("ฝากรับแต้ม" from demowebs). When a deposit is approved,
+  // the member earns `pointsPer` points for every `perAmount` baht deposited.
+  // e.g. perAmount=1, pointsPer=1 => 1 point per 1 baht. bonusMode controls whether
+  // it applies to deposits with a bonus, without, or both. maxPerUser caps lifetime
+  // accrual from this feature (0 = no cap). Awarded in deposit.service.approveDeposit.
+  deposit_points: {
+    enabled: false, // off by default; admin turns it on
+    name: "ฝากรับแต้ม",
+    perAmount: 1, // per this many baht deposited
+    pointsPer: 1, // earn this many points
+    bonusMode: "both", // both | bonus | nobonus  (apply to deposits w/ bonus, w/o, or both)
+    maxPerUser: 0, // lifetime cap of points earnable via this feature (0 = unlimited)
+    rules: "",
+  },
 };
 
 function defaultFor(key) {

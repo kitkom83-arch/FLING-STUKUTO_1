@@ -1,5 +1,5 @@
 const prisma = require("../config/prisma");
-const { assertPositiveAmount } = require("../utils/money");
+const { assertPositiveAmount, toDecimal } = require("../utils/money");
 const { transactionId } = require("../utils/ids");
 const { createWalletMovement } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
@@ -186,6 +186,63 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       referralResult = null;
     }
 
+    // ฝากรับแต้ม (deposit-earns-points). If enabled, the member earns points for
+    // this approved deposit. Written directly in this tx (like the referral hook)
+    // so it's atomic with the deposit + never opens a nested transaction.
+    let depositPointsResult = null;
+    try {
+      const activityConfig = require("./activityConfig.service");
+      const cfg = await activityConfig.get(before.siteId, "deposit_points");
+      const v = (cfg && cfg.value) || {};
+      const enabled = cfg && cfg.enabled !== false;
+      if (enabled) {
+        const perAmount = Math.max(0, Number(v.perAmount || 0));
+        const pointsPer = Math.max(0, Number(v.pointsPer || 0));
+        const bonusMode = ["both", "bonus", "nobonus"].includes(v.bonusMode) ? v.bonusMode : "both";
+        // Did this deposit carry a bonus? (promotion applied above.)
+        const hadBonus = Boolean(before.promotionId) || Boolean(promoResult && promoResult.bonusAmount);
+        const modeOk = bonusMode === "both" || (bonusMode === "bonus" && hadBonus) || (bonusMode === "nobonus" && !hadBonus);
+        if (perAmount > 0 && pointsPer > 0 && modeOk) {
+          let earn = Math.floor((Number(before.amount) / perAmount)) * pointsPer;
+          const maxPerUser = Math.max(0, Number(v.maxPerUser || 0));
+          if (earn > 0 && maxPerUser > 0) {
+            // Cap lifetime accrual from this feature (referenceType deposit_points).
+            const prior = await tx.pointLedger.aggregate({
+              where: { userId: before.userId, siteId: before.siteId, referenceType: "deposit_points" },
+              _sum: { amount: true },
+            });
+            const already = Number((prior._sum && prior._sum.amount) || 0);
+            const remaining = maxPerUser - already;
+            if (remaining <= 0) earn = 0;
+            else if (earn > remaining) earn = remaining;
+          }
+          if (earn > 0) {
+            const u = await tx.user.findFirst({ where: { id: before.userId } });
+            const beforePts = toDecimal(u.points);
+            const afterPts = beforePts.plus(earn);
+            await tx.user.update({ where: { id: before.userId }, data: { points: afterPts } });
+            await tx.pointLedger.create({
+              data: {
+                userId: before.userId,
+                siteId: before.siteId,
+                before: beforePts,
+                amount: earn,
+                after: afterPts,
+                reason: `ฝากรับแต้ม (${before.transactionId})`,
+                referenceType: "deposit_points",
+                referenceId: before.id,
+                createdByType: "system",
+                createdById: admin.id,
+              },
+            });
+            depositPointsResult = { earned: earn };
+          }
+        }
+      }
+    } catch (_e) {
+      depositPointsResult = null; // fail-soft: never block a deposit approval
+    }
+
     await logAdminAction({
       tx,
       admin,
@@ -193,7 +250,7 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       targetType: "deposit",
       targetId: id,
       before,
-      after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult },
+      after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult, depositPoints: depositPointsResult },
       metadata: { reason: note || null },
       req,
       siteId: before.siteId,

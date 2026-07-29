@@ -20944,3 +20944,122 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   setTimeout(ensureLoaded, 3300);
   setInterval(function(){ if (isPage() && !document.getElementById("regsources-panel")) ensureLoaded(); }, 1600);
 })();
+
+/* =====================================================================
+ * wireDepositPoints()
+ * "ฝากรับแต้ม" (deposit-earns-points, demowebs-style). Admin sets: earn N points
+ * per M baht deposited, apply to bonus/no-bonus/both, optional lifetime cap.
+ * Stored in activity-config "deposit_points". The award happens in
+ * deposit.service.approveDeposit. Panel #deppoints-panel on settings-system.
+ * ===================================================================== */
+(function wireDepositPoints(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:false, form:{ perAmount:1, pointsPer:1, bonusMode:"both", maxPerUser:0, rules:"" } };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/deposit_points", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false && d.enabled !== undefined ? d.enabled !== false : (v && Object.keys(v).length ? d.enabled !== false : false);
+      state.enabled = d.enabled === true;
+      state.form = {
+        perAmount: Number(v.perAmount != null ? v.perAmount : 1),
+        pointsPer: Number(v.pointsPer != null ? v.pointsPer : 1),
+        bonusMode: ["both","bonus","nobonus"].indexOf(v.bonusMode) >= 0 ? v.bonusMode : "both",
+        maxPerUser: Number(v.maxPerUser || 0),
+        rules: v.rules || ""
+      };
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var f = state.form;
+      var body = { enabled: !!state.enabled, value: {
+        name: "ฝากรับแต้ม",
+        perAmount: Math.max(0, Number(f.perAmount) || 0),
+        pointsPer: Math.max(0, Number(f.pointsPer) || 0),
+        bonusMode: f.bonusMode,
+        maxPerUser: Math.max(0, Number(f.maxPerUser) || 0),
+        rules: String(f.rules || "")
+      }};
+      var res = await fetch(apiBase() + "/admin/activity-configs/deposit_points", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกฝากรับแต้มสำเร็จ ✓ (มีผลกับรายการฝากที่อนุมัติหลังจากนี้)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function field(label, key, hint){
+    return '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span>'
+      + '<input class="search-input" style="width:100%" type="number" min="0" data-dp-f="' + key + '" value="' + esc(state.form[key]) + '" ' + (state.busy?"disabled":"") + ' />'
+      + (hint ? '<span style="display:block;color:#8a94a6;font-size:11px;margin-top:2px">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⭐ ฝากรับแต้ม</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var f = state.form;
+    var preview = (Number(f.perAmount) > 0 && Number(f.pointsPer) > 0)
+      ? ('ตัวอย่าง: ฝาก ' + (Number(f.perAmount) * 100).toLocaleString() + ' บาท ได้ ' + (Number(f.pointsPer) * 100).toLocaleString() + ' แต้ม')
+      : 'ตั้งค่าจำนวนบาท + แต้มเพื่อดูตัวอย่าง';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⭐ ฝากรับแต้ม (จาก Admin API)</h3><div class="meta">สมาชิกฝากเงินแล้วได้แต้มสะสมอัตโนมัติเมื่อแอดมินอนุมัติรายการฝาก</div></div><button class="btn btn-ghost btn-small" data-dp-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-dp-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานฝากรับแต้ม</label></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + field("ทุกๆ ยอดฝาก (บาท)", "perAmount", "เช่น 1 = ทุก 1 บาท")
+      + field("ได้รับแต้ม", "pointsPer", "เช่น 1 = ได้ 1 แต้ม")
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ใช้กับการฝาก</span><select class="search-input" style="width:100%" data-dp-bonusmode ' + (state.busy?"disabled":"") + '>'
+        + '<option value="both"' + (f.bonusMode==="both"?" selected":"") + '>รับโบนัสและไม่รับโบนัส</option>'
+        + '<option value="bonus"' + (f.bonusMode==="bonus"?" selected":"") + '>เฉพาะรับโบนัส</option>'
+        + '<option value="nobonus"' + (f.bonusMode==="nobonus"?" selected":"") + '>เฉพาะไม่รับโบนัส</option>'
+        + '</select></label>'
+      + field("แต้มสะสมสูงสุด/ยูสเซอร์ (0 = ไม่จำกัด)", "maxPerUser", "จำกัดแต้มรวมที่ได้จากฟีเจอร์นี้")
+      + '</div>'
+      + '<div style="margin-top:10px;padding:10px 12px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:10px;color:#1b4d9b;font-weight:600;font-size:13px">' + esc(preview) + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-dp-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-system" || location.hash.indexOf("settings-system") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("deppoints-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "deppoints-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-dp-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-dp-save]")){ save(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-system"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-dp-f]");
+    if (f){ state.form[f.getAttribute("data-dp-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-dp-enabled]")){ state.enabled = t.checked; return; }
+    if (t.closest && t.closest("[data-dp-bonusmode]")){ state.form.bonusMode = t.value; return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3400);
+  setInterval(function(){ if (isPage() && !document.getElementById("deppoints-panel")) ensureLoaded(); }, 1600);
+})();
