@@ -14106,6 +14106,30 @@ function requireAdminLogin(){
     var wv = v.wallet || {};
     state.wallet = { credit: wm(wv.credit), cash: wm(wv.cash) };
     if (!state.walletTab) state.walletTab = "credit";
+    // Tab 3 "แนะนำเพื่อนรับเครดิตฟรี"
+    var fc = v.freeCredit || {};
+    var rf = fc.referrer || {}; var rd = fc.referred || {};
+    var toLocal = function(iso){ if(!iso) return ""; try{ var d=new Date(iso); if(isNaN(d.getTime()))return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }catch(e){ return ""; } };
+    state.fc = {
+      enabled: fc.enabled === true,
+      bonusName: fc.bonusName || "แนะนำเพื่อน พารวย",
+      startAt: toLocal(fc.startAt), endAt: toLocal(fc.endAt),
+      rounds: fc.rounds!=null?String(fc.rounds):"1",
+      creditInstant: fc.creditInstant!=null?String(fc.creditInstant):"0",
+      creditConditional: fc.creditConditional!=null?String(fc.creditConditional):"50",
+      creditMax: fc.creditMax!=null?String(fc.creditMax):"100",
+      withdrawCap: fc.withdrawCap!=null?String(fc.withdrawCap):"0",
+      turnover: fc.turnover!=null?String(fc.turnover):"1",
+      turnoverMethod: fc.turnoverMethod === "overturn" ? "overturn" : "credit",
+      games: (Array.isArray(fc.games)?fc.games:[]).join(", "),
+      vendors: (Array.isArray(fc.vendors)?fc.vendors:[]).join(", "),
+      rf_depositBonus: rf.depositBonus!=null?String(rf.depositBonus):"100",
+      rf_depositNoBonus: rf.depositNoBonus!=null?String(rf.depositNoBonus):"100",
+      rf_perDeposit: rf.perDeposit!=null?String(rf.perDeposit):"1",
+      rd_mustDeposit: rd.mustDeposit!=null?String(rd.mustDeposit):"100",
+      rd_percent: rd.percent!=null?String(rd.percent):"20",
+      rules: fc.rules || ""
+    };
   }
 
   async function load(){
@@ -14143,7 +14167,9 @@ function requireAdminLogin(){
           tiers: (state.tiers||[]).map(function(t){ return { rank:Number(t.rank||0), percent:Number(t.percent||0), enabled:t.enabled!==false }; }),
           unlockConditions: (state.unlocks||[]).map(function(c){ return { rank:Number(c.rank||0), loss:Number(c.loss||0), deposit:Number(c.deposit||0), play:Number(c.play||0), message:String(c.message||""), enabled:c.enabled!==false }; }),
           // Tab 2 wallet withdraw rules (credit + cash)
-          wallet: walletPayload()
+          wallet: walletPayload(),
+          // Tab 3 referral free-credit campaign
+          freeCredit: freeCreditPayload()
         }
       };
       var res = await fetch(apiBase() + "/admin/activity-configs/referral", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
@@ -14280,6 +14306,65 @@ function requireAdminLogin(){
       + '</div>';
   }
 
+  // ---- Tab 3 "แนะนำเพื่อนรับเครดิตฟรี": free-credit campaign ----
+  var TURN_METHOD = [["credit","ทำเทิร์นเครดิต"],["overturn","ทำเทิร์นโอเวอร์ (ยอดฝาก)"]];
+  function freeCreditPayload(){
+    var c = state.fc || {};
+    var split = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
+    var iso = function(v){ return v ? new Date(v).toISOString() : null; };
+    return {
+      enabled: c.enabled === true,
+      bonusName: String(c.bonusName||""),
+      startAt: iso(c.startAt), endAt: iso(c.endAt),
+      rounds: Number(c.rounds||0),
+      creditInstant: Number(c.creditInstant||0),
+      creditConditional: Number(c.creditConditional||0),
+      creditMax: Number(c.creditMax||0),
+      withdrawCap: Number(c.withdrawCap||0),
+      turnover: Number(c.turnover||0),
+      turnoverMethod: c.turnoverMethod === "overturn" ? "overturn" : "credit",
+      games: split(c.games), vendors: split(c.vendors),
+      referrer: { calcFrom:"deposit", calcBasis:"total", depositBonus:Number(c.rf_depositBonus||0), depositNoBonus:Number(c.rf_depositNoBonus||0), perDeposit:Number(c.rf_perDeposit||0) },
+      referred: { mustDeposit:Number(c.rd_mustDeposit||0), percent:Number(c.rd_percent||0), depositType:"any" },
+      rules: String(c.rules||"")
+    };
+  }
+  function freeCreditSectionHtml(){
+    var c = state.fc || {};
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    var num = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(c[key]!=null?c[key]:"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    var txt = function(label, key, ph){ return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(c[key]!=null?c[key]:"") + '" placeholder="' + esc(ph||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    var dt = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" type="datetime-local" value="' + esc(c[key]||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    var head = function(t){ return '<div style="grid-column:1/-1;margin:8px 0 2px;font-weight:600;color:#e6eaf2;font-size:13px;border-top:1px solid rgba(255,255,255,.06);padding-top:10px">' + t + '</div>'; };
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(255,209,102,.3);border-radius:12px;background:rgba(255,209,102,.04)">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
+      + '<h4 style="margin:0;color:#ffd166">🎁 แนะนำเพื่อนรับเครดิตฟรี</h4>'
+      + '<button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-referral-fc-toggle>' + (c.enabled?"เปิดใช้งาน":"ปิดใช้งาน") + '</button></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
+      + head("เครดิตฟรีแนะนำเพื่อน")
+      + txt("ชื่อโบนัส","bonusName","แนะนำเพื่อน พารวย")
+      + dt("วันเริ่มกิจกรรม","startAt") + dt("วันสิ้นสุดกิจกรรม","endAt")
+      + num("รับได้กี่รอบ","rounds")
+      + num("เครดิตแจก (สมัครได้เลย)","creditInstant")
+      + num("เครดิตแจก (ตามเงื่อนไข)","creditConditional")
+      + num("เครดิตแจก (สูงสุด)","creditMax")
+      + num("อั้นถอน (เท่า)","withdrawCap")
+      + num("ทำเทิร์น (เท่า)","turnover")
+      + '<label><span style="' + lbl + '">การคำนวณเทิร์นการถอน</span>' + sel(c.turnoverMethod||"credit", TURN_METHOD, 'data-referral-fc="turnoverMethod"') + '</label>'
+      + txt("ประเภทเกมส์ที่เล่นได้ (คั่นด้วย ,)","games","ว่าง=ทุกเกม")
+      + txt("ค่ายเกมส์ที่เล่นได้ (คั่นด้วย ,)","vendors","ว่าง=ทุกค่าย")
+      + head("เงื่อนไขสำหรับคนแนะนำ")
+      + num("ยอดฝากแบบรับโบนัส","rf_depositBonus")
+      + num("ยอดฝากแบบไม่รับโบนัส","rf_depositNoBonus")
+      + num("จำนวนคนแนะนำต่อยอดฝาก","rf_perDeposit")
+      + head("เงื่อนไขสำหรับคนถูกแนะนำ")
+      + num("ยอดเงินที่เพื่อนต้องฝาก","rd_mustDeposit")
+      + num("คิดตาม % x ยอดฝากเพื่อน","rd_percent")
+      + '</div>'
+      + '<label style="display:block;margin-top:10px"><span style="' + lbl + '">กฏการแนะนำเพื่อน (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-fc="rules" ' + (state.busy?"disabled":"") + '>' + esc(c.rules||"") + '</textarea></label>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
@@ -14299,6 +14384,7 @@ function requireAdminLogin(){
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
       + calcConditionsHtml()
       + walletSectionHtml()
+      + freeCreditSectionHtml()
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
@@ -14351,6 +14437,8 @@ function requireAdminLogin(){
     if (wtab){ state.walletTab = wtab.getAttribute("data-referral-wtab"); render(); return; }
     var wtog = t.closest && t.closest("[data-referral-w][data-referral-wk='enabled']");
     if (wtog){ var wm = wtog.getAttribute("data-referral-w"); state.wallet[wm].enabled = !state.wallet[wm].enabled; render(); return; }
+    // ---- Tab 3 free-credit controls ----
+    if (t.closest && t.closest("[data-referral-fc-toggle]")){ state.fc.enabled = !state.fc.enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="service-referral"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -14366,13 +14454,19 @@ function requireAdminLogin(){
     // Wallet fields (silent)
     var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk]");
     if (win && win.getAttribute("data-referral-wk") !== "enabled"){ var wm2 = win.getAttribute("data-referral-w"); state.wallet[wm2][win.getAttribute("data-referral-wk")] = win.value; return; }
+    // Free-credit fields (silent)
+    var fcin = event.target.closest && event.target.closest("[data-referral-fc]");
+    if (fcin){ state.fc[fcin.getAttribute("data-referral-fc")] = fcin.value; return; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");
     if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; return; }
     // Wallet calcType select
     var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk='calcType']");
-    if (win){ var wm3 = win.getAttribute("data-referral-w"); state.wallet[wm3].calcType = win.value; }
+    if (win){ var wm3 = win.getAttribute("data-referral-w"); state.wallet[wm3].calcType = win.value; return; }
+    // Free-credit selects (turnoverMethod) + datetime
+    var fcin = event.target.closest && event.target.closest("[data-referral-fc]");
+    if (fcin){ state.fc[fcin.getAttribute("data-referral-fc")] = fcin.value; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2800);

@@ -140,6 +140,35 @@ const DEFAULTS = {
         calcType: "all", games: [], vendors: [],
       },
     },
+    // ---- TAB 3 "แนะนำเพื่อนรับเครดิตฟรี" — a referral free-credit campaign.
+    freeCredit: {
+      enabled: false,
+      bonusName: "แนะนำเพื่อน พารวย",
+      startAt: null, endAt: null,
+      rounds: 1, // รับได้กี่รอบ
+      creditInstant: 0, // เครดิตที่แจก (สมัครแล้วได้เลย)
+      creditConditional: 50, // เครดิตที่แจก (ตามเงื่อนไข)
+      creditMax: 100, // เครดิตที่แจก (สูงสุด)
+      withdrawCap: 0, // อั้นถอน (เท่า)
+      turnover: 1, // ทำเทิร์น (เท่า)
+      turnoverMethod: "credit", // credit | overturn
+      games: [], vendors: [],
+      // เงื่อนไขสำหรับคนแนะนำ
+      referrer: {
+        calcFrom: "deposit", // deposit(รายการฝาก) | ...
+        calcBasis: "total", // total(ยอดฝากทั้งหมด) | ...
+        depositBonus: 100, // ยอดฝากแบบรับโบนัส
+        depositNoBonus: 100, // ยอดฝากแบบไม่รับโบนัส
+        perDeposit: 1, // จำนวนคนแนะนำต่อยอดฝาก
+      },
+      // เงื่อนไขสำหรับคนถูกแนะนำ
+      referred: {
+        mustDeposit: 100, // ยอดเงินที่เพื่อนต้องฝาก
+        percent: 20, // คิดตามเปอร์เซ็นต์ x ยอดฝากเพื่อน
+        depositType: "any", // any(ไม่มีเงื่อนไข) | ...
+      },
+      rules: "แนะนำเพื่อน พารวย",
+    },
   },
   // VIP tier system. Members are placed into a tier based on lifetime/monthly
   // deposit, turnover (play) and loss thresholds. Highest matched tier wins.

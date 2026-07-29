@@ -56,6 +56,44 @@ async function getConfig(siteId) {
     unlockConditions,
     // Tab 2 "กระเป๋าแนะนำเพื่อน" — referral wallet withdraw rules (credit + cash).
     wallet: sanitizeWallet(v.wallet),
+    // Tab 3 "แนะนำเพื่อนรับเครดิตฟรี" — referral free-credit campaign.
+    freeCredit: sanitizeFreeCredit(v.freeCredit),
+  };
+}
+
+// Sanitize the Tab 3 referral free-credit campaign config.
+function sanitizeFreeCredit(fc) {
+  fc = fc && typeof fc === "object" ? fc : {};
+  const num = (x, d = 0) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? n : d; };
+  const arr = (x) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 100) : []);
+  const dt = (x) => { if (!x) return null; const d = new Date(x); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+  const rf = fc.referrer && typeof fc.referrer === "object" ? fc.referrer : {};
+  const rd = fc.referred && typeof fc.referred === "object" ? fc.referred : {};
+  return {
+    enabled: fc.enabled === true,
+    bonusName: String(fc.bonusName || "แนะนำเพื่อน พารวย").slice(0, 120),
+    startAt: dt(fc.startAt), endAt: dt(fc.endAt),
+    rounds: num(fc.rounds, 1),
+    creditInstant: num(fc.creditInstant),
+    creditConditional: num(fc.creditConditional),
+    creditMax: num(fc.creditMax),
+    withdrawCap: num(fc.withdrawCap),
+    turnover: num(fc.turnover, 1),
+    turnoverMethod: fc.turnoverMethod === "overturn" ? "overturn" : "credit",
+    games: arr(fc.games), vendors: arr(fc.vendors),
+    referrer: {
+      calcFrom: String(rf.calcFrom || "deposit"),
+      calcBasis: String(rf.calcBasis || "total"),
+      depositBonus: num(rf.depositBonus, 100),
+      depositNoBonus: num(rf.depositNoBonus, 100),
+      perDeposit: num(rf.perDeposit, 1),
+    },
+    referred: {
+      mustDeposit: num(rd.mustDeposit, 100),
+      percent: num(rd.percent, 20),
+      depositType: String(rd.depositType || "any"),
+    },
+    rules: String(fc.rules || "").slice(0, 4000),
   };
 }
 
