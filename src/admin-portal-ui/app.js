@@ -11831,8 +11831,8 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
-  // อ่านง่าย: label สีสว่าง #e6ecf7, ช่องกรอกพื้นเข้ม ตัวหนังสือขาว
-  var LBL = 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#e6ecf7';
+  // อ่านง่าย: ชื่อฟิลด์ (label) สีเข้มเพราะพื้น panel เป็นสีขาว; ช่องกรอกพื้นเข้ม ตัวหนังสือขาว (คนละเลเยอร์)
+  var LBL = 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1a2b45';
   var FLD = 'padding:7px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px';
   function inp(label, key, type){
     var f = state.editing;
@@ -11861,7 +11861,7 @@ function requireAdminLogin(){
     var f = state.editing;
     return '<label style="' + LBL + '">' + esc(label)
       + '<input data-promo-field="' + key + '" type="datetime-local" value="' + esc(f[key]||"") + '" style="' + FLD + '"/>'
-      + '<span style="font-size:10px;font-weight:400;color:#9fb0c9">📅 ปีเป็น ค.ศ. (Christian year) — พ.ศ. = ค.ศ. + 543</span></label>';
+      + '<span style="font-size:10px;font-weight:400;color:#5a6b85">📅 ปีเป็น ค.ศ. (Christian year) — พ.ศ. = ค.ศ. + 543</span></label>';
   }
 
   // ===== ติ๊กเลือก (checkbox) แทนการพิมพ์ =====
@@ -11883,7 +11883,7 @@ function requireAdminLogin(){
         + '<input type="checkbox" data-promo-check="' + key + '" value="' + esc(o) + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0"/>' + esc(o) + '</label>';
     }).join("");
     return '<div style="' + LBL + ';grid-column:1/-1">' + esc(label)
-      + (hint ? '<span style="font-size:10px;font-weight:400;color:#9fb0c9">' + esc(hint) + '</span>' : '')
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#5a6b85">' + esc(hint) + '</span>' : '')
       + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px">' + chips + '</div></div>';
   }
   // A single toggle field (checkbox styled as a switch-ish chip).
@@ -11894,7 +11894,7 @@ function requireAdminLogin(){
       + '<label style="display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:8px;cursor:pointer;user-select:none;'
       + 'border:1px solid ' + (on?"#7CFC9E":"rgba(255,255,255,.22)") + ';background:' + (on?"rgba(124,252,158,.12)":"#1b1f27") + ';color:' + (on?"#d7ffe4":"#cdd6e6") + '">'
       + '<input type="checkbox" data-promo-toggle-field="' + key + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0;width:16px;height:16px"/>' + (on?"เปิดใช้":"ปิดอยู่") + '</label>'
-      + (hint ? '<span style="font-size:10px;font-weight:400;color:#9fb0c9">' + esc(hint) + '</span>' : '') + '</label>';
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#5a6b85">' + esc(hint) + '</span>' : '') + '</label>';
   }
 
   // Rich-text description — a contenteditable box with a small toolbar
@@ -11911,7 +11911,7 @@ function requireAdminLogin(){
       + btn("formatBlock","หัวข้อ","H3") + btn("createLink","🔗 ลิงก์") + btn("removeFormat","ล้างรูปแบบ")
       + '</div>'
       + '<div data-promo-rt-editor="' + key + '" contenteditable="true" data-ph="' + esc(ph||"") + '" style="min-height:90px;padding:9px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px;line-height:1.6;overflow:auto">' + val + '</div>'
-      + '<span style="font-size:10px;font-weight:400;color:#9fb0c9">รองรับ ตัวหนา/เอียง/ขีดเส้น/รายการ/ลิงก์ · โค้ดอันตราย (script) จะถูกตัดออกอัตโนมัติ</span></div>';
+      + '<span style="font-size:10px;font-weight:400;color:#5a6b85">รองรับ ตัวหนา/เอียง/ขีดเส้น/รายการ/ลิงก์ · โค้ดอันตราย (script) จะถูกตัดออกอัตโนมัติ</span></div>';
   }
 
   // Upload a promotion image via the shared /admin/uploads/image endpoint.
@@ -11968,17 +11968,17 @@ function requireAdminLogin(){
       + '<div style="margin-top:12px;border:1px dashed rgba(124,252,158,.35);border-radius:10px;padding:12px;background:rgba(124,252,158,.05)">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap">'
       + '<strong style="font-size:14px;color:#7CFC9E">🧮 ตัวอย่างการคำนวณโปร (พรีวิว)</strong>'
-      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#e6ecf7">ทดลองยอดฝาก '
+      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1a2b45">ทดลองยอดฝาก '
       + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:6px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px"/></label>'
       + '</div>'
       + '<div id="promo-calc-output">' + calcOutputHtml() + '</div>'
-      + '<div style="margin-top:8px;font-size:11px;color:#9fb0c9;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = ' + (f.turnoverMethod==="overturn"?"ยอดฝาก":"เครดิตรวม") + ' × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#5a6b85;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = ' + (f.turnoverMethod==="overturn"?"ยอดฝาก":"เครดิตรวม") + ' × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
       + '</div>'
       + '<div style="margin-top:12px;border:1px dashed rgba(92,200,255,.35);border-radius:10px;padding:12px;background:rgba(92,200,255,.05)">'
       + '<strong style="font-size:14px;color:#5cc8ff">🖼️ ตัวอย่างการ์ดโปร (ที่สมาชิกเห็น)</strong>'
       + '<div style="margin-top:8px">' + promoCardPreviewHtml(f) + '</div></div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:8px 18px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-weight:600"' + (state.busy?" disabled":"") + '>บันทึก</button>'
-      + '<button data-promo-cancel style="padding:8px 18px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#cdd6e6;cursor:pointer">ยกเลิก</button></div>'
+      + '<button data-promo-cancel style="padding:8px 18px;border-radius:6px;border:1px solid rgba(0,0,0,.25);background:transparent;color:#1a2b45;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
   }
 
