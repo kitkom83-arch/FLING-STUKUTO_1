@@ -18378,8 +18378,11 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     "ledger-expenses", "ledger-review-withdraw",
     // bank (real provider panels stack; blank the mock statement tables)
     "bank-deposit-statement", "bank-withdraw-statement", "bank-manage-accounts", "bank-sms-statement",
-    // services (all 11 have real panels)
-    "service-referral", "service-ranking", "service-checkin", "service-wheel", "service-sms",
+    // services (all 11 have real panels). NOTE: service-ranking is NOT hidden -
+    // its real wiring (wireRealRankingConfig) mutates the blueprint's ranking
+    // ROWS in place and relies on the mock renderer to draw the page; blanking
+    // it left the page empty. Keep the mock body; the real config overrides rows.
+    "service-referral", "service-checkin", "service-wheel", "service-sms",
     "service-rewards", "service-coupon", "service-article", "service-shop", "service-lootbox",
     "service-tournament",
     // code center (real #ccadmin-panel replaces the static mock "สร้างโค้ด" form)
