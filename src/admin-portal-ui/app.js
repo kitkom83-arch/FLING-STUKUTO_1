@@ -19951,7 +19951,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
     history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
-    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendors:null, catFilter:"" }
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendors:null, catFilter:"" }
   };
 
   function ensureMenu(){
@@ -20054,6 +20054,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var cfg = await getJson("/admin/oroplay/settings");
       s.disabledVendors = (cfg && cfg.disabledVendors) || [];
       s.vendorBadges = (cfg && cfg.vendorBadges) || {};
+      s.vendorCovers = (cfg && cfg.vendorCovers) || {};
       // also load the vendor list so we can toggle each one
       var v = await getJson("/admin/oroplay/vendors");
       s.vendors = (v && v.vendors) || [];
@@ -20067,7 +20068,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var s = st.settings;
     s.busy = true; render();
     try {
-      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges }) });
+      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges, vendorCovers: s.vendorCovers }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       s.msg = "บันทึกแล้ว ✓";
@@ -20083,6 +20084,36 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function setBadge(code, badge){
     var s = st.settings;
     if (!badge) delete s.vendorBadges[code]; else s.vendorBadges[code] = badge;
+    persistSettings();
+  }
+  // Upload a cover image (base64 data URL) via /admin/uploads/image (kind=game-cover)
+  // then store the returned url as this vendor's cover + persist.
+  function uploadCover(code){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลดรูป..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-cover" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorCovers[code] = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeCover(code){
+    delete st.settings.vendorCovers[code];
     persistSettings();
   }
   var BADGE_OPTS = [["","— ไม่มีป้าย —"],["hit","🔥 ฮิต"],["new","🆕 ใหม่"],["event","🎉 กิจกรรม"]];
@@ -20105,13 +20136,18 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var name = v.name || v.vendorName || code;
       var off = s.disabledVendors.indexOf(code) >= 0;
       var badge = s.vendorBadges[code] || "";
+      var cover = s.vendorCovers[code] || "";
       var badgeSel = '<select class="select" style="max-width:130px;font-size:12px" data-oro-badge="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>'
         + BADGE_OPTS.map(function(o){ return '<option value="' + o[0] + '" ' + (badge===o[0]?"selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select>';
+      var coverBlock = cover
+        ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(cover) + '" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนรูป</button><button class="btn btn-danger btn-small" data-oro-cover-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบรูป</button></div></div>'
+        : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🖼️ อัปโหลดรูปหน้าปก</button></div>';
       return '<div style="padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
         + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
         + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
         + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>'
         + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="color:#8a94a6;font-size:11px">ป้ายบนการ์ดเกม:</span>' + badgeSel + '</div>'
+        + coverBlock
         + '</div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
     var cfg = s.agentConfig || {};
@@ -20130,7 +20166,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
       + configCard
-      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = แสดง 🔥ฮิต/🆕ใหม่/🎉กิจกรรม บนการ์ดเกมของค่ายนั้น)</div>'
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = 🔥ฮิต/🆕ใหม่/🎉กิจกรรม · รูปหน้าปก = ใช้แทนรูปเกมที่ไม่มีภาพ)</div>'
       + catTabs
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
       + '</section>';
@@ -20336,6 +20372,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (t.closest("[data-oro-settings-refresh]")){ event.preventDefault(); st.settings.loaded=false; loadSettings(); return; }
     var vt = t.closest("[data-oro-vtoggle]"); if (vt){ event.preventDefault(); toggleVendor(vt.getAttribute("data-oro-vtoggle")); return; }
     var vc = t.closest("[data-oro-cat]"); if (vc){ event.preventDefault(); st.settings.catFilter = vc.getAttribute("data-oro-cat") || ""; render(); return; }
+    var cu = t.closest("[data-oro-cover-up]"); if (cu){ event.preventDefault(); uploadCover(cu.getAttribute("data-oro-cover-up")); return; }
+    var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
     if (t.closest("[data-oro-psearch-btn]")){ event.preventDefault(); searchMembers("players"); return; }

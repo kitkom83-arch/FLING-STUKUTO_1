@@ -229,31 +229,49 @@ function sanitizeVendorBadges(raw) {
   return out;
 }
 
+// vendorCovers = { vendorCode: "/uploads/xxx.png" } cover image per provider.
+// Accept only same-origin relative /uploads/ paths (uploaded via /admin/uploads/image)
+// or https URLs; reject anything else (defense against javascript:/data: injection).
+function sanitizeVendorCovers(raw) {
+  const out = {};
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(raw)) {
+      const url = String(raw[k] || "").trim();
+      if (!url) continue;
+      if (url.startsWith("/uploads/") || url.startsWith("https://")) out[String(k)] = url.slice(0, 500);
+    }
+  }
+  return out;
+}
+
 async function getVendorSettings(siteId) {
   const setting = await prisma.siteSetting.findFirst({ where: { siteId } });
   const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
   const oro = (meta.oroplay && typeof meta.oroplay === "object") ? meta.oroplay : {};
   // disabledVendors = array of vendorCodes that are turned OFF.
   // vendorBadges = { vendorCode: "hit"|"new"|"event" } badge shown on member cards.
+  // vendorCovers = { vendorCode: url } cover image per provider.
   return {
     disabledVendors: Array.isArray(oro.disabledVendors) ? oro.disabledVendors : [],
     vendorBadges: sanitizeVendorBadges(oro.vendorBadges),
+    vendorCovers: sanitizeVendorCovers(oro.vendorCovers),
   };
 }
-async function setVendorSettings(siteId, disabledVendors, vendorBadges) {
+async function setVendorSettings(siteId, disabledVendors, vendorBadges, vendorCovers) {
   const setting = await prisma.siteSetting.findFirst({ where: { siteId } });
   const baseMeta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
   const oro = (baseMeta.oroplay && typeof baseMeta.oroplay === "object") ? baseMeta.oroplay : {};
   const nextOro = { ...oro, disabledVendors: Array.isArray(disabledVendors) ? disabledVendors : [] };
-  // Only overwrite badges when the caller provided them (keeps back-compat).
+  // Only overwrite badges/covers when the caller provided them (keeps back-compat).
   if (vendorBadges !== undefined) nextOro.vendorBadges = sanitizeVendorBadges(vendorBadges);
+  if (vendorCovers !== undefined) nextOro.vendorCovers = sanitizeVendorCovers(vendorCovers);
   const nextMeta = { ...baseMeta, oroplay: nextOro };
   if (setting) {
     await prisma.siteSetting.update({ where: { id: setting.id }, data: { metadata: nextMeta } });
   } else {
     await prisma.siteSetting.create({ data: { siteId, metadata: nextMeta } });
   }
-  return { disabledVendors: nextOro.disabledVendors, vendorBadges: nextOro.vendorBadges || {} };
+  return { disabledVendors: nextOro.disabledVendors, vendorBadges: nextOro.vendorBadges || {}, vendorCovers: nextOro.vendorCovers || {} };
 }
 
 module.exports = {

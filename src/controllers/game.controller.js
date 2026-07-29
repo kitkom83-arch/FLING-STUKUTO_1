@@ -70,15 +70,17 @@ async function games(req, res) {
   return success(res, adapter.listGames(req.params.provider));
 }
 
-function safeCatalogGame(game, badges) {
+function safeCatalogGame(game, badges, covers) {
   const vc = game.vendorCode || game.provider;
   const badge = (badges && vc && badges[vc]) ? badges[vc] : "";
+  // Admin-uploaded provider cover overrides the (often missing) game thumbnail.
+  const cover = (covers && vc && covers[vc]) ? covers[vc] : "";
   return {
     vendorCode: game.vendorCode,
     gameCode: game.gameCode || game.code,
     gameName: game.gameName || game.name,
     provider: game.provider || game.vendorCode,
-    thumbnail: game.thumbnail || "",
+    thumbnail: cover || game.thumbnail || "",
     category: game.category || "other",
     isNew: Boolean(game.isNew),
     underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
@@ -116,25 +118,27 @@ async function catalog(req, res) {
   // member lobby. disabledVendors is a list of vendorCodes.
   let disabled = [];
   let badges = {};
+  let covers = {};
   try {
     if (req && req.siteId) {
       const cfg = await oroplayAdmin.getVendorSettings(req.siteId);
       disabled = (cfg && cfg.disabledVendors) || [];
       badges = (cfg && cfg.vendorBadges) || {};
+      covers = (cfg && cfg.vendorCovers) || {};
     }
-  } catch (_e) { disabled = []; badges = {}; }
+  } catch (_e) { disabled = []; badges = {}; covers = {}; }
   const isOff = (g) => disabled.length && disabled.indexOf(g.vendorCode || g.provider) >= 0;
 
   // Production read-only catalog mode uses its dedicated adapter.
   if (usingProductionReadOnlyCatalog()) {
     const games = await memberGameAdapter().listCatalog();
-    return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges)));
+    return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers)));
   }
   // Everywhere else (including live transfer mode) the catalog source of truth
   // is the DB, which already holds the synced OroPlay games. This keeps the full
   // 3000+ game catalog visible even when OROPLAY_ENABLED=1 for live launches.
   const games = await listDbCatalog();
-  return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges)));
+  return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers)));
 }
 
 function controlledLaunchLoopbackOnly(req, _res, next) {
