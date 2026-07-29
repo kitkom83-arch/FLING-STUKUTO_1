@@ -7652,6 +7652,12 @@ body.home-v2-active .wallet-quick-card {
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
+/* The quick-card label used var(--ink) (near-black) and was unreadable on the
+   dark wallet card. Force light text in the dark home-v2 theme. */
+body.home-v2-active .wallet-quick-label {
+  color: var(--v2-text);
+}
+
 /* In the dark mobile (home-v2) theme the success/account cards get a dark
    background above, but the inner rows still inherited the light-theme dark
    text (var(--ink)) and became unreadable. Force readable light text here. */
