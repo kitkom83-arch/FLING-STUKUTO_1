@@ -14056,3 +14056,17 @@ html {
 .promo-confirm-warn{margin-bottom:14px;padding:9px 12px;border-radius:10px;background:rgba(11,100,209,.14);color:#bcd6ff;font-size:12px;line-height:1.6}
 .promo-confirm-actions{display:flex;gap:10px}
 .promo-confirm-actions button{flex:1;padding:11px 0;font-size:14.5px;font-weight:700;border-radius:11px}
+
+/* Referral tier ladder + free-credit campaign banner (สร้างรายได้ modal) */
+.referral-tier-box{margin-top:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(120,210,255,.14)}
+.referral-tier-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.06);font-size:13px}
+.referral-tier-row:first-of-type{border-top:0}
+.referral-tier-rank{flex:0 0 60px;font-weight:700;color:#a7d93b}
+.referral-tier-pct{flex:0 0 56px;font-weight:800;color:#ffd24a}
+.referral-tier-need{flex:1;text-align:right;color:#9fb0c9;font-size:12px}
+.referral-freecredit{margin-top:12px;padding:14px;border-radius:16px;background:linear-gradient(145deg,rgba(167,217,59,.14),rgba(11,100,209,.12));border:1px solid rgba(167,217,59,.3)}
+.referral-fc-tag{display:inline-block;margin-bottom:6px;padding:3px 10px;border-radius:999px;background:rgba(255,176,32,.2);color:#ffcf99;font-size:11px;font-weight:700}
+.referral-fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.referral-fc-grid>div{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.18)}
+.referral-fc-grid span{color:#9fb0c9;font-size:11.5px}
+.referral-fc-grid strong{color:#fff;font-size:15px;font-weight:800}

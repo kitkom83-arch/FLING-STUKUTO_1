@@ -3958,7 +3958,22 @@ function revenueModalHtml() {
     ? `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้แนะนำเพื่อน</div><div class="menu-desc">${money(earned)} บาท</div></div><div class="stat-card"><div class="menu-title">ชวนแล้ว</div><div class="menu-desc">${r.summary.invited} คน</div></div><div class="stat-card"><div class="menu-title">ได้โบนัสแล้ว</div><div class="menu-desc">${r.summary.rewarded} คน</div></div></div>`
     : `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้จากการแนะนำเพื่อน</div><div class="menu-desc">${money(earned)}</div></div></div>`;
   const rulesRow = r && r.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:8px">${text(r.rules)}</div>` : "";
-  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
+
+  // Tier ladder: show the member how much % they earn per tier and the deposit
+  // a referred friend must reach to unlock each tier.
+  const basisLabel = { deposit: "ยอดฝาก", loss: "ยอดเสีย", play: "ยอดเล่น" }[(r && r.calcBasis) || "deposit"] || "ยอดฝาก";
+  const ladder = (r && Array.isArray(r.tierLadder)) ? r.tierLadder : [];
+  const tierRows = ladder.length
+    ? `<div class="referral-tier-box"><div class="menu-title" style="margin-bottom:6px">🏆 ระดับขั้นรายได้ (คิดจาก${text(basisLabel)}ของเพื่อน)</div>${ladder.map((t) => `<div class="referral-tier-row"><span class="referral-tier-rank">ชั้น ${text(t.rank)}</span><span class="referral-tier-pct">${text(t.percent)}%</span><span class="referral-tier-need">${t.unlockDeposit > 0 ? `ปลดล็อคเมื่อฝากถึง ${money(t.unlockDeposit)}` : "ปลดล็อคทันที"}</span></div>`).join("")}</div>`
+    : "";
+
+  // Free-credit campaign banner (Tab 3): only when the campaign is active.
+  const fc = r && r.freeCredit;
+  const fcBanner = (fc && fc.active)
+    ? `<div class="referral-freecredit"><div class="referral-fc-tag">🎁 แคมเปญพิเศษ</div><div class="menu-title">${text(fc.bonusName)}</div><div class="referral-fc-grid"><div><span>รับทันที</span><strong>${money(fc.creditInstant)}</strong></div><div><span>รับเพิ่มเมื่อครบเงื่อนไข</span><strong>${money(fc.creditConditional)}</strong></div>${fc.turnover > 0 ? `<div><span>ทำเทิร์น</span><strong>x${text(fc.turnover)}</strong></div>` : ""}${fc.withdrawCap > 0 ? `<div><span>ถอนได้สูงสุด</span><strong>${money(fc.withdrawCap)}</strong></div>` : ""}</div>${fc.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:6px">${text(fc.rules)}</div>` : ""}</div>`
+    : "";
+
+  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}${fcBanner}${tierRows}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
 }
 
 function shopTabsHtml() {

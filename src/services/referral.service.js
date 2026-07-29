@@ -338,6 +338,42 @@ async function getMyReferral({ siteId, userId, baseUrl = "" }) {
   });
   const rewarded = referrals.filter((r) => r.status === "rewarded");
   const totalEarned = rewarded.reduce((sum, r) => sum.plus(toDecimal(r.bonusAmount)), toDecimal(0));
+
+  // Public-facing tier ladder (only enabled tiers, sorted, with their unlock
+  // deposit threshold) so the member can see "ชวนถึงชั้นไหน ได้กี่ %".
+  const unlockByRank = {};
+  for (const c of cfg.unlockConditions || []) unlockByRank[Number(c.rank)] = c;
+  const tierLadder = (cfg.tiers || [])
+    .filter((t) => t.enabled && Number(t.percent) > 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map((t) => ({
+      rank: t.rank,
+      percent: t.percent,
+      unlockDeposit: unlockByRank[t.rank] ? Number(unlockByRank[t.rank].deposit || 0) : 0,
+    }));
+
+  // Free-credit campaign — only surface it to members when enabled AND within
+  // its active date window (empty dates = always active).
+  const fc = cfg.freeCredit || {};
+  const now = Date.now();
+  const startsOk = !fc.startAt || new Date(fc.startAt).getTime() <= now;
+  const endsOk = !fc.endAt || new Date(fc.endAt).getTime() >= now;
+  const freeCredit = (fc.enabled && startsOk && endsOk)
+    ? {
+        active: true,
+        bonusName: fc.bonusName || "แนะนำเพื่อน พารวย",
+        creditInstant: Number(fc.creditInstant || 0),
+        creditConditional: Number(fc.creditConditional || 0),
+        creditMax: Number(fc.creditMax || 0),
+        rounds: Number(fc.rounds || 0),
+        turnover: Number(fc.turnover || 0),
+        withdrawCap: Number(fc.withdrawCap || 0),
+        startAt: fc.startAt || null,
+        endAt: fc.endAt || null,
+        rules: fc.rules || "",
+      }
+    : { active: false };
+
   return {
     enabled: cfg.enabled,
     name: cfg.name,
@@ -347,6 +383,9 @@ async function getMyReferral({ siteId, userId, baseUrl = "" }) {
     bonusAmount: cfg.bonusAmount,
     minDeposit: cfg.minDeposit,
     rules: cfg.rules,
+    calcBasis: cfg.calcBasis,
+    tierLadder,
+    freeCredit,
     summary: {
       invited: referrals.length,
       rewarded: rewarded.length,
