@@ -12408,14 +12408,18 @@ function requireAdminLogin(){
       name:"", rewardType:"credit", amount:"100", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active",
       // free-credit (credit) specific config
       turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawMode:"all_in", withdrawCap:"",
+      requireDepositBeforeWithdraw:false, // ต้องฝากก่อนถึงถอนได้ (ต่อคูปอง)
       // game selection (allowed games for the free credit)
       selCategories:[], selProviders:[], selGameIds:[],
       // code validity window (empty = always valid)
       startAt:"", endAt:"",
-      // ---- eligibility conditions (who may redeem) ----
+      // ---- BLOCK 1: เงื่อนไขการรับคูปอง (กลุ่มลูกค้า) ----
       condEnabled:false,
-      registeredWithinDays:"",            // สมัครภายใน N วัน
-      registeredAfter:"", registeredBefore:"", // ช่วงวันสมัคร
+      customerGroup:"any",
+      registeredWithinDays:"",            // สมัครภายใน N วัน (เมื่อเลือกสมาชิกใหม่)
+      registeredAfter:"", registeredBefore:"", // ช่วงวันสมัคร (เก็บไว้ back-compat)
+      // ---- BLOCK 2: เงื่อนไขยอดขั้นต่ำ ----
+      minCondEnabled:false,
       minDeposit:"", minDepositCount:"", depositPeriod:"thisMonth", // ยอดฝาก
       minTurnover:"", turnoverPeriod:"lifetime", // ยอดเล่น
     };
@@ -12435,12 +12439,16 @@ function requireAdminLogin(){
 
   // Short Thai summary of a campaign's eligibility conditions (for the list).
   var COND_PERIOD_LABEL = { today:"วันนี้", "7d":"7 วัน", "30d":"30 วัน", thisMonth:"เดือนนี้", lifetime:"" };
+  var COND_GROUP_LABEL = {
+    deposit_today:"ฝากวันนี้", new_member:"สมาชิกใหม่", no_deposit:"ยังไม่เคยฝาก",
+    has_deposit:"เคยฝากแล้ว", line_member:"เชื่อม LINE",
+  };
   function describeCampaignConditions(r){
     var c = (r && r.conditions) || (r && r.reward && r.reward.metadata && r.reward.metadata.conditions) || null;
     if (!c || typeof c !== "object") return "";
     var parts = [];
+    if (c.customerGroup && COND_GROUP_LABEL[c.customerGroup]) parts.push(COND_GROUP_LABEL[c.customerGroup]);
     if (c.registeredWithinDays) parts.push("สมัครภายใน " + c.registeredWithinDays + " วัน");
-    if (c.registeredAfter || c.registeredBefore) parts.push("ช่วงวันสมัคร");
     if (c.minDeposit) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDeposit + "฿");
     if (c.minDepositCount) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDepositCount + " ครั้ง");
     if (c.minTurnover) parts.push("ยอดเล่น" + (COND_PERIOD_LABEL[c.turnoverPeriod]||"") + " ≥ " + c.minTurnover + "฿");
@@ -12463,6 +12471,7 @@ function requireAdminLogin(){
         turnoverMethod: f.turnoverMethod === "credit" ? "credit" : "turnover",
         withdrawMode: f.withdrawMode === "capped" ? "capped" : "all_in",
         withdrawCap: f.withdrawMode === "capped" ? (f.withdrawCap === "" ? 0 : Number(f.withdrawCap)) : 0,
+        requireDepositBeforeWithdraw: (f.requireDepositBeforeWithdraw === true || f.requireDepositBeforeWithdraw === "true"),
         allowedGames: {
           categories: f.selCategories || [],
           providers: f.selProviders || [],
@@ -12471,21 +12480,28 @@ function requireAdminLogin(){
         },
       };
     }
-    // Eligibility conditions (only sent when the admin turned them on). The
-    // backend (codeEligibility.normalizeConditions) drops any blank/zero field,
-    // so we can safely pass everything here.
+    // Eligibility conditions. Merge BLOCK 1 (customer group) + BLOCK 2 (min
+    // amounts). Each block only contributes when its own toggle is on. The
+    // backend (codeEligibility.normalizeConditions) drops any blank/zero field.
     var conditions = null;
-    if (f.condEnabled === true || f.condEnabled === "true") {
-      conditions = {
-        registeredWithinDays: f.registeredWithinDays === "" ? 0 : Number(f.registeredWithinDays),
-        registeredAfter: f.registeredAfter || "",
-        registeredBefore: f.registeredBefore || "",
-        minDeposit: f.minDeposit === "" ? 0 : Number(f.minDeposit),
-        minDepositCount: f.minDepositCount === "" ? 0 : Number(f.minDepositCount),
-        depositPeriod: f.depositPeriod || "thisMonth",
-        minTurnover: f.minTurnover === "" ? 0 : Number(f.minTurnover),
-        turnoverPeriod: f.turnoverPeriod || "lifetime",
-      };
+    var condOn = f.condEnabled === true || f.condEnabled === "true";
+    var minOn = f.minCondEnabled === true || f.minCondEnabled === "true";
+    if (condOn || minOn) {
+      conditions = {};
+      if (condOn) {
+        conditions.customerGroup = f.customerGroup || "any";
+        // "สมาชิกใหม่" is enforced via registeredWithinDays.
+        if (f.customerGroup === "new_member") {
+          conditions.registeredWithinDays = f.registeredWithinDays === "" ? 0 : Number(f.registeredWithinDays);
+        }
+      }
+      if (minOn) {
+        conditions.minDeposit = f.minDeposit === "" ? 0 : Number(f.minDeposit);
+        conditions.minDepositCount = f.minDepositCount === "" ? 0 : Number(f.minDepositCount);
+        conditions.depositPeriod = f.depositPeriod || "thisMonth";
+        conditions.minTurnover = f.minTurnover === "" ? 0 : Number(f.minTurnover);
+        conditions.turnoverPeriod = f.turnoverPeriod || "lifetime";
+      }
     }
     var body = {
       name: f.name.trim(), status: f.status,
@@ -12554,6 +12570,10 @@ function requireAdminLogin(){
         + '</span>'
         + (state.gamesLoaded ? '' : '<span style="font-size:11px;color:#f59e0b">(กำลังโหลดรายชื่อเกม...)</span>')
         + '</div>'
+        + '<label style="margin-top:10px;display:flex;align-items:center;gap:8px;font-size:12px;color:#e5e7eb;cursor:pointer">'
+        + '<input type="checkbox" data-cc-field="requireDepositBeforeWithdraw"' + ((f.requireDepositBeforeWithdraw===true||f.requireDepositBeforeWithdraw==="true")?" checked":"") + '/>'
+        + '🔒 ต้องฝากก่อนถึงถอนได้ (สมาชิกต้องมีการฝากอย่างน้อย 1 ครั้ง ก่อนถอนเครดิตจากโค้ดนี้)'
+        + '</label>'
         + '</div>';
     }
 
@@ -12561,30 +12581,52 @@ function requireAdminLogin(){
     var periodOpts = [["today","วันนี้"],["7d","ภายใน 7 วัน"],["30d","ภายใน 30 วัน"],["thisMonth","เดือนนี้"],["lifetime","ตลอดชีพ"]];
     var condOn = f.condEnabled === true || f.condEnabled === "true";
     var condBody = "";
+    // ---- BLOCK 1: เงื่อนไขการรับคูปอง (customer group) ----
+    var groupOpts = [
+      ["any","— ทุกคน (ไม่จำกัด) —"],
+      ["deposit_today","ต้องฝากภายในวันนี้"],
+      ["new_member","สมาชิกใหม่ (สมัครภายใน X วัน)"],
+      ["no_deposit","สมาชิกที่ยังไม่เคยฝาก"],
+      ["has_deposit","สมาชิกที่เคยฝากแล้ว"],
+      ["line_member","เฉพาะลูกค้าที่เชื่อม LINE"],
+    ];
+    var isNewMember = f.customerGroup === "new_member";
+    var groupBody = "";
     if (condOn) {
-      condBody = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px">'
-        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px">📅 เงื่อนไขวันสมัคร</div>'
-        + inp("สมัครภายในกี่วัน (0=ไม่ใช้)","registeredWithinDays","number")
-        + '<div></div>'
-        + inp("สมัครตั้งแต่วันที่ (ไม่บังคับ)","registeredAfter","datetime-local")
-        + inp("สมัครก่อนวันที่ (ไม่บังคับ)","registeredBefore","datetime-local")
-        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px;margin-top:4px">💰 เงื่อนไขยอดฝาก (เงินจริงที่โอนเข้า อนุมัติแล้ว)</div>'
-        + inp("ยอดฝากขั้นต่ำ (บาท, 0=ไม่ใช้)","minDeposit","number")
-        + inp("จำนวนครั้งฝากขั้นต่ำ (0=ไม่ใช้)","minDepositCount","number")
-        + selField("ช่วงเวลานับยอดฝาก","depositPeriod",periodOpts)
-        + '<div></div>'
-        + '<div style="grid-column:1/-1;font-size:12px;color:#93c5fd;font-weight:600;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px;margin-top:4px">🎮 เงื่อนไขยอดเล่น</div>'
-        + inp("ยอดเล่นขั้นต่ำ (บาท, 0=ไม่ใช้)","minTurnover","number")
-        + selField("ช่วงเวลานับยอดเล่น","turnoverPeriod",periodOpts)
+      groupBody = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px">'
+        + selField("กลุ่มลูกค้า","customerGroup",groupOpts)
+        + (isNewMember ? inp("สมัครภายในกี่วัน","registeredWithinDays","number") : '<div></div>')
         + '</div>';
     }
-    var condBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px dashed rgba(147,197,253,.4);border-radius:10px;background:rgba(59,130,246,.05)">'
-      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#93c5fd;font-weight:600;cursor:pointer">'
-      + '<input type="checkbox" data-cc-field="condEnabled"' + (condOn ? " checked" : "") + '/> 🎯 จำกัดสิทธิ์ผู้รับโค้ด (ตั้งเงื่อนไข)'
+    var groupBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px solid rgba(147,197,253,.35);border-radius:12px;background:linear-gradient(180deg,rgba(59,130,246,.08),rgba(59,130,246,.02))">'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#93c5fd;font-weight:700;cursor:pointer">'
+      + '<input type="checkbox" data-cc-field="condEnabled"' + (condOn ? " checked" : "") + '/> 🎯 เงื่อนไขการรับคูปอง (ใครมีสิทธิ์กดรับ)'
       + '</label>'
-      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">เปิดเพื่อกำหนดว่าใครมีสิทธิ์กรอกโค้ดนี้ได้ (ตรวจตอนกดรับ ครั้งเดียว). ไม่เปิด = ทุกคนใช้ได้.</div>'
-      + condBody
+      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">ตรวจตอนกดรับ ครั้งเดียว · ไม่เปิด = ทุกคนใช้ได้</div>'
+      + groupBody
       + '</div>';
+
+    // ---- BLOCK 2: เงื่อนไขยอดขั้นต่ำ (deposit / turnover amounts) ----
+    var minOn = f.minCondEnabled === true || f.minCondEnabled === "true";
+    var minBody = "";
+    if (minOn) {
+      minBody = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px">'
+        + selField("รูปแบบการนับเวลา","depositPeriod",periodOpts)
+        + inp("ยอดฝากขั้นต่ำ (บาท)","minDeposit","number")
+        + inp("จำนวนครั้งฝากขั้นต่ำ","minDepositCount","number")
+        + inp("ยอดเล่นขั้นต่ำ (บาท)","minTurnover","number")
+        + selField("รูปแบบเวลานับยอดเล่น","turnoverPeriod",periodOpts)
+        + '<div></div>'
+        + '</div>';
+    }
+    var minBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:linear-gradient(180deg,rgba(251,191,36,.08),rgba(251,191,36,.02))">'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#fbbf24;font-weight:700;cursor:pointer">'
+      + '<input type="checkbox" data-cc-field="minCondEnabled"' + (minOn ? " checked" : "") + '/> 💰 เงื่อนไขยอดขั้นต่ำ (ฝาก/เล่น)'
+      + '</label>'
+      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">ยอดฝาก = เงินจริงที่โอนเข้า อนุมัติแล้ว · 0 = ไม่ใช้เงื่อนไขนั้น</div>'
+      + minBody
+      + '</div>';
+    var condBlock = groupBlock + minBlock;
 
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
       + '<h4 style="margin:0 0 10px">สร้างแคมเปญโค้ดใหม่</h4>'
@@ -12731,7 +12773,7 @@ function requireAdminLogin(){
   }
 
   // Fields that change which inputs are visible -> re-render the form on change.
-  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1, condEnabled:1 };
+  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1, condEnabled:1, minCondEnabled:1, customerGroup:1 };
 
   function readCcField(el){
     // Checkboxes (e.g. condEnabled) use .checked; everything else uses .value.

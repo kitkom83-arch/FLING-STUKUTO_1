@@ -38,9 +38,34 @@ function toNumber(value) {
  * when there are no active conditions (so campaigns without conditions stay
  * lightweight and fully backward compatible).
  */
+// Customer-group keys (dropdown มาตรฐานเหมือนเจ้าใหญ่). Each maps to a
+// MEASURABLE rule evaluated at redeem time — no vague "new/old member" labels.
+const VALID_CUSTOMER_GROUPS = new Set([
+  "deposit_today",  // ฝากภายในวันนี้ (ยอดฝากอนุมัติวันนี้ > 0)
+  "new_member",     // สมาชิกใหม่ (สมัครภายใน X วัน — ใช้ registeredWithinDays)
+  "no_deposit",     // สมาชิกที่ยังไม่มียอดฝาก (ยอดฝากรวมตลอดชีพ = 0)
+  "has_deposit",    // สมาชิกที่มียอดฝาก (ยอดฝากรวมตลอดชีพ > 0)
+  "line_member",    // เฉพาะลูกค้าที่สมัคร LINEBOT (มี LINE identity)
+  // "any" = ทุกคน (ไม่กรอง) -> ไม่เก็บลง conditions
+]);
+
+const CUSTOMER_GROUP_LABEL = {
+  deposit_today: "ต้องฝากภายในวันนี้",
+  new_member: "เฉพาะสมาชิกใหม่",
+  no_deposit: "เฉพาะสมาชิกที่ยังไม่เคยฝาก",
+  has_deposit: "เฉพาะสมาชิกที่เคยฝากแล้ว",
+  line_member: "เฉพาะลูกค้าที่เชื่อม LINE",
+};
+
 function normalizeConditions(input = {}) {
   if (!input || typeof input !== "object") return null;
   const c = {};
+
+  // --- customer group (dropdown -> measurable rule) ---
+  const group = String(input.customerGroup || "").trim();
+  if (group && group !== "any" && VALID_CUSTOMER_GROUPS.has(group)) {
+    c.customerGroup = group;
+  }
 
   // --- registration-date conditions ---
   const withinDays = toNumber(input.registeredWithinDays);
@@ -180,6 +205,55 @@ async function evaluateEligibility({ prisma, siteId, userId, campaign, now = new
     };
   }
 
+  // --- customer group (dropdown มาตรฐาน) ---
+  if (conditions.customerGroup) {
+    const g = conditions.customerGroup;
+
+    if (g === "deposit_today") {
+      const since = periodSince("today", now);
+      const stats = await depositStats(prisma, { siteId, userId, since });
+      if (stats.total <= 0) {
+        return {
+          eligible: false,
+          code: "no_deposit_today",
+          reason: "โค้ดนี้สำหรับสมาชิกที่ฝากภายในวันนี้เท่านั้น",
+        };
+      }
+    } else if (g === "no_deposit") {
+      const stats = await depositStats(prisma, { siteId, userId, since: null });
+      if (stats.total > 0) {
+        return {
+          eligible: false,
+          code: "already_deposited",
+          reason: "โค้ดนี้สำหรับสมาชิกที่ยังไม่เคยฝากเท่านั้น",
+        };
+      }
+    } else if (g === "has_deposit") {
+      const stats = await depositStats(prisma, { siteId, userId, since: null });
+      if (stats.total <= 0) {
+        return {
+          eligible: false,
+          code: "never_deposited",
+          reason: "โค้ดนี้สำหรับสมาชิกที่เคยฝากแล้วเท่านั้น",
+        };
+      }
+    } else if (g === "line_member") {
+      const line = await prisma.authIdentity.findFirst({
+        where: { siteId, userId, provider: "line" },
+        select: { id: true },
+      });
+      if (!line) {
+        return {
+          eligible: false,
+          code: "not_line_member",
+          reason: "โค้ดนี้สำหรับลูกค้าที่เชื่อมบัญชี LINE เท่านั้น",
+        };
+      }
+    }
+    // g === "new_member" is enforced by registeredWithinDays below (the admin
+    // form sets registeredWithinDays when this group is chosen).
+  }
+
   // --- registration date ---
   if (conditions.registeredWithinDays || conditions.registeredAfter || conditions.registeredBefore) {
     const user = await prisma.user.findFirst({
@@ -284,6 +358,9 @@ function formatDate(d) {
 function describeConditions(conditions) {
   if (!conditions || typeof conditions !== "object") return [];
   const lines = [];
+  if (conditions.customerGroup && CUSTOMER_GROUP_LABEL[conditions.customerGroup]) {
+    lines.push(CUSTOMER_GROUP_LABEL[conditions.customerGroup]);
+  }
   if (conditions.registeredWithinDays) lines.push(`สมัครภายใน ${conditions.registeredWithinDays} วัน`);
   if (conditions.registeredAfter) lines.push(`สมัครตั้งแต่ ${formatDate(conditions.registeredAfter)}`);
   if (conditions.registeredBefore) lines.push(`สมัครก่อน ${formatDate(conditions.registeredBefore)}`);
@@ -308,6 +385,8 @@ module.exports = {
   describeConditions,
   periodSince,
   PERIOD_LABEL,
+  CUSTOMER_GROUP_LABEL,
+  VALID_CUSTOMER_GROUPS,
   // exported for tests
   depositStats,
   turnoverStat,

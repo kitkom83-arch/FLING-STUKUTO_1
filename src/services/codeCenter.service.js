@@ -84,6 +84,10 @@ function normalizeReward(input = {}) {
     // Keep withdrawAllIn in sync for back-compat with older readers.
     metadata.withdrawAllIn = withdrawMode === "all_in";
     metadata.withdrawCap = withdrawCap;
+    // Per-coupon rule: member must have made at least one approved deposit before
+    // they can withdraw the credit granted by THIS code (ต้องฝากก่อนถึงถอนได้).
+    // Distinct from the global all_in/capped withdraw mode.
+    metadata.requireDepositBeforeWithdraw = Boolean(readCreditSetting("requireDepositBeforeWithdraw"));
   }
 
   return {
@@ -308,6 +312,7 @@ async function applyCreditReward({ siteId, userId, campaign, log, tx = null }) {
           turnoverMethod,
           turnoverMultiplier: multiplier,
           allowedGames,
+          requireDepositBeforeWithdraw: Boolean(meta.requireDepositBeforeWithdraw),
           campaignId: campaign.id,
           campaignName: campaign.name,
           redeemLogId: log.id,

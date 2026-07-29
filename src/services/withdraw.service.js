@@ -54,6 +54,10 @@ async function getCodeCreditWithdrawRule(userId, siteId) {
   });
   if (!creditLedger) return null;
 
+  // Per-coupon "ต้องฝากก่อนถึงถอนได้": if ANY active free-credit marker requires
+  // a prior deposit, the whole withdrawal is gated on it.
+  const requireDeposit = markers.some((m) => m.requireDepositBeforeWithdraw === true);
+
   // If any marker requires all-in, all-in wins (most restrictive). Otherwise
   // use the smallest configured cap across capped markers.
   const anyAllIn = markers.some((m) => {
@@ -62,14 +66,14 @@ async function getCodeCreditWithdrawRule(userId, siteId) {
     if (mode === "capped") return false;
     return m.withdrawAllIn === true; // legacy
   });
-  if (anyAllIn) return { mode: "all_in", cap: 0 };
+  if (anyAllIn) return { mode: "all_in", cap: 0, requireDeposit };
 
   let cap = 0;
   markers.forEach((m) => {
     const c = Number(m.withdrawCap || m.creditAmount || 0);
     if (c > 0) cap = cap === 0 ? c : Math.min(cap, c);
   });
-  return { mode: "capped", cap };
+  return { mode: "capped", cap, requireDeposit };
 }
 
 // Enforce the free-credit withdraw rule for a Code Center "credit" reward.
@@ -80,6 +84,22 @@ async function getCodeCreditWithdrawRule(userId, siteId) {
 async function assertCodeCreditWithdraw(userId, siteId, amount) {
   const rule = await getCodeCreditWithdrawRule(userId, siteId);
   if (!rule) return;
+
+  // Per-coupon rule: this free credit requires at least one APPROVED deposit
+  // before the member may withdraw it (ต้องฝากก่อนถึงถอนได้).
+  if (rule.requireDeposit) {
+    const depositCount = await prisma.depositTransaction.count({
+      where: { userId, siteId, status: "approved" },
+    });
+    if (depositCount < 1) {
+      const error = new Error(
+        "เครดิตฟรีนี้ต้องมีการฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนได้"
+      );
+      error.statusCode = 400;
+      error.code = "CODE_CREDIT_REQUIRE_DEPOSIT";
+      throw error;
+    }
+  }
 
   if (rule.mode === "all_in") {
     const wallet = await ensureWallet(userId, prisma, siteId);
