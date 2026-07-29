@@ -14080,8 +14080,18 @@ function requireAdminLogin(){
       bonusAmount: v.bonusAmount != null ? String(v.bonusAmount) : "50",
       minDeposit: v.minDeposit != null ? String(v.minDeposit) : "100",
       maxPerReferrer: v.maxPerReferrer != null ? String(v.maxPerReferrer) : "0",
-      rules: v.rules || ""
+      rules: v.rules || "",
+      // Tab 1 "เงื่อนไขการคำนวณ"
+      calcMode: v.calcMode === "manual" ? "manual" : "realtime",
+      depositType: ["bonus","nobonus","both"].indexOf(v.depositType) >= 0 ? v.depositType : "both",
+      calcBasis: ["deposit","loss","play"].indexOf(v.calcBasis) >= 0 ? v.calcBasis : "deposit"
     };
+    state.tiers = Array.isArray(v.tiers) && v.tiers.length
+      ? v.tiers.map(function(t,i){ return { rank: Number(t.rank||i+1), percent: t.percent!=null?String(t.percent):"0", enabled: t.enabled !== false }; })
+      : [{ rank:1, percent:"1", enabled:true }];
+    state.unlocks = Array.isArray(v.unlockConditions) && v.unlockConditions.length
+      ? v.unlockConditions.map(function(c,i){ return { rank: Number(c.rank||i+1), loss: c.loss!=null?String(c.loss):"0", deposit: c.deposit!=null?String(c.deposit):"0", play: c.play!=null?String(c.play):"0", message: String(c.message||""), enabled: c.enabled !== false }; })
+      : [{ rank:1, loss:"0", deposit:"0", play:"0", message:"", enabled:true }];
   }
 
   async function load(){
@@ -14111,7 +14121,13 @@ function requireAdminLogin(){
           bonusAmount: Number(state.form.bonusAmount || 0),
           minDeposit: Number(state.form.minDeposit || 0),
           maxPerReferrer: Number(state.form.maxPerReferrer || 0),
-          rules: state.form.rules
+          rules: state.form.rules,
+          // Tab 1 "เงื่อนไขการคำนวณ"
+          calcMode: state.form.calcMode,
+          depositType: state.form.depositType,
+          calcBasis: state.form.calcBasis,
+          tiers: (state.tiers||[]).map(function(t){ return { rank:Number(t.rank||0), percent:Number(t.percent||0), enabled:t.enabled!==false }; }),
+          unlockConditions: (state.unlocks||[]).map(function(c){ return { rank:Number(c.rank||0), loss:Number(c.loss||0), deposit:Number(c.deposit||0), play:Number(c.play||0), message:String(c.message||""), enabled:c.enabled!==false }; })
         }
       };
       var res = await fetch(apiBase() + "/admin/activity-configs/referral", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
@@ -14152,6 +14168,55 @@ function requireAdminLogin(){
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
+  // ---- Tab 1 "เงื่อนไขการคำนวณ": calc mode + multi-tier % + unlock conditions ----
+  var CALC_MODE = [["realtime","แบบเรียลไทม์ (คำนวณทันที)"],["manual","แบบแมนนวล (แอดมินอนุมัติ)"]];
+  var DEPOSIT_TYPE = [["both","รับโบนัสและไม่รับโบนัส"],["bonus","เฉพาะฝากรับโบนัส"],["nobonus","เฉพาะฝากไม่รับโบนัส"]];
+  var CALC_BASIS = [["deposit","ยอดฝาก"],["loss","ยอดเสีย"],["play","ยอดเล่น (เทิร์นโอเวอร์)"]];
+  function calcConditionsHtml(){
+    var f = state.form;
+    var tiers = state.tiers || [];
+    var unlocks = state.unlocks || [];
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    // Tier rows: rank | percent | enabled | remove
+    var tierRows = tiers.map(function(t, i){
+      return '<tr>'
+        + '<td style="padding:5px 6px">ชั้นที่ ' + esc(t.rank) + '</td>'
+        + '<td style="padding:5px 6px"><input class="search-input" style="max-width:110px" type="number" step="0.01" value="' + esc(t.percent) + '" data-referral-tier="' + i + '" data-referral-tk="percent" ' + (state.busy?"disabled":"") + ' /> %</td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small ' + (t.enabled?"btn-green":"btn-ghost") + '" data-referral-tier="' + i + '" data-referral-tk="enabled">' + (t.enabled?"เปิด":"ปิด") + '</button></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small btn-ghost" data-referral-tier-del="' + i + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    // Unlock condition rows: rank | loss | deposit | play | message | enabled | remove
+    var unlockRows = unlocks.map(function(c, i){
+      var cell = function(k){ return '<td style="padding:5px 6px"><input class="search-input" style="max-width:90px" type="number" value="' + esc(c[k]) + '" data-referral-unlock="' + i + '" data-referral-uk="' + k + '" ' + (state.busy?"disabled":"") + ' /></td>'; };
+      return '<tr>'
+        + '<td style="padding:5px 6px">ชั้นที่ ' + esc(c.rank) + '</td>'
+        + cell("loss") + cell("deposit") + cell("play")
+        + '<td style="padding:5px 6px"><input class="search-input" style="min-width:120px" type="text" value="' + esc(c.message) + '" data-referral-unlock="' + i + '" data-referral-uk="message" placeholder="ข้อความ" ' + (state.busy?"disabled":"") + ' /></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-referral-unlock="' + i + '" data-referral-uk="enabled">' + (c.enabled?"เปิด":"ปิด") + '</button></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small btn-ghost" data-referral-unlock-del="' + i + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(124,252,158,.25);border-radius:12px;background:rgba(124,252,158,.04)">'
+      + '<h4 style="margin:0 0 10px;color:#7CFC9E">⚙️ เงื่อนไขการคำนวณ</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px">'
+      + '<label><span style="' + lbl + '">รูปแบบการคำนวณ</span>' + sel(f.calcMode, CALC_MODE, 'data-referral-f="calcMode"') + '</label>'
+      + '<label><span style="' + lbl + '">ประเภทการฝากที่นับ</span>' + sel(f.depositType, DEPOSIT_TYPE, 'data-referral-f="depositType"') + '</label>'
+      + '<label><span style="' + lbl + '">คำนวณเปอร์เซ็นต์จาก</span>' + sel(f.calcBasis, CALC_BASIS, 'data-referral-f="calcBasis"') + '</label>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:13px;color:#e6eaf2">🏆 ระดับขั้นแนะนำเพื่อน (เปอร์เซ็นต์ต่อชั้น)</strong>'
+      + '<button class="btn btn-small btn-blue" data-referral-tier-add>+ เพิ่มชั้น</button></div>'
+      + '<div style="overflow-x:auto;margin-bottom:14px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','เปอร์เซ็นต์','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + (tierRows || '<tr><td colspan="4" style="padding:8px;color:#8a94a6">ยังไม่มีชั้น</td></tr>') + '</tbody></table></div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:13px;color:#e6eaf2">🔓 เงื่อนไขปลดล็อค (เพื่อนต้องถึงยอดจึงปลดชั้น · 0 = ไม่กำหนด)</strong>'
+      + '<button class="btn btn-small btn-blue" data-referral-unlock-add>+ เพิ่มเงื่อนไข</button></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','ยอดเสีย','ยอดฝาก','ยอดเล่น','ข้อความ','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + (unlockRows || '<tr><td colspan="7" style="padding:8px;color:#8a94a6">ยังไม่มีเงื่อนไข</td></tr>') + '</tbody></table></div>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
@@ -14169,6 +14234,7 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
+      + calcConditionsHtml()
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
@@ -14201,12 +14267,33 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-referral-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-referral-save]")){ save(); return; }
     if (t.closest && t.closest("[data-referral-toggle]")){ state.enabled = !state.enabled; render(); return; }
+    // ---- Tab 1 tier / unlock row controls ----
+    if (t.closest && t.closest("[data-referral-tier-add]")){
+      state.tiers = state.tiers || []; state.tiers.push({ rank: state.tiers.length+1, percent:"0", enabled:true }); render(); return;
+    }
+    var tdel = t.closest && t.closest("[data-referral-tier-del]");
+    if (tdel){ var ti = Number(tdel.getAttribute("data-referral-tier-del")); state.tiers.splice(ti,1); state.tiers.forEach(function(x,i){ x.rank=i+1; }); render(); return; }
+    var ttog = t.closest && t.closest("[data-referral-tier][data-referral-tk='enabled']");
+    if (ttog){ var idx = Number(ttog.getAttribute("data-referral-tier")); state.tiers[idx].enabled = !state.tiers[idx].enabled; render(); return; }
+    if (t.closest && t.closest("[data-referral-unlock-add]")){
+      state.unlocks = state.unlocks || []; state.unlocks.push({ rank: state.unlocks.length+1, loss:"0", deposit:"0", play:"0", message:"", enabled:true }); render(); return;
+    }
+    var udel = t.closest && t.closest("[data-referral-unlock-del]");
+    if (udel){ var ui = Number(udel.getAttribute("data-referral-unlock-del")); state.unlocks.splice(ui,1); state.unlocks.forEach(function(x,i){ x.rank=i+1; }); render(); return; }
+    var utog = t.closest && t.closest("[data-referral-unlock][data-referral-uk='enabled']");
+    if (utog){ var uidx = Number(utog.getAttribute("data-referral-unlock")); state.unlocks[uidx].enabled = !state.unlocks[uidx].enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="service-referral"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
   document.addEventListener("input", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");
-    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; return; }
+    // Tier percent input (silent — no re-render so caret stays)
+    var tin = event.target.closest && event.target.closest("[data-referral-tier][data-referral-tk]");
+    if (tin && tin.getAttribute("data-referral-tk") !== "enabled"){ var i1 = Number(tin.getAttribute("data-referral-tier")); state.tiers[i1][tin.getAttribute("data-referral-tk")] = tin.value; return; }
+    // Unlock condition inputs (silent)
+    var uin = event.target.closest && event.target.closest("[data-referral-unlock][data-referral-uk]");
+    if (uin && uin.getAttribute("data-referral-uk") !== "enabled"){ var i2 = Number(uin.getAttribute("data-referral-unlock")); state.unlocks[i2][uin.getAttribute("data-referral-uk")] = uin.value; return; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");

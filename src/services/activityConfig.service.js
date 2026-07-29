@@ -107,6 +107,21 @@ const DEFAULTS = {
     maxPerReferrer: 0, // 0 = unlimited rewarded referrals per referrer
     rules:
       "📣 ชวนเพื่อนมาสมัคร รับโบนัสทันที!\nเพื่อนสมัครผ่านลิงก์ของคุณ และฝากเงินขั้นต่ำ 100 บาท\nคุณจะได้รับเครดิตฟรี 50 บาท ต่อเพื่อน 1 คน",
+    // ---- TAB 1 "เงื่อนไขการคำนวณ" (demowebs-style) — all optional/back-compat.
+    // The simple single-tier bonusAmount above still works when tiers is empty.
+    calcMode: "realtime", // realtime | manual — how commission is computed
+    depositType: "both", // bonus | nobonus | both — which referred deposits count
+    calcBasis: "deposit", // deposit | loss | play — what the % is applied to
+    // ระดับขั้นแนะนำเพื่อน — multi-tier commission %. Each downline level pays
+    // tiers[i].percent of the referred member's calcBasis. rank 1 = direct.
+    tiers: [
+      { rank: 1, percent: 1, enabled: true },
+    ],
+    // เงื่อนไขปลดล็อค — a referrer unlocks a rank once the referred member
+    // reaches the loss/deposit/play thresholds. 0 = no requirement for that metric.
+    unlockConditions: [
+      { rank: 1, loss: 0, deposit: 0, play: 0, message: "", enabled: true },
+    ],
   },
   // VIP tier system. Members are placed into a tier based on lifetime/monthly
   // deposit, turnover (play) and loss thresholds. Highest matched tier wins.

@@ -22,6 +22,24 @@ function referralCodeFor(userId) {
 async function getConfig(siteId) {
   const row = await activityConfig.get(siteId, "referral");
   const v = row.value || {};
+  // Multi-tier % (demowebs "ระดับขั้นแนะนำเพื่อน"). Sanitize into a clean array.
+  const tiers = Array.isArray(v.tiers)
+    ? v.tiers.map((t, i) => ({
+        rank: Number(t.rank || i + 1),
+        percent: Number(t.percent || 0),
+        enabled: t.enabled !== false,
+      }))
+    : [];
+  const unlockConditions = Array.isArray(v.unlockConditions)
+    ? v.unlockConditions.map((c, i) => ({
+        rank: Number(c.rank || i + 1),
+        loss: Number(c.loss || 0),
+        deposit: Number(c.deposit || 0),
+        play: Number(c.play || 0),
+        message: String(c.message || ""),
+        enabled: c.enabled !== false,
+      }))
+    : [];
   return {
     enabled: row.enabled !== false,
     bonusType: v.bonusType === "point" ? "point" : "credit",
@@ -30,6 +48,12 @@ async function getConfig(siteId) {
     maxPerReferrer: Number(v.maxPerReferrer || 0),
     rules: v.rules || "",
     name: v.name || "ระบบแนะนำเพื่อน",
+    // Tab 1 fields (back-compat: default to the simple single-tier behaviour)
+    calcMode: v.calcMode === "manual" ? "manual" : "realtime",
+    depositType: ["bonus", "nobonus", "both"].includes(v.depositType) ? v.depositType : "both",
+    calcBasis: ["deposit", "loss", "play"].includes(v.calcBasis) ? v.calcBasis : "deposit",
+    tiers,
+    unlockConditions,
   };
 }
 
