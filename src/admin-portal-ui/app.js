@@ -12367,7 +12367,7 @@ function requireAdminLogin(){
 
   // state.games = live catalog rows (id/name/category/providerCode/providerName)
   // used by the free-credit game picker (หมวด → provider → เกม).
-  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null };
+  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null, detail:null };
   var RT = { credit:"เครดิตฟรี", coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
 
   async function load(){
@@ -12525,6 +12525,9 @@ function requireAdminLogin(){
     var count = window.prompt("จำนวนโค้ดที่ต้องการสร้าง (1-100):", "10");
     if (count === null) return;
     var n = Math.min(Math.max(Number(count) || 1, 1), 100);
+    // Close any open create/edit form so the generated codes are clearly visible
+    // and the previous campaign's conditions don't linger on screen.
+    state.editing = null;
     state.busy = true; render();
     try {
       var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n }) });
@@ -12535,6 +12538,113 @@ function requireAdminLogin(){
       state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว ✓";
     } catch (err) { state.msg = "สร้างโค้ดไม่สำเร็จ: " + err.message; }
     state.busy = false; await refresh();
+  }
+
+  // ---- Campaign detail room: codes list (used/remaining) + redeem history ----
+  async function openDetail(campaignId){
+    var camp = state.rows.filter(function(r){ return r.id === campaignId; })[0] || null;
+    state.detail = { campaignId: campaignId, campaign: camp, codes: [], logs: [], loading: true, tab: "codes" };
+    render();
+    try {
+      var cid = encodeURIComponent(campaignId);
+      var results = await Promise.all([
+        fetch("/admin/code-center/campaigns/" + cid + "/codes", { headers: headers() }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+        fetch("/admin/code-center/redeem-logs?campaignId=" + cid, { headers: headers() }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+      ]);
+      var cd = results[0] && results[0].data;
+      var ld = results[1] && results[1].data;
+      state.detail.codes = (cd && cd.codes) ? cd.codes : (Array.isArray(cd) ? cd : []);
+      state.detail.logs = (ld && ld.redeemLogs) ? ld.redeemLogs : (Array.isArray(ld) ? ld : []);
+    } catch (_e) { /* ignore */ }
+    if (state.detail) state.detail.loading = false;
+    render();
+  }
+  function closeDetail(){ state.detail = null; render(); }
+
+  function fmtDateTime(v){
+    if (!v) return "-";
+    try { return new Date(v).toLocaleString("th-TH", { year:"numeric", month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }); }
+    catch (_e) { return String(v); }
+  }
+
+  function detailHtml(){
+    if (!state.detail) return '';
+    var d = state.detail;
+    var camp = d.campaign || {};
+    var codes = d.codes || [];
+    var logs = d.logs || [];
+    var total = codes.length;
+    var used = codes.filter(function(c){ return c.status === "redeemed"; }).length;
+    var remain = total - used;
+    var condSummary = describeCampaignConditions(camp);
+
+    function statCard(label, value, color){
+      return '<div style="flex:1;min-width:120px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">'
+        + '<div style="font-size:12px;color:#8a94a6">' + esc(label) + '</div>'
+        + '<div style="font-size:22px;font-weight:700;color:' + color + '">' + esc(value) + '</div></div>';
+    }
+
+    var codesTab = '';
+    if (d.tab === "codes") {
+      codesTab = '<div style="max-height:48vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + ['โค้ด','สถานะ','ผู้ใช้','เวลาที่ใช้'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
+        + '</tr></thead><tbody>'
+        + (codes.length ? codes.map(function(c){
+            var isUsed = c.status === "redeemed";
+            return '<tr>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><code style="background:#0d1117;color:#4ade80;padding:2px 8px;border-radius:5px;font-size:12px;letter-spacing:.5px">' + esc(c.code) + '</code></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (isUsed?"#b45309":"#0f7b3d") + '">' + (isUsed?"ใช้แล้ว":"ว่าง") + '</span></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#cbd">' + esc(c.redeemedBy || "-") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(fmtDateTime(c.redeemedAt)) + '</td>'
+              + '</tr>';
+          }).join("") : '<tr><td colspan="4" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีโค้ด กด "＋ สร้างโค้ด" ก่อน</td></tr>')
+        + '</tbody></table></div>';
+    }
+
+    var logsTab = '';
+    if (d.tab === "logs") {
+      logsTab = '<div style="max-height:48vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + ['เวลา','ผู้ใช้','โค้ด','รางวัล','ผล'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
+        + '</tr></thead><tbody>'
+        + (logs.length ? logs.map(function(l){
+            return '<tr>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(fmtDateTime(l.createdAt)) + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#cbd">' + esc(l.memberId || "-") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><code style="color:#4ade80;font-size:12px">' + esc(l.code || "-") + '</code></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc((RT[l.rewardType]||l.rewardType||"-")) + ' ' + esc(l.rewardAmount != null ? l.rewardAmount : "") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(l.result || l.status || "-") + '</td>'
+              + '</tr>';
+          }).join("") : '<tr><td colspan="5" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการใช้</td></tr>')
+        + '</tbody></table></div>';
+    }
+
+    function tabBtn(key, label){
+      var on = d.tab === key;
+      return '<button data-cc-detail-tab="' + key + '" style="padding:6px 16px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-size:13px;background:' + (on?"#1b1f27":"transparent") + ';color:' + (on?"#fff":"#8a94a6") + ';border-bottom:2px solid ' + (on?"#0b64d1":"transparent") + '">' + esc(label) + '</button>';
+    }
+
+    return '<div style="position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-detail-overlay>'
+      + '<div style="width:min(920px,96vw);max-height:92vh;overflow:auto;background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px" data-cc-detail-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">'
+      + '<div><h3 style="margin:0;color:#fff">📋 รายละเอียดแคมเปญ</h3>'
+      + '<div style="font-size:15px;color:#e5e7eb;margin-top:4px;font-weight:600">' + esc(camp.name || "-") + '</div>'
+      + (condSummary ? '<div style="font-size:12px;color:#93c5fd;margin-top:2px">🎯 ' + esc(condSummary) + '</div>' : '')
+      + '</div>'
+      + '<button data-cc-detail-close style="background:none;border:none;color:#aab;font-size:24px;cursor:pointer">×</button></div>'
+      + (d.loading ? '<div style="padding:24px;text-align:center;color:#8a94a6">กำลังโหลด...</div>' : (
+          '<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">'
+          + statCard("โค้ดทั้งหมด", total, "#e5e7eb")
+          + statCard("ใช้ไปแล้ว", used, "#f59e0b")
+          + statCard("เหลือ", remain, "#4ade80")
+          + statCard("รางวัล", (RT[camp.reward && camp.reward.type] || (camp.reward && camp.reward.type) || "-") + " " + ((camp.reward && camp.reward.amount != null) ? camp.reward.amount : ""), "#93c5fd")
+          + '</div>'
+          + '<div style="display:flex;gap:4px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:2px">'
+          + tabBtn("codes", "รายการโค้ด (" + total + ")")
+          + tabBtn("logs", "ประวัติการใช้ (" + logs.length + ")")
+          + '</div>'
+          + '<div style="padding-top:10px">' + codesTab + logsTab + '</div>'
+        ))
+      + '</div></div>';
   }
 
   function formHtml(){
@@ -12713,7 +12823,7 @@ function requireAdminLogin(){
     if (!state.generatedCodes || !state.generatedCodes.length) return '';
     return '<div style="border:1px solid rgba(15,123,61,.4);border-radius:10px;padding:12px;margin:10px 0;background:rgba(15,123,61,.06)">'
       + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด (คัดลอกไปแจกสมาชิกได้):</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#1b1f27;padding:3px 8px;border-radius:6px;font-size:12px">' + esc(c) + '</code>'; }).join("") + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#0d1117;color:#4ade80;border:1px solid rgba(74,222,128,.35);padding:4px 10px;border-radius:6px;font-size:13px;font-weight:600;letter-spacing:.5px">' + esc(c) + '</code>'; }).join("") + '</div>'
       + '<button data-cc-clearcodes style="margin-top:8px;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button></div>';
   }
 
@@ -12735,7 +12845,10 @@ function requireAdminLogin(){
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.codeCount != null ? r.codeCount : 0) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.redeemedCount != null ? r.redeemedCount : 0) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + esc(r.status||"-") + '</span></td>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-cc-gen="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px">＋ สร้างโค้ด</button></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap">'
+          + '<button data-cc-gen="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">＋ สร้างโค้ด</button>'
+          + '<button data-cc-detail="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#cbd;cursor:pointer;font-size:12px">📋 รายละเอียด</button>'
+          + '</td>'
           + '</tr>';
       }).join("")
       + '</tbody></table>';
@@ -12750,7 +12863,8 @@ function requireAdminLogin(){
       + codesHtml()
       + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
       + '</section>'
-      + pickerHtml();
+      + pickerHtml()
+      + detailHtml();
   }
 
   function isCodePage(){
@@ -12803,6 +12917,14 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
     var g = t.closest && t.closest("[data-cc-gen]");
     if (g){ generateCodes(g.getAttribute("data-cc-gen")); return; }
+
+    // ---- campaign detail room ----
+    var dt = t.closest && t.closest("[data-cc-detail]");
+    if (dt){ openDetail(dt.getAttribute("data-cc-detail")); return; }
+    if (t.closest && t.closest("[data-cc-detail-close]")){ closeDetail(); return; }
+    if (state.detail && t.closest && t.closest("[data-cc-detail-overlay]") && !(t.closest && t.closest("[data-cc-detail-dialog]"))){ closeDetail(); return; }
+    var dtab = t.closest && t.closest("[data-cc-detail-tab]");
+    if (dtab && state.detail){ state.detail.tab = dtab.getAttribute("data-cc-detail-tab"); render(); return; }
 
     // ---- game picker ----
     if (t.closest && t.closest("[data-cc-pickgames]")){

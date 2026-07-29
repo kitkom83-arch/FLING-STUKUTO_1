@@ -476,8 +476,19 @@ function createMemoryStore() {
 
     async listRedeemLogs({ siteId, query = {} }) {
       const memberId = query.memberId || query.member_id || null;
-      const rows = redeemLogs.filter((row) => row.siteId === siteId && (!memberId || row.memberId === memberId));
+      const campaignId = query.campaignId || query.campaign_id || null;
+      const rows = redeemLogs.filter(
+        (row) =>
+          row.siteId === siteId &&
+          (!memberId || row.memberId === memberId) &&
+          (!campaignId || row.campaignId === campaignId)
+      );
       return { redeemLogs: rows.map(publicRedeemLog) };
+    },
+
+    async listCodes({ siteId, campaignId }) {
+      const rows = codes.filter((row) => row.siteId === siteId && row.campaignId === campaignId);
+      return { codes: rows.map(publicCode) };
     },
 
     resetForSmoke() {
@@ -529,6 +540,11 @@ async function redeemCode(input) {
 
 async function listRedeemLogs(input) {
   return store.listRedeemLogs(input);
+}
+
+async function listCodes(input) {
+  if (typeof store.listCodes !== "function") return { codes: [] };
+  return store.listCodes(input);
 }
 
 /**
@@ -627,6 +643,7 @@ module.exports = {
   generateCodes,
   redeemCode,
   listRedeemLogs,
+  listCodes,
   resetForSmoke,
   configureStoreForSmoke,
   createMemoryStore,

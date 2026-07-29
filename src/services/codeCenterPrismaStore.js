@@ -314,8 +314,18 @@ function createCodeCenterPrismaStore(prisma) {
       const where = { siteId };
       const memberId = query.memberId || query.member_id || null;
       if (memberId) where.memberId = memberId;
+      const campaignId = query.campaignId || query.campaign_id || null;
+      if (campaignId) where.campaignId = campaignId;
       const rows = await prisma.codeRedeemLog.findMany({ where, orderBy: { createdAt: "desc" } });
       return { redeemLogs: rows.map((row) => codeCenterService.publicRedeemLog(logFromDb(row))) };
+    },
+
+    async listCodes({ siteId, campaignId }) {
+      const rows = await prisma.codeCenterCode.findMany({
+        where: { siteId, campaignId },
+        orderBy: { createdAt: "desc" },
+      });
+      return { codes: rows.map((row) => codeCenterService.publicCode(codeFromDb(row))) };
     },
 
     async resetForSmoke({ siteIdPrefix = "site_code_center_persist" } = {}) {

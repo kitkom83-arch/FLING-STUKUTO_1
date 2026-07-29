@@ -340,6 +340,7 @@ router.put("/free-credit/config", protectedSite, canAny(["settings.website.updat
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));
 router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminGenerateCodes));
+router.get("/code-center/campaigns/:id/codes", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCodes));
 router.delete("/code-center/campaigns/:id", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminDeleteCampaign));
 router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminRedeemLogs));
 
