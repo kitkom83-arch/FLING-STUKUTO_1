@@ -174,6 +174,7 @@ function publicCode(row) {
     campaignId: row.campaignId,
     code: row.code,
     status: row.status,
+    batch: (row.createdBy && row.createdBy.batch) || null,
     redeemedBy: row.redeemedBy,
     redeemedAt: row.redeemedAt,
     createdAt: row.createdAt,
@@ -383,6 +384,10 @@ function createMemoryStore() {
       if (!campaign) throw error("Campaign not found", 404);
       const count = Math.min(Math.max(Number(body.count || 1), 1), 100);
       const prefix = normalizeCode(body.prefix || campaign.name.slice(0, 4) || "CODE").slice(0, 12) || "CODE";
+      // Batch label groups codes generated together so an operator can hand out
+      // different batches to different channels (e.g. "โพสหน้าเพจ" vs "ไลน์กลุ่ม").
+      // Stored inside createdBy JSON so no schema migration is needed.
+      const batch = String(body.batch || "").trim().slice(0, 60) || null;
       const created = [];
       for (let index = 0; index < count; index += 1) {
         let codeValue = "";
@@ -397,7 +402,7 @@ function createMemoryStore() {
           status: "active",
           maxRedemptions: 1,
           redeemedCount: 0,
-          createdBy: admin ? { id: admin.id, username: admin.username } : null,
+          createdBy: { id: admin ? admin.id : null, username: admin ? admin.username : null, batch: batch },
           redeemedBy: null,
           redeemedAt: null,
           createdAt: nowIso(),

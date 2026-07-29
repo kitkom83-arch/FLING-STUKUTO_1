@@ -12367,7 +12367,7 @@ function requireAdminLogin(){
 
   // state.games = live catalog rows (id/name/category/providerCode/providerName)
   // used by the free-credit game picker (หมวด → provider → เกม).
-  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null, detail:null };
+  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null, detail:null, gen:null };
   var RT = { credit:"เครดิตฟรี", coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
 
   async function load(){
@@ -12520,30 +12520,69 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
-  async function generateCodes(campaignId){
-    if (state.busy) return;
-    var count = window.prompt("จำนวนโค้ดที่ต้องการสร้าง (1-100):", "10");
-    if (count === null) return;
-    var n = Math.min(Math.max(Number(count) || 1, 1), 100);
-    // Close any open create/edit form so the generated codes are clearly visible
-    // and the previous campaign's conditions don't linger on screen.
-    state.editing = null;
+  // Open the "generate codes" modal — asks for a batch name (ชื่อชุด) + count so
+  // codes made together can be handed out per channel and traced separately.
+  function openGenerate(campaignId){
+    var camp = state.rows.filter(function(r){ return r.id === campaignId; })[0] || null;
+    state.gen = { campaignId: campaignId, campaign: camp, batch: "", count: "10" };
+    render();
+  }
+  function closeGenerate(){ state.gen = null; render(); }
+
+  async function doGenerate(){
+    if (state.busy || !state.gen) return;
+    var g = state.gen;
+    var n = Math.min(Math.max(Number(g.count) || 1, 1), 100);
+    var batch = String(g.batch || "").trim();
+    // Close the form + gen modal so the generated codes are clearly visible.
+    state.editing = null; state.gen = null;
     state.busy = true; render();
     try {
-      var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n }) });
+      var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(g.campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n, batch: batch }) });
       var payload = await res.json();
       if (!res.ok) throw new Error((payload && payload.message) || ("HTTP " + res.status));
       var codes = (payload.data && payload.data.codes) ? payload.data.codes : [];
       state.generatedCodes = codes.map(function(c){ return c.code || c; });
-      state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว ✓";
+      state.lastBatch = batch || "";
+      state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว" + (batch ? " (ชุด: " + batch + ")" : "") + " ✓";
     } catch (err) { state.msg = "สร้างโค้ดไม่สำเร็จ: " + err.message; }
     state.busy = false; await refresh();
+  }
+
+  // Download an array of code strings as a .txt file (one per line).
+  function downloadCodes(codeList, filename){
+    var text = (codeList || []).join("\r\n");
+    var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename || "codes.txt";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+  }
+
+  function genModalHtml(){
+    if (!state.gen) return '';
+    var g = state.gen;
+    var campName = (g.campaign && g.campaign.name) || "";
+    return '<div style="position:fixed;inset:0;z-index:9997;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-gen-overlay>'
+      + '<div style="width:min(440px,96vw);background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:20px" data-cc-gen-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0;color:#fff">＋ สร้างโค้ดชุดใหม่</h3>'
+      + '<button data-cc-gen-close style="background:none;border:none;color:#aab;font-size:22px;cursor:pointer">×</button></div>'
+      + (campName ? '<div style="font-size:13px;color:#93c5fd;margin-bottom:14px">แคมเปญ: ' + esc(campName) + '</div>' : '')
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#aab;margin-bottom:12px">ชื่อชุด (สำหรับแยกช่องทางแจก เช่น โพสหน้าเพจ / ไลน์กลุ่ม)'
+      + '<input data-cc-gen-batch type="text" value="' + esc(g.batch) + '" placeholder="เช่น โพสหน้าเพจ รอบ 1" style="padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#aab;margin-bottom:16px">จำนวนโค้ด (1-100)'
+      + '<input data-cc-gen-count type="number" min="1" max="100" value="' + esc(g.count) + '" style="padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+      + '<button data-cc-gen-close style="padding:7px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button>'
+      + '<button data-cc-gen-submit style="padding:7px 18px;border-radius:8px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>สร้างโค้ด</button>'
+      + '</div></div></div>';
   }
 
   // ---- Campaign detail room: codes list (used/remaining) + redeem history ----
   async function openDetail(campaignId){
     var camp = state.rows.filter(function(r){ return r.id === campaignId; })[0] || null;
-    state.detail = { campaignId: campaignId, campaign: camp, codes: [], logs: [], loading: true, tab: "codes" };
+    state.detail = { campaignId: campaignId, campaign: camp, codes: [], logs: [], loading: true, tab: "codes", batchFilter: "" };
     render();
     try {
       var cid = encodeURIComponent(campaignId);
@@ -12584,20 +12623,40 @@ function requireAdminLogin(){
         + '<div style="font-size:22px;font-weight:700;color:' + color + '">' + esc(value) + '</div></div>';
     }
 
+    // Distinct batch names present in this campaign's codes.
+    var batchSet = {};
+    codes.forEach(function(c){ if (c.batch) batchSet[c.batch] = 1; });
+    var batchNames = Object.keys(batchSet).sort();
+    var bf = d.batchFilter || "";
+    var visibleCodes = bf ? codes.filter(function(c){ return (c.batch || "") === bf; }) : codes;
+
     var codesTab = '';
     if (d.tab === "codes") {
-      codesTab = '<div style="max-height:48vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-        + ['โค้ด','สถานะ','ผู้ใช้','เวลาที่ใช้'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
+      var batchBar = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">';
+      if (batchNames.length) {
+        batchBar += '<span style="font-size:12px;color:#8a94a6">ชุด:</span>';
+        batchBar += '<button data-cc-batch="" style="padding:3px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (bf===""?"#0b64d1":"rgba(255,255,255,.2)") + ';background:' + (bf===""?"#0b64d1":"transparent") + ';color:#fff">ทั้งหมด (' + codes.length + ')</button>';
+        batchNames.forEach(function(bn){
+          var cnt = codes.filter(function(c){ return (c.batch||"")===bn; }).length;
+          batchBar += '<button data-cc-batch="' + esc(bn) + '" style="padding:3px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (bf===bn?"#0b64d1":"rgba(255,255,255,.2)") + ';background:' + (bf===bn?"#0b64d1":"transparent") + ';color:#fff">' + esc(bn) + ' (' + cnt + ')</button>';
+        });
+      }
+      batchBar += '<button data-cc-download-detail style="margin-left:auto;padding:4px 12px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer;font-size:12px">⬇️ ดาวน์โหลด' + (bf?" (ชุดนี้)":" ทั้งหมด") + '</button>';
+      batchBar += '</div>';
+
+      codesTab = batchBar + '<div style="max-height:44vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + ['โค้ด','ชุด','สถานะ','ผู้ใช้','เวลาที่ใช้'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
         + '</tr></thead><tbody>'
-        + (codes.length ? codes.map(function(c){
+        + (visibleCodes.length ? visibleCodes.map(function(c){
             var isUsed = c.status === "redeemed";
             return '<tr>'
               + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><code style="background:#0d1117;color:#4ade80;padding:2px 8px;border-radius:5px;font-size:12px;letter-spacing:.5px">' + esc(c.code) + '</code></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#93c5fd;font-size:12px">' + esc(c.batch || "-") + '</td>'
               + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (isUsed?"#b45309":"#0f7b3d") + '">' + (isUsed?"ใช้แล้ว":"ว่าง") + '</span></td>'
               + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#cbd">' + esc(c.redeemedBy || "-") + '</td>'
               + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(fmtDateTime(c.redeemedAt)) + '</td>'
               + '</tr>';
-          }).join("") : '<tr><td colspan="4" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีโค้ด กด "＋ สร้างโค้ด" ก่อน</td></tr>')
+          }).join("") : '<tr><td colspan="5" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีโค้ด กด "＋ สร้างโค้ด" ก่อน</td></tr>')
         + '</tbody></table></div>';
     }
 
@@ -12821,10 +12880,14 @@ function requireAdminLogin(){
 
   function codesHtml(){
     if (!state.generatedCodes || !state.generatedCodes.length) return '';
+    var batchTxt = state.lastBatch ? ' (ชุด: ' + esc(state.lastBatch) + ')' : '';
     return '<div style="border:1px solid rgba(15,123,61,.4);border-radius:10px;padding:12px;margin:10px 0;background:rgba(15,123,61,.06)">'
-      + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด (คัดลอกไปแจกสมาชิกได้):</div>'
+      + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด' + batchTxt + ' (คัดลอกหรือดาวน์โหลดไปแจกได้):</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#0d1117;color:#4ade80;border:1px solid rgba(74,222,128,.35);padding:4px 10px;border-radius:6px;font-size:13px;font-weight:600;letter-spacing:.5px">' + esc(c) + '</code>'; }).join("") + '</div>'
-      + '<button data-cc-clearcodes style="margin-top:8px;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button></div>';
+      + '<div style="margin-top:8px;display:flex;gap:8px">'
+      + '<button data-cc-download-last style="padding:4px 12px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer;font-size:12px">⬇️ ดาวน์โหลด (.txt)</button>'
+      + '<button data-cc-clearcodes style="padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button>'
+      + '</div></div>';
   }
 
   function rowsHtml(){
@@ -12864,7 +12927,8 @@ function requireAdminLogin(){
       + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
       + '</section>'
       + pickerHtml()
-      + detailHtml();
+      + detailHtml()
+      + genModalHtml();
   }
 
   function isCodePage(){
@@ -12900,6 +12964,14 @@ function requireAdminLogin(){
       state.editing[key] = readCcField(el);
       if (RERENDER_FIELDS[key]) render();
     }
+    // Generate-codes modal fields — update silently (no re-render) so the
+    // caret doesn't jump while typing the batch name / count.
+    if (state.gen){
+      var gb = event.target.closest && event.target.closest("[data-cc-gen-batch]");
+      if (gb){ state.gen.batch = gb.value; return; }
+      var gc = event.target.closest && event.target.closest("[data-cc-gen-count]");
+      if (gc){ state.gen.count = gc.value; return; }
+    }
   });
   document.addEventListener("change", function(event){
     var el = event.target.closest && event.target.closest("[data-cc-field]");
@@ -12915,10 +12987,31 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cc-save]")){ save(); return; }
     if (t.closest && t.closest("[data-cc-cancel]")){ state.editing = null; render(); return; }
     if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
+    if (t.closest && t.closest("[data-cc-download-last]")){
+      var stamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+      var fnLast = "codes-" + (state.lastBatch ? String(state.lastBatch).replace(/[^\w\u0E00-\u0E7F-]+/g,"_") + "-" : "") + stamp + ".txt";
+      downloadCodes(state.generatedCodes || [], fnLast); return;
+    }
     var g = t.closest && t.closest("[data-cc-gen]");
-    if (g){ generateCodes(g.getAttribute("data-cc-gen")); return; }
+    if (g){ openGenerate(g.getAttribute("data-cc-gen")); return; }
+
+    // ---- generate-codes modal (batch name + count) ----
+    if (t.closest && t.closest("[data-cc-gen-close]")){ closeGenerate(); return; }
+    if (t.closest && t.closest("[data-cc-gen-submit]")){ doGenerate(); return; }
+    if (state.gen && t.closest && t.closest("[data-cc-gen-overlay]") && !(t.closest && t.closest("[data-cc-gen-dialog]"))){ closeGenerate(); return; }
 
     // ---- campaign detail room ----
+    var bfBtn = t.closest && t.closest("[data-cc-batch]");
+    if (bfBtn && state.detail){ state.detail.batchFilter = bfBtn.getAttribute("data-cc-batch") || ""; render(); return; }
+    if (t.closest && t.closest("[data-cc-download-detail]") && state.detail){
+      var d2 = state.detail; var bf2 = d2.batchFilter || "";
+      var list = (d2.codes || []).filter(function(c){ return bf2 ? (c.batch || "") === bf2 : true; }).map(function(c){ return c.code; });
+      var campNm = ((d2.campaign && d2.campaign.name) || "campaign").replace(/[^\w\u0E00-\u0E7F-]+/g,"_");
+      var stamp2 = new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+      var fnDet = "codes-" + campNm + (bf2 ? "-" + bf2.replace(/[^\w\u0E00-\u0E7F-]+/g,"_") : "") + "-" + stamp2 + ".txt";
+      downloadCodes(list, fnDet); return;
+    }
+
     var dt = t.closest && t.closest("[data-cc-detail]");
     if (dt){ openDetail(dt.getAttribute("data-cc-detail")); return; }
     if (t.closest && t.closest("[data-cc-detail-close]")){ closeDetail(); return; }

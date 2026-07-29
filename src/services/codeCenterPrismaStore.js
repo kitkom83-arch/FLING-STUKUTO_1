@@ -141,6 +141,8 @@ function createCodeCenterPrismaStore(prisma) {
       const campaignRow = campaignFromDb(campaign);
       const count = Math.min(Math.max(Number(body.count || 1), 1), 100);
       const prefix = codeCenterService.normalizeCode(body.prefix || campaignRow.name.slice(0, 4) || "CODE").slice(0, 12) || "CODE";
+      // Batch label (ชื่อชุด) stored inside createdBy JSON — no migration needed.
+      const batch = String(body.batch || "").trim().slice(0, 60) || null;
       const created = [];
       for (let index = 0; index < count; index += 1) {
         let codeValue = "";
@@ -157,7 +159,7 @@ function createCodeCenterPrismaStore(prisma) {
                 status: "active",
                 maxRedemptions: 1,
                 redeemedCount: 0,
-                createdBy: admin ? { id: admin.id, username: admin.username } : null,
+                createdBy: { id: admin ? admin.id : null, username: admin ? admin.username : null, batch: batch },
               },
             });
           } catch (err) {
