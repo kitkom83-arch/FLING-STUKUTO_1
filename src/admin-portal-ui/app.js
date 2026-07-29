@@ -19132,17 +19132,41 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<div style="font-size:22px;font-weight:800;color:#12203a;margin-top:6px">' + value + '</div></article>';
   }
 
+  // Render a 7-day "online" strip (like demowebs): show the last 7 dates and
+  // highlight the day the member last logged in. We only have lastLoginAt (not a
+  // per-day login log), so this marks the single most-recent login day.
+  function onlineWeekStrip(m){
+    var last = (m && m.lastLoginAt) ? new Date(m.lastLoginAt) : null;
+    var lastKey = last && !isNaN(last.getTime()) ? (last.getFullYear() + "-" + (last.getMonth()+1) + "-" + last.getDate()) : null;
+    var today = new Date();
+    var cells = [];
+    for (var i = 6; i >= 0; i--){
+      var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      var key = d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate();
+      var on = lastKey === key;
+      cells.push('<span title="' + esc(key) + (on ? " (ล็อกอินล่าสุด)" : "") + '" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;font-size:11px;font-weight:700;'
+        + (on ? 'background:#16a34a;color:#fff' : 'background:#eef2f7;color:#8a94a6') + '">' + d.getDate() + '</span>');
+    }
+    return '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + cells.join("") + '</div>';
+  }
+
   function profileCard(m){
     var meta = (m && m.metadata && typeof m.metadata === "object") ? m.metadata : {};
     var bank = (m && m.bankAccounts && m.bankAccounts[0]) || null;
     var bal = (m && m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var statusColor = m && m.status === "blocked" ? "#f87171" : (m && m.status === "deleted" ? "#9aa" : "#4ade80");
+    // vip tier / registered-from live in metadata (fallback to "-").
+    var vipTier = meta.vipTier || meta.memberLevel || "";
+    var regFrom = (m && m.referralSource) || meta.registeredFrom || "";
     var rows = [
       ["สถานะ", '<span style="color:' + statusColor + '">' + esc(m ? (m.status || "-") : "-") + '</span>'],
       ["เบอร์โทร", esc((m && m.phone) || "-")],
-      ["ระดับ", esc((m && m.rank) || "สมาชิก")],
+      ["Ranking", esc((m && m.rank) || "สมาชิก")],
+      ["ระดับสมาชิก", esc(vipTier || "-")],
+      ["สมัครมาจาก", esc(regFrom || "-")],
       ["สมัครเมื่อ", esc(when(m && m.createdAt))],
       ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")],
+      ["ออนไลน์ 7 วันล่าสุด", onlineWeekStrip(m)],
       ["บัญชีธนาคาร", esc(bankLine(bank))],
       ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
       ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
