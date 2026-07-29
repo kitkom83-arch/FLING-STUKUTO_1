@@ -18387,10 +18387,11 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     "service-tournament",
     // code center (real #ccadmin-panel replaces the static mock "สร้างโค้ด" form)
     "code-center",
-    // settings (real panels). NOTE: settings-games intentionally NOT hidden -
-    // keep its mock UI visible as a design reference for a future real build.
+    // settings (real panels). settings-games mock is now blanked — the REAL
+    // OroPlay settings panel (provider on/off + badge + cover image) renders there
+    // instead (see wireOroplayDashboard currentPage()).
     "settings-web-alert", "settings-promo", "settings-register",
-    "settings-loss", "settings-commission",
+    "settings-loss", "settings-commission", "settings-games",
   ];
   // Pure-mock pages needing external APIs -> remove from nav entirely.
   var HIDE_MENU = ["ledger-auto-transfer", "ledger-payment", "settings-line", "settings-line-alert"];
@@ -19968,6 +19969,10 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
 
   function currentPage(){
     var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    // The blueprint "ตั้งค่าเกมส์" (settings-games) is a mock; we reuse the REAL
+    // OroPlay settings panel there so the operator manages providers on the page
+    // they already know. (settings-games is blanked by cleanMockPages.)
+    if (cp === "settings-games" || (location.hash || "").indexOf("settings-games") >= 0) return "oroplay-settings";
     if (PAGES[cp]) return cp;
     var h = location.hash || "";
     var found = Object.keys(PAGES).filter(function(id){ return h.indexOf(id) >= 0; })[0];
@@ -20162,9 +20167,18 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<div style="margin-top:8px;color:#52607a;font-size:12px;word-break:break-all">Base URL: ' + esc(cfg.baseUrl || "-") + '</div>'
       + '<div style="margin-top:6px;color:#8a94a6;font-size:12px">🔒 Client ID/Secret ถูกซ่อนเพื่อความปลอดภัย — แก้ไขได้ที่ไฟล์ .env บนเซิร์ฟเวอร์เท่านั้น</div>'
       + '</div>';
-    return heroBar("🎮 OroPlay · ตั้งค่า", "ข้อมูลเชื่อมต่อ Agent + เปิด/ปิดค่ายเกมที่แสดงให้สมาชิก", "oro-settings-refresh", s.busy)
+    var howto = '<div style="margin-bottom:14px;padding:12px 14px;background:#eef6ff;border:1px solid #cfe3fb;border-radius:12px;color:#1e3a5f;font-size:13px;line-height:1.7">'
+      + '<strong>📖 วิธีใช้หน้านี้ (ตั้งค่าเกมส์จริง)</strong><br>'
+      + '• <strong>เปิดอยู่/ปิดอยู่</strong> = ปิดค่ายไหน สมาชิกจะไม่เห็นเกมของค่ายนั้นในหน้าเล่นเลย<br>'
+      + '• <strong>ป้ายบนการ์ดเกม</strong> = ติด 🔥ฮิต / 🆕ใหม่ / 🎉กิจกรรม บนการ์ดเกมของค่ายนั้น (โชว์หน้าสมาชิก)<br>'
+      + '• <strong>🖼️ รูปหน้าปก</strong> = อัปโหลดรูปประจำค่าย ใช้แทนรูปเกมของค่ายที่ไม่มีภาพ/รูปแตก<br>'
+      + '• <strong>แท็บหมวด</strong> ด้านบน = กรองดูค่ายตามหมวด (SLOT/CASINO/ฯลฯ)<br>'
+      + '• ทุกอย่าง <strong>บันทึกอัตโนมัติทันที</strong> ที่กด — ไม่ต้องกดปุ่มบันทึกซ้ำ ✅'
+      + '</div>';
+    return heroBar("🎮 ตั้งค่าเกมส์ (จริง)", "เปิด/ปิดค่าย · ติดป้าย ฮิต/ใหม่/กิจกรรม · อัปโหลดรูปหน้าปก — บันทึกจริงลงระบบ", "oro-settings-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
+      + howto
       + configCard
       + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = 🔥ฮิต/🆕ใหม่/🎉กิจกรรม · รูปหน้าปก = ใช้แทนรูปเกมที่ไม่มีภาพ)</div>'
       + catTabs
@@ -20381,7 +20395,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var pick = t.closest("[data-oro-pick]"); if (pick){ event.preventDefault(); var parts = pick.getAttribute("data-oro-pick").split(":"); var which = parts[0]; var id = parts[1]; var row = (st[which].results||[]).filter(function(r){ return r.id===id; })[0]; st[which].selected = row; if (which==="players"){ st.players.balance=null; st.players.reclaimMsg=""; } else { st.history.rows=null; st.history.totals=null; loadHistory(); } render(); return; }
     if (t.closest("[data-oro-balance]")){ event.preventDefault(); loadPlayerBalance(); return; }
     if (t.closest("[data-oro-reclaim]")){ event.preventDefault(); reclaimPlayer(); return; }
-    var nav = t.closest('[data-page^="oroplay-"]'); if (nav){ setTimeout(ensureLoaded, 400); }
+    var nav = t.closest('[data-page^="oroplay-"]') || t.closest('[data-page="settings-games"]'); if (nav){ setTimeout(ensureLoaded, 400); }
   });
   document.addEventListener("input", function(event){
     var t = event.target; if (!t || !t.closest) return;
