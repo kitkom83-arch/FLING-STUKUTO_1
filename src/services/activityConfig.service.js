@@ -342,9 +342,26 @@ async function getRaw(siteId, key) {
   return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
 }
 
+// Resolve the effective enabled state given an optional schedule window in the
+// config value (effectiveFrom / effectiveTo ISO strings). Outside the window the
+// config is treated as disabled; scheduleStatus tells the UI which case it is.
+function resolveSchedule(enabled, value) {
+  const v = value && typeof value === "object" ? value : {};
+  const now = Date.now();
+  const from = v.effectiveFrom ? Date.parse(v.effectiveFrom) : NaN;
+  const to = v.effectiveTo ? Date.parse(v.effectiveTo) : NaN;
+  let status = "active";
+  let effectiveEnabled = enabled;
+  if (Number.isFinite(from) && now < from) { status = "scheduled"; effectiveEnabled = false; }
+  else if (Number.isFinite(to) && now >= to) { status = "expired"; effectiveEnabled = false; }
+  return { effectiveEnabled, scheduleStatus: status };
+}
+
 async function get(siteId, key) {
   const row = await getRaw(siteId, key);
-  return { key: row.key, enabled: row.enabled, value: stripInternal(row.value), updatedAt: row.updatedAt };
+  const clean = stripInternal(row.value);
+  const sched = resolveSchedule(row.enabled, clean);
+  return { key: row.key, enabled: sched.effectiveEnabled, configuredEnabled: row.enabled, scheduleStatus: sched.scheduleStatus, value: clean, updatedAt: row.updatedAt };
 }
 
 const MAX_HISTORY = 10;

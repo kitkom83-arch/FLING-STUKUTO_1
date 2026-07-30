@@ -12627,6 +12627,31 @@ function requireAdminLogin(){
     }).join("");
   }
 
+  // Probability + expected-value preview from the current prize weights. Warns
+  // when the expected payout exceeds the box price (house loses on average).
+  function boxPreviewHtml(){
+    var f = state.editing;
+    var prizes = (f.prizes || []).filter(function(p){ return String(p.label||"").trim(); });
+    var total = prizes.reduce(function(a,p){ return a + Math.max(0, Number(p.weight)||0); }, 0);
+    if (!prizes.length || total <= 0) return '';
+    var ev = 0;
+    var rows = prizes.map(function(p){
+      var w = Math.max(0, Number(p.weight)||0);
+      var pct = total>0 ? (w/total*100) : 0;
+      var val = Number(p.rewardValue)||0;
+      ev += (pct/100) * val;
+      return '<tr><td style="padding:3px 8px">'+esc(p.label)+'</td><td style="padding:3px 8px">'+esc(p.rewardType)+'</td><td style="padding:3px 8px;text-align:right">'+pct.toFixed(2)+'%</td><td style="padding:3px 8px;text-align:right">'+val.toLocaleString("th-TH")+'</td></tr>';
+    }).join("");
+    var price = Number(f.pricePoints)||0;
+    var warn = price>0 && ev>price
+      ? '<div style="margin-top:6px;color:#f87171;font-size:12px">⚠️ มูลค่าเฉลี่ยที่แจก ('+ev.toFixed(2)+') สูงกว่าราคากล่อง ('+price+') — เฉลี่ยแล้วขาดทุน</div>'
+      : (price>0 ? '<div style="margin-top:6px;color:#4ade80;font-size:12px">✅ มูลค่าเฉลี่ยที่แจก '+ev.toFixed(2)+' ต่อการเปิด (ราคากล่อง '+price+')</div>' : '<div style="margin-top:6px;color:#fbbf24;font-size:12px">⚠️ ยังไม่ตั้งราคากล่อง</div>');
+    return '<div style="background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.25);border-radius:10px;padding:10px;margin-top:10px">'
+      + '<div style="font-weight:700;color:#c4b5fd;margin-bottom:6px;font-size:13px">🔮 พรีวิวโอกาส + มูลค่าเฉลี่ย (EV)</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:3px 8px;color:#8a94a6">รางวัล</th><th style="text-align:left;padding:3px 8px;color:#8a94a6">ประเภท</th><th style="text-align:right;padding:3px 8px;color:#8a94a6">โอกาส</th><th style="text-align:right;padding:3px 8px;color:#8a94a6">มูลค่า</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      + warn + '</div>';
+  }
+
   function formHtml(){
     if (!state.editing) return '';
     var f = state.editing;
@@ -12641,6 +12666,7 @@ function requireAdminLogin(){
       + '<div style="font-size:12px;color:#aab;margin-bottom:6px">รางวัลในกล่อง (น้ำหนัก = โอกาสสัมพัทธ์)</div>'
       + prizeRowsHtml()
       + '<button data-box-prize-add style="padding:4px 12px;border-radius:6px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:#aab;cursor:pointer;font-size:12px;margin-top:4px">＋ เพิ่มรางวัล</button>'
+      + boxPreviewHtml()
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-box-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-box-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
@@ -14875,7 +14901,10 @@ function requireAdminLogin(){
     state.enabled = row ? row.enabled !== false : true;
     state.unknownRanks = Array.isArray(v.unknownRanks) ? v.unknownRanks : [];
     state.maxPercent = v.maxPercent != null ? v.maxPercent : 30;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       basis: v.basis === "loss" ? "loss" : "turnover",
       periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
       commissionPercent: v.commissionPercent != null ? String(v.commissionPercent) : "1",
@@ -14931,6 +14960,8 @@ function requireAdminLogin(){
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           basis: state.form.basis,
           periodType: state.form.periodType,
           commissionPercent: Number(state.form.commissionPercent || 0),
@@ -15059,7 +15090,11 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับได้อย่างใดอย่างหนึ่ง (คอม/แคชแบ็ก)</span><button class="btn btn-small ' + (f.claimOneOf?"btn-green":"btn-ghost") + '" data-comm-toggle-field="claimOneOf" ' + (state.busy?"disabled":"") + '>' + (f.claimOneOf?"เปิด":"ปิด") + '</button></label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รีเซ็ตวันที่ (0=ตามรอบ)</span>' + inp(f.resetDay, 'data-comm-f="resetDay"') + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">วันที่เริ่มคำนวณ</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.calcStartAt) + '" data-comm-f="calcStartAt" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-comm-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-comm-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
       + '</div>'
+      + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด (ตอนนี้ยังไม่ทำงาน)</div>' : "")
+      + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">🏆 รางวัลคอมมิชชั่น Ranking (% ตามอันดับสมาชิก)</h4>'
       + '<div class="meta" style="margin-bottom:8px;color:#8a94a6;font-size:12px">เปิด "คิด % ตาม Ranking" ด้านบนเพื่อใช้ตารางนี้แทน % เดียว — สมาชิกอันดับไหนจะได้ % ตามที่ตั้ง</div>'
