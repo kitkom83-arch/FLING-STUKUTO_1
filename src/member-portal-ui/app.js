@@ -999,6 +999,8 @@ function normalizeCatalogGame(item, index) {
     gameCode: item.gameCode || "",
     // Real game art from OroPlay (skip the placeholder svg).
     thumbnail: thumb && !thumb.includes("game-art.svg") ? thumb : "",
+    // Admin-uploaded provider cover (fallback when the real art fails to load).
+    vendorCover: String(item.vendorCover || "").trim(),
     // Admin vendor badge wins; else "เกมใหม่" for new; else category default.
     badge: adminBadge || (item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต")),
     adminBadge, // set when the provider is admin-tagged (for optional styling)
@@ -1050,6 +1052,7 @@ async function loadFeaturedSections(silent = false) {
         games: (Array.isArray(s.games) ? s.games : []).map((g, i) => normalizeCatalogGame({
           gameName: g.gameName, gameCode: g.gameCode, vendorCode: g.vendorCode,
           provider: g.provider, category: g.category, thumbnail: g.thumbnail, badge: g.badge,
+          vendorCover: g.vendorCover,
         }, i)),
       })).filter((s) => s.games.length > 0 || s.lobbyCategory);
       if (!silent) render();
@@ -2580,6 +2583,13 @@ function gameImgError(img) {
       window.setTimeout(() => {
         img.src = base + (base.indexOf("?") > -1 ? "&" : "?") + "_r=" + Date.now();
       }, 500 * (tries + 1));
+    } else if (img.getAttribute("data-cover") && img.getAttribute("data-cover-used") !== "1") {
+      // Real game art failed for good — fall back to the admin-uploaded provider
+      // cover image (served from our own /uploads, so it's fast + reliable) before
+      // finally giving up to the gradient placeholder underneath.
+      img.setAttribute("data-cover-used", "1");
+      img.setAttribute("data-retry", "0");
+      img.src = img.getAttribute("data-cover");
     } else {
       img.style.display = "none";
     }
@@ -2599,8 +2609,9 @@ function homeV2GameCardHtml(game, index) {
   const bg = game.bg || CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length];
   const artStyle = `background:${text(bg)};`;
   const artClass = game.thumbnail ? "home-v2-card-art has-thumb" : "home-v2-card-art";
+  const coverAttr = game.vendorCover ? ` data-cover="${text(game.vendorCover)}"` : "";
   const thumbImg = game.thumbnail
-    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(game.thumbnail)}" data-src="${text(game.thumbnail)}" onerror="gameImgError(this)">`
+    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(game.thumbnail)}" data-src="${text(game.thumbnail)}"${coverAttr} onerror="gameImgError(this)">`
     : "";
   return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}<span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }

@@ -20196,9 +20196,59 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   }
   async function loadGames(vendorCode){
     var s = st.vendors; s.selected = vendorCode; s.games = null; s.gamesBusy = true; render();
-    try { var d = await getJson("/admin/oroplay/games?vendor=" + encodeURIComponent(vendorCode)); s.games = (d && d.games) || []; }
+    try {
+      // Pull from OUR DB catalog (has game.id + thumbnail) so we can edit each
+      // game's cover image, not just view the OroPlay list.
+      var d = await getJson("/admin/games?provider=" + encodeURIComponent(vendorCode) + "&limit=5000");
+      var games = (d && d.games) || [];
+      // Fallback to the live OroPlay list if our DB has no rows for this vendor.
+      if (!games.length){ var d2 = await getJson("/admin/oroplay/games?vendor=" + encodeURIComponent(vendorCode)); games = (d2 && d2.games) || []; }
+      s.games = games;
+    }
     catch(e){ s.msg = "โหลดเกมไม่สำเร็จ: " + String(e && e.message || e); }
     s.gamesBusy = false; render();
+  }
+  // Upload a per-GAME cover image and save via PUT /admin/games/:id/thumbnail.
+  function uploadGameThumb(gameId){
+    if (!token()) { st.vendors.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.vendors.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.vendors.gamesBusy = true; st.vendors.msg = "กำลังอัปโหลดรูปเกม..."; render();
+        try {
+          var up = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-thumb" }) });
+          var uj = await up.json().catch(function(){ return null; });
+          if (!up.ok) throw new Error((uj && (uj.message || uj.error)) || ("HTTP " + up.status));
+          var url = (uj && (uj.data && uj.data.url || uj.url)) || "";
+          if (!url) throw new Error("no url");
+          var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: url }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          // reflect locally
+          var g = (st.vendors.games || []).filter(function(x){ return x.id === gameId; })[0];
+          if (g) g.thumbnail = url;
+          st.vendors.msg = "อัปโหลดรูปเกมแล้ว ✓";
+        } catch(e){ st.vendors.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        st.vendors.gamesBusy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  async function clearGameThumb(gameId){
+    st.vendors.gamesBusy = true; render();
+    try {
+      var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: "" }) });
+      if (!res.ok){ var j = await res.json().catch(function(){return null;}); throw new Error((j && (j.message||j.error)) || ("HTTP "+res.status)); }
+      var g = (st.vendors.games || []).filter(function(x){ return x.id === gameId; })[0];
+      if (g) g.thumbnail = "";
+      st.vendors.msg = "ลบรูปเกมแล้ว ✓";
+    } catch(e){ st.vendors.msg = "ลบไม่สำเร็จ: " + String(e && e.message || e); }
+    st.vendors.gamesBusy = false; render();
   }
   function vendorsHtml(){
     var s = st.vendors;
@@ -20214,11 +20264,28 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       if (s.gamesBusy) gamesTable = '<div style="color:#52607a;padding:12px">กำลังโหลดเกม...</div>';
       else {
         var g = s.games || [];
-        var body = g.length ? g.map(function(x){
-          return '<tr><td>' + esc(x.gameCode || x.code || "-") + '</td><td>' + esc(x.name || x.gameName || "-") + '</td><td>' + esc(x.category || x.type || "-") + '</td></tr>';
-        }).join("") : '<tr><td colspan="3" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบเกมในค่ายนี้</td></tr>';
-        gamesTable = '<div style="margin-top:12px"><strong style="color:#12203a">เกมในค่าย ' + esc(s.selected) + ' (' + (s.games?s.games.length:0) + ')</strong>'
-          + tbl(["รหัสเกม","ชื่อเกม","หมวด"], body) + '</div>';
+        var cards = g.length ? g.map(function(x){
+          var gid = x.id || "";
+          var thumb = x.thumbnail || "";
+          var nm = x.name || x.gameName || "-";
+          var editable = !!gid; // only DB games (have id) can have their cover edited
+          var imgCell = thumb
+            ? '<img src="' + esc(thumb) + '" style="width:100%;height:90px;object-fit:cover;border-radius:8px 8px 0 0" onerror="this.style.display=\'none\'" />'
+            : '<div style="height:90px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#1b2230,#41586f);color:#fff;border-radius:8px 8px 0 0;font-size:12px">ไม่มีรูป</div>';
+          var btns = editable
+            ? '<div style="display:flex;gap:4px;margin-top:6px">'
+              + '<button class="btn btn-ghost btn-small" data-oro-gthumb-up="' + esc(gid) + '" style="flex:1" ' + (s.gamesBusy?"disabled":"") + '>🖼️ ' + (thumb?"เปลี่ยน":"อัปรูป") + '</button>'
+              + (thumb ? '<button class="btn btn-danger btn-small" data-oro-gthumb-del="' + esc(gid) + '" ' + (s.gamesBusy?"disabled":"") + '>ลบ</button>' : "")
+              + '</div>'
+            : '<div style="margin-top:6px;color:#8a94a6;font-size:11px;text-align:center">ยังไม่ sync ลง DB</div>';
+          return '<div style="border:1px solid #d8e2f0;border-radius:10px;overflow:hidden;background:#fff">'
+            + imgCell
+            + '<div style="padding:8px"><strong style="color:#12203a;font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</strong>'
+            + '<div style="color:#8a94a6;font-size:11px">' + esc(x.code || x.gameCode || "-") + '</div>'
+            + btns + '</div></div>';
+        }).join("") : '<div style="text-align:center;color:#8a94a6;padding:16px">ไม่พบเกมในค่ายนี้</div>';
+        gamesTable = '<div style="margin-top:12px"><strong style="color:#12203a">เกมในค่าย ' + esc(s.selected) + ' (' + (s.games?s.games.length:0) + ') — อัปรูปได้ทีละเกม</strong>'
+          + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">' + cards + '</div></div>';
       }
     }
     return heroBar("🎮 OroPlay · ค่ายเกม & เกม", "รายชื่อค่ายเกมจริงจาก OroPlay — คลิกค่ายเพื่อดูเกมในค่าย", "oro-vendors-refresh", s.busy)
@@ -20411,6 +20478,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
+    var gtu = t.closest("[data-oro-gthumb-up]"); if (gtu){ event.preventDefault(); uploadGameThumb(gtu.getAttribute("data-oro-gthumb-up")); return; }
+    var gtd = t.closest("[data-oro-gthumb-del]"); if (gtd){ event.preventDefault(); clearGameThumb(gtd.getAttribute("data-oro-gthumb-del")); return; }
     if (t.closest("[data-oro-psearch-btn]")){ event.preventDefault(); searchMembers("players"); return; }
     if (t.closest("[data-oro-hsearch-btn]")){ event.preventDefault(); searchMembers("history"); return; }
     var pick = t.closest("[data-oro-pick]"); if (pick){ event.preventDefault(); var parts = pick.getAttribute("data-oro-pick").split(":"); var which = parts[0]; var id = parts[1]; var row = (st[which].results||[]).filter(function(r){ return r.id===id; })[0]; st[which].selected = row; if (which==="players"){ st.players.balance=null; st.players.reclaimMsg=""; } else { st.history.rows=null; st.history.totals=null; loadHistory(); } render(); return; }

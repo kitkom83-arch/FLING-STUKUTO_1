@@ -73,14 +73,18 @@ async function games(req, res) {
 function safeCatalogGame(game, badges, covers) {
   const vc = game.vendorCode || game.provider;
   const badge = (badges && vc && badges[vc]) ? badges[vc] : "";
-  // Admin-uploaded provider cover overrides the (often missing) game thumbnail.
+  // Admin-uploaded provider cover: used as a FALLBACK (via vendorCover) when the
+  // real game art is missing/broken — keeps the real art first, cover as backup.
   const cover = (covers && vc && covers[vc]) ? covers[vc] : "";
+  const gameThumb = game.thumbnail && !String(game.thumbnail).includes("game-art.svg") ? game.thumbnail : "";
   return {
     vendorCode: game.vendorCode,
     gameCode: game.gameCode || game.code,
     gameName: game.gameName || game.name,
     provider: game.provider || game.vendorCode,
-    thumbnail: cover || game.thumbnail || "",
+    // Prefer the real game art; if none, use the admin cover right away.
+    thumbnail: gameThumb || cover || "",
+    vendorCover: cover, // fallback used by the member card when the art fails to load
     category: game.category || "other",
     isNew: Boolean(game.isNew),
     underMaintenance: Boolean(game.underMaintenance || game.launchable === false),

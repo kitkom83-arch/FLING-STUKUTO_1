@@ -218,6 +218,7 @@ router.get("/games", protectedSite, canAny(["settings.website.view", "admin.mana
 router.get("/games/sync/status", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(gameCatalogController.syncStatus));
 router.post("/games/sync", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.sync));
 router.put("/games/:id/status", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.updateStatus));
+router.put("/games/:id/thumbnail", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.updateThumbnail));
 router.get("/sites/:id/game-providers", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.listGameProviders));
 router.post("/sites/:id/game-providers", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.createGameProvider));
 router.put("/sites/:id/game-providers/:configId", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateGameProvider));

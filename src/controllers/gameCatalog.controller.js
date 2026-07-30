@@ -52,8 +52,52 @@ async function list(req, res) {
       name: game.name,
       category: game.category,
       status: game.status,
+      thumbnail: game.thumbnail || "",
       updatedAt: game.updatedAt,
     })),
+  });
+}
+
+// PUT /admin/games/:id/thumbnail -> set/clear a single game's cover image.
+// URL must be a same-origin /uploads/ path (from /admin/uploads/image) or https.
+const thumbnailSchema = z.object({
+  thumbnail: z.string().trim().max(500),
+});
+async function updateThumbnail(req, res) {
+  const parsed = thumbnailSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return fail(res, "Invalid thumbnail payload", 422, { issues: parsed.error.issues });
+  }
+  const url = String(parsed.data.thumbnail || "").trim();
+  if (url && !(url.startsWith("/uploads/") || url.startsWith("https://"))) {
+    return fail(res, "Thumbnail must be an uploaded image (/uploads/) or an https URL", 422);
+  }
+  const before = await prisma.game.findUnique({ where: { id: req.params.id }, include: { provider: true } });
+  if (!before) return fail(res, "Game not found", 404);
+
+  const after = await prisma.game.update({
+    where: { id: before.id },
+    data: { thumbnail: url || null },
+    include: { provider: true },
+  });
+
+  await logAdminAction({
+    admin: req.admin,
+    action: "game.thumbnail",
+    targetType: "game",
+    targetId: after.id,
+    before: { code: before.code, thumbnail: before.thumbnail || "" },
+    after: { code: after.code, thumbnail: after.thumbnail || "" },
+    req,
+    siteId: req.siteId,
+  }).catch(() => {});
+
+  return success(res, {
+    id: after.id,
+    providerCode: after.providerCode,
+    code: after.code,
+    name: after.name,
+    thumbnail: after.thumbnail || "",
   });
 }
 
@@ -135,6 +179,7 @@ async function sync(req, res) {
 module.exports = {
   list,
   updateStatus,
+  updateThumbnail,
   syncStatus,
   sync,
 };
