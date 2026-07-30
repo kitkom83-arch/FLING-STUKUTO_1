@@ -18576,6 +18576,190 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
 })();
 
 /* ============================================================================
+ * wireRealCheckinConfig()
+ * REAL "กิจกรรมเช็คอิน" settings panel on the service-checkin page (matches the
+ * demowebs backoffice). The blueprint form is mock-only (appState.serviceCheckin);
+ * this injects a panel that loads + saves the real activity-config "checkin" via
+ * GET/PUT /admin/activity-configs/checkin so every field persists + drives the
+ * member check-in flow (deposit gate, turnover, cash/credit payout).
+ * ==========================================================================*/
+(function wireRealCheckinConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  var GAME_TYPES = ["SLOT","CASINO","FISHING","LOTTO","SPORT","TABLE","GRAPH","KENO"];
+  var TURN_METHODS = ["เทิร์นโอเวอร์","เทิร์นเครดิต"];
+  var DEPOSIT_TYPES = ["รับโบนัสและไม่รับโบนัส","รับโบนัส","ไม่รับโบนัส"];
+  var CALC_FROM = ["ยอดฝาก","ยอดเล่น"];
+  var RECEIVE_MODES = ["รับภายในวันนี้","รับได้ตลอดเวลา"];
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(json){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; if (json) h["Content-Type"] = "application/json"; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function onPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "service-checkin" || location.hash.indexOf("service-checkin") >= 0; }
+
+  var st = { loaded:false, busy:false, message:"", v:null };
+  function blank(){ return { enabled:true, name:"เช็คอินประจำวัน", credit:"60", hold:"600", turn:"1", turnMethod:"เทิร์นโอเวอร์", depositType:"รับโบนัสและไม่รับโบนัส", calcFrom:"ยอดฝาก", receiveMode:"รับภายในวันนี้", minDeposit:"100", monthlyLimit:"10", everyDays:"4", creditReceiveEnabled:true, cashReceiveEnabled:false, games:["SLOT"], rules:"" }; }
+
+  async function load(){
+    if (!token()){ st.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    st.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/checkin", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); var v = (d && d.value) || {};
+      var b = blank();
+      st.v = {
+        enabled: d && d.enabled === false ? false : (v.enabled !== false),
+        name: v.name != null ? String(v.name) : b.name,
+        credit: v.credit != null ? String(v.credit) : b.credit,
+        hold: v.hold != null ? String(v.hold) : b.hold,
+        turn: v.turn != null ? String(v.turn) : b.turn,
+        turnMethod: v.turnMethod || b.turnMethod,
+        depositType: v.depositType || b.depositType,
+        calcFrom: v.calcFrom || b.calcFrom,
+        receiveMode: v.receiveMode || b.receiveMode,
+        minDeposit: v.minDeposit != null ? String(v.minDeposit) : b.minDeposit,
+        monthlyLimit: v.monthlyLimit != null ? String(v.monthlyLimit) : b.monthlyLimit,
+        everyDays: v.everyDays != null ? String(v.everyDays) : b.everyDays,
+        creditReceiveEnabled: v.creditReceiveEnabled !== false,
+        cashReceiveEnabled: v.cashReceiveEnabled === true,
+        games: Array.isArray(v.games) && v.games.length ? v.games.slice() : b.games,
+        rules: v.rules != null ? String(v.rules) : b.rules,
+      };
+      st.loaded = true; st.message = "";
+    }catch(e){ st.message = "โหลดตั้งค่าเช็คอินไม่สำเร็จ: " + String(e && e.message || e); }
+    st.busy = false; render();
+  }
+  async function save(){
+    if (!token() || st.busy || !st.v) return;
+    var v = st.v;
+    if (!String(v.name || "").trim()){ st.message = "กรุณากรอกชื่อกิจกรรม"; render(); return; }
+    st.busy = true; st.message = "กำลังบันทึก..."; render();
+    var value = {
+      enabled: !!v.enabled,
+      name: String(v.name).trim(),
+      credit: Number(v.credit) || 0,
+      hold: Number(v.hold) || 0,
+      turn: Number(v.turn) || 0,
+      turnMethod: v.turnMethod,
+      depositType: v.depositType,
+      calcFrom: v.calcFrom,
+      receiveMode: v.receiveMode,
+      minDeposit: Number(v.minDeposit) || 0,
+      monthlyLimit: Number(v.monthlyLimit) || 0,
+      everyDays: Number(v.everyDays) || 1,
+      creditReceiveEnabled: !!v.creditReceiveEnabled,
+      cashReceiveEnabled: !!v.cashReceiveEnabled,
+      games: Array.isArray(v.games) ? v.games : [],
+      rules: String(v.rules || ""),
+    };
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/checkin", { method:"PUT", headers: headers(true), body: JSON.stringify({ enabled: value.enabled, value: value }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      st.message = "บันทึกตั้งค่าเช็คอินสำเร็จ ✓"; await load(); return;
+    }catch(e){ st.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    st.busy = false; render();
+  }
+
+  function selHtml(field, options, current){
+    return '<select class="search-input" data-ckcfg-sel="' + field + '"' + (st.busy?" disabled":"") + '>'
+      + options.map(function(o){ return '<option value="' + esc(o) + '"' + (o === current ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("")
+      + '</select>';
+  }
+  function numField(field, label, current, hint){
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + esc(label) + '</span>'
+      + '<input class="search-input" type="number" step="1" min="0" data-ckcfg-num="' + field + '" value="' + esc(current) + '"' + (st.busy?" disabled":"") + ' />'
+      + (hint ? '<span style="display:block;color:#5a6b85;font-size:11px;margin-top:2px">' + esc(hint) + '</span>' : "")
+      + '</label>';
+  }
+  function selField(field, label, options, current){
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + esc(label) + '</span>' + selHtml(field, options, current) + '</label>';
+  }
+  function toggleField(field, label, checked){
+    return '<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="checkbox" data-ckcfg-tog="' + field + '"' + (checked?" checked":"") + (st.busy?" disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">' + esc(label) + '</span></label>';
+  }
+  function gameChips(games){
+    return '<div style="display:flex;flex-wrap:wrap;gap:8px">' + GAME_TYPES.map(function(g){
+      var on = games.indexOf(g) >= 0;
+      return '<button type="button" class="btn btn-small ' + (on?"btn-green":"btn-ghost") + '" data-ckcfg-game="' + g + '"' + (st.busy?" disabled":"") + '>' + esc(g) + (on?" ✓":"") + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    if (!st.v) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3></div></div><div style="padding:12px;color:#8a94a6">' + (st.busy?"กำลังโหลด...":"กดรีเฟรชเพื่อโหลด") + '</div></section>';
+    var v = st.v;
+    var grid3 = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3><div class="meta">บันทึกลงฐานข้อมูลจริง · มีผลกับการเช็คอินของสมาชิกทันที</div></div><button class="btn btn-ghost btn-small" data-ckcfg-refresh ' + (st.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (st.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(st.message) + '</div>' : "")
+      // Section 1: main
+      + '<h4 style="margin:6px 0 10px;color:#cdd6e6">ตั้งค่าหลัก</h4>'
+      + toggleField("enabled", "เปิดใช้งานระบบกิจกรรมเช็คอิน", v.enabled)
+      + '<div style="' + grid3 + ';margin-top:8px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อกิจกรรม *</span><input class="search-input" data-ckcfg-str="name" value="' + esc(v.name) + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + numField("credit", "เครดิตที่แจก", v.credit)
+      + numField("hold", "อั้นถอน (เท่า)", v.hold)
+      + numField("turn", "เทิร์น (เท่า)", v.turn)
+      + selField("turnMethod", "วิธีการคำนวณเทิร์น", TURN_METHODS, v.turnMethod)
+      + '</div>'
+      // Section 2: conditions
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">เงื่อนไขกิจกรรม</h4>'
+      + '<div style="' + grid3 + '">'
+      + selField("depositType", "ประเภทรายการฝาก", DEPOSIT_TYPES, v.depositType)
+      + selField("calcFrom", "คำนวณจาก", CALC_FROM, v.calcFrom)
+      + selField("receiveMode", "รูปแบบการรับกิจกรรม", RECEIVE_MODES, v.receiveMode)
+      + numField("monthlyLimit", "จำนวนครั้งที่รับได้สูงสุดต่อเดือน", v.monthlyLimit)
+      + numField("everyDays", "รับได้ทุกๆกี่วัน", v.everyDays)
+      + numField("minDeposit", "ยอดฝากขั้นต่ำต่อวัน", v.minDeposit)
+      + '</div>'
+      // Section 3: games
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">ประเภทเกมส์ที่เล่นได้</h4>'
+      + gameChips(v.games)
+      // Section 4: receive mode
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">รูปแบบการรับกิจกรรม</h4>'
+      + toggleField("creditReceiveEnabled", "รับเป็นเครดิต (ติดเทิร์น)", v.creditReceiveEnabled)
+      + toggleField("cashReceiveEnabled", "รับเป็นเงินสด (ถอนได้เลย)", v.cashReceiveEnabled)
+      // Section 5: rules
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">กฏของกิจกรรม</h4>'
+      + '<textarea class="textarea-input" data-ckcfg-str="rules" rows="4" style="width:100%"' + (st.busy?" disabled":"") + '>' + esc(v.rules) + '</textarea>'
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ckcfg-save ' + (st.busy?"disabled":"") + '>💾 บันทึกตั้งค่า</button></div>'
+      + '</section>';
+  }
+  function render(){ var existing = document.getElementById("ckcfg-panel"); if (!onPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "ckcfg-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensure(){ if (!onPage()){ render(); return; } render(); if (!st.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ckcfg-refresh]")){ st.loaded = false; load(); return; }
+    if (t.closest && t.closest("[data-ckcfg-save]")){ save(); return; }
+    var g = t.closest && t.closest("[data-ckcfg-game]");
+    if (g && st.v){ var name = g.getAttribute("data-ckcfg-game"); var i = st.v.games.indexOf(name); if (i >= 0) st.v.games.splice(i,1); else st.v.games.push(name); render(); return; }
+    var nav = t.closest && t.closest('[data-page]');
+    if (nav){ setTimeout(ensure, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var s = event.target.closest && event.target.closest("[data-ckcfg-str]");
+    if (s && st.v){ st.v[s.getAttribute("data-ckcfg-str")] = s.value; return; }
+    var n = event.target.closest && event.target.closest("[data-ckcfg-num]");
+    if (n && st.v){ st.v[n.getAttribute("data-ckcfg-num")] = n.value; return; }
+  });
+  document.addEventListener("change", function(event){
+    var sel = event.target.closest && event.target.closest("[data-ckcfg-sel]");
+    if (sel && st.v){ st.v[sel.getAttribute("data-ckcfg-sel")] = sel.value; return; }
+    var tog = event.target.closest && event.target.closest("[data-ckcfg-tog]");
+    if (tog && st.v){ st.v[tog.getAttribute("data-ckcfg-tog")] = tog.checked; return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensure, 400); });
+  setInterval(function(){ try{ ensure(); }catch(_e){} }, 1600);
+  setTimeout(ensure, 3200);
+})();
+
+/* ============================================================================
  * wireRealBankStatements()
  * Real "สเตทเม้นบัญชีฝาก/ถอน" (bank-deposit-statement / bank-withdraw-statement).
  * The blueprint page renders an empty mock table; this injects a REAL panel with

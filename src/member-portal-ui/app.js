@@ -5024,10 +5024,11 @@ async function doCheckinReal() {
   try {
     const data = await apiPost("/member/checkin", {});
     if (data.completed) {
-      addToast(`เช็คอินครบ ${data.everyDays} วัน! รับเครดิต ฿${money(data.rewardCredit)} 🎉`);
+      const channelLabel = data.rewardChannel === "cash" ? "เงินสด" : "เครดิต";
+      addToast(`เช็คอินครบ ${data.everyDays} วัน! รับ${channelLabel} ฿${money(data.rewardCredit)} 🎉`);
       if (data.walletBalance !== undefined && data.walletBalance !== null) mock.user.balance = data.walletBalance;
       if (state.loggedIn) loadWallet().catch(() => {});
-      state.checkinCelebration = { amount: data.rewardCredit };
+      state.checkinCelebration = { amount: data.rewardCredit, channel: data.rewardChannel || "credit" };
       state.activeModal = "checkin-celebrate";
     } else {
       addToast(`เช็คอินวันที่ ${data.day}/${data.everyDays} สำเร็จ!`);
@@ -5135,7 +5136,8 @@ function checkinConfettiHtml() {
 function checkinCelebrateModalHtml() {
   const cel = state.checkinCelebration || {};
   const amount = cel.amount != null ? `฿${money(cel.amount).replace(/\.00$/, "")}` : "รางวัล";
-  return `<div class="modal-wrap"><div class="modal-panel checkin-celebrate-panel">${checkinConfettiHtml()}<button class="ck-cel-close" data-action="checkin-celebrate-claim">✕</button><div class="ck-cel-body"><div class="ck-cel-badge">💣</div><div class="ck-cel-title">เช็คอินครบรอบ!</div><div class="ck-cel-amt">${text(amount)}</div><div class="ck-cel-sub">ยังมีรางวัลอีกมากมายรอคุณ...</div><button class="ck-cel-btn" data-action="checkin-celebrate-claim">รับรางวัล</button></div></div></div>`;
+  const channelSub = cel.channel === "cash" ? "รับเป็นเงินสด ถอนได้เลย 💸" : "รับเป็นเครดิต ทำเทิร์นแล้วถอนได้";
+  return `<div class="modal-wrap"><div class="modal-panel checkin-celebrate-panel">${checkinConfettiHtml()}<button class="ck-cel-close" data-action="checkin-celebrate-claim">✕</button><div class="ck-cel-body"><div class="ck-cel-badge">💣</div><div class="ck-cel-title">เช็คอินครบรอบ!</div><div class="ck-cel-amt">${text(amount)}</div><div class="ck-cel-sub">${text(channelSub)}</div><button class="ck-cel-btn" data-action="checkin-celebrate-claim">รับรางวัล</button></div></div></div>`;
 }
 function checkinRulesModalHtml() {
   const rules = ["ฝากขั้นต่ำตามที่กำหนดในแต่ละวัน", "เช็คอินต่อเนื่องให้ครบรอบ", "ครบรอบรับเครดิต + เทิร์นโอเวอร์ตามเงื่อนไข", "เว้นวันจะเริ่มนับสตรีคใหม่"];
