@@ -20364,10 +20364,23 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function render(){
     var existing = document.getElementById("oroplay-panel");
     var p = currentPage();
-    if (!p){ if (existing) existing.remove(); return; }
+    if (!p){
+      if (existing) existing.remove();
+      // restore any page-grid we hid while showing an oroplay panel over a blank page
+      var restored = document.querySelector('.page-grid[data-oro-hidden]');
+      if (restored){ restored.style.display = ""; restored.removeAttribute("data-oro-hidden"); }
+      return;
+    }
     var host = mountPoint(); if (!host) return;
     if (!existing){ existing = document.createElement("div"); existing.id = "oroplay-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
     existing.innerHTML = pageHtml();
+    // On pages whose mock body was blanked (e.g. settings-games), an empty
+    // .page-grid still occupies space and overlaps our panel. Hide it while the
+    // oroplay panel is shown; restore it when we leave.
+    var grid = document.querySelector(".page-grid");
+    if (grid && grid !== existing && (grid.innerHTML || "").trim() === ""){
+      grid.style.display = "none"; grid.setAttribute("data-oro-hidden", "1");
+    }
   }
   function ensureLoaded(){
     var p = currentPage(); if (!p){ render(); return; }
