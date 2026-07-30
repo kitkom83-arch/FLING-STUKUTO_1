@@ -279,7 +279,7 @@ function stagingMockAdminConfig(siteId) {
   const campaign = {
     id: DEFAULT_CAMPAIGN_ID,
     siteId,
-    name: "Staging Mock Lucky Wheel",
+    name: "กงล้อนำโชค",
     status: "active",
     costType: "point",
     costAmount: toDecimal("0.00"),
@@ -287,7 +287,7 @@ function stagingMockAdminConfig(siteId) {
     monthlySpinLimit: null,
     startAt: null,
     endAt: null,
-    rulesText: "Staging demo rewards only. No real payout.",
+    rulesText: "กรุณาตั้งค่ารางวัลและกติกากงล้อในหลังบ้านก่อนเปิดใช้งานจริง",
     showHistory: true,
     maxWheelCredit: null,
     minDepositRequired: null,
@@ -590,13 +590,30 @@ async function spin({ siteId, userId, body, req }) {
       }
     }
 
-    const snapshot = resultSnapshot(reward);
+    // Daily budget cap: maxWheelCredit limits total CREDIT paid out per day.
+    // When today's payouts + this reward would exceed it, downgrade to no_reward
+    // so the wheel can never blow past the configured budget.
+    let effectiveReward = reward;
+    const dailyBudget = campaign.maxWheelCredit != null ? Number(campaign.maxWheelCredit) : 0;
+    if (dailyBudget > 0 && reward.rewardType === "credit" && Number(reward.rewardValue) > 0) {
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+      const paidToday = await tx.memberReward.aggregate({
+        where: { siteId, source: "wheel", rewardType: "credit", createdAt: { gte: dayStart } },
+        _sum: { rewardValue: true },
+      }).catch(() => ({ _sum: { rewardValue: 0 } }));
+      const already = Number((paidToday && paidToday._sum && paidToday._sum.rewardValue) || 0);
+      if (already + Number(reward.rewardValue) > dailyBudget) {
+        effectiveReward = activeRewards.find((r) => r.rewardType === "no_reward") || { ...reward, rewardType: "no_reward", rewardValue: 0, label: "ไม่ได้รางวัล (งบวันนี้เต็ม)" };
+      }
+    }
+
+    const snapshot = resultSnapshot(effectiveReward);
     const spinRow = await tx.wheelSpin.create({
       data: {
         siteId,
         memberId: user.id,
         campaignId: campaign.id,
-        rewardId: reward.id,
+        rewardId: effectiveReward.id || reward.id,
         prizeIndex,
         spinCostType: campaign.costType,
         spinCostAmount: campaign.costAmount,
@@ -608,27 +625,27 @@ async function spin({ siteId, userId, body, req }) {
 
     await applySpinCost({ tx, user, campaign, spinId: spinRow.id });
 
-    if (reward.rewardType !== "no_reward") {
+    if (effectiveReward.rewardType !== "no_reward") {
       const memberReward = await tx.memberReward.create({
         data: {
           siteId,
           memberId: user.id,
           source: "wheel",
           sourceId: spinRow.id,
-          rewardType: reward.rewardType === "item" ? "physical" : reward.rewardType,
-          rewardValue: reward.rewardValue,
-          label: reward.label,
+          rewardType: effectiveReward.rewardType === "item" ? "physical" : effectiveReward.rewardType,
+          rewardValue: effectiveReward.rewardValue,
+          label: effectiveReward.label,
           status: "pending",
         },
       });
-      await createWheelRewardWalletEntry({ tx, siteId, memberId: user.id, campaign, reward, spinRow, prizeIndex, memberReward });
+      await createWheelRewardWalletEntry({ tx, siteId, memberId: user.id, campaign, reward: effectiveReward, spinRow, prizeIndex, memberReward });
     }
 
     return {
       spinId: spinRow.id,
-      rewardId: reward.id,
+      rewardId: effectiveReward.id || reward.id,
       prizeIndex,
-      reward: spinReward(reward),
+      reward: spinReward(effectiveReward),
       remainingSpinsToday: await remainingSpinsToday(user.id, campaign, tx),
       balanceAfter: await memberBalance(user.id, siteId, tx),
     };

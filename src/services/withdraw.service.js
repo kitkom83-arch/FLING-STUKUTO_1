@@ -19,10 +19,25 @@ async function getSystemLimits(siteId) {
     const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
     const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
     const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
-    return { minWithdraw: num(sys.minWithdraw), maxWithdraw: num(sys.maxWithdraw), withdrawPerDay: num(sys.withdrawPerDay) };
+    return {
+      minWithdraw: num(sys.minWithdraw),
+      maxWithdraw: num(sys.maxWithdraw),
+      withdrawPerDay: num(sys.withdrawPerDay),
+      // Withdrawals >= this amount require two DIFFERENT admins to approve
+      // (maker-checker). 0 = disabled.
+      dualApproveThreshold: num(sys.dualApproveThreshold),
+    };
   } catch (_e) {
-    return { minWithdraw: 0, maxWithdraw: 0, withdrawPerDay: 0 };
+    return { minWithdraw: 0, maxWithdraw: 0, withdrawPerDay: 0, dualApproveThreshold: 0 };
   }
+}
+
+// Parse the first-approver marker from a withdrawal note, if present.
+function parseFirstApprover(note) {
+  if (!note) return null;
+  const m = String(note).match(/\[DUAL:([^\]]+)\]/);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch (_e) { return null; }
 }
 
 // Parse a Code Center "credit" reward marker from a turnover requirement's
@@ -156,14 +171,58 @@ async function assertPromotionRequireDeposit(userId, siteId) {
   }
 }
 
+// Statuses that must never be able to create a withdrawal.
+const BLOCKED_WITHDRAW_STATUSES = ["deleted", "blocked", "banned", "suspended"];
+
 async function createWithdrawal(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
+
+  // Block deleted/blocked/suspended members from withdrawing at the source.
+  const member = await prisma.user.findFirst({
+    where: { id: userId, siteId },
+    select: { status: true },
+  });
+  if (!member) {
+    const error = new Error("Member not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (BLOCKED_WITHDRAW_STATUSES.includes(String(member.status || "").toLowerCase())) {
+    const error = new Error("บัญชีสมาชิกถูกระงับ ไม่สามารถถอนได้");
+    error.statusCode = 403;
+    error.code = "MEMBER_NOT_WITHDRAWABLE";
+    throw error;
+  }
+
   const account = await prisma.userBankAccount.findFirst({
     where: { id: data.user_bank_account_id, userId, siteId, status: "approved" },
   });
   if (!account) {
     const error = new Error("Approved bank account not found");
     error.statusCode = 404;
+    throw error;
+  }
+
+  // Duplicate-withdrawal guard: block an identical pending/processing request
+  // (same member + bank account + amount) created within a short window, which
+  // is almost always a double-submit or a replayed request rather than two
+  // genuine withdrawals.
+  const dupWindowMs = 2 * 60 * 1000;
+  const dup = await prisma.withdrawTransaction.findFirst({
+    where: {
+      userId,
+      siteId,
+      userBankAccountId: account.id,
+      amount,
+      status: { in: ["pending", "processing", "approved"] },
+      createdAt: { gte: new Date(Date.now() - dupWindowMs) },
+    },
+    select: { id: true, transactionId: true },
+  });
+  if (dup) {
+    const error = new Error("มีคำขอถอนรายการเดียวกันอยู่แล้ว กรุณารอตรวจสอบ");
+    error.statusCode = 409;
+    error.code = "DUPLICATE_WITHDRAWAL";
     throw error;
   }
 
@@ -340,6 +399,28 @@ async function approveWithdrawal({ id, admin, req, note, siteId = null }) {
       const error = new Error("Withdrawal is not pending");
       error.statusCode = 400;
       throw error;
+    }
+
+    // Maker-checker: high-value withdrawals need TWO different admins. The first
+    // approver is recorded in the note as a [DUAL:{...}] marker and the request
+    // stays pending; a second, different admin then completes the approval.
+    const limits = await getSystemLimits(before.siteId);
+    if (limits.dualApproveThreshold > 0 && Number(before.amount) >= limits.dualApproveThreshold) {
+      const first = parseFirstApprover(before.note);
+      if (!first) {
+        const marker = ` [DUAL:${JSON.stringify({ id: admin.id, at: new Date().toISOString() })}]`;
+        await tx.withdrawTransaction.update({
+          where: { id },
+          data: { note: (note ? String(note) : (before.note || "")) + marker },
+        });
+        return { pendingSecondApproval: true, firstApproverId: admin.id, message: "บันทึกการอนุมัติที่ 1 แล้ว รออนุมัติที่ 2 จากแอดมินอีกคน" };
+      }
+      if (first.id === admin.id) {
+        const error = new Error("รายการมูลค่าสูงต้องอนุมัติโดยแอดมิน 2 คนที่ต่างกัน");
+        error.statusCode = 403;
+        error.code = "DUAL_APPROVAL_SAME_ADMIN";
+        throw error;
+      }
     }
 
     // Route the debit to the correct wallet. If a promotion is in effect this is

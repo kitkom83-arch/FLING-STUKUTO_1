@@ -1198,3 +1198,5 @@ body.pg77-login-active{overflow:hidden}
 .pg77-2fa-btn.ghost{background:transparent;color:#8a4048;box-shadow:none}
 .pg77-2fa-btn.ghost:hover:not(:disabled){background:rgba(178,42,58,0.07)}
 .pg77-2fa-btn.danger{background:linear-gradient(135deg,#e0596a,#c0303e)}
+
+.env-badge{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.3px;margin-right:8px}.env-badge.env-prod{background:#fde3e6;color:#b91c1c;border:1px solid #f5a3ac}.env-badge.env-staging{background:#fff3d6;color:#a16207;border:1px solid #f0c657}.env-badge.env-local{background:#e2ecf9;color:#1b4e9e;border:1px solid #a9c4ea}

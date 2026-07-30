@@ -2,6 +2,7 @@ const express = require("express");
 const adminAuth = require("../middleware/adminAuth");
 const { siteAccess } = require("../middleware/siteAccess");
 const { requirePermission } = require("../middleware/adminPermission");
+const { requireStepUp } = require("../middleware/requireStepUp");
 const adminController = require("../controllers/admin.controller");
 const adminAuditController = require("../controllers/adminAudit.controller");
 const adminPermissionController = require("../controllers/adminPermission.controller");
@@ -231,8 +232,8 @@ router.get("/members/:id/history", protectedSite, can("members.view"), asyncHand
 router.get("/members/:id", protectedSite, can("members.view"), asyncHandler(adminController.getMember));
 router.post("/members/:id/block", protectedSite, can("members.update"), asyncHandler(adminController.blockMember));
 router.post("/members/:id/unblock", protectedSite, can("members.update"), asyncHandler(adminController.unblockMember));
-router.post("/members/:id/credit/add", protectedSite, can("members.update"), asyncHandler(adminController.addCredit));
-router.post("/members/:id/credit/remove", protectedSite, can("members.update"), asyncHandler(adminController.removeCredit));
+router.post("/members/:id/credit/add", protectedSite, can("members.update"), requireStepUp(), asyncHandler(adminController.addCredit));
+router.post("/members/:id/credit/remove", protectedSite, can("members.update"), requireStepUp(), asyncHandler(adminController.removeCredit));
 router.post("/members/:id/points/add", protectedSite, can("members.update"), asyncHandler(adminController.addPoints));
 router.post("/members/:id/points/remove", protectedSite, can("members.update"), asyncHandler(adminController.removePoints));
 router.delete("/members/:id", protectedSite, can("members.update"), asyncHandler(adminController.deleteMember));
@@ -259,9 +260,9 @@ router.post("/deposits/truemoney/mock-ingest", protectedSite, canAny(["deposits.
 router.post("/deposits/omise/mock-mark", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(omiseDepositController.mockMarkCharge));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
-router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.approve));
+router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), requireStepUp(), asyncHandler(withdrawController.approve));
 router.post("/withdrawals/:id/reject", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.reject));
-router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.markPaid));
+router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), requireStepUp(), asyncHandler(withdrawController.markPaid));
 
 router.get("/reports/summary", protectedSite, can("reports.view"), asyncHandler(adminController.reportSummary));
 router.get("/reports/deposits", protectedSite, can("reports.view"), asyncHandler(adminController.reportDeposits));

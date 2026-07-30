@@ -327,12 +327,27 @@ async function verifyLoginTelegram(admin, code) {
   return { ok: true, method: "telegram" };
 }
 
+/**
+ * Step-up verification for a sensitive action (credit adjust, withdraw approve,
+ * etc). Routes to the admin's configured 2FA method. Returns {ok} — when the
+ * admin has NO 2FA enabled it returns {ok:true, skipped:true} so step-up is a
+ * no-op until the admin turns 2FA on (does not lock anyone out).
+ */
+async function verifyStepUp(admin, code) {
+  const fresh = await prisma.admin.findUnique({ where: { id: admin.id } });
+  if (!fresh || !fresh.twoFactorEnabled) return { ok: true, skipped: true };
+  if (!String(code || "").trim()) return { ok: false, reason: "code_required" };
+  if (fresh.twoFactorMethod === "telegram") return verifyLoginTelegram(admin, code);
+  return verifyLoginTotp(admin, code);
+}
+
 module.exports = {
   setupTotp,
   confirmTotp,
   verifyLoginTotp,
   disableTotp,
   getStatus,
+  verifyStepUp,
   // Telegram 2FA
   setupTelegram,
   handleAdminBindStart,

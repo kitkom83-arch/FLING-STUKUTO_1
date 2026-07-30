@@ -9,12 +9,21 @@ const { toDecimal } = require("../utils/money");
 // (referred members') turnover or net loss over a period. Builds on the Referral
 // network. One claim per referrer per period (idempotent via CommissionClaim).
 
+// Hard ceiling for any commission percent. Guards against a mis-configured
+// 99% payout draining the house. Applied at sanitize + compute time.
+const MAX_COMMISSION_PERCENT = 30;
+function clampPercent(v) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, MAX_COMMISSION_PERCENT);
+}
+
 // --- demowebs-style tier % per ranking + receive channels (config only, back-compat) ---
 function sanitizeTiers(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 30).map((t, i) => ({
     rank: String((t && t.rank) || `tier${i + 1}`).slice(0, 40),
-    percent: Math.max(0, Number((t && t.percent) || 0)),
+    percent: clampPercent((t && t.percent) || 0),
     dailyLimit: Math.max(0, Math.floor(Number((t && t.dailyLimit) || 0))),
     enabled: !(t && t.enabled === false),
   }));
@@ -46,7 +55,7 @@ async function getConfig(siteId) {
     name: v.name || "คอมมิชชั่นสายแนะนำ",
     basis: v.basis === "loss" ? "loss" : "turnover",
     periodType,
-    commissionPercent: Number(v.commissionPercent || 0),
+    commissionPercent: clampPercent(v.commissionPercent || 0),
     minPayout: Number(v.minPayout || 0),
     maxPayout: Number(v.maxPayout || 0),
     bonusType: v.bonusType === "point" ? "point" : "credit",
@@ -61,7 +70,27 @@ async function getConfig(siteId) {
       credit: sanitizeChannel(channels.credit),
       cash: sanitizeChannel(channels.cash),
     },
+    maxPercent: MAX_COMMISSION_PERCENT,
+    // Tier ranks that don't exist in the master ranking config (best-effort;
+    // surfaced so the backoffice can flag a mis-typed rank name).
+    unknownRanks: await unknownTierRanks(siteId, sanitizeTiers(v.tiers)),
   };
+}
+
+// Compare configured commission tier ranks against the master ranking tiers.
+// Returns the list of tier ranks that don't match any master tier name.
+async function unknownTierRanks(siteId, tiers) {
+  if (!Array.isArray(tiers) || !tiers.length) return [];
+  try {
+    const ranking = require("./ranking.service");
+    const master = await ranking.getTiers(siteId);
+    const names = new Set((master || []).map((t) => String(t.name || "").toLowerCase().trim()));
+    return tiers
+      .filter((t) => t.enabled && !names.has(String(t.rank || "").toLowerCase().trim()))
+      .map((t) => t.rank);
+  } catch (_e) {
+    return [];
+  }
 }
 
 // Resolve a member's ranking tier % from the tiers[] table. Returns the tier's
@@ -112,7 +141,7 @@ async function baseAmountFor(siteId, ids, basis, start, end) {
 function computeCommission(cfg, base, overridePercent) {
   const baseNum = Number(base.toFixed(2));
   // If a ranking tier % applies use it; else fall back to the flat commissionPercent.
-  const pct = (overridePercent != null && overridePercent >= 0) ? overridePercent : cfg.commissionPercent;
+  const pct = clampPercent((overridePercent != null && overridePercent >= 0) ? overridePercent : cfg.commissionPercent);
   let commission = pct > 0 ? Number((baseNum * pct / 100).toFixed(2)) : 0;
   if (cfg.maxPayout > 0 && commission > cfg.maxPayout) commission = cfg.maxPayout;
   const eligible = commission >= cfg.minPayout && commission > 0;

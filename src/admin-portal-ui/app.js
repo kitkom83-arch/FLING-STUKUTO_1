@@ -136,7 +136,7 @@ function hydrateBrandLogos(){document.querySelectorAll('img').forEach((img)=>{if
 function getPageMeta(pageId){const match=findPageById(pageId);return {title:match?match.label:BRAND_NAME,description:match&&getParentMenu(pageId)==='reports'?'หน้าเดโม่หมวดรายงานด้วย mock data':'หน้าเดโม่ static สำหรับไม่ให้เมนูอื่นว่าง'};}
 function findPageById(pageId){for(const item of menuConfig){if(item.id===pageId)return item;if(Array.isArray(item.children)){const found=item.children.find((child)=>child.id===pageId);if(found)return found;}}return null;}
 function getParentMenu(pageId){for(const item of menuConfig){if(Array.isArray(item.children)&&item.children.some((child)=>child.id===pageId))return item.id;}return '';}
-function renderSidebar(){dom.sidebar.innerHTML=`<div class="sidebar-brand"><div class="brand-mark"><img class="sidebar-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /></div><div class="brand-copy"><strong>${BRAND_NAME}</strong><span>Static mock system</span></div></div><div class="menu-group">${menuConfig.map(renderMenuItem).join('')}</div>`;}
+function renderSidebar(){dom.sidebar.innerHTML=`<div class="sidebar-brand"><div class="brand-mark"><img class="sidebar-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /></div><div class="brand-copy"><strong>${BRAND_NAME}</strong><span>ระบบจัดการหลังบ้าน</span></div></div><div class="menu-group">${menuConfig.map(renderMenuItem).join('')}</div>`;}
 function renderMenuItem(item){const children=Array.isArray(item&&item.children)?item.children:[];if(!children.length){return `<button class="menu-item ${appState.currentPage===item.id?'active':''}" data-page="${item.id}"><span>${item.label}</span></button>`;}const open=item.id===getParentMenu(appState.currentPage);const defaultChild=item.id==='settings'?'settings-web-alert':item.id==='bank'?'bank':safeText((children[0]&&children[0].id)||item.id,item.id);return `<div class="menu-block"><button class="menu-item ${open?'active':''}" data-page="${defaultChild}"><span>${item.label}</span><span class="menu-caret">${open?'−':'+'}</span></button><div class="submenu ${open?'open':''}">${children.map((child)=>`<button class="submenu-item ${appState.currentPage===child.id?'active':''}" data-page="${child.id}">${child.label}</button>`).join('')}</div></div>`;}
 function renderTopbar(){const meta=getPageMeta(appState.currentPage);dom.topbar.innerHTML=`<div><h1>${meta.title}</h1><p>${meta.description}</p></div><div class="topbar-actions"><div class="topbar-brand"><img class="system-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /><span>${BRAND_NAME}</span></div></div>`;}
 appState.pageRenderState={isRendering:false,currentKey:''};
@@ -8210,6 +8210,14 @@ async function apiRequest(path,options={}){
     networkError.status=0;
     throw networkError;
   }
+  // Step-up 2FA: a sensitive action rejected for lack of a fresh 2FA code.
+  // Ask the operator for their current code and retry once with it.
+  const stepUpCode=payload&&payload.errors&&payload.errors.code;
+  if(response.status===401&&(stepUpCode==='STEP_UP_REQUIRED'||stepUpCode==='STEP_UP_INVALID')&&!options.__stepUpRetried&&typeof window.pg77AskStepUp==='function'){
+    const code=await window.pg77AskStepUp(stepUpCode==='STEP_UP_INVALID');
+    if(code==null){const cancelled=new Error('ยกเลิกการยืนยัน 2FA');cancelled.status=401;throw cancelled;}
+    return apiRequest(path,{...options,__stepUpRetried:true,headers:{...(options.headers||{}),'X-2FA-Code':code}});
+  }
   lastApiMessage=safeText(payload&&payload.message,'สำเร็จ');
   const hasSuccessFlag=payload&&Object.prototype.hasOwnProperty.call(payload,'success');
   if(!response.ok||!payload||(hasSuccessFlag&&payload.success!==true)){
@@ -8217,7 +8225,7 @@ async function apiRequest(path,options={}){
     apiError.status=response.status;
     apiError.errors=payload&&payload.errors;
     const authMessage=safeText(payload&&payload.message,'').toLowerCase();
-    if(response.status===401||authMessage.includes('admin authentication required')||authMessage.includes('token expired')){
+    if(response.status===401&&stepUpCode!=='STEP_UP_REQUIRED'&&stepUpCode!=='STEP_UP_INVALID'&&(authMessage.includes('admin authentication required')||authMessage.includes('token expired'))){
       clearAdminSession();
       showToast('กรุณาเข้าสู่ระบบแอดมินใหม่','error');
     }
@@ -8383,12 +8391,23 @@ function requireAdminLogin(){
     previousRenderLayoutCore();
   };
 
+  // Derive the runtime environment from the hostname so operators always know
+  // whether the actions on screen affect real money.
+  function pg77EnvBadge(){
+    let host='';
+    try{ host=String(window.location.hostname||'').toLowerCase(); }catch(_e){ host=''; }
+    let env='PRODUCTION', cls='env-prod', title='มีผลต่อเงินจริง';
+    if(host==='localhost'||host==='127.0.0.1'||host===''){ env='LOCAL'; cls='env-local'; title='เครื่องทดสอบ'; }
+    else if(host.indexOf('staging')>-1||host.indexOf('test')>-1||host.indexOf('dev')>-1){ env='STAGING'; cls='env-staging'; title='ทดสอบ'; }
+    return `<span class="env-badge ${cls}" title="${title}">${env} · ${title}</span>`;
+  }
   const previousRenderTopbarCore=renderTopbar;
   renderTopbar=function(){
     previousRenderTopbarCore();
     const admin=appState.coreAdmin.admin||{};
     const actions=dom.topbar&&dom.topbar.querySelector('.topbar-actions');
     if(actions){
+      actions.insertAdjacentHTML('afterbegin',pg77EnvBadge());
       actions.insertAdjacentHTML('beforeend',`<div class="core-admin-chip"><span class="user-chip">${coreText(admin.username,'admin')}</span><button class="btn btn-ghost btn-small" data-core-logout>Logout</button></div>`);
     }
   };
@@ -9261,8 +9280,13 @@ function requireAdminLogin(){
   function renderRealDashboardPage(){
     const summary=appState.realAdmin.data.summary;
     const fallback=!summary||appState.realAdmin.data.summaryMockFallback;
-    const cards=fallback?mockData.system.summaryCards.slice(0,5):raSummaryCardsFromApi(summary);
-    return `<div class="page-grid">${renderQuickTestChecklist()}<section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">Reports summary จาก local Admin API ${fallback?'พร้อม mock fallback':''}</div></div><div class="action-icon-row">${fallback?raMockFallbackNote():''}<button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div>${raCountBadges(['pendingBank','pendingDeposits','pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${raLoading('dashboard')}<div class="card-grid">${renderSummaryCards(cards)}</div></section></div>`;
+    // Never show fabricated mock numbers as if they were real business figures.
+    // On API failure, show an explicit "load failed" state instead of mock data.
+    if(fallback){
+      return `<div class="page-grid"><section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">สรุปยอดจาก Admin API</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div><div class="core-api-error">โหลดข้อมูลไม่สำเร็จ กรุณากด Reload หรือตรวจสอบการเชื่อมต่อ Backend (ไม่แสดงข้อมูลจำลองในหน้าจริง)</div></section></div>`;
+    }
+    const cards=raSummaryCardsFromApi(summary);
+    return `<div class="page-grid"><section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">สรุปยอดจาก Admin API</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div>${raCountBadges(['pendingBank','pendingDeposits','pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${raLoading('dashboard')}<div class="card-grid">${renderSummaryCards(cards)}</div></section></div>`;
   }
 
   function renderRealMembersPage(){
@@ -19291,6 +19315,42 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       });
     });
   };
+
+  // Ask the operator for their current 2FA code to authorize a sensitive action
+  // (credit adjust / withdraw approve). Resolves with the code, or null if cancelled.
+  window.pg77AskStepUp = function(wasInvalid){
+    return new Promise(function(resolve){
+      var stale = document.getElementById("pg77-stepup-modal");
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+      var overlay = document.createElement("div");
+      overlay.id = "pg77-stepup-modal";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+      overlay.innerHTML =
+        '<div style="width:100%;max-width:420px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08)"><strong style="color:#e8eef6;font-size:16px">🔐 ยืนยันด้วย 2FA</strong></div>'
+        + '<div style="padding:16px 18px">'
+        + '<div style="color:#b8c2d0;font-size:13px;margin-bottom:10px">รายการนี้มีผลต่อเงินจริง กรุณากรอกรหัส 2FA ปัจจุบันเพื่อยืนยัน</div>'
+        + '<input data-stepup-input inputmode="numeric" autocomplete="one-time-code" placeholder="รหัส 6 หลัก" style="width:100%;box-sizing:border-box;background:#0b121c;border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#e8eef6;padding:11px 12px;font-size:18px;letter-spacing:4px;text-align:center;font-family:inherit" />'
+        + '<div data-stepup-error style="color:#f87171;font-size:12px;margin-top:6px;min-height:14px">' + (wasInvalid ? "รหัสไม่ถูกต้อง กรุณาลองใหม่" : "") + '</div>'
+        + '</div>'
+        + '<div style="padding:12px 18px 16px;display:flex;gap:10px;justify-content:flex-end">'
+        + '<button type="button" data-stepup-cancel class="btn btn-ghost" style="padding:9px 16px">ยกเลิก</button>'
+        + '<button type="button" data-stepup-confirm class="btn btn-blue" style="padding:9px 18px">ยืนยัน</button>'
+        + '</div></div>';
+      document.body.appendChild(overlay);
+      var input = overlay.querySelector("[data-stepup-input]");
+      var errBox = overlay.querySelector("[data-stepup-error]");
+      if (input) input.focus();
+      var settled = false;
+      function done(value){ if (settled) return; settled = true; if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener("keydown", onKey, true); resolve(value); }
+      function confirm(){ var val = input ? String(input.value || "").trim() : ""; if (!val){ if (errBox) errBox.textContent = "กรุณากรอกรหัส 2FA"; if (input) input.focus(); return; } done(val); }
+      function onKey(e){ if (e.key === "Escape"){ e.preventDefault(); done(null); } else if (e.key === "Enter"){ e.preventDefault(); confirm(); } }
+      document.addEventListener("keydown", onKey, true);
+      overlay.addEventListener("click", function(e){ var t = e.target; if (t === overlay){ done(null); return; } if (t.closest && t.closest("[data-stepup-cancel]")){ done(null); return; } if (t.closest && t.closest("[data-stepup-confirm]")){ confirm(); return; } });
+    });
+  };
 })();
 
 /* ============================================================================
@@ -19414,8 +19474,12 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function money(v){ return num(v).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
   function when(s){ return String(s || "").slice(0,16).replace("T", " "); }
   function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  // Mask PII by default (081-***-1234 / xxx-xx1234). Full value revealed only
+  // when the operator toggles "reveal" on this hub (audited via existing actions).
+  function maskPhone(v){ var s = String(v == null ? "" : v).replace(/\s+/g, ""); if (state.reveal) return s || "-"; if (s.length < 7) return s || "-"; return s.slice(0,3) + "-***-" + s.slice(-4); }
+  function maskAccount(v){ var s = String(v == null ? "" : v).replace(/\s+/g, ""); if (state.reveal) return s || "-"; if (s.length <= 4) return s || "-"; return "xxxx-xx" + s.slice(-4); }
 
-  var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"" };
+  var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"", reveal:false };
 
   // The hub opens when the operator clicks a member's "Detail" button. The real
   // members table (renderRealMembersPage) marks that button with
@@ -19497,7 +19561,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     // so we keep the profile card to identity + account info only (less clutter).
     var rows = [
       ["สถานะ", '<span style="color:' + statusColor + ';font-weight:700">' + esc(m ? (m.status || "-") : "-") + '</span>'],
-      ["เบอร์โทร", esc((m && m.phone) || "-")],
+      ["เบอร์โทร", esc(maskPhone(m && m.phone))],
       ["Ranking", esc((m && (m.ranking || (meta && meta.ranking))) || "-")],
       ["ระดับสมาชิก", esc((m && m.rank) || "สมาชิก")],
       ["สมัครมาจาก", esc(referralSourceLabel(m && m.referralSource))],
@@ -19734,7 +19798,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       : usageTable(usage);
     return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
-      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-reveal title="แสดง/ซ่อนเบอร์และเลขบัญชีเต็ม">' + (state.reveal?"🙈 ซ่อนข้อมูล":"👁️ แสดงเต็ม") + '</button><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px">'
       + profileCard(m)
@@ -19947,6 +20011,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var tab = t.closest("[data-md-tab]");
     if (tab){ event.preventDefault(); event.stopImmediatePropagation(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
     if (t.closest("[data-md-refresh]")){ event.preventDefault(); event.stopImmediatePropagation(); state.loaded = false; load(state.id); return; }
+    if (t.closest("[data-md-reveal]")){ event.preventDefault(); event.stopImmediatePropagation(); state.reveal = !state.reveal; render(); return; }
     if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
     var cr = t.closest("[data-md-credit]");
     if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
