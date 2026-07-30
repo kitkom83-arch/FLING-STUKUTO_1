@@ -225,6 +225,8 @@ function computeReferralPayout(cfg, { depositAmount }) {
 // deposit meets the config minDeposit and the referral is still pending, the
 // referrer is rewarded once. Runs inside the deposit approval transaction.
 async function awardOnQualifyingDeposit({ tx, siteId, referredUserId, depositAmount, req = null }) {
+  // Per-site feature flag: skip the whole affiliate payout if turned off.
+  if (!(await activityConfig.isFeatureEnabled(siteId, "affiliate"))) return null;
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) return null;
   // Payout can come from a flat bonus OR a tier percentage; require at least one.

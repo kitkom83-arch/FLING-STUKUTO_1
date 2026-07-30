@@ -22374,3 +22374,109 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
   else apply();
 })();
+
+/* =====================================================================
+ * wireFeatureFlags()
+ * Per-site FEATURE FLAGS — turn whole features on/off for THIS site from the
+ * backoffice (multi-tenant: sell a base package + upsell features per site).
+ * Stored in activity-config "feature_flags" { enabled, name, flags:{...} }.
+ * Panel #feature-flags-panel on the settings-website page. Members read the
+ * flags from /site/config .features.flags and hide disabled features. Backend
+ * guards call activityConfig.isFeatureEnabled(siteId,key). NO migration.
+ * ===================================================================== */
+(function wireFeatureFlags(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  // Feature list: key + Thai label + short note (what turning it off does).
+  var FEATURES = [
+    ["affiliate", "ระบบแนะนำเพื่อน / พันธมิตร", "ซ่อนเมนูแนะนำเพื่อน + หยุดจ่ายโบนัสแนะนำ"],
+    ["commission", "คอมมิชชั่น (ดาวน์ไลน์)", "ซ่อน + หยุดจ่ายคอมมิชชั่น"],
+    ["cashback", "คืนยอดเสีย (Cashback)", "ซ่อน + หยุดคืนยอดเสีย"],
+    ["wheel", "กงล้อเสี่ยงโชค", "ซ่อนกงล้อ"],
+    ["checkin", "เช็คอินประจำวัน", "ซ่อนเช็คอิน"],
+    ["shop", "ร้านค้า / แลกของ", "ซ่อนร้านค้า"],
+    ["mysteryBox", "กล่องสุ่ม", "ซ่อนกล่องสุ่ม"],
+    ["freeCredit", "เครดิตฟรี", "ซ่อนเครดิตฟรี"],
+    ["coupon", "คูปอง / Code Center", "ซ่อนช่องกรอกโค้ด"],
+    ["ranking", "แรงกิ้ง / VIP", "ซ่อนแรงกิ้ง"],
+    ["tournament", "ทัวร์นาเมนต์", "ซ่อนทัวร์นาเมนต์"],
+    ["promotion", "โปรโมชั่น", "ซ่อนโปรโมชั่น"]
+  ];
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", flags:{} };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/feature_flags", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "เปิด/ปิดฟีเจอร์ของเว็บนี้";
+      state.flags = (v.flags && typeof v.flags === "object") ? v.flags : {};
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var flags = {};
+      FEATURES.forEach(function(f){ flags[f[0]] = state.flags[f[0]] !== false; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, flags: flags } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/feature_flags", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกฟีเจอร์สำเร็จ ✓ (สมาชิกเห็นผลเมื่อโหลดหน้าใหม่)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function toggle(key){ state.flags[key] = state.flags[key] === false ? true : false; render(); }
+
+  function rowsHtml(){
+    return FEATURES.map(function(f){
+      var on = state.flags[f[0]] !== false;
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #e2ecf8;border-radius:10px;margin-bottom:8px;background:' + (on?"#f2fbf5":"#fbf3f4") + '">'
+        + '<div><div style="font-weight:600;color:#17324d">' + esc(f[1]) + '</div><div style="font-size:11px;color:#5c7089">ปิด = ' + esc(f[2]) + '</div></div>'
+        + '<button class="btn btn-small ' + (on?"btn-green":"btn-ghost") + '" data-ff-toggle="' + esc(f[0]) + '" ' + (state.busy?"disabled":"") + '>' + (on?"เปิด ✓":"ปิด") + '</button>'
+        + '</div>';
+    }).join("");
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🧩 เปิด/ปิดฟีเจอร์เว็บนี้</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🧩 เปิด/ปิดฟีเจอร์เว็บนี้ (Feature Flags)</h3><div class="meta">ปิดฟีเจอร์ที่ยังไม่ขายให้เว็บนี้ · โค้ดมีครบทุกเว็บ เปิดเมื่อพร้อม</div></div>'
+      + '<button class="btn btn-green btn-small" data-ff-save ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังบันทึก...":"💾 บันทึก") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px 16px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-website" || location.hash.indexOf("settings-website") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("feature-flags-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "feature-flags-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ff-save]")){ save(); return; }
+    var tg = t.closest && t.closest("[data-ff-toggle]"); if (tg){ toggle(tg.getAttribute("data-ff-toggle")); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]'); if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (isPage() && !document.getElementById("feature-flags-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1500);
+  setTimeout(ensureLoaded, 3100);
+})();
+

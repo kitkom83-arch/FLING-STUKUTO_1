@@ -548,6 +548,12 @@ async function getMemberConfig({ siteId, userId, campaignId = DEFAULT_CAMPAIGN_I
 
 async function spin({ siteId, userId, body, req }) {
   assertWheelSafeRuntime();
+  // Site-level feature flag: operator can disable the lucky wheel per-site.
+  if (!(await require("./activityConfig.service").isFeatureEnabled(siteId, "wheel"))) {
+    const error = new Error("กงล้อนำโชคปิดใช้งานอยู่");
+    error.statusCode = 403;
+    throw error;
+  }
   for (const key of FORBIDDEN_SPIN_INPUTS) {
     if (Object.prototype.hasOwnProperty.call(body || {}, key)) {
       const error = new Error("Frontend must not submit reward result fields");

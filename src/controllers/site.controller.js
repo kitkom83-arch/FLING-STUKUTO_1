@@ -201,6 +201,15 @@ async function config(req, res) {
       startTime: Number(s.startTime) || 0,
     }));
 
+  // Per-site feature flags (default all-on). Best-effort: a config error must
+  // not break /site/config, so fall back to an empty object (front treats
+  // missing as enabled).
+  let featureFlags = {};
+  try {
+    const ff = await activityConfig.get(req.siteId, "feature_flags");
+    featureFlags = (ff && ff.value && ff.value.flags) || {};
+  } catch (_e) { featureFlags = {}; }
+
   return success(res, {
     site: {
       code: site.code,
@@ -235,6 +244,8 @@ async function config(req, res) {
     music,
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
+      // Per-site feature flags so the member frontend can hide disabled features.
+      flags: featureFlags,
     },
     system: (function () {
       const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};

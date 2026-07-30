@@ -192,6 +192,11 @@ async function getStatus({ siteId, userId }) {
 }
 
 async function claim({ siteId, userId }) {
+  // Site-level feature flag (operator can disable commission per-site).
+  if (!(await activityConfig.isFeatureEnabled(siteId, "commission"))) {
+    const e = new Error("ระบบคอมมิชชั่นปิดใช้งานอยู่");
+    e.statusCode = 403; throw e;
+  }
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) {
     const e = new Error("ระบบคอมมิชชั่นปิดใช้งานอยู่");

@@ -7,6 +7,27 @@ const prisma = require("../config/prisma");
 // backoffice fields so behaviour is consistent before an admin edits anything.
 
 const DEFAULTS = {
+  // Per-site FEATURE FLAGS. Turn whole features on/off for THIS site without a
+  // code change (multi-tenant: sell a base package + upsell features per site).
+  // Default ON for every flag = existing sites behave exactly as before.
+  feature_flags: {
+    enabled: true,
+    name: "เปิด/ปิดฟีเจอร์ของเว็บนี้",
+    flags: {
+      affiliate: true,     // ระบบแนะนำเพื่อน / พันธมิตร
+      commission: true,    // คอมมิชชั่น (ดาวน์ไลน์)
+      cashback: true,      // คืนยอดเสีย
+      wheel: true,         // กงล้อเสี่ยงโชค
+      checkin: true,       // เช็คอินประจำวัน
+      shop: true,          // ร้านค้า / แลกของ
+      mysteryBox: true,    // กล่องสุ่ม
+      freeCredit: true,    // เครดิตฟรี
+      coupon: true,        // คูปอง / Code Center
+      ranking: true,       // แรงกิ้ง / VIP
+      tournament: true,    // ทัวร์นาเมนต์
+      promotion: true,     // โปรโมชั่น
+    },
+  },
   // Progressive-profiling gates. When a gate is true, the member must complete
   // their profile (phone + bank) before using that feature. Set false to allow
   // the feature without a profile. Admin-editable from the backoffice.
@@ -416,4 +437,18 @@ async function list(siteId) {
   return out;
 }
 
-module.exports = { get, set, list, DEFAULTS, defaultFor, getHistory, rollback };
+// Is a per-site feature flag ON? Reads the "feature_flags" config. Fails OPEN
+// (returns true) so a missing/broken config never accidentally disables a
+// feature — flags are an opt-OUT switch, not a gate. Backend guards call this.
+async function isFeatureEnabled(siteId, flagKey) {
+  try {
+    const row = await get(siteId, "feature_flags");
+    if (row.enabled === false) return true; // whole flag system off -> nothing blocked
+    const flags = (row.value && row.value.flags) || {};
+    return flags[flagKey] !== false; // default true
+  } catch (_e) {
+    return true;
+  }
+}
+
+module.exports = { get, set, list, DEFAULTS, defaultFor, getHistory, rollback, isFeatureEnabled };

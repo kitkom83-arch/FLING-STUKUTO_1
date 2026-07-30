@@ -165,6 +165,12 @@ async function getStatus(userId, siteId) {
 }
 
 async function checkin(userId, siteId) {
+  // Site-level feature flag: operator can disable daily check-in per-site.
+  if (!(await activityConfig.isFeatureEnabled(siteId, "checkin"))) {
+    const error = new Error("กิจกรรมเช็คอินปิดอยู่");
+    error.statusCode = 409;
+    throw error;
+  }
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) {
     const error = new Error("กิจกรรมเช็คอินปิดอยู่");
