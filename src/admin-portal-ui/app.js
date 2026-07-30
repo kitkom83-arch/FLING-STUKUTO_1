@@ -17324,21 +17324,41 @@ function requireAdminLogin(){
   function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
   function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-  var state = { loaded:false, busy:false, message:"", data:null };
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  var state = { loaded:false, busy:false, message:"", data:null, vendorStats:null, days:30 };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
-      var json = await res.json().catch(function(){ return null; });
-      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.data = unwrap(json); state.loaded = true; state.message = "";
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/summary", { headers: headers() }),
+        fetch(apiBase() + "/admin/oroplay/stats?days=" + state.days, { headers: headers() }),
+      ]);
+      var sJson = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((sJson && (sJson.message || sJson.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(sJson);
+      var oJson = await results[1].json().catch(function(){ return null; });
+      var od = (oJson && oJson.data) ? oJson.data : oJson;
+      state.vendorStats = (od && Array.isArray(od.byVendor)) ? od.byVendor : [];
+      state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
+
+  // Vendor play-amount breakdown (horizontal bars, biggest first).
+  function vendorBreakdown(list){
+    if (!Array.isArray(list) || list.length === 0) return '<div style="color:#8a94a6;font-size:13px;padding:16px;text-align:center">ยังไม่มีข้อมูลการเล่นแยกตามค่าย</div>';
+    var max = Math.max.apply(null, list.map(function(v){ return Number(v.into)||0; })) || 1;
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','ค่ายเกม','ยอดเล่นเข้า','รอบ','สัดส่วน'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + list.map(function(v,i){
+        var val = Number(v.into)||0; var pct = Math.round(val/max*100);
+        return '<tr><td style="padding:6px;color:#8a94a6">' + (i+1) + '</td><td style="padding:6px;font-weight:600">' + esc(v.vendorCode) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(v.into) + '</td><td style="padding:6px;text-align:right">' + intf(v.count) + '</td><td style="padding:6px;width:32%"><div style="height:10px;background:#2a3142;border-radius:5px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#60a5fa,#4ade80)"></div></div></td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
 
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
@@ -17350,17 +17370,21 @@ function requireAdminLogin(){
       + card("ยอดถอนรวม", money(d.total_withdraw), "#fbbf24")
       + card("ฝาก − ถอน (สุทธิ)", money(net), (net>=0?"#4ade80":"#f87171"))
       + card("โบนัส/คืนยอดรวม", money(d.total_bonus), "#60a5fa");
+    var dayTabs = [7,30,90].map(function(n){ var on = state.days === n; return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptpl-days="' + n + '">' + n + ' วัน</button>'; }).join("");
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · กำไรเกมเป็นข้อมูล mock (ยังไม่ต่อเกมจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpl-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div></section>';
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px"><h4 style="margin:0;color:#c7cede">🎰 ยอดเล่นแยกตามค่ายเกม</h4><div style="display:inline-flex;gap:6px">' + dayTabs + '</div></div>'
+      + '<div class="panel panel-soft panel-body">' + vendorBreakdown(state.vendorStats) + '</div>'
+      + '</section>';
   }
 
   function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-profit-loss" || location.hash.indexOf("report-profit-loss") >= 0; }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function render(){ var existing = document.getElementById("rpt-pl-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-pl-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
   async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
-  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var db = t.closest && t.closest("[data-rptpl-days]"); if (db){ var nd = Number(db.getAttribute("data-rptpl-days")); if (nd && nd !== state.days){ state.days = nd; load(); } return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
