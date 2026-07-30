@@ -1,8 +1,17 @@
+const fs = require("fs");
+const path = require("path");
 const env = require("../config/env");
 const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 
 const SAFE_EXTERNAL_MODES = new Set(["mock", "sandbox", "disabled"]);
+
+// Read the released version from the VERSION file (written by scripts/release.ps1)
+// so /health reports exactly which pinned version production is running.
+let APP_VERSION = "0.0.0";
+try {
+  APP_VERSION = fs.readFileSync(path.join(__dirname, "..", "..", "VERSION"), "utf8").trim() || "0.0.0";
+} catch (_e) { /* VERSION file absent -> keep default */ }
 
 function safeMode(value) {
   const mode = String(value || "mock").trim().toLowerCase();
@@ -24,7 +33,7 @@ async function health(req, res) {
   return success(res, {
     ok: true,
     status: "ok",
-    version: "0.1.0",
+    version: APP_VERSION,
     timestamp: new Date(),
     environment: {
       nodeEnv: env.nodeEnv,
