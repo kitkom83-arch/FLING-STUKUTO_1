@@ -2374,7 +2374,21 @@ function homeV2ModeClass() {
   if (width >= 1024) return "home-v2-desktop";
   return "home-v2-tablet";
 }
-function homeV2Categories() { return ["เกมโปรด", "เกมใหม่", "เกมแตก", "สล็อต", "คาสิโน", "กีฬา", "ยิงปลา", "หวย", "โต๊ะ"]; }
+// Hide real game-type tabs that currently have zero games in the catalog (e.g.
+// กีฬา/โต๊ะ when nothing is synced) so members don't tap into an empty lobby.
+// Highlight tabs (เกมโปรด/เกมใหม่/เกมแตก) always show.
+function homeV2Categories() {
+  const HIGHLIGHT = ["เกมโปรด", "เกมใหม่", "เกมแตก"];
+  const GAME_TABS = ["สล็อต", "คาสิโน", "กีฬา", "ยิงปลา", "หวย", "โต๊ะ"];
+  const games = Array.isArray(mock.games) ? mock.games : [];
+  const hasGames = (tab) => {
+    const raws = LOBBY_CATEGORY_RAW[tab] || [];
+    return raws.length ? games.some((g) => raws.includes(g.rawCategory)) : true;
+  };
+  // Before the catalog loads (empty), show all so the UI isn't blank on first paint.
+  const filtered = games.length ? GAME_TABS.filter(hasGames) : GAME_TABS;
+  return HIGHLIGHT.concat(filtered);
+}
 function homeV2Banners() {
   // Polished default hero slides shown when no real admin banner is set up yet.
   const defaults = [
@@ -3103,12 +3117,15 @@ function lobbyCategoryIsFull(category) {
 }
 
 // All games for a lobby category (no 12-item cap), with search + provider filter.
+// When the member is searching, we match ACROSS ALL categories so a game name
+// (e.g. "Aviator", which is a slot) is found even from the "คาสิโน" tab.
 function lobbyGamesFor(category, options = {}) {
   const raws = LOBBY_CATEGORY_RAW[category] || [];
   const query = (options.query || "").trim().toLowerCase();
   const provider = (options.provider || "").trim();
+  const searching = query.length > 0;
   return mock.games.filter((game) => {
-    if (raws.length && !raws.includes(game.rawCategory)) return false;
+    if (!searching && raws.length && !raws.includes(game.rawCategory)) return false;
     if (provider && game.provider !== provider) return false;
     if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
     return true;
