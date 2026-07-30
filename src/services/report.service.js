@@ -167,11 +167,12 @@ async function overview(query = {}, siteId = null) {
     prisma.depositTransaction.findMany({ where: { ...siteWhere, status: { in: APPROVED_DEP }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
     prisma.withdrawTransaction.findMany({ where: { ...siteWhere, status: { in: PAID_WD }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
     prisma.walletLedger.findMany({ where: { ...siteWhere, type: { in: BONUS_TYPES }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
-    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, createdAt: { gte: start, lt: end } }, select: { profitAmount: true, createdAt: true } }),
+    // GameBetHistoryMock uses `playedAt`, not `createdAt`.
+    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, playedAt: { gte: start, lt: end } }, select: { profitAmount: true, playedAt: true } }),
     prisma.depositTransaction.findMany({ where: { ...siteWhere, status: { in: APPROVED_DEP }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
     prisma.withdrawTransaction.findMany({ where: { ...siteWhere, status: { in: PAID_WD }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
     prisma.walletLedger.findMany({ where: { ...siteWhere, type: { in: BONUS_TYPES }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
-    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, createdAt: { gte: prevStart, lt: start } }, select: { profitAmount: true } }),
+    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, playedAt: { gte: prevStart, lt: start } }, select: { profitAmount: true } }),
   ]);
 
   // Seed one bucket per day so the chart has continuous x-axis (no gaps).
@@ -180,16 +181,16 @@ async function overview(query = {}, siteId = null) {
     const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
     buckets.set(dayKey(d), { date: dayKey(d), deposit: toDecimal(0), withdraw: toDecimal(0), bonus: toDecimal(0), profit: toDecimal(0) });
   }
-  const add = (rows, field, key) => {
+  const add = (rows, field, key, timeField = "createdAt") => {
     for (const r of rows) {
-      const b = buckets.get(dayKey(r.createdAt));
+      const b = buckets.get(dayKey(r[timeField]));
       if (b) b[key] = b[key].plus(toDecimal(r[field] || 0));
     }
   };
   add(deps, "amount", "deposit");
   add(wds, "amount", "withdraw");
   add(bonuses, "amount", "bonus");
-  add(bets, "profitAmount", "profit");
+  add(bets, "profitAmount", "profit", "playedAt");
 
   const series = Array.from(buckets.values()).map((b) => ({
     date: b.date,
