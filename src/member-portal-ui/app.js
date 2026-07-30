@@ -459,6 +459,7 @@ const state = {
   notificationFilter: "all",
   selectedNotificationId: "",
   notificationRead: loadNotificationRead(),
+  favorites: loadFavorites(),
   promoPopup: null,
   toasts: [],
   sharePopupOpen: false,
@@ -549,6 +550,30 @@ function loadNotificationRead() {
 }
 function saveNotificationRead() {
   try { localStorage.setItem("pg77_notif_read", JSON.stringify(state.notificationRead || {})); } catch (_e) {}
+}
+// Favorite games (per-device, localStorage). Key = "vendorCode|gameCode".
+function loadFavorites() {
+  try { const raw = localStorage.getItem("pg77_fav_games"); const arr = raw ? JSON.parse(raw) : null; return Array.isArray(arr) ? arr : []; } catch (_e) { return []; }
+}
+function saveFavorites() {
+  try { localStorage.setItem("pg77_fav_games", JSON.stringify(state.favorites || [])); } catch (_e) {}
+}
+function gameFavKey(game) {
+  return `${game.vendorCode || game.provider || ""}|${game.gameCode || game.code || game.name || ""}`;
+}
+function isFavorite(game) {
+  return (state.favorites || []).indexOf(gameFavKey(game)) >= 0;
+}
+function toggleFavorite(game) {
+  const key = gameFavKey(game);
+  const list = state.favorites || (state.favorites = []);
+  const i = list.indexOf(key);
+  if (i >= 0) list.splice(i, 1); else list.unshift(key);
+  saveFavorites();
+}
+function favoriteGames() {
+  const set = new Set(state.favorites || []);
+  return (mock.games || []).filter((g) => set.has(gameFavKey(g)));
 }
 // Map an internal CTA target key (set in the admin CMS) to a real in-app action.
 const NOTIF_CTA_ACTION = {
@@ -2633,7 +2658,9 @@ function homeV2GameCardHtml(game, index) {
   const thumbImg = game.thumbnail
     ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(game.thumbnail)}" data-src="${text(game.thumbnail)}"${coverAttr} onerror="gameImgError(this)">`
     : "";
-  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}<span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
+  const fav = isFavorite(game);
+  const favBtn = `<button class="home-v2-card-fav ${fav ? "is-fav" : ""}" data-action="toggle-fav"${dataAttrs} aria-label="favorite" title="${fav ? "เอาออกจากเกมโปรด" : "เพิ่มเป็นเกมโปรด"}">${fav ? "★" : "☆"}</button>`;
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}${favBtn}<span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 // Map a raw DB category ("slot"/"live"/...) to the Thai lobby tab name.
 function lobbyRawToThai(raw) {
@@ -3198,9 +3225,13 @@ function homeV2AllProvidersViewHtml() {
 function lobbyGamesForState() {
   const query = (state.search || "").trim().toLowerCase();
   const provider = (state.lobbyProvider || "").trim();
-  return mock.games.filter((game) => {
+  // Special provider value "__fav__" = the member's favorite games room.
+  const favMode = provider === "__fav__";
+  const base = favMode ? favoriteGames() : mock.games;
+  return base.filter((game) => {
     if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
     if (query) return true;
+    if (favMode) return true;
     if (provider) return game.provider === provider;
     const raws = LOBBY_CATEGORY_RAW[state.lobbyCategory] || LOBBY_CATEGORY_RAW["สล็อต"] || [];
     return !(raws.length && !raws.includes(game.rawCategory));
@@ -3221,17 +3252,22 @@ function homeV2LobbyViewHtml() {
       : `<span class="lobby-vendor-logo ${logoClass || ""}">${text(initials)}</span>`;
     return `${media}<b>${text(name)}</b><em>${text(count)}</em>`;
   };
-  const vendorRail = [`<button class="lobby-vendor-chip ${state.lobbyProvider ? "" : "active"}" data-action="lobby-provider" data-provider="">${chipInner("", "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`]
+  const favCount = favoriteGames().length;
+  const favChip = `<button class="lobby-vendor-chip ${state.lobbyProvider === "__fav__" ? "active" : ""}" data-action="lobby-provider" data-provider="__fav__">${chipInner("", "★", "เกมโปรด", String(favCount), "fav")}</button>`;
+  const vendorRail = [favChip, `<button class="lobby-vendor-chip ${state.lobbyProvider || state.lobbyProvider === "__fav__" ? "" : "active"}" data-action="lobby-provider" data-provider="">${chipInner("", "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`]
     .concat(provs.map((p) => {
       const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
       const active = state.lobbyProvider === p.name ? "active" : "";
       return `<button class="lobby-vendor-chip ${active}${p.logo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}">${chipInner(p.logo, initials, p.name, String(p.count))}</button>`;
     }))
     .join("");
-  const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider || state.lobbyCategory || "เกมทั้งหมด");
+  const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider === "__fav__" ? "⭐ เกมโปรดของฉัน" : (state.lobbyProvider || state.lobbyCategory || "เกมทั้งหมด"));
+  const emptyMsg = state.lobbyProvider === "__fav__"
+    ? `<div class="home-v2-empty"><strong>ยังไม่มีเกมโปรด</strong><span>กดรูปดาว ☆ ที่มุมการ์ดเกมเพื่อเพิ่มเข้าห้องนี้</span></div>`
+    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเลือกค่ายอื่นหรือค้นหาด้วยชื่อเกม</span></div>`;
   const grid = shown.length
     ? `<div class="home-v2-grid lobby-grid">${shown.map(homeV2GameCardHtml).join("")}</div>`
-    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเลือกค่ายอื่นหรือค้นหาด้วยชื่อเกม</span></div>`;
+    : emptyMsg;
   const more = all.length > shown.length
     ? `<div class="lobby-more"><button data-action="lobby-more">ดูเพิ่ม (${all.length - shown.length})</button></div>`
     : "";
@@ -6447,7 +6483,7 @@ function handleAction(action, element) {
     const prov = element.getAttribute("data-provider") || "";
     const raw = element.getAttribute("data-raw") || "";
     state.lobbyProvider = prov;
-    if (prov && raw) { state.lobbyCategory = rawCategoryToThaiTab(raw); state.activeCategory = state.lobbyCategory; }
+    if (prov && prov !== "__fav__" && raw) { state.lobbyCategory = rawCategoryToThaiTab(raw); state.activeCategory = state.lobbyCategory; }
     state.search = "";
     state.lobbyLimit = 60;
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -6540,6 +6576,13 @@ function handleAction(action, element) {
     "game-center": () => { setModal("provider"); loadProviders(); },
     "open-provider": () => { setModal("provider"); loadProviders(); },
     "play-game": () => launchGameMock(element),
+    "toggle-fav": () => {
+      const g = { vendorCode: element.getAttribute("data-vendor"), gameCode: element.getAttribute("data-game"), name: element.getAttribute("data-name"), provider: element.getAttribute("data-provider-name") };
+      const wasFav = isFavorite(g);
+      toggleFavorite(g);
+      addToast(wasFav ? "เอาออกจากเกมโปรดแล้ว" : "⭐ เพิ่มเป็นเกมโปรดแล้ว");
+      render();
+    },
     "home-v2-play-game": () => {
       const vendorCode = element.getAttribute("data-vendor");
       const gameCode = element.getAttribute("data-game");

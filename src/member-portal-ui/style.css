@@ -12498,6 +12498,39 @@ body.home-v2-active .provider-card.active,
   background: linear-gradient(135deg, #64d6ff, #3b82f6);
   color: #04121f;
 }
+.lobby-vendor-logo.fav {
+  font-size: 20px;
+  background: linear-gradient(135deg, #ffd85e, #f5a623);
+  color: #3a2400;
+}
+/* Favorite star button on each game card */
+.home-v2-card-art { position: relative; }
+.home-v2-card-fav {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  font-size: 17px;
+  line-height: 1;
+  color: #ffd85e;
+  background: rgba(4, 12, 20, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.2s ease;
+}
+.home-v2-card-fav:hover { transform: scale(1.15); background: rgba(4, 12, 20, 0.75); }
+.home-v2-card-fav.is-fav {
+  color: #ffcf33;
+  text-shadow: 0 0 8px rgba(255, 207, 51, 0.9);
+}
 /* Uploaded provider logo (full-frame, name+count overlaid below) */
 .lobby-vendor-logo-img {
   width: 40px;
