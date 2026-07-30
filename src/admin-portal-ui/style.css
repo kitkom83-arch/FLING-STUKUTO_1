@@ -1208,7 +1208,13 @@ body.pg77-login-active{overflow:hidden}
 #rptsum-panel [style*="#6b7488"],#rpt-promo-panel [style*="#6b7488"],
 #rpt-newmembers-panel [style*="#6b7488"],#rpt-online-panel [style*="#6b7488"],
 #rpt-vip-panel [style*="#6b7488"],#rpt-pl-panel [style*="#6b7488"],
-#rpt-retention-panel [style*="#6b7488"]{color:#5c7089!important}
+#rpt-retention-panel [style*="#6b7488"]{color:#455a72!important;font-weight:500}
+/* Card stat labels (the small text above each big number) -> darker + medium */
+#rptsum-panel article .stat-label,#rptsum-panel article>div:first-child,
+#rpt-promo-panel article>div:first-child,#rpt-newmembers-panel article>div:first-child,
+#rpt-online-panel article>div:first-child,#rpt-vip-panel article>div:first-child,
+#rpt-pl-panel article>div:first-child,#rpt-retention-panel article>div:first-child{
+  color:#3a506b!important;font-weight:600}
 /* Section headings (h3/h4 + the c7cede labels) -> dark + bold + aligned */
 #rptsum-panel h3,#rpt-promo-panel h3,#rpt-newmembers-panel h3,#rpt-online-panel h3,
 #rpt-vip-panel h3,#rpt-pl-panel h3,#rpt-retention-panel h3,
