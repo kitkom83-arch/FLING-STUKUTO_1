@@ -2826,7 +2826,7 @@ function renderRankingSettingsTab(){const rows=getRankingState().rows||[];return
 function renderRankingBannerCard(kind,title,sizeText,vertical){const deleted=Boolean(getRankingState().deletedBanners[kind]);const content=deleted?renderEmptyState('ไม่พบข้อมูล'):`<div class="ranking-banner-preview ${vertical?'mobile':''}"><div class="ranking-banner-label">รูปที่ 1</div><div class="ranking-drag-handle">↕</div></div>`;return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>${title}</h3><div class="error-text">${sizeText}</div></div></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-banner-upload="${kind}">อัพโหลดรูป</button><button class="btn btn-green" data-ranking-banner-save="${kind}">บันทึก</button><button class="btn btn-red" data-ranking-banner-delete="${kind}">ลบรูป</button></div>${content}</section>`;}
 function renderRankingBannerTab(){return `<div class="dual-grid"><div>${renderRankingBannerCard('pc','Ranking Banner PC','ขนาดแนะนำ 1920x400 px',false)}</div><div>${renderRankingBannerCard('mobile','Ranking Banner Mobile','ขนาดแนะนำ 1080 x 1920 px',true)}</div></div>`;}
 function renderRankingRuleEditor(fieldKey,value){return `<div class="ranking-editor"><div class="ranking-editor-toolbar">${['Normal','B','I','underline','list','quote','link'].map((item)=>`<button class="btn btn-ghost btn-small" data-ranking-editor-tool="${fieldKey}:${item}">${item}</button>`).join('')}</div><textarea class="textarea-input ranking-editor-area" data-ranking-field="${fieldKey}">${safeText(value,'')}</textarea></div>`;}
-function renderRankingPowerPanel(){const p=getRankingState().power||{};const w=p.weights||{};const ap=p.activityPoints||{};const modePower=(p.mode||'power')==='power';const g=getRankingState().grant||{};return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>⚡ สูตรพลังแรงกิ้ง (3 ค่า)</h3><div class="meta">พลังรวม = ยอดฝาก×น้ำหนัก + ยอดเล่น×น้ำหนัก + ยอดกิจกรรม×น้ำหนัก · เลื่อนชั้นตามพลัง</div></div><button class="btn btn-green" data-ranking-power-save>บันทึกสูตรพลัง</button></div><div class="form-grid"><label>โหมดคำนวณระดับ${renderLedgerStatefulSelect('ranking-power-mode',['power','deposit'],modePower?'power':'deposit')}<div class="cell-note">power = ผสม 3 ค่า (สายกิจกรรม) · deposit = แบบเดิม (ยอดฝาก)</div></label></div><div class="section-head"><div><h4>น้ำหนักแต่ละค่า (weight)</h4></div></div><div class="form-grid"><label>น้ำหนักยอดฝาก<input class="search-input full-input" data-ranking-power-weight="deposit" value="${safeText(w.deposit,'1')}" /></label><label>น้ำหนักยอดเล่น<input class="search-input full-input" data-ranking-power-weight="play" value="${safeText(w.play,'0.2')}" /></label><label>น้ำหนักยอดกิจกรรม<input class="search-input full-input" data-ranking-power-weight="activity" value="${safeText(w.activity,'5')}" /></label></div><div class="section-head"><div><h4>แต้มต่อกิจกรรม (activity points)</h4><div class="meta">ลูกค้าทำกิจกรรม 1 ครั้ง ได้กี่แต้ม</div></div></div><div class="form-grid"><label>เช็คอิน<input class="search-input full-input" data-ranking-power-ap="checkin" value="${safeText(ap.checkin,'50')}" /></label><label>หมุนกงล้อ<input class="search-input full-input" data-ranking-power-ap="wheel" value="${safeText(ap.wheel,'20')}" /></label><label>แลกโค้ดฟรี<input class="search-input full-input" data-ranking-power-ap="code" value="${safeText(ap.code,'15')}" /></label><label>เปิดกล่องสุ่ม<input class="search-input full-input" data-ranking-power-ap="box" value="${safeText(ap.box,'25')}" /></label><label>แนะนำเพื่อน<input class="search-input full-input" data-ranking-power-ap="referral" value="${safeText(ap.referral,'100')}" /></label></div></section><section class="panel panel-body stack-block"><div class="section-head"><div><h3>🎁 แจกแต้มแรงกิ้งเอง</h3><div class="meta">เพิ่มแต้มกิจกรรมให้สมาชิกโดยตรง (เช่น รางวัลกิจกรรมพิเศษ)</div></div></div><div class="form-grid"><label>รหัสสมาชิก (userId)<input class="search-input full-input" data-ranking-grant-field="userId" value="${safeText(g.userId,'')}" placeholder="user id" /></label><label>จำนวนแต้ม<input class="search-input full-input" data-ranking-grant-field="points" value="${safeText(g.points,'')}" placeholder="0" /></label><label>หมายเหตุ<input class="search-input full-input" data-ranking-grant-field="note" value="${safeText(g.note,'')}" placeholder="เช่น รางวัลกิจกรรม" /></label></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-grant-submit>แจกแต้ม</button></div></section>`;}
+function renderRankingPowerPanel(){const p=getRankingState().power||{};const w=p.weights||{};const ap=p.activityPoints||{};const modePower=(p.mode||'power')==='power';const g=getRankingState().grant||{};return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>⚡ สูตรพลังแรงกิ้ง (3 ค่า)</h3><div class="meta">พลังรวม = ยอดฝาก×น้ำหนัก + ยอดเล่น×น้ำหนัก + ยอดกิจกรรม×น้ำหนัก · เลื่อนชั้นตามพลัง</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-cfg-history="ranking" data-cfg-history-label="แรงกิ้ง">🕘 ประวัติ</button><button class="btn btn-green" data-ranking-power-save>บันทึกสูตรพลัง</button></div></div><div class="form-grid"><label>โหมดคำนวณระดับ${renderLedgerStatefulSelect('ranking-power-mode',['power','deposit'],modePower?'power':'deposit')}<div class="cell-note">power = ผสม 3 ค่า (สายกิจกรรม) · deposit = แบบเดิม (ยอดฝาก)</div></label></div><div class="section-head"><div><h4>น้ำหนักแต่ละค่า (weight)</h4></div></div><div class="form-grid"><label>น้ำหนักยอดฝาก<input class="search-input full-input" data-ranking-power-weight="deposit" value="${safeText(w.deposit,'1')}" /></label><label>น้ำหนักยอดเล่น<input class="search-input full-input" data-ranking-power-weight="play" value="${safeText(w.play,'0.2')}" /></label><label>น้ำหนักยอดกิจกรรม<input class="search-input full-input" data-ranking-power-weight="activity" value="${safeText(w.activity,'5')}" /></label></div><div class="section-head"><div><h4>แต้มต่อกิจกรรม (activity points)</h4><div class="meta">ลูกค้าทำกิจกรรม 1 ครั้ง ได้กี่แต้ม</div></div></div><div class="form-grid"><label>เช็คอิน<input class="search-input full-input" data-ranking-power-ap="checkin" value="${safeText(ap.checkin,'50')}" /></label><label>หมุนกงล้อ<input class="search-input full-input" data-ranking-power-ap="wheel" value="${safeText(ap.wheel,'20')}" /></label><label>แลกโค้ดฟรี<input class="search-input full-input" data-ranking-power-ap="code" value="${safeText(ap.code,'15')}" /></label><label>เปิดกล่องสุ่ม<input class="search-input full-input" data-ranking-power-ap="box" value="${safeText(ap.box,'25')}" /></label><label>แนะนำเพื่อน<input class="search-input full-input" data-ranking-power-ap="referral" value="${safeText(ap.referral,'100')}" /></label></div></section><section class="panel panel-body stack-block"><div class="section-head"><div><h3>🎁 แจกแต้มแรงกิ้งเอง</h3><div class="meta">เพิ่มแต้มกิจกรรมให้สมาชิกโดยตรง (เช่น รางวัลกิจกรรมพิเศษ)</div></div></div><div class="form-grid"><label>รหัสสมาชิก (userId)<input class="search-input full-input" data-ranking-grant-field="userId" value="${safeText(g.userId,'')}" placeholder="user id" /></label><label>จำนวนแต้ม<input class="search-input full-input" data-ranking-grant-field="points" value="${safeText(g.points,'')}" placeholder="0" /></label><label>หมายเหตุ<input class="search-input full-input" data-ranking-grant-field="note" value="${safeText(g.note,'')}" placeholder="เช่น รางวัลกิจกรรม" /></label></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-grant-submit>แจกแต้ม</button></div></section>`;}
 function renderRankingCalcTab(){const state=getRankingState();return `<div class="stack-block">${renderRankingPowerPanel()}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Ranking</h3></div><button class="btn btn-green" data-ranking-calc-save>บันทึก</button></div><div class="form-grid"><label>วันที่เริ่มคำนวณแรงกิ้ง<button class="date-trigger" data-modal-open="service-ranking-date">${safeText(state.calcDate,'').trim()||'ไม่พบข้อมูล'}</button></label></div><div class="stack-block"><div class="section-head"><div><h3>กฎของกิจกรรม</h3></div></div>${renderRankingRuleEditor('calcRule',state.calcRule)}</div></section></div>`;}
 function renderServiceRankingPage(){const active=getRankingState().mainTab||'ranking-settings';return `<div class="page-grid">${renderRankingHeader()}<section class="panel panel-body stack-block">${renderLineTabs('serviceRankingMainTab',[{id:'ranking-settings',label:'ตั้งค่าแรงกิ้ง'},{id:'banner-settings',label:'ตั้งค่าแบนเนอร์'},{id:'calculation-settings',label:'ตั้งค่าคำนวณแรงกิ้ง'}])}<div class="tab-pane-space">${active==='banner-settings'?renderRankingBannerTab():active==='calculation-settings'?renderRankingCalcTab():renderRankingSettingsTab()}</div></section></div>`;}
 pageRenderers['service-ranking']=renderServiceRankingPage;
@@ -14567,7 +14567,7 @@ function requireAdminLogin(){
       + accordion("wallet", "👛", "กระเป๋าแนะนำเพื่อน", "ตั้งค่าการถอนโบนัสแนะนำเพื่อน", walletSectionHtml())
       // 4) แนะนำเพื่อนรับเครดิตฟรี (Tab 3)
       + accordion("freecredit", "🎁", "แนะนำเพื่อนรับเครดิตฟรี", "แคมเปญเครดิตฟรีจากการชวนเพื่อน", freeCreditSectionHtml())
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="referral" data-cfg-history-label="แนะนำเพื่อน">🕘 ประวัติ/ย้อนกลับ</button></div>'
       // 5) รายการแนะนำเพื่อน (list)
       + accordion("list", "👥", "รายการแนะนำเพื่อน", "ประวัติการแนะนำ + สถานะการจ่าย", listHtml())
       + '</section>';
@@ -14781,7 +14781,7 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทที่คืน</span>' + sel(f.bonusType, BONUS_TYPES, 'data-lossreb-f="bonusType"') + '</label>'
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-lossreb-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-lossreb-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-lossreb-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="loss_rebate" data-cfg-history-label="คืนยอดเสีย">🕘 ประวัติ/ย้อนกลับ</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">📜 รายการคืนยอดเสีย</h4>' + listHtml()
       + '</section>';
@@ -16360,7 +16360,7 @@ function requireAdminLogin(){
   function nameOf(u){ if (!u) return "-"; return u.username || u.phone || u.displayName || u.id || "-"; }
   function STc(s){ var m = { approved:["#4ade80","อนุมัติ"], paid:["#4ade80","จ่ายแล้ว"], pending:["#fbbf24","รอตรวจ"], rejected:["#f87171","ปฏิเสธ"], auto_approved:["#4ade80","อนุมัติออโต้"], checking:["#60a5fa","กำลังตรวจ"] }; return m[s] || ["#aab", s||"-"]; }
 
-  var state = { loaded:false, busy:false, message:"", data:null, deposits:null, withdrawals:null };
+  var state = { loaded:false, busy:false, message:"", data:null, deposits:null, withdrawals:null, recon:null };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -16374,9 +16374,31 @@ function requireAdminLogin(){
       state.deposits = unwrap(await dres.json().catch(function(){ return null; }));
       var wres = await fetch(apiBase() + "/admin/reports/withdrawals?limit=10", { headers: headers() });
       state.withdrawals = unwrap(await wres.json().catch(function(){ return null; }));
+      var rres = await fetch(apiBase() + "/admin/reports/reconciliation", { headers: headers() });
+      state.recon = unwrap(await rres.json().catch(function(){ return null; }));
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดสรุปยอดไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
+  }
+
+  function reconHtml(){
+    var r = state.recon;
+    if (!r || !r.deposit) return "";
+    function block(title, x){
+      var ok = x.matched;
+      var color = ok ? "#4ade80" : "#f87171";
+      var badge = ok ? '<span style="color:#4ade80">✅ ตรงกัน</span>' : '<span style="color:#f87171">⚠️ ไม่ตรง (' + money(x.difference) + ')</span>';
+      return '<div style="flex:1;min-width:260px;border:1px solid ' + (ok?"rgba(74,222,128,.3)":"rgba(248,113,113,.35)") + ';border-radius:12px;padding:12px;background:' + (ok?"rgba(74,222,128,.05)":"rgba(248,113,113,.06)") + '">'
+        + '<div style="font-weight:700;color:#e6eaf2;margin-bottom:6px">' + esc(title) + ' ' + badge + '</div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;color:#b8c2d0"><span>ยอดจากรายการ (' + intf(x.txCount) + ' รายการ)</span><strong style="color:#e6eaf2">' + money(x.transactionTotal) + '</strong></div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;color:#b8c2d0"><span>ยอดจาก Wallet Ledger</span><strong style="color:#e6eaf2">' + money(x.ledgerTotal) + '</strong></div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;margin-top:4px;border-top:1px solid rgba(255,255,255,.08);padding-top:4px"><span style="color:#8a94a6">ส่วนต่าง</span><strong style="color:' + color + '">' + money(x.difference) + '</strong></div>'
+        + '</div>';
+    }
+    var range = String(r.from||"").slice(0,10) + " ถึง " + String(r.to||"").slice(0,10);
+    return '<div style="margin:14px 0"><h4 style="margin:0 0 8px">🧮 กระทบยอด (Reconciliation) · ' + esc(range) + '</h4>'
+      + '<div class="meta" style="color:#8a94a6;font-size:12px;margin-bottom:8px">เทียบยอดจากรายการฝาก/ถอน (transaction) กับการเดินเงินจริง (wallet ledger) — ถ้าไม่ตรงให้ตรวจรายการที่อนุมัติแต่ไม่เข้ากระเป๋า</div>'
+      + '<div style="display:flex;gap:16px;flex-wrap:wrap">' + block("ฝากเงิน", r.deposit) + block("ถอนเงิน", r.withdraw) + '</div></div>';
   }
 
   function card(label, value, accent){
@@ -16422,6 +16444,7 @@ function requireAdminLogin(){
       + '<button class="btn btn-ghost btn-small" data-ledgersum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + reconHtml()
       + '<div style="display:flex;gap:20px;flex-wrap:wrap">' + txTable("💵 ฝากล่าสุด", state.deposits, false) + txTable("💸 ถอนล่าสุด", state.withdrawals, true) + '</div>'
       + '</section>';
   }
@@ -18847,7 +18870,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       // Section 5: rules
       + '<h4 style="margin:16px 0 10px;color:#cdd6e6">กฏของกิจกรรม</h4>'
       + '<textarea class="textarea-input" data-ckcfg-str="rules" rows="4" style="width:100%"' + (st.busy?" disabled":"") + '>' + esc(v.rules) + '</textarea>'
-      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ckcfg-save ' + (st.busy?"disabled":"") + '>💾 บันทึกตั้งค่า</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ckcfg-save ' + (st.busy?"disabled":"") + '>💾 บันทึกตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="checkin" data-cfg-history-label="เช็คอิน">🕘 ประวัติ/ย้อนกลับ</button></div>'
       + '</section>';
   }
   function render(){ var existing = document.getElementById("ckcfg-panel"); if (!onPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "ckcfg-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
@@ -19447,6 +19470,66 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       overlay.addEventListener("click", function(e){ var t = e.target; if (t === overlay){ done(null); return; } if (t.closest && t.closest("[data-stepup-cancel]")){ done(null); return; } if (t.closest && t.closest("[data-stepup-confirm]")){ confirm(); return; } });
     });
   };
+
+  // Reusable config version-history + rollback modal for any activity-config key.
+  // Self-contained (reads admin token itself). onDone() is called after a rollback
+  // so the calling panel can reload. Rollback goes through requireStepUp on the API.
+  window.pg77ConfigHistory = function(key, label, onDone){
+    var TOKEN_KEY = "pg77_admin_token";
+    function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+    function hdrs(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+    function base(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+    function esc2(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+    var mid = "pg77-config-history-modal";
+    var stale = document.getElementById(mid); if (stale) stale.remove();
+
+    function rowLine(h){
+      var when = String(h.at || "").slice(0,19).replace("T"," ");
+      var keys = h.value && typeof h.value === "object" ? Object.keys(h.value).filter(function(k){ return k !== "__history"; }).slice(0,4).join(", ") : "";
+      return '<tr><td style="padding:6px 8px">' + esc2(when) + '</td><td style="padding:6px 8px">' + esc2(String(h.by||"admin")) + '</td><td style="padding:6px 8px">' + (h.enabled===false?'ปิด':'เปิด') + '</td><td style="padding:6px 8px;color:#8a94a6;font-size:11px">' + esc2(keys) + '</td><td style="padding:6px 8px"><button class="btn btn-small btn-blue" data-cfg-hist-rb="' + esc2(h.at) + '">ย้อนกลับ</button></td></tr>';
+    }
+    function paint(rows){
+      var body = rows.length ? rows.map(rowLine).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการแก้ไข</td></tr>';
+      var overlay = document.createElement("div");
+      overlay.id = mid;
+      overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+      overlay.innerHTML = '<div style="width:100%;max-width:640px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center"><strong style="color:#e8eef6">🕘 ประวัติการตั้งค่า: ' + esc2(label || key) + '</strong><button class="btn btn-ghost btn-small" data-cfg-hist-close>×</button></div>'
+        + '<div style="padding:12px 18px;max-height:60vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:6px 8px;color:#8a94a6">เวลา</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">โดย</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">สถานะ</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">ค่าที่เปลี่ยน</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">จัดการ</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+      document.body.appendChild(overlay);
+      overlay.addEventListener("click", async function(e){
+        var t = e.target;
+        if (t === overlay || (t.closest && t.closest("[data-cfg-hist-close]"))){ overlay.remove(); return; }
+        var rb = t.closest && t.closest("[data-cfg-hist-rb]");
+        if (rb){
+          var at = rb.getAttribute("data-cfg-hist-rb");
+          if (!window.confirm("ยืนยันย้อนการตั้งค่ากลับมาเวอร์ชันนี้?")) return;
+          try{
+            var res = await fetch(base() + "/admin/activity-configs/" + encodeURIComponent(key) + "/rollback", { method:"POST", headers: hdrs(), body: JSON.stringify({ at: at, reason: "rollback via " + key + " panel" }) });
+            var json = await res.json().catch(function(){ return null; });
+            if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+            overlay.remove();
+            if (typeof onDone === "function") onDone();
+          }catch(err){ window.alert("ย้อนกลับไม่สำเร็จ: " + String(err && err.message || err)); }
+        }
+      });
+    }
+    fetch(base() + "/admin/activity-configs/" + encodeURIComponent(key) + "/history", { headers: hdrs() })
+      .then(function(r){ return r.json().catch(function(){ return null; }); })
+      .then(function(json){ paint((json && json.data) ? json.data : (Array.isArray(json) ? json : [])); })
+      .catch(function(){ paint([]); });
+  };
+
+  // Global click handler for any [data-cfg-history="<key>"] button. Opens the
+  // reusable history modal; after a rollback, reloads the current page render.
+  document.addEventListener("click", function(e){
+    var btn = e.target && e.target.closest && e.target.closest("[data-cfg-history]");
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    var key = btn.getAttribute("data-cfg-history");
+    var label = btn.getAttribute("data-cfg-history-label") || key;
+    window.pg77ConfigHistory(key, label, function(){ try{ if (typeof renderPage === "function") renderPage(); }catch(_e){} });
+  }, true);
 })();
 
 /* ============================================================================

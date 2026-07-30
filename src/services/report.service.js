@@ -72,9 +72,66 @@ async function walletLedger(query = {}, siteId = null) {
   });
 }
 
+// Reconciliation: compare the deposit/withdraw TRANSACTION totals against the
+// WALLET LEDGER movements for the same period, so an operator can spot a
+// mismatch (e.g. an approved deposit that never credited the wallet). Range is
+// [from, to) — defaults to the last 30 days.
+async function reconciliation(query = {}, siteId = null) {
+  const siteWhere = siteId ? { siteId } : {};
+  const to = query.to ? new Date(query.to) : new Date();
+  const from = query.from ? new Date(query.from) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const period = { gte: from, lt: to };
+
+  const [approvedDeposits, paidWithdrawals, depositLedgers, withdrawLedgers] = await Promise.all([
+    prisma.depositTransaction.findMany({
+      where: { ...siteWhere, status: { in: ["approved", "auto_approved", "success", "completed"] }, createdAt: period },
+      select: { amount: true },
+    }),
+    prisma.withdrawTransaction.findMany({
+      where: { ...siteWhere, status: { in: ["approved", "paid"] }, createdAt: period },
+      select: { amount: true },
+    }),
+    prisma.walletLedger.findMany({
+      where: { ...siteWhere, type: "deposit", createdAt: period },
+      select: { amount: true },
+    }),
+    prisma.walletLedger.findMany({
+      where: { ...siteWhere, type: "withdraw", createdAt: period },
+      select: { amount: true },
+    }),
+  ]);
+
+  const depTx = sumDecimals(approvedDeposits);
+  const depLedger = sumDecimals(depositLedgers);
+  const wdTx = sumDecimals(paidWithdrawals);
+  const wdLedger = sumDecimals(withdrawLedgers);
+  const depDiff = depTx.minus(depLedger);
+  const wdDiff = wdTx.minus(wdLedger);
+
+  return {
+    from: from.toISOString(),
+    to: to.toISOString(),
+    deposit: {
+      transactionTotal: depTx.toFixed(2),
+      ledgerTotal: depLedger.toFixed(2),
+      difference: depDiff.toFixed(2),
+      matched: depDiff.abs().lte(toDecimal("0.01")),
+      txCount: approvedDeposits.length,
+    },
+    withdraw: {
+      transactionTotal: wdTx.toFixed(2),
+      ledgerTotal: wdLedger.toFixed(2),
+      difference: wdDiff.toFixed(2),
+      matched: wdDiff.abs().lte(toDecimal("0.01")),
+      txCount: paidWithdrawals.length,
+    },
+  };
+}
+
 module.exports = {
   summary,
   deposits,
   withdrawals,
   walletLedger,
+  reconciliation,
 };

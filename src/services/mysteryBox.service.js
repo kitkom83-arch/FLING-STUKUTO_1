@@ -39,6 +39,14 @@ async function open(userId, siteId, boxId) {
       throw error;
     }
 
+    // Guard against a mis-configured 0-point box being farmed for free.
+    if (!(Number(box.pricePoints) > 0)) {
+      const error = new Error("กล่องนี้ยังไม่ได้ตั้งราคาแต้ม กรุณาติดต่อผู้ดูแล");
+      error.statusCode = 400;
+      error.code = "BOX_PRICE_UNSET";
+      throw error;
+    }
+
     const user = await tx.user.findFirst({ where: { id: userId, siteId } });
     if (!user) {
       const error = new Error("Member not found");
