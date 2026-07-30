@@ -1030,6 +1030,7 @@ function normalizeCatalogGame(item, index) {
     vendorCover: String(item.vendorCover || "").trim(),
     // Admin-uploaded provider logo (shown on the lobby vendor rail).
     vendorLogo: String(item.vendorLogo || "").trim(),
+    allLogo: String(item.allLogo || "").trim(),
     // Admin vendor badge wins; else "เกมใหม่" for new; else category default.
     badge: adminBadge || (item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต")),
     adminBadge, // set when the provider is admin-tagged (for optional styling)
@@ -3254,7 +3255,10 @@ function homeV2LobbyViewHtml() {
   };
   const favCount = favoriteGames().length;
   const favChip = `<button class="lobby-vendor-chip ${state.lobbyProvider === "__fav__" ? "active" : ""}" data-action="lobby-provider" data-provider="__fav__">${chipInner("", "★", "เกมโปรด", String(favCount), "fav")}</button>`;
-  const vendorRail = [favChip, `<button class="lobby-vendor-chip ${state.lobbyProvider || state.lobbyProvider === "__fav__" ? "" : "active"}" data-action="lobby-provider" data-provider="">${chipInner("", "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`]
+  // Admin-uploaded image for the "ทั้งหมด" chip (any game carries it); else ALL text.
+  const allLogo = (mock.games.find((g) => g.allLogo) || {}).allLogo || "";
+  const allChip = `<button class="lobby-vendor-chip ${state.lobbyProvider || state.lobbyProvider === "__fav__" ? "" : "active"}${allLogo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="">${chipInner(allLogo, "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`;
+  const vendorRail = [favChip, allChip]
     .concat(provs.map((p) => {
       const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
       const active = state.lobbyProvider === p.name ? "active" : "";

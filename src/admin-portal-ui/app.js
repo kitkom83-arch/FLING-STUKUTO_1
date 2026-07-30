@@ -20151,6 +20151,48 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     delete st.settings.vendorLogos[code];
     persistSettings();
   }
+  // Image for the member lobby "ทั้งหมด" chip (stored under vendorLogos.__all__).
+  function allLogoBlock(){
+    var url = (st.settings.vendorLogos || {}).__all__ || "";
+    var preview = url
+      ? '<img src="' + esc(url) + '" style="width:44px;height:44px;object-fit:cover;border-radius:10px;border:1px solid #d8e2f0" />'
+      : '<div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#64d6ff,#3b82f6);color:#04121f;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px">ALL</div>';
+    return '<div style="display:flex;align-items:center;gap:10px;margin:6px 0 14px;padding:10px 12px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
+      + preview
+      + '<div><strong style="color:#12203a">รูปปุ่ม "ทั้งหมด" (หน้าเล่น)</strong><div style="color:#8a94a6;font-size:11px">อัปรูปให้ปุ่มทั้งหมดในแถวค่าย · ลบรูป = กลับไปใช้ ALL</div></div>'
+      + '<div style="margin-left:auto;display:flex;gap:6px">'
+      + '<button class="btn btn-ghost btn-small" data-oro-alllogo-up ' + (st.settings.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยน":"อัปโหลด") + '</button>'
+      + (url ? '<button class="btn btn-danger btn-small" data-oro-alllogo-del ' + (st.settings.busy?"disabled":"") + '>ลบรูป</button>' : "")
+      + '</div></div>';
+  }
+  function uploadAllLogo(){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลด..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "vendor-logo" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorLogos.__all__ = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeAllLogo(){
+    delete st.settings.vendorLogos.__all__;
+    persistSettings();
+  }
   var BADGE_OPTS = [["","— ไม่มีป้าย —"],["hit","🔥 ฮิต"],["new","🆕 ใหม่"],["event","🎉 กิจกรรม"]];
   var BADGE_LABEL = { hit:"🔥 ฮิต", "new":"🆕 ใหม่", event:"🎉 กิจกรรม" };
   function vendorCategory(v){ return String((v && (v.category || v.type || v.gameType)) || "").toLowerCase(); }
@@ -20216,6 +20258,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + howto
       + configCard
       + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = 🔥ฮิต/🆕ใหม่/🎉กิจกรรม · รูปหน้าปก = ใช้แทนรูปเกมที่ไม่มีภาพ)</div>'
+      + allLogoBlock()
       + catTabs
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
       + '</section>';
@@ -20513,6 +20556,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
     var lu = t.closest("[data-oro-logo-up]"); if (lu){ event.preventDefault(); uploadLogo(lu.getAttribute("data-oro-logo-up")); return; }
     var ld = t.closest("[data-oro-logo-del]"); if (ld){ event.preventDefault(); removeLogo(ld.getAttribute("data-oro-logo-del")); return; }
+    if (t.closest("[data-oro-alllogo-up]")){ event.preventDefault(); uploadAllLogo(); return; }
+    if (t.closest("[data-oro-alllogo-del]")){ event.preventDefault(); removeAllLogo(); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
     var gtu = t.closest("[data-oro-gthumb-up]"); if (gtu){ event.preventDefault(); uploadGameThumb(gtu.getAttribute("data-oro-gthumb-up")); return; }

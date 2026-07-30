@@ -77,6 +77,8 @@ function safeCatalogGame(game, badges, covers, logos) {
   // real game art is missing/broken — keeps the real art first, cover as backup.
   const cover = (covers && vc && covers[vc]) ? covers[vc] : "";
   const logo = (logos && vc && logos[vc]) ? logos[vc] : "";
+  // "__all__" logo = the image for the lobby "ทั้งหมด" chip (same for every game).
+  const allLogo = (logos && logos.__all__) ? logos.__all__ : "";
   const gameThumb = game.thumbnail && !String(game.thumbnail).includes("game-art.svg") ? game.thumbnail : "";
   return {
     vendorCode: game.vendorCode,
@@ -87,6 +89,7 @@ function safeCatalogGame(game, badges, covers, logos) {
     thumbnail: gameThumb || cover || "",
     vendorCover: cover, // fallback used by the member card when the art fails to load
     vendorLogo: logo, // provider logo shown on the lobby vendor rail
+    allLogo, // logo for the "ทั้งหมด" chip (carried on every game)
     category: game.category || "other",
     isNew: Boolean(game.isNew),
     underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
