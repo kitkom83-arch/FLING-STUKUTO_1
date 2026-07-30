@@ -13865,6 +13865,36 @@ function requireAdminLogin(){
     }).join("") + '</div>';
   }
 
+  // Auto-insight: turn the overview totals + deltas into plain-Thai bullet
+  // takeaways so an operator can decide fast without reading the chart.
+  function insightHtml(){
+    var d = state.data || {}; var ov = state.overview || {}; var t = ov.totals || {}; var dl = ov.deltas || {};
+    var items = [];
+    var pctTxt = function(p){ if (p == null) return "(ช่วงก่อนไม่มีข้อมูล)"; return (p>=0?"เพิ่มขึ้น ":"ลดลง ") + Math.abs(p) + "%"; };
+    // House cash profit trend.
+    if (t.houseProfit != null){
+      if (Number(t.houseProfit) >= 0) items.push({ icon:"✅", tone:"#4ade80", text:"กำไรเงินสด (ฝาก−ถอน) เป็นบวก " + money(t.houseProfit) + " ในช่วง " + state.days + " วัน" + (dl.houseProfit!=null?" ("+pctTxt(dl.houseProfit)+"เทียบช่วงก่อน)":"") });
+      else items.push({ icon:"⚠️", tone:"#f87171", text:"กำไรเงินสดติดลบ " + money(t.houseProfit) + " — ยอดถอนมากกว่ายอดฝากในช่วงนี้ ควรตรวจสอบ" });
+    }
+    // Deposit momentum.
+    if (dl.deposit != null){
+      if (dl.deposit > 5) items.push({ icon:"📈", tone:"#4ade80", text:"ยอดฝากกำลังโต " + pctTxt(dl.deposit) + " เทียบช่วงก่อนหน้า — โมเมนตัมดี" });
+      else if (dl.deposit < -5) items.push({ icon:"📉", tone:"#fbbf24", text:"ยอดฝากลดลง " + Math.abs(dl.deposit) + "% — พิจารณาโปรกระตุ้นการฝาก" });
+    }
+    // Withdraw pressure.
+    if (dl.withdraw != null && dl.withdraw > 15) items.push({ icon:"💸", tone:"#fbbf24", text:"ยอดถอนพุ่ง " + dl.withdraw + "% เทียบช่วงก่อน — จับตากระแสเงินสด" });
+    // Bonus cost.
+    if (dl.bonus != null && dl.bonus > 20) items.push({ icon:"🎁", tone:"#fbbf24", text:"ต้นทุนโบนัส/คืนยอดเพิ่ม " + dl.bonus + "% — ตรวจว่าคุ้มกับยอดเล่นที่ได้กลับมาไหม" });
+    // Pending queue.
+    var pd = Number(d.pending_deposit_count||0), pw = Number(d.pending_withdraw_count||0);
+    if (pd + pw > 0) items.push({ icon:"⏳", tone:"#60a5fa", text:"มีรายการรออนุมัติ: ฝาก " + pd + " · ถอน " + pw + " รายการ" });
+    if (items.length === 0) items.push({ icon:"ℹ️", tone:"#8a94a6", text:"ยังไม่มีความเคลื่อนไหวเด่นในช่วงนี้" });
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:14px;border-left:3px solid #60a5fa">'
+      + '<div style="font-weight:600;color:#c7cede;margin-bottom:8px">🧠 สรุปอัตโนมัติ (' + state.days + ' วัน)</div>'
+      + items.map(function(it){ return '<div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;font-size:13px;color:#c7cede"><span>'+it.icon+'</span><span style="border-left:2px solid '+it.tone+';padding-left:8px">'+esc(it.text)+'</span></div>'; }).join("")
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📊 สรุปยอดจริง (Admin API)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อดูตัวเลขจริง</div></section>';
@@ -13893,6 +13923,7 @@ function requireAdminLogin(){
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
       + '<h4 style="margin:18px 0 10px;color:#c7cede">📈 แนวโน้ม ' + state.days + ' วันล่าสุด</h4>'
+      + insightHtml()
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">' + periodCards + '</div>'
       + '<div class="panel panel-soft panel-body">' + chartHtml(ov) + '</div>'
       + '</section>';
