@@ -3241,6 +3241,23 @@ function lobbyGamesForState() {
   });
 }
 
+// After a re-render rebuilds the vendor rail, put it back where it was so the
+// chip the member tapped stays under their finger. If that chip ended up just
+// off-screen, nudge it into view (centered) instead of jumping to the start.
+function restoreVendorRailScroll(keepScroll, activeProvider) {
+  const rail = document.getElementById("lobby-vendor-rail");
+  if (!rail) return;
+  rail.scrollLeft = keepScroll || 0;
+  const active = rail.querySelector(".lobby-vendor-chip.active");
+  if (!active) return;
+  const railBox = rail.getBoundingClientRect();
+  const chipBox = active.getBoundingClientRect();
+  if (chipBox.left < railBox.left || chipBox.right > railBox.right) {
+    const target = active.offsetLeft - (rail.clientWidth - active.clientWidth) / 2;
+    rail.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }
+}
+
 function homeV2LobbyViewHtml() {
   const all = lobbyGamesForState();
   const shown = all.slice(0, state.lobbyLimit);
@@ -6492,8 +6509,12 @@ function handleAction(action, element) {
     if (prov && prov !== "__fav__" && raw) { state.lobbyCategory = rawCategoryToThaiTab(raw); state.activeCategory = state.lobbyCategory; }
     state.search = "";
     state.lobbyLimit = 60;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    render();
+    // Remember where the vendor rail was scrolled so re-render doesn't snap it
+    // back to the start — the chip the member just tapped must stay in view.
+    const railBefore = document.getElementById("lobby-vendor-rail");
+    const keepScroll = railBefore ? railBefore.scrollLeft : 0;
+    renderNow();
+    restoreVendorRailScroll(keepScroll, prov);
     return;
   }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
