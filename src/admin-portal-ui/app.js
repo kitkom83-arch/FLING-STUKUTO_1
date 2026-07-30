@@ -17855,6 +17855,21 @@ function requireAdminLogin(){
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // 7-day online strip (last 7 dates, active days highlighted green). Reads
+  // member.activeDays7 (["YYYY-MM-DD",...]) attached by member.service.
+  function online7Strip(r){
+    var active = {};
+    (Array.isArray(r.activeDays7) ? r.activeDays7 : []).forEach(function(d){ active[String(d)] = true; });
+    var cells = "";
+    for (var i=6;i>=0;i--){
+      var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
+      var key = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+      var on = active[key];
+      cells += '<span title="'+key+(on?" ออนไลน์":" ไม่ออนไลน์")+'" style="display:inline-block;width:16px;height:16px;border-radius:3px;margin-right:2px;background:'+(on?"#4ade80":"#2a3142")+';font-size:8px;text-align:center;line-height:16px;color:#0b1220">'+String(d.getDate())+'</span>';
+    }
+    return '<div style="white-space:nowrap">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var all = state.rows || [];
@@ -17864,13 +17879,13 @@ function requireAdminLogin(){
     vips.forEach(function(r){ var k = String(r.rank); groups[k] = (groups[k]||0) + 1; });
     var groupCards = Object.keys(groups).map(function(k){ return card("ระดับ " + k, intf(groups[k]), "#fbbf24"); }).join("");
     var cards = card("สมาชิกมีระดับ", intf(vips.length), "#4ade80") + (groupCards || card("ยังไม่มีระดับ VIP", "0"));
-    var body = vips.length ? vips.sort(function(a,b){ return Number(balOf(b)) - Number(balOf(a)); }).slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px"><span style="color:#fbbf24">' + esc(r.rank) + '</span></td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิกที่มีระดับ VIP</td></tr>';
+    var body = vips.length ? vips.sort(function(a,b){ return Number(balOf(b)) - Number(balOf(a)); }).slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px"><span style="color:#fbbf24">' + esc(r.rank) + '</span></td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td><td style="padding:6px">' + online7Strip(r) + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิกที่มีระดับ VIP</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จาก Admin API)</h3><div class="meta">จัดกลุ่มตามระดับ (rank) ในชุดข้อมูลล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rptvip-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จาก Admin API)</h3><div class="meta">จัดกลุ่มตามระดับ (rank) + ออนไลน์ 7 วันล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rptvip-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + ['ยูสเซอร์','เบอร์','ระดับ','เครดิต'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + ['ยูสเซอร์','เบอร์','ระดับ','เครดิต','ออนไลน์ 7 วัน'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
 
