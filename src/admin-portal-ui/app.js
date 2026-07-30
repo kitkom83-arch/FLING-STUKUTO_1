@@ -17128,7 +17128,7 @@ function requireAdminLogin(){
   var TYPE_LABEL = { bonus:"โบนัส", promotion_bonus:"โบนัสโปรโมชั่น", cashback:"คืนยอดเสีย", commission:"คอมมิชชั่น" };
   var BONUS_TYPES = ["bonus","promotion_bonus","cashback","commission"];
 
-  var state = { loaded:false, busy:false, message:"", summary:null, ledger:null };
+  var state = { loaded:false, busy:false, message:"", summary:null, ledger:null, tab:"all" };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -17147,16 +17147,48 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
+  // Sum + count a ledger subset by an array of types.
+  function agg(rows, types){
+    var sum = 0, count = 0;
+    for (var i=0;i<rows.length;i++){ if (types.indexOf(rows[i].type) >= 0){ sum += Number(rows[i].amount)||0; count++; } }
+    return { sum: sum, count: count };
+  }
+  // A grouped summary card (icon + label + amount + count).
+  function groupCard(icon, label, accent, a){
+    return '<article class="panel panel-body" style="padding:14px 16px;border-top:3px solid ' + accent + '">'
+      + '<div style="color:#8a94a6;font-size:12px">' + icon + ' ' + esc(label) + '</div>'
+      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + accent + '">' + money(a.sum) + '</div>'
+      + '<div style="color:#6b7488;font-size:11px;margin-top:2px">' + a.count + ' รายการ</div>'
+      + '</article>';
+  }
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var d = state.summary || {}; var rows = state.ledger || [];
-    var cards = '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">โบนัส/คืนยอดรวมทั้งหมด</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:#60a5fa">' + money(d.total_bonus) + '</div></article>'
-      + '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">จำนวนรายการ (ล่าสุด)</div><div style="font-size:22px;font-weight:700;margin-top:4px">' + rows.length + '</div></article>';
-    var body = rows.length ? rows.map(function(r){ return '<tr><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td><td style="padding:6px">' + esc(nameOf(r.user)) + '</td><td style="padding:6px">' + esc(TYPE_LABEL[r.type] || r.type) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(r.amount) + '</td><td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการโบนัส</td></tr>';
+    // demowebs-style 3 groups: Promotion (bonus + promotion_bonus), Cashback
+    // (คืนยอดเสีย), Commission — plus a grand total.
+    var promo = agg(rows, ["bonus","promotion_bonus"]);
+    var cashback = agg(rows, ["cashback"]);
+    var commission = agg(rows, ["commission"]);
+    var totalSum = promo.sum + cashback.sum + commission.sum;
+    var cards = ''
+      + groupCard("🎁","โปรโมชั่น/โบนัส","#60a5fa", promo)
+      + groupCard("💸","คืนยอดเสีย (Cashback)","#fbbf24", cashback)
+      + groupCard("🤝","คอมมิชชั่น (Commission)","#a78bfa", commission)
+      + '<article class="panel panel-body" style="padding:14px 16px;border-top:3px solid #4ade80"><div style="color:#8a94a6;font-size:12px">💰 รวมทั้งหมด</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:#4ade80">' + money(totalSum) + '</div><div style="color:#6b7488;font-size:11px;margin-top:2px">' + rows.length + ' รายการล่าสุด</div></article>';
+    // Filter tabs by group.
+    var GROUPS = { all: BONUS_TYPES, promo: ["bonus","promotion_bonus"], cashback: ["cashback"], commission: ["commission"] };
+    var activeTypes = GROUPS[state.tab] || BONUS_TYPES;
+    var filtered = rows.filter(function(r){ return activeTypes.indexOf(r.type) >= 0; });
+    var tabs = [["all","ทั้งหมด"],["promo","โปรฯ/โบนัส"],["cashback","Cashback"],["commission","Commission"]].map(function(o){
+      var on = (state.tab||"all") === o[0];
+      return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptpromo-tab="' + o[0] + '">' + o[1] + '</button>';
+    }).join("");
+    var body = filtered.length ? filtered.map(function(r){ return '<tr><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td><td style="padding:6px">' + esc(nameOf(r.user)) + '</td><td style="padding:6px">' + esc(TYPE_LABEL[r.type] || r.type) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(r.amount) + '</td><td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการในกลุ่มนี้</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จาก Admin API)</h3><div class="meta">โบนัส · โบนัสโปรโมชั่น · คืนยอดเสีย · คอมมิชชั่น (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpromo-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จาก Admin API)</h3><div class="meta">แยกกลุ่ม โปรโมชั่น · Cashback · Commission (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpromo-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">' + tabs + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['เวลา','สมาชิก','ประเภท','จำนวน','หมายเหตุ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
@@ -17166,7 +17198,7 @@ function requireAdminLogin(){
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function render(){ var existing = document.getElementById("rpt-promo-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-promo-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
   async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
-  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpromo-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-promo-bonus"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpromo-refresh]")){ state.loaded=false; load(); return; } var tb = t.closest && t.closest("[data-rptpromo-tab]"); if (tb){ state.tab = tb.getAttribute("data-rptpromo-tab"); render(); return; } var nav = t.closest && t.closest('[data-page="report-promo-bonus"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
