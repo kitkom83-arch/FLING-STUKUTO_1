@@ -15,8 +15,17 @@ const {
 } = require("./controllers/oroplayCallbackStub.controller");
 const siteResolver = require("./middleware/siteResolver");
 const { asyncHandler, notFound, errorHandler } = require("./middleware/errorHandler");
+const { createRateLimit } = require("./middleware/rateLimit");
 
 const app = express();
+
+// Rate limiters (in-memory, per-IP). Trust the proxy so req.ip / X-Forwarded-For
+// reflect the real client behind nginx/Cloudflare.
+app.set("trust proxy", 1);
+// Auth endpoints: strict, to blunt brute-force login / OTP / register abuse.
+const authLimiter = createRateLimit({ windowMs: 60 * 1000, max: 12, keyPrefix: "auth", message: "พยายามเข้าสู่ระบบถี่เกินไป กรุณารอสักครู่" });
+// General API: loose, to blunt floods without disturbing real users.
+const apiLimiter = createRateLimit({ windowMs: 60 * 1000, max: 240, keyPrefix: "api" });
 const adminUiDir = path.join(__dirname, "admin-ui");
 const adminPortalUiDir = path.join(__dirname, "admin-portal-ui");
 const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
@@ -164,7 +173,7 @@ function staticGetHead(route, dir, options) {
   });
 }
 
-app.post("/admin/auth/login", asyncHandler(adminController.login));
+app.post("/admin/auth/login", authLimiter, asyncHandler(adminController.login));
 
 // Admin JSON API requests (GET or write) are routed through siteResolver + adminRoutes.
 // Static admin UI GET requests (browser navigation for HTML/CSS/JS) fall through to the
@@ -331,6 +340,11 @@ app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.
 app.post('/api/balance', handleOroplayBalanceStub);
 app.post('/api/transaction', handleOroplayTransactionStub);
+// Strict limit on member auth surfaces (login/register/OTP/social) to blunt
+// brute-force + signup abuse. Applied BEFORE the general /api limiter.
+app.use(["/api/auth", "/api/admin/auth"], authLimiter);
+// General flood protection for the rest of the API (health already answered above).
+app.use("/api", apiLimiter);
 app.use("/api", routes);
 app.use(notFound);
 app.use(errorHandler);
