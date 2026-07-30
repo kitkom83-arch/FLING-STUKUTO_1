@@ -11,6 +11,8 @@ const settingSchema = z.object({
   announcement: z.string().optional().nullable(),
   maintenanceMode: z.boolean().optional(),
   metadata: z.any().optional().nullable(),
+  // Set true to ALLOW clearing protected keys (banners/menus/music) on purpose.
+  clearProtected: z.boolean().optional(),
 });
 
 const themeSchema = z.object({
@@ -152,10 +154,47 @@ async function currentConfig(req, res) {
   return getSite(req, res);
 }
 
+// Keys inside metadata that hold uploaded content (banners/logos/menus/music).
+// We NEVER let a save overwrite an existing non-empty value with an empty one —
+// this prevents the "banner disappeared" bug where the admin panel POSTs a
+// metadata blob before these arrays finished loading.
+const PROTECTED_METADATA_KEYS = ["banners", "menus", "music", "vendorLogos", "vendorCovers"];
+
+function isEmptyValue(v) {
+  if (v == null) return true;
+  if (Array.isArray(v)) return v.length === 0 || v.every((x) => !x || (typeof x === "object" && Object.values(x).every((f) => f === "" || f == null)));
+  if (typeof v === "object") return Object.keys(v).length === 0;
+  return String(v).trim() === "";
+}
+
+// Merge the incoming metadata over the existing one, but keep the old value for
+// any PROTECTED key that the caller left empty/blank (guard against clobbering).
+// When allowClear is true the guard is bypassed (deliberate removal).
+function mergeSettingsMetadata(existing, incoming, allowClear = false) {
+  const base = existing && typeof existing === "object" && !Array.isArray(existing) ? { ...existing } : {};
+  const next = incoming && typeof incoming === "object" && !Array.isArray(incoming) ? { ...incoming } : {};
+  const merged = { ...base, ...next };
+  if (allowClear) return merged;
+  for (const key of PROTECTED_METADATA_KEYS) {
+    // If the incoming save blanked a protected key that used to have content,
+    // restore the previous value instead of wiping it.
+    if (key in next && isEmptyValue(next[key]) && !isEmptyValue(base[key])) {
+      merged[key] = base[key];
+    }
+  }
+  return merged;
+}
+
 async function updateSettings(req, res) {
   const site = await requireSite(req, req.params.id);
   const data = settingSchema.parse(req.body);
+  const allowClear = data.clearProtected === true;
+  delete data.clearProtected; // not a DB column
   const before = await prisma.siteSetting.findUnique({ where: { siteId: site.id } });
+  // Deep-merge metadata (protecting banners/logos/menus/music from being wiped).
+  if (data.metadata !== undefined) {
+    data.metadata = mergeSettingsMetadata(before && before.metadata, data.metadata, allowClear);
+  }
   const after = await prisma.siteSetting.upsert({
     where: { siteId: site.id },
     update: data,
@@ -178,6 +217,10 @@ async function updateTheme(req, res) {
   const site = await requireSite(req, req.params.id);
   const data = themeSchema.parse(req.body);
   const before = await prisma.siteTheme.findUnique({ where: { siteId: site.id } });
+  // Guard: don't wipe an existing logo when the caller sends an empty logoUrl.
+  if ("logoUrl" in data && isEmptyValue(data.logoUrl) && before && !isEmptyValue(before.logoUrl)) {
+    delete data.logoUrl;
+  }
   const after = await prisma.siteTheme.upsert({
     where: { siteId: site.id },
     update: data,
