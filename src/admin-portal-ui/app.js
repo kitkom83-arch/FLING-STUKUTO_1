@@ -18429,7 +18429,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
 
-  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"" }, _metadata:{} };
+  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"", awEnabled:false, awMaxAmount:"", awMaxPerDay:"", awRequireNoTurnover:true, awRequireVerifiedBank:true, awAutoMarkPaid:false }, _metadata:{} };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -18443,6 +18443,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var setting = d.setting || {};
       var meta = (setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
       var sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+      var aw = (sys.autoWithdraw && typeof sys.autoWithdraw === "object") ? sys.autoWithdraw : {};
       state._metadata = meta;
       state.form = {
         maintenanceMode: Boolean(setting.maintenanceMode),
@@ -18454,6 +18455,12 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
         withdrawPerDay: (sys.withdrawPerDay != null ? String(sys.withdrawPerDay) : ""),
         openTime: sys.openTime || "",
         csNote: sys.csNote || "",
+        awEnabled: Boolean(aw.enabled),
+        awMaxAmount: (aw.maxAmount != null ? String(aw.maxAmount) : ""),
+        awMaxPerDay: (aw.maxPerDay != null ? String(aw.maxPerDay) : ""),
+        awRequireNoTurnover: aw.requireNoTurnover !== false,
+        awRequireVerifiedBank: aw.requireVerifiedBank !== false,
+        awAutoMarkPaid: aw.autoMarkPaid === true,
       };
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
@@ -18476,6 +18483,14 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
         withdrawPerDay: numOrUndef(f.withdrawPerDay),
         openTime: String(f.openTime || "").trim(),
         csNote: String(f.csNote || "").trim(),
+        autoWithdraw: {
+          enabled: Boolean(f.awEnabled),
+          maxAmount: numOrUndef(f.awMaxAmount),
+          maxPerDay: numOrUndef(f.awMaxPerDay),
+          requireNoTurnover: Boolean(f.awRequireNoTurnover),
+          requireVerifiedBank: Boolean(f.awRequireVerifiedBank),
+          autoMarkPaid: Boolean(f.awAutoMarkPaid),
+        },
       };
       var body = { maintenanceMode: Boolean(f.maintenanceMode), metadata: meta };
       var r = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify(body) });
@@ -18495,6 +18510,31 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
   }
 
+  function awNumField(label, key, hint){
+    var v = state.form[key];
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#5cc8ff">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+  }
+  function awCheck(label, key, sub){
+    var on = Boolean(state.form[key]);
+    return '<label style="display:flex;align-items:flex-start;gap:8px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-sy-f="' + key + '" ' + (on?"checked":"") + ' ' + (state.busy?"disabled":"") + ' style="margin-top:2px" /><span><strong>' + esc(label) + '</strong>' + (sub ? '<br><span style="color:#8a94a6;font-size:11px">' + esc(sub) + '</span>' : '') + '</span></label>';
+  }
+  function autoWithdrawBlockHtml(){
+    var f = state.form;
+    return '<div class="panel panel-soft panel-body" style="margin-top:12px;border:1px solid rgba(92,200,255,.25)">'
+      + '<label style="display:flex;align-items:center;gap:10px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-sy-f="awEnabled" ' + (f.awEnabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>⚡ ถอนอัตโนมัติแบบมีเงื่อนไข (Auto-withdraw)</strong></label>'
+      + '<div style="color:#8a94a6;font-size:12px;margin-top:6px;margin-bottom:10px">เมื่อเปิด รายการถอนที่ผ่าน<u>ทุกเงื่อนไข</u>ด้านล่างจะถูกอนุมัติทันทีโดยไม่ต้องรอแอดมิน (รายการที่ไม่เข้าเงื่อนไขยังเข้าคิวให้ตรวจมือ)</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
+      + awNumField("อนุมัติออโต้เฉพาะยอดไม่เกิน", "awMaxAmount", "บาท/รายการ")
+      + awNumField("จำกัดออโต้ต่อคน/วัน", "awMaxPerDay", "ครั้ง")
+      + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:12px">'
+      + awCheck("เฉพาะสมาชิกที่ไม่ติดเทิร์น/โปร", "awRequireNoTurnover", "ปิด = อนุมัติออโต้แม้ถอนโบนัส (ไม่แนะนำ)")
+      + awCheck("เฉพาะบัญชีที่อนุมัติแล้ว", "awRequireVerifiedBank", "ต้องเป็นบัญชีที่ผ่านการตรวจสอบ")
+      + awCheck("ทำเครื่องหมายจ่ายแล้วอัตโนมัติ", "awAutoMarkPaid", "ข้ามขั้นตอน mark-paid (เปิดเมื่อโอนเงินอัตโนมัติจริงเท่านั้น)")
+      + '</div>'
+      + '<div style="color:#e0a458;font-size:11px;margin-top:10px">⚠️ ยอดที่ถึงเกณฑ์ต้องอนุมัติ 2 แอดมิน (maker-checker) จะ<u>ไม่</u>ถูกอนุมัติออโต้เสมอ</div>'
+      + '</div>';
+  }
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var f = state.form;
@@ -18512,6 +18552,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + textField("เวลาทำการ", "openTime", "เช่น 24 ชั่วโมง หรือ 08:00-23:00")
       + textField("หมายเหตุฝ่ายบริการ (CS)", "csNote", "ข้อความแจ้งสมาชิก เช่น ติดต่อแอดมินได้ 24 ชม.")
       + '</div>'
+      + autoWithdrawBlockHtml()
       + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-sy-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าระบบ</button></div>'
       + '</section>';
   }

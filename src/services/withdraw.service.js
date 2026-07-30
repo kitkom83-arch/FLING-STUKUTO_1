@@ -19,6 +19,7 @@ async function getSystemLimits(siteId) {
     const meta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
     const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
     const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+    const aw = (sys.autoWithdraw && typeof sys.autoWithdraw === "object") ? sys.autoWithdraw : {};
     return {
       minWithdraw: num(sys.minWithdraw),
       maxWithdraw: num(sys.maxWithdraw),
@@ -26,9 +27,22 @@ async function getSystemLimits(siteId) {
       // Withdrawals >= this amount require two DIFFERENT admins to approve
       // (maker-checker). 0 = disabled.
       dualApproveThreshold: num(sys.dualApproveThreshold),
+      // Conditional auto-withdraw (ถอนอัตโนมัติแบบมีเงื่อนไข). All gates must
+      // pass for a fresh withdrawal to be auto-approved (never auto if off).
+      autoWithdraw: {
+        enabled: aw.enabled === true,
+        maxAmount: num(aw.maxAmount),            // 0 = no per-amount cap for auto
+        maxPerDay: num(aw.maxPerDay),            // 0 = unlimited auto/day/member
+        requireNoTurnover: aw.requireNoTurnover !== false, // default true (safe)
+        requireVerifiedBank: aw.requireVerifiedBank !== false, // default true
+        autoMarkPaid: aw.autoMarkPaid === true,  // also mark paid (default false)
+      },
     };
   } catch (_e) {
-    return { minWithdraw: 0, maxWithdraw: 0, withdrawPerDay: 0, dualApproveThreshold: 0 };
+    return {
+      minWithdraw: 0, maxWithdraw: 0, withdrawPerDay: 0, dualApproveThreshold: 0,
+      autoWithdraw: { enabled: false, maxAmount: 0, maxPerDay: 0, requireNoTurnover: true, requireVerifiedBank: true, autoMarkPaid: false },
+    };
   }
 }
 
@@ -310,7 +324,7 @@ async function createWithdrawal(userId, siteId, data) {
     }
   }
 
-  return prisma.withdrawTransaction.create({
+  const created = await prisma.withdrawTransaction.create({
     data: {
       siteId,
       transactionId: transactionId("PGW"),
@@ -322,6 +336,104 @@ async function createWithdrawal(userId, siteId, data) {
     },
     include: { userBankAccount: true },
   });
+
+  // Conditional auto-withdraw (ถอนอัตโนมัติแบบมีเงื่อนไข). Best-effort: if the
+  // request qualifies AND auto-withdraw is enabled, approve it immediately with
+  // a system actor. Any failure leaves it pending for a human — never blocks
+  // the member's request.
+  try {
+    await maybeAutoApproveWithdrawal({
+      withdrawal: created,
+      siteId,
+      userId,
+      limits,
+      account,
+      inPromo: promoState.inPromo,
+    });
+  } catch (_e) {
+    /* fall back to manual review */
+  }
+
+  return created;
+}
+
+// Resolve a real admin to act as the auto-withdraw approver. approveWithdrawal
+// writes an admin_log which requires a valid admin id + it sets approvedById
+// (FK). We pick a super_admin with access to the site, else any admin with
+// access. Returns null when no admin can be found (auto-withdraw then skips).
+async function resolveAutoWithdrawAdmin(siteId) {
+  const access = await prisma.adminSiteAccess.findMany({
+    where: { siteId },
+    include: { admin: { select: { id: true, username: true, role: true, status: true } } },
+  });
+  const admins = access
+    .map((a) => a.admin)
+    .filter((a) => a && a.status === "active");
+  if (admins.length === 0) return null;
+  const superAdmin = admins.find((a) => String(a.role).includes("super"))
+    || access.map((a) => a.admin).find((a) => a && String(a.role).includes("super") && a.status === "active");
+  const chosen = superAdmin || admins[0];
+  return { id: chosen.id, username: chosen.username, role: chosen.role };
+}
+
+// Pure gate check (no DB): returns { ok, reason }. Extracted so it can be
+// unit-tested without a database. The daily-cap gate (needs a count) is checked
+// separately in maybeAutoApproveWithdrawal.
+function autoWithdrawGates({ amount, limits, account, inPromo }) {
+  const aw = (limits && limits.autoWithdraw) || {};
+  if (!aw.enabled) return { ok: false, reason: "disabled" };
+  const amountNum = Number(amount);
+  if (aw.maxAmount > 0 && amountNum > aw.maxAmount) return { ok: false, reason: "over_max_amount" };
+  if (limits.dualApproveThreshold > 0 && amountNum >= limits.dualApproveThreshold) return { ok: false, reason: "dual_approval_required" };
+  if (aw.requireNoTurnover && inPromo) return { ok: false, reason: "in_promotion" };
+  if (aw.requireVerifiedBank) {
+    const status = String((account && account.status) || "").toLowerCase();
+    if (status && !["approved", "active", "verified"].includes(status)) return { ok: false, reason: "bank_not_verified" };
+  }
+  return { ok: true, reason: null };
+}
+
+// Evaluate the auto-withdraw gates and, if ALL pass, auto-approve (and
+// optionally mark paid) the freshly created withdrawal. Returns true when it
+// auto-processed, false otherwise. Never throws to the caller path.
+async function maybeAutoApproveWithdrawal({ withdrawal, siteId, userId, limits, account, inPromo }) {
+  const aw = (limits && limits.autoWithdraw) || {};
+  const gate = autoWithdrawGates({ amount: withdrawal.amount, limits, account, inPromo });
+  if (!gate.ok) return false;
+
+  // Gate 4: per-member daily auto cap. Count today's already auto-approved rows
+  // (marked by the [AUTO] note tag) excluding this one.
+  if (aw.maxPerDay > 0) {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const autoToday = await prisma.withdrawTransaction.count({
+      where: {
+        userId,
+        siteId,
+        createdAt: { gte: startOfDay },
+        note: { contains: "[AUTO]" },
+        id: { not: withdrawal.id },
+      },
+    });
+    if (autoToday >= aw.maxPerDay) return false;
+  }
+
+  // Need a real admin actor for the approval audit log + approvedById FK.
+  const actor = await resolveAutoWithdrawAdmin(siteId);
+  if (!actor) return false;
+
+  // All gates passed — auto-approve. Tag the note so the count above and the
+  // admin UI can tell auto from manual.
+  const autoNote = `${withdrawal.note ? withdrawal.note + " " : ""}[AUTO] อนุมัติอัตโนมัติตามเงื่อนไข`;
+  await prisma.withdrawTransaction.update({
+    where: { id: withdrawal.id },
+    data: { note: autoNote },
+  });
+  await approveWithdrawal({ id: withdrawal.id, admin: actor, note: autoNote, siteId });
+  if (aw.autoMarkPaid) {
+    await markWithdrawalPaid({ id: withdrawal.id, admin: actor, note: "[AUTO] จ่ายอัตโนมัติ", siteId });
+  }
+  return true;
 }
 
 async function listUserWithdrawals(userId, siteId) {
@@ -591,4 +703,5 @@ module.exports = {
   // Exposed for smoke tests of the free-credit withdraw rule.
   __testAssertCodeCreditWithdraw: assertCodeCreditWithdraw,
   __testGetCodeCreditWithdrawRule: getCodeCreditWithdrawRule,
+  __testAutoWithdrawGates: autoWithdrawGates,
 };
