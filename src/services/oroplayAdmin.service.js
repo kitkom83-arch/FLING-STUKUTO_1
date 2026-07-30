@@ -238,7 +238,8 @@ function sanitizeVendorCovers(raw) {
     for (const k of Object.keys(raw)) {
       const url = String(raw[k] || "").trim();
       if (!url) continue;
-      if (url.startsWith("/uploads/") || url.startsWith("https://")) out[String(k)] = url.slice(0, 500);
+      // /member/vendor-logos/ = our own bundled static SVGs (safe, not user input).
+      if (url.startsWith("/uploads/") || url.startsWith("/member/vendor-logos/") || url.startsWith("https://")) out[String(k)] = url.slice(0, 500);
     }
   }
   return out;
