@@ -17241,16 +17241,59 @@ function requireAdminLogin(){
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // Bar chart of daily signups over the last N days (inline SVG).
+  function signupBarChart(rows, days){
+    var buckets = {};
+    for (var i=0;i<days;i++){ var d = daysAgo(days-1-i); var k = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); buckets[k] = 0; }
+    rows.forEach(function(r){ var t = new Date(r.createdAt); if (isNaN(t.getTime())) return; var k = t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0"); if (k in buckets) buckets[k]++; });
+    var keys = Object.keys(buckets);
+    var vals = keys.map(function(k){ return buckets[k]; });
+    var max = Math.max(1, Math.max.apply(null, vals));
+    var W = 720, H = 170, padB = 22, padT = 8, padX = 6;
+    var n = keys.length, bw = (W - padX*2) / n * 0.7, gap = (W - padX*2) / n;
+    var bars = keys.map(function(k,i){ var v = buckets[k]; var bh = (H-padB-padT) * v / max; var x = padX + gap*i + (gap-bw)/2; var y = H-padB-bh; return '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="#4ade80" rx="2"/>' + (v>0?'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y-2).toFixed(1)+'" fill="#c7cede" font-size="9" text-anchor="middle">'+v+'</text>':''); }).join("");
+    var step = Math.max(1, Math.ceil(n/10));
+    var labels = keys.map(function(k,i){ if (i%step!==0) return ""; var x = padX + gap*i + gap/2; return '<text x="'+x.toFixed(1)+'" y="'+(H-6)+'" fill="#6b7488" font-size="9" text-anchor="middle">'+k.slice(-2)+'</text>'; }).join("");
+    return '<div style="width:100%;overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:480px;height:auto;display:block">'+bars+labels+'</svg></div>';
+  }
+
+  // Signup channel breakdown (referralSource). Maps known keys to Thai labels.
+  function channelBreakdown(rows){
+    var LABELS = { YOUTUBE:"YouTube", FACEBOOK:"Facebook", GOOGLE:"Google", LINE:"Line", TIKTOK:"TikTok", FRIEND:"เพื่อนแนะนำ", ADVERTISEMENT:"ป้ายโฆษณา", AFFILIATE:"พันธมิตร", OTHER:"อื่นๆ" };
+    var counts = {};
+    rows.forEach(function(r){ var s = r.referralSource || r.referral_source; var key = s ? String(s).toUpperCase() : "UNKNOWN"; counts[key] = (counts[key]||0)+1; });
+    var entries = Object.keys(counts).map(function(k){ return { key:k, label: (LABELS[k]||(k==="UNKNOWN"?"ไม่ระบุ":k)), n: counts[k] }; }).sort(function(a,b){ return b.n-a.n; });
+    var total = rows.length || 1;
+    if (entries.length === 0) return '<div style="color:#8a94a6;font-size:13px">ไม่มีข้อมูลช่องทาง</div>';
+    return entries.map(function(e){ var pct = Math.round(e.n/total*100); return '<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12px;color:#c7cede;margin-bottom:3px"><span>'+esc(e.label)+'</span><span>'+e.n+' ('+pct+'%)</span></div><div style="height:8px;background:#2a3142;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#60a5fa"></div></div></div>'; }).join("");
+  }
+
+  // 24-hour signup heatmap (which hour of day members register).
+  function hourHeatmap(rows){
+    var h = new Array(24).fill(0);
+    rows.forEach(function(r){ var t = new Date(r.createdAt); if (!isNaN(t.getTime())) h[t.getHours()]++; });
+    var max = Math.max(1, Math.max.apply(null, h));
+    var cells = h.map(function(v,i){ var intensity = v/max; var bg = v===0 ? "#232838" : "rgba(96,165,250,"+(0.15+intensity*0.85).toFixed(2)+")"; return '<div title="'+i+':00 = '+v+' คน" style="flex:1;min-width:20px;height:28px;background:'+bg+';border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#c7cede">'+(v>0?v:"")+'</div>'; }).join("");
+    var labels = [0,6,12,18,23].map(function(i){ return '<span style="flex:1;text-align:center;font-size:9px;color:#6b7488">'+i+':00</span>'; }).join("");
+    return '<div style="display:flex;gap:2px;margin-bottom:2px">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var rows = state.rows || [];
-    var today = countSince(rows, daysAgo(0)); var week = countSince(rows, daysAgo(7));
-    var cards = card("สมาชิกทั้งหมด", intf(state.total)) + card("สมัครวันนี้ (ในชุดล่าสุด)", intf(today), "#4ade80") + card("7 วันล่าสุด (ในชุดล่าสุด)", intf(week), "#60a5fa");
+    var today = countSince(rows, daysAgo(0)); var week = countSince(rows, daysAgo(7)); var month = countSince(rows, daysAgo(30));
+    var cards = card("สมาชิกทั้งหมด", intf(state.total)) + card("สมัครวันนี้ (ในชุดล่าสุด)", intf(today), "#4ade80") + card("7 วันล่าสุด (ในชุดล่าสุด)", intf(week), "#60a5fa") + card("30 วันล่าสุด (ในชุดล่าสุด)", intf(month), "#a78bfa");
     var body = rows.length ? rows.slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px">' + esc(r.rank || "-") + '</td><td style="padding:6px">' + esc(r.status || "-") + '</td><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิก</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จาก Admin API)</h3><div class="meta">สมาชิกล่าสุด (เรียงตามวันสมัคร) จากฐานข้อมูลจริง</div></div><button class="btn btn-ghost btn-small" data-rptnm-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จาก Admin API)</h3><div class="meta">แนวโน้มสมัคร · ช่องทาง · ช่วงเวลา (จากชุดสมาชิกล่าสุด)</div></div><button class="btn btn-ghost btn-small" data-rptnm-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<h4 style="margin:6px 0 8px;color:#c7cede">📊 สมัครรายวัน (14 วันล่าสุด)</h4>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:14px">' + signupBarChart(rows, 14) + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">📣 ช่องทางการสมัคร</h4><div class="panel panel-soft panel-body">' + channelBreakdown(rows) + '</div></div>'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">⏰ ช่วงเวลาสมัคร (24 ชม.)</h4><div class="panel panel-soft panel-body">' + hourHeatmap(rows) + '</div></div>'
+      + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['ยูสเซอร์','เบอร์','ระดับ','สถานะ','วันสมัคร'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
