@@ -8928,6 +8928,15 @@ function requireAdminLogin(){
     return raText(raRawValue(row,keys,fallback),fallback);
   }
 
+  // PII masking for real-data tables. Masked by default; the operator can reveal
+  // full values via the "แสดงข้อมูลเต็ม" toggle (appState.realAdmin.revealPII).
+  function raRevealPII(){ return !!(appState.realAdmin&&appState.realAdmin.revealPII); }
+  function raMaskPhoneValue(v){ const s=safeText(v,'').replace(/\s+/g,''); if(!s||s==='-')return '-'; if(raRevealPII())return s; if(s.length<7)return s; return s.slice(0,3)+'-***-'+s.slice(-4); }
+  function raMaskAccountValue(v){ const s=safeText(v,'').replace(/\s+/g,''); if(!s||s==='-')return '-'; if(raRevealPII())return s; if(s.length<=4)return s; return 'xxxx-xx'+s.slice(-4); }
+  function raPhone(row,keys){ return raText(raMaskPhoneValue(raRawValue(row,keys,'-')),'-'); }
+  function raAccount(row,keys){ return raText(raMaskAccountValue(raRawValue(row,keys,'-')),'-'); }
+  function raRevealToggle(){ return '<button class="btn btn-ghost btn-small" data-real-reveal-pii title="แสดง/ซ่อนเบอร์และเลขบัญชีเต็ม">'+(raRevealPII()?'🙈 ซ่อนข้อมูล':'👁️ แสดงข้อมูลเต็ม')+'</button>'; }
+
   function raNumberValue(row,keys){
     return safeNumber(raRawValue(row,keys,0));
   }
@@ -9293,7 +9302,7 @@ function requireAdminLogin(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิก')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.members||[];
     const rows=raQuickFilterRows('members-info',allRows);
-    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','ออนไลน์ 7 วัน','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raValue(row,'phone','-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${raOnline7(row)}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','ออนไลน์ 7 วัน','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raPhone(row,'phone')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${raOnline7(row)}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   // "ออนไลน์ 7 วันล่าสุด" cell (demowebs-style): a 7-day strip; each day the
@@ -9317,7 +9326,7 @@ function requireAdminLogin(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบ')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.bankPending||[];
     const rows=raQuickFilterRows('members-pending',allRows);
-    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Pending bank accounts</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-pending">Reload Pending Bank</button></div>${raCountBadges(['pendingBank'])}${renderRealQuickSearch('members-pending')}${raLoading('members-pending')}${rows.length?renderReportTable({headers:['วันที่สมัคร/สร้าง','username / userId','ธนาคาร','ชื่อบัญชี','เลขที่บัญชี','สถานะ','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raDate(raRawValue(row,['createdAt','registeredAt'],''))}</td><td>${raUser(row)}</td><td>${raValue(row,['bankCode','bankName','bank'],'-')}</td><td>${raValue(row,['accountName','name'],'-')}</td><td>${raValue(row,['accountNumber','number'],'-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td><div class="core-row-actions">${raActionButton(row,'bank','approve','Approve','btn-green')}${raActionButton(row,'bank','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="bankPending:${item.index}">View detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Pending bank accounts</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="members-pending">Reload Pending Bank</button></div></div>${raCountBadges(['pendingBank'])}${renderRealQuickSearch('members-pending')}${raLoading('members-pending')}${rows.length?renderReportTable({headers:['วันที่สมัคร/สร้าง','username / userId','ธนาคาร','ชื่อบัญชี','เลขที่บัญชี','สถานะ','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raDate(raRawValue(row,['createdAt','registeredAt'],''))}</td><td>${raUser(row)}</td><td>${raValue(row,['bankCode','bankName','bank'],'-')}</td><td>${raValue(row,['accountName','name'],'-')}</td><td>${raAccount(row,['accountNumber','number'])}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td><div class="core-row-actions">${raActionButton(row,'bank','approve','Approve','btn-green')}${raActionButton(row,'bank','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="bankPending:${item.index}">View detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   function renderDepositStatusTabs(){
@@ -9378,7 +9387,7 @@ function requireAdminLogin(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderLedgerHeader('รายการถอน')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.withdrawals||[];
     const rows=raQuickFilterRows('ledger-withdraw',allRows);
-    return `<div class="page-grid">${renderLedgerHeader('รายการถอนจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการถอน</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ · คอลัมน์ "เทิร์น" ช่วยตรวจก่อนอนุมัติ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="ledger-withdraw">Reload Withdrawals</button></div>${raCountBadges(['pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${renderWithdrawalStatusTabs()}${renderRealQuickSearch('ledger-withdraw')}${raLoading('ledger-withdraw')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ธนาคารปลายทาง','ยอดถอน','เทิร์น','status','approvedBy','paidBy','approvedAt','paidAt','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${raValue(row,['userBankAccount.bankCode','bankAccount.bankCode','bankCode','bankName'],'-')} ${raValue(row,['userBankAccount.accountNumber','bankAccount.accountNumber','accountNumber'],'-')}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raTurnoverChip(row)}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td>${raValue(row,['paidBy.username','paidBy','paidByAdmin.username'],'-')}</td><td>${raDate(raRawValue(row,'approvedAt',''))}</td><td>${raDate(raRawValue(row,'paidAt',''))}</td><td><div class="core-row-actions">${raActionButton(row,'withdrawal','approve','Approve','btn-green')}${raActionButton(row,'withdrawal','reject','Reject','btn-red')}${raActionButton(row,'withdrawal','mark-paid','Mark paid','btn-blue')}<button class="btn btn-ghost btn-small" data-real-detail="withdrawals:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderLedgerHeader('รายการถอนจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการถอน</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ · คอลัมน์ "เทิร์น" ช่วยตรวจก่อนอนุมัติ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="ledger-withdraw">Reload Withdrawals</button></div></div>${raCountBadges(['pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${renderWithdrawalStatusTabs()}${renderRealQuickSearch('ledger-withdraw')}${raLoading('ledger-withdraw')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ธนาคารปลายทาง','ยอดถอน','เทิร์น','status','approvedBy','paidBy','approvedAt','paidAt','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${raValue(row,['userBankAccount.bankCode','bankAccount.bankCode','bankCode','bankName'],'-')} ${raAccount(row,['userBankAccount.accountNumber','bankAccount.accountNumber','accountNumber'])}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raTurnoverChip(row)}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td>${raValue(row,['paidBy.username','paidBy','paidByAdmin.username'],'-')}</td><td>${raDate(raRawValue(row,'approvedAt',''))}</td><td>${raDate(raRawValue(row,'paidAt',''))}</td><td><div class="core-row-actions">${raActionButton(row,'withdrawal','approve','Approve','btn-green')}${raActionButton(row,'withdrawal','reject','Reject','btn-red')}${raActionButton(row,'withdrawal','mark-paid','Mark paid','btn-blue')}<button class="btn btn-ghost btn-small" data-real-detail="withdrawals:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   function renderRealAdminLogsPage(){
@@ -9648,6 +9657,14 @@ function requireAdminLogin(){
       event.stopImmediatePropagation();
       const ok=await raLoadPage(refresh.dataset.realRefresh,{silent:false});
       if(ok)showToast('โหลดข้อมูลล่าสุดแล้ว');
+      return;
+    }
+    const revealPII=event.target.closest('[data-real-reveal-pii]');
+    if(revealPII){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      appState.realAdmin.revealPII=!appState.realAdmin.revealPII;
+      renderPage();
       return;
     }
     const quickReload=event.target.closest('[data-real-quick-reload]');
@@ -13853,6 +13870,7 @@ function requireAdminLogin(){
       costAmount: c.costAmount != null ? String(c.costAmount) : "0",
       dailySpinLimit: c.dailySpinLimit != null ? String(c.dailySpinLimit) : "",
       monthlySpinLimit: c.monthlySpinLimit != null ? String(c.monthlySpinLimit) : "",
+      maxWheelCredit: c.maxWheelCredit != null ? String(c.maxWheelCredit) : "",
       rulesText: c.rulesText || "",
       showHistory: c.showHistory !== false
     };
@@ -13892,6 +13910,7 @@ function requireAdminLogin(){
       };
       if (c.dailySpinLimit !== "") body.dailySpinLimit = Number(c.dailySpinLimit);
       if (c.monthlySpinLimit !== "") body.monthlySpinLimit = Number(c.monthlySpinLimit);
+      body.maxWheelCredit = c.maxWheelCredit !== "" ? Number(c.maxWheelCredit) : null;
       var res = await fetch(apiBase() + "/admin/wheel/campaign", { method:"PATCH", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
@@ -13971,6 +13990,7 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ค่าหมุน (จำนวน)</span>' + inp(c.costAmount, 'data-wheel-c="costAmount"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/วัน (0=ไม่จำกัด)</span>' + inp(c.dailySpinLimit, 'data-wheel-c="dailySpinLimit"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/เดือน</span>' + inp(c.monthlySpinLimit, 'data-wheel-c="monthlySpinLimit"', "number") + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">งบเครดิต/วัน (0=ไม่จำกัด)</span>' + inp(c.maxWheelCredit, 'data-wheel-c="maxWheelCredit"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แสดงประวัติหมุน</span><button class="btn btn-small ' + (c.showHistory?"btn-green":"btn-ghost") + '" data-wheel-toggle="showHistory" ' + (state.busy?"disabled":"") + '>' + (c.showHistory?"เปิด":"ปิด") + '</button></label>'
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา/เงื่อนไข</span><textarea class="textarea-input" style="width:100%;min-height:60px" data-wheel-c="rulesText" ' + (state.busy?"disabled":"") + '>' + esc(c.rulesText) + '</textarea></label>'
@@ -14009,6 +14029,36 @@ function requireAdminLogin(){
       + '</tr>';
   }
 
+  // Live probability + expected-cost preview computed from the current reward
+  // weights (backend uses the same weight-proportional draw), so the operator
+  // sees the real odds + estimated payout per 1000 spins BEFORE going live.
+  function probabilityPreviewHtml(){
+    var active = (state.rewards || []).filter(function(r){ return String(r.status) === "active"; });
+    var total = active.reduce(function(a, r){ return a + Math.max(0, Number(r.probabilityWeight) || 0); }, 0);
+    if (!active.length || total <= 0){
+      return '<div class="bo-warning-note" style="margin:10px 0">ยังคำนวณโอกาสไม่ได้ (ต้องมีรางวัลสถานะ active และน้ำหนักสุ่มรวม > 0)</div>';
+    }
+    var expPer1000 = 0;
+    var rowsHtml = active.map(function(r){
+      var w = Math.max(0, Number(r.probabilityWeight) || 0);
+      var pct = total > 0 ? (w / total * 100) : 0;
+      var val = Number(r.rewardValue) || 0;
+      var isCredit = String(r.rewardType) === "credit";
+      if (isCredit) expPer1000 += (pct / 100) * val * 1000;
+      return '<tr><td style="padding:4px 8px">' + esc(r.label || "-") + '</td><td style="padding:4px 8px">' + esc(r.rewardType || "-") + '</td><td style="padding:4px 8px;text-align:right">' + pct.toFixed(2) + '%</td><td style="padding:4px 8px;text-align:right">' + (isCredit ? val.toLocaleString("th-TH") : "-") + '</td></tr>';
+    }).join("");
+    var budget = state.campaign && state.campaign.maxWheelCredit ? Number(state.campaign.maxWheelCredit) : 0;
+    var budgetLine = budget > 0
+      ? '<div style="margin-top:6px;color:#8a94a6;font-size:12px">งบเครดิต/วัน (maxWheelCredit): <strong style="color:#e6eaf2">' + budget.toLocaleString("th-TH") + '</strong> — เมื่อจ่ายครบงบ ระบบจะไม่แจกเครดิตเพิ่ม (เปลี่ยนเป็นไม่ได้รางวัล)</div>'
+      : '<div style="margin-top:6px;color:#fbbf24;font-size:12px">⚠️ ยังไม่ตั้งงบเครดิต/วัน (maxWheelCredit) — แนะนำตั้งเพดานกันจ่ายเกินงบ</div>';
+    return '<div style="background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.25);border-radius:12px;padding:12px;margin:10px 0">'
+      + '<div style="font-weight:700;color:#c4b5fd;margin-bottom:8px">🔮 พรีวิวโอกาสชนะ (คำนวณจากน้ำหนักสุ่มจริง)</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:4px 8px;color:#8a94a6">รางวัล</th><th style="text-align:left;padding:4px 8px;color:#8a94a6">ประเภท</th><th style="text-align:right;padding:4px 8px;color:#8a94a6">โอกาส</th><th style="text-align:right;padding:4px 8px;color:#8a94a6">มูลค่า</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>'
+      + '<div style="margin-top:8px;color:#8a94a6;font-size:12px">ต้นทุนเครดิตโดยประมาณต่อ 1,000 หมุน: <strong style="color:#4ade80">' + Math.round(expPer1000).toLocaleString("th-TH") + '</strong> บาท</div>'
+      + budgetLine
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎡 กงล้อนำโชค (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการกงล้อ</div></section>';
@@ -14021,6 +14071,7 @@ function requireAdminLogin(){
       + '<h4 style="margin:6px 0">⚙️ ตั้งค่าแคมเปญ</h4>' + campaignHtml()
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">🎁 รางวัลบนวงล้อ (' + state.rewards.length + ')</h4>'
+      + probabilityPreviewHtml()
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + heads.map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + state.rewards.map(rewardRow).join("") + newRewardRow() + '</tbody></table></div>'
@@ -14822,6 +14873,8 @@ function requireAdminLogin(){
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.unknownRanks = Array.isArray(v.unknownRanks) ? v.unknownRanks : [];
+    state.maxPercent = v.maxPercent != null ? v.maxPercent : 30;
     state.form = {
       basis: v.basis === "loss" ? "loss" : "turnover",
       periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
@@ -14986,8 +15039,10 @@ function requireAdminLogin(){
     var f = state.form;
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>🤝 ตั้งค่าคอมมิชชั่น (จาก Admin API)</h3><div class="meta">รับ % จากยอดเล่น/ยอดเสียของเพื่อนในสายแนะนำ · ต่อยอดจากระบบแนะนำเพื่อน</div></div>'
-      + '<button class="btn btn-ghost btn-small" data-comm-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + '<div class="action-icon-row"><button class="btn btn-ghost btn-small" data-comm-history ' + (state.busy?"disabled":"") + '>🕘 ประวัติ/ย้อนกลับ</button><button class="btn btn-ghost btn-small" data-comm-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + ((Array.isArray(state.unknownRanks) && state.unknownRanks.length) ? '<div class="bo-warning-note" style="margin-bottom:10px;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.4);color:#fbbf24">⚠️ อันดับที่ตั้งไว้ไม่ตรงกับระบบ Ranking: <strong>' + esc(state.unknownRanks.join(", ")) + '</strong> — ตรวจสอบชื่ออันดับให้ตรง</div>' : "")
+      + (state.maxPercent ? '<div class="meta" style="margin-bottom:10px;color:#8a94a6;font-size:12px">เพดานคอมมิชชั่นสูงสุด: <strong>' + esc(String(state.maxPercent)) + '%</strong> (ค่าที่เกินจะถูกจำกัดอัตโนมัติ)</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-comm-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คิดจาก</span>' + sel(f.basis, BASIS, 'data-comm-f="basis"') + '</label>'
@@ -15018,6 +15073,44 @@ function requireAdminLogin(){
       + '</section>';
   }
 
+  async function openHistory(){
+    var m = document.getElementById("comm-history-modal");
+    if (m) m.remove();
+    var rows = [];
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/commission/history", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      rows = (json && json.data) ? json.data : (Array.isArray(json) ? json : []);
+    }catch(_e){ rows = []; }
+    var overlay = document.createElement("div");
+    overlay.id = "comm-history-modal";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+    var body = rows.length ? rows.map(function(h){
+      var when = String(h.at || "").slice(0,19).replace("T"," ");
+      var pct = (h.value && h.value.commissionPercent != null) ? h.value.commissionPercent : "-";
+      return '<tr><td style="padding:6px 8px">' + esc(when) + '</td><td style="padding:6px 8px">' + esc(String(h.by||"admin")) + '</td><td style="padding:6px 8px">' + esc(String(pct)) + '%</td><td style="padding:6px 8px"><button class="btn btn-small btn-blue" data-comm-hist-rollback="' + esc(h.at) + '">ย้อนกลับมาเวอร์ชันนี้</button></td></tr>';
+    }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการแก้ไข</td></tr>';
+    overlay.innerHTML = '<div style="width:100%;max-width:600px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;overflow:hidden">'
+      + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center"><strong style="color:#e8eef6">🕘 ประวัติการตั้งค่าคอมมิชชั่น</strong><button class="btn btn-ghost btn-small" data-comm-hist-close>×</button></div>'
+      + '<div style="padding:12px 18px;max-height:60vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:6px 8px;color:#8a94a6">เวลา</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">โดย</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">%</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">จัดการ</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) overlay.remove(); });
+  }
+
+  async function rollbackTo(at){
+    if (!token() || state.busy) return;
+    if (!window.confirm("ยืนยันย้อนการตั้งค่าคอมมิชชั่นกลับมาเวอร์ชันนี้?")) return;
+    state.busy = true;
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/commission/rollback", { method:"POST", headers: headers(), body: JSON.stringify({ at: at, reason: "rollback via commission panel" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var m = document.getElementById("comm-history-modal"); if (m) m.remove();
+      state.message = "ย้อนการตั้งค่าสำเร็จ ✓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "ย้อนกลับไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   function isCommissionPage(){
     var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
     return cp === "settings-commission" || location.hash.indexOf("settings-commission") >= 0;
@@ -15043,6 +15136,9 @@ function requireAdminLogin(){
     var t = event.target;
     if (t.closest && t.closest("[data-comm-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-comm-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-comm-history]")){ openHistory(); return; }
+    if (t.closest && t.closest("[data-comm-hist-rollback]")){ var at = t.closest("[data-comm-hist-rollback]").getAttribute("data-comm-hist-rollback"); rollbackTo(at); return; }
+    if (t.closest && t.closest("[data-comm-hist-close]")){ var m = document.getElementById("comm-history-modal"); if (m) m.remove(); return; }
     if (t.closest && t.closest("[data-comm-toggle]")){ state.enabled = !state.enabled; render(); return; }
     var tf = t.closest && t.closest("[data-comm-toggle-field]");
     if (tf){ var k = tf.getAttribute("data-comm-toggle-field"); state.form[k] = !state.form[k]; render(); return; }

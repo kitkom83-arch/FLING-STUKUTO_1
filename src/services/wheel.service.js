@@ -763,6 +763,8 @@ function campaignUpdateData(body) {
   if (body.showHistory !== undefined) data.showHistory = Boolean(body.showHistory);
   if (body.minDepositRequired !== undefined) data.minDepositRequired = parseNullableDecimal(body.minDepositRequired, "minDepositRequired");
   if (body.minTurnoverRequired !== undefined) data.minTurnoverRequired = parseNullableDecimal(body.minTurnoverRequired, "minTurnoverRequired");
+  // Daily credit budget cap (0/empty = no cap). Enforced in spin().
+  if (body.maxWheelCredit !== undefined) data.maxWheelCredit = parseNullableDecimal(body.maxWheelCredit, "maxWheelCredit");
   if (data.startAt && data.endAt && data.startAt >= data.endAt) {
     const error = new Error("startAt must be before endAt");
     error.statusCode = 400;

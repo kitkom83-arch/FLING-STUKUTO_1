@@ -278,7 +278,9 @@ router.delete("/promotions/:id", protectedSite, canAny(["settings.promotion.writ
 // Activity config (check-in / free-credit / ranking) - admin managed, member reads.
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
+router.get("/activity-configs/:key/history", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.history));
 router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+router.post("/activity-configs/:key/rollback", protectedSite, canAny(["settings.website.update", "admin.manage"]), requireStepUp(), asyncHandler(activityConfigController.rollback));
 // Ranking activity power: grant points to a member ("แจกแต้มเอง") + view a
 // member's ranking (tier/power/activity breakdown). Tiers/weights/mode are
 // edited via activity-configs "ranking".

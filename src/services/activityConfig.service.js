@@ -321,7 +321,15 @@ function defaultFor(key) {
 
 // Read a config for a site, falling back to defaults (and persisting the
 // default row so the admin UI has something to edit).
-async function get(siteId, key) {
+// Strip internal bookkeeping (version history) so callers/members never see it.
+function stripInternal(value) {
+  if (!value || typeof value !== "object") return value;
+  const { __history, ...rest } = value;
+  return rest;
+}
+
+// Raw get: keeps the internal __history marker (used by set/rollback).
+async function getRaw(siteId, key) {
   let row = await prisma.activityConfig.findUnique({
     where: { siteId_key: { siteId, key } },
   });
@@ -334,16 +342,54 @@ async function get(siteId, key) {
   return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
 }
 
-async function set(siteId, key, { enabled, value }) {
-  const current = await get(siteId, key);
-  const nextValue = value && typeof value === "object" ? { ...current.value, ...value } : current.value;
+async function get(siteId, key) {
+  const row = await getRaw(siteId, key);
+  return { key: row.key, enabled: row.enabled, value: stripInternal(row.value), updatedAt: row.updatedAt };
+}
+
+const MAX_HISTORY = 10;
+
+async function set(siteId, key, { enabled, value, actor }) {
+  const current = await getRaw(siteId, key);
+  const currentValue = current.value && typeof current.value === "object" ? current.value : {};
+  const prevHistory = Array.isArray(currentValue.__history) ? currentValue.__history : [];
+  // Snapshot the CURRENT (pre-change) config so it can be rolled back to.
+  const snapshot = {
+    at: new Date().toISOString(),
+    enabled: current.enabled,
+    value: stripInternal(currentValue),
+    by: (actor && (actor.username || actor.id)) || "admin",
+  };
+  const nextHistory = [snapshot, ...prevHistory].slice(0, MAX_HISTORY);
+  const merged = value && typeof value === "object" ? { ...currentValue, ...value } : currentValue;
+  const nextValue = { ...merged, __history: nextHistory };
   const nextEnabled = typeof enabled === "boolean" ? enabled : current.enabled;
   const row = await prisma.activityConfig.upsert({
     where: { siteId_key: { siteId, key } },
     update: { enabled: nextEnabled, value: nextValue },
     create: { siteId, key, enabled: nextEnabled, value: nextValue },
   });
-  return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
+  return { key: row.key, enabled: row.enabled, value: stripInternal(row.value), updatedAt: row.updatedAt };
+}
+
+// Version history for a config (most recent first, without the internal marker).
+async function getHistory(siteId, key) {
+  const current = await getRaw(siteId, key);
+  const v = current.value && typeof current.value === "object" ? current.value : {};
+  return Array.isArray(v.__history) ? v.__history : [];
+}
+
+// Roll back a config to a snapshot taken at `at` (ISO string). Records the
+// rollback itself as a new history entry so it, too, is reversible.
+async function rollback(siteId, key, at, actor) {
+  const history = await getHistory(siteId, key);
+  const target = history.find((h) => h.at === at);
+  if (!target) {
+    const error = new Error("ไม่พบเวอร์ชันที่ต้องการย้อนกลับ");
+    error.statusCode = 404;
+    throw error;
+  }
+  return set(siteId, key, { enabled: target.enabled, value: { ...target.value }, actor });
 }
 
 async function list(siteId) {
@@ -353,4 +399,4 @@ async function list(siteId) {
   return out;
 }
 
-module.exports = { get, set, list, DEFAULTS, defaultFor };
+module.exports = { get, set, list, DEFAULTS, defaultFor, getHistory, rollback };

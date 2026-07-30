@@ -31,6 +31,7 @@ async function update(req, res) {
   const after = await activityConfigService.set(req.siteId, key, {
     enabled: parsed.data.enabled,
     value: parsed.data.value,
+    actor: req.admin,
   });
 
   await logAdminAction({
@@ -47,4 +48,35 @@ async function update(req, res) {
   return success(res, after);
 }
 
-module.exports = { list, getOne, update };
+async function history(req, res) {
+  const key = String(req.params.key || "");
+  if (!ALLOWED_KEYS.includes(key)) return fail(res, "Unknown activity key", 404);
+  return success(res, await activityConfigService.getHistory(req.siteId, key));
+}
+
+const rollbackSchema = z.object({ at: z.string().min(1), reason: z.string().trim().max(300).optional() });
+
+async function rollback(req, res) {
+  const key = String(req.params.key || "");
+  if (!ALLOWED_KEYS.includes(key)) return fail(res, "Unknown activity key", 404);
+  const parsed = rollbackSchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, "Invalid rollback payload", 422, { issues: parsed.error.issues });
+
+  const before = await activityConfigService.get(req.siteId, key);
+  const after = await activityConfigService.rollback(req.siteId, key, parsed.data.at, req.admin);
+
+  await logAdminAction({
+    admin: req.admin,
+    action: "activity.config.rollback",
+    targetType: "activity_config",
+    targetId: key,
+    before: { enabled: before.enabled, value: before.value },
+    after: { enabled: after.enabled, value: after.value, rolledBackTo: parsed.data.at, reason: parsed.data.reason || null },
+    req,
+    siteId: req.siteId,
+  });
+
+  return success(res, after);
+}
+
+module.exports = { list, getOne, update, history, rollback };
