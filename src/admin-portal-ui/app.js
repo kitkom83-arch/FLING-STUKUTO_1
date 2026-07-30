@@ -17764,15 +17764,50 @@ function requireAdminLogin(){
   function countWithin(rows, mins){ var cut = Date.now() - mins*60000; return rows.filter(function(r){ var t = new Date(r.lastLoginAt); return !isNaN(t.getTime()) && t.getTime() >= cut; }).length; }
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // Donut chart online (active in 1h) vs offline, as inline SVG.
+  function donutOnlineOffline(online, offline){
+    var total = online + offline;
+    if (total === 0) return '<div style="color:#8a94a6;font-size:13px;text-align:center;padding:20px">ไม่มีข้อมูล</div>';
+    var frac = online / total;
+    var R = 52, C = 2 * Math.PI * R, cx = 70, cy = 70;
+    var onLen = C * frac;
+    return '<div style="display:flex;align-items:center;gap:16px;justify-content:center">'
+      + '<svg viewBox="0 0 140 140" style="width:130px;height:130px">'
+      + '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#2a3142" stroke-width="16"/>'
+      + '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#4ade80" stroke-width="16" stroke-dasharray="'+onLen.toFixed(1)+' '+(C-onLen).toFixed(1)+'" stroke-dashoffset="'+(C*0.25).toFixed(1)+'" transform="rotate(-90 '+cx+' '+cy+')"/>'
+      + '<text x="'+cx+'" y="'+(cy-2)+'" fill="#fff" font-size="22" font-weight="700" text-anchor="middle">'+Math.round(frac*100)+'%</text>'
+      + '<text x="'+cx+'" y="'+(cy+16)+'" fill="#8a94a6" font-size="10" text-anchor="middle">ออนไลน์</text>'
+      + '</svg>'
+      + '<div style="font-size:13px">'
+      + '<div style="margin-bottom:6px"><span style="display:inline-block;width:12px;height:12px;background:#4ade80;border-radius:3px;margin-right:6px"></span>ออนไลน์ (1 ชม.) <strong>'+intf(online)+'</strong></div>'
+      + '<div><span style="display:inline-block;width:12px;height:12px;background:#2a3142;border-radius:3px;margin-right:6px"></span>ออฟไลน์ <strong>'+intf(offline)+'</strong></div>'
+      + '</div></div>';
+  }
+
+  // 24-hour online heatmap (which hour members were last active).
+  function onlineHourHeatmap(rows){
+    var h = new Array(24).fill(0);
+    rows.forEach(function(r){ var t = new Date(r.lastLoginAt); if (!isNaN(t.getTime())) h[t.getHours()]++; });
+    var max = Math.max(1, Math.max.apply(null, h));
+    var cells = h.map(function(v,i){ var intensity = v/max; var bg = v===0 ? "#232838" : "rgba(74,222,128,"+(0.15+intensity*0.85).toFixed(2)+")"; return '<div title="'+i+':00 = '+v+' คน" style="flex:1;min-width:20px;height:28px;background:'+bg+';border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#c7cede">'+(v>0?v:"")+'</div>'; }).join("");
+    return '<div style="display:flex;gap:2px">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🟢 รายงานสมาชิกออนไลน์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
-    var rows = (state.rows || []).filter(function(r){ return r.lastLoginAt; }).sort(function(a,b){ return new Date(b.lastLoginAt) - new Date(a.lastLoginAt); });
-    var cards = card("ใช้งานใน 5 นาที", intf(countWithin(rows,5)), "#4ade80") + card("ใน 1 ชั่วโมง", intf(countWithin(rows,60)), "#60a5fa") + card("ใน 24 ชั่วโมง", intf(countWithin(rows,1440)), "#fbbf24");
+    var all = state.rows || [];
+    var rows = all.filter(function(r){ return r.lastLoginAt; }).sort(function(a,b){ return new Date(b.lastLoginAt) - new Date(a.lastLoginAt); });
+    var online1h = countWithin(rows,60);
+    var cards = card("ใช้งานใน 5 นาที", intf(countWithin(rows,5)), "#4ade80") + card("ใน 1 ชั่วโมง", intf(online1h), "#60a5fa") + card("ใน 24 ชั่วโมง", intf(countWithin(rows,1440)), "#fbbf24");
     var body = rows.length ? rows.slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px">' + esc(r.rank || "-") + '</td><td style="padding:6px"><small>' + esc(agoLabel(r.lastLoginAt)) + '</small></td></tr>'; }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อมูลการเข้าใช้งาน</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>🟢 รายงานสมาชิกออนไลน์ (จาก Admin API)</h3><div class="meta">นับจากเวลาเข้าใช้งานล่าสุด (lastLoginAt) ในชุดข้อมูลล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rpton-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin-bottom:14px">'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">🟢 ออนไลน์ vs ออฟไลน์</h4><div class="panel panel-soft panel-body">' + donutOnlineOffline(online1h, Math.max(0, all.length - online1h)) + '</div></div>'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">⏰ ช่วงเวลาออนไลน์ (24 ชม.)</h4><div class="panel panel-soft panel-body">' + onlineHourHeatmap(rows) + '</div></div>'
+      + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['ยูสเซอร์','เบอร์','ระดับ','ใช้งานล่าสุด'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
