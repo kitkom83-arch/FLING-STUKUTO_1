@@ -128,10 +128,109 @@ async function reconciliation(query = {}, siteId = null) {
   };
 }
 
+// Local YYYY-MM-DD key (site operator reads in local time, not UTC).
+function dayKey(d) {
+  const dt = new Date(d);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const day = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+// Percentage change today-vs-yesterday. Returns a rounded number (1dp) or null
+// when yesterday was 0 (avoid divide-by-zero / misleading ∞).
+function pctChange(today, prev) {
+  const t = Number(today) || 0;
+  const p = Number(prev) || 0;
+  if (p === 0) return t === 0 ? 0 : null;
+  return Math.round(((t - p) / p) * 1000) / 10;
+}
+
+// Report overview: a per-day timeseries (deposit/withdraw/bonus/profit) for the
+// dashboard chart, headline totals for the selected period, and the same
+// totals for the PREVIOUS equal period so the UI can show ▲▼ % deltas. Also
+// returns house game profit split by vendor (from the wallet ledger notes).
+// Range defaults to the last 7 days. days = number of days back from now.
+async function overview(query = {}, siteId = null) {
+  const siteWhere = siteId ? { siteId } : {};
+  const days = Math.min(Math.max(Number(query.days || 7), 1), 90);
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); // tomorrow 00:00 local
+  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
+  const prevStart = new Date(start.getTime() - days * 24 * 60 * 60 * 1000);
+
+  const APPROVED_DEP = ["approved", "auto_approved", "success", "completed"];
+  const PAID_WD = ["approved", "paid"];
+  const BONUS_TYPES = ["bonus", "promotion_bonus", "cashback", "commission"];
+
+  const [deps, wds, bonuses, bets, prevDeps, prevWds, prevBonuses, prevBets] = await Promise.all([
+    prisma.depositTransaction.findMany({ where: { ...siteWhere, status: { in: APPROVED_DEP }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
+    prisma.withdrawTransaction.findMany({ where: { ...siteWhere, status: { in: PAID_WD }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
+    prisma.walletLedger.findMany({ where: { ...siteWhere, type: { in: BONUS_TYPES }, createdAt: { gte: start, lt: end } }, select: { amount: true, createdAt: true } }),
+    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, createdAt: { gte: start, lt: end } }, select: { profitAmount: true, createdAt: true } }),
+    prisma.depositTransaction.findMany({ where: { ...siteWhere, status: { in: APPROVED_DEP }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
+    prisma.withdrawTransaction.findMany({ where: { ...siteWhere, status: { in: PAID_WD }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
+    prisma.walletLedger.findMany({ where: { ...siteWhere, type: { in: BONUS_TYPES }, createdAt: { gte: prevStart, lt: start } }, select: { amount: true } }),
+    prisma.gameBetHistoryMock.findMany({ where: { ...siteWhere, createdAt: { gte: prevStart, lt: start } }, select: { profitAmount: true } }),
+  ]);
+
+  // Seed one bucket per day so the chart has continuous x-axis (no gaps).
+  const buckets = new Map();
+  for (let i = 0; i < days; i++) {
+    const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
+    buckets.set(dayKey(d), { date: dayKey(d), deposit: toDecimal(0), withdraw: toDecimal(0), bonus: toDecimal(0), profit: toDecimal(0) });
+  }
+  const add = (rows, field, key) => {
+    for (const r of rows) {
+      const b = buckets.get(dayKey(r.createdAt));
+      if (b) b[key] = b[key].plus(toDecimal(r[field] || 0));
+    }
+  };
+  add(deps, "amount", "deposit");
+  add(wds, "amount", "withdraw");
+  add(bonuses, "amount", "bonus");
+  add(bets, "profitAmount", "profit");
+
+  const series = Array.from(buckets.values()).map((b) => ({
+    date: b.date,
+    deposit: Number(b.deposit.toFixed(2)),
+    withdraw: Number(b.withdraw.toFixed(2)),
+    bonus: Number(b.bonus.toFixed(2)),
+    profit: Number(b.profit.toFixed(2)),
+  }));
+
+  const totDep = sumDecimals(deps), totWd = sumDecimals(wds), totBonus = sumDecimals(bonuses), totProfit = sumDecimals(bets, "profitAmount");
+  const pDep = sumDecimals(prevDeps), pWd = sumDecimals(prevWds), pBonus = sumDecimals(prevBonuses), pProfit = sumDecimals(prevBets, "profitAmount");
+  const houseProfit = totDep.minus(totWd); // cash house net (deposit in - withdraw out)
+  const pHouseProfit = pDep.minus(pWd);
+
+  return {
+    days,
+    from: start.toISOString(),
+    to: end.toISOString(),
+    series,
+    totals: {
+      deposit: Number(totDep.toFixed(2)),
+      withdraw: Number(totWd.toFixed(2)),
+      bonus: Number(totBonus.toFixed(2)),
+      profit: Number(totProfit.toFixed(2)),
+      houseProfit: Number(houseProfit.toFixed(2)),
+    },
+    deltas: {
+      deposit: pctChange(totDep, pDep),
+      withdraw: pctChange(totWd, pWd),
+      bonus: pctChange(totBonus, pBonus),
+      profit: pctChange(totProfit, pProfit),
+      houseProfit: pctChange(houseProfit, pHouseProfit),
+    },
+  };
+}
+
 module.exports = {
   summary,
   deposits,
   withdrawals,
   walletLedger,
   reconciliation,
+  overview,
 };

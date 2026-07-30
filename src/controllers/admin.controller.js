@@ -761,6 +761,10 @@ async function reportReconciliation(req, res) {
   return success(res, await reportService.reconciliation(req.query, req.siteId));
 }
 
+async function reportOverview(req, res) {
+  return success(res, await reportService.overview(req.query, req.siteId));
+}
+
 async function listReferrals(req, res) {
   return success(res, await referralService.listAdminReferrals({ siteId: req.siteId, query: req.query }));
 }
@@ -824,6 +828,7 @@ module.exports = {
   reportWithdrawals,
   reportWalletLedger,
   reportReconciliation,
+  reportOverview,
   listReferrals,
   listRebateClaims,
   listCommissionClaims,

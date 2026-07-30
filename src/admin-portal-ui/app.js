@@ -13781,25 +13781,87 @@ function requireAdminLogin(){
   function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
   function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
 
-  var state = { loaded:false, busy:false, message:"", data:null };
+  var state = { loaded:false, busy:false, message:"", data:null, overview:null, days:7 };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
-      var json = await res.json().catch(function(){ return null; });
-      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.data = unwrap(json); state.loaded = true; state.message = "";
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/summary", { headers: headers() }),
+        fetch(apiBase() + "/admin/reports/overview?days=" + state.days, { headers: headers() }),
+      ]);
+      var sJson = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((sJson && (sJson.message || sJson.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(sJson);
+      var oJson = await results[1].json().catch(function(){ return null; });
+      if (results[1].ok) state.overview = (oJson && oJson.data) ? oJson.data : oJson;
+      state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
-  function card(label, value, accent){
+  // ▲▼ delta chip. pct = number|null (null = no prior data). Higher-is-good
+  // for deposit/profit; higher-is-bad for withdraw/bonus (cost). invert flips.
+  function delta(pct, invert){
+    if (pct == null) return '<span style="color:#8a94a6;font-size:11px;margin-left:6px">— ใหม่</span>';
+    var up = pct >= 0;
+    var good = invert ? !up : up;
+    var color = pct === 0 ? "#8a94a6" : (good ? "#4ade80" : "#f87171");
+    var arrow = pct === 0 ? "•" : (up ? "▲" : "▼");
+    return '<span style="color:' + color + ';font-size:11px;margin-left:6px;font-weight:600">' + arrow + ' ' + Math.abs(pct) + '%</span>';
+  }
+
+  function card(label, value, accent, deltaHtml){
     return '<article class="panel panel-body" style="padding:14px 16px">'
       + '<div class="stat-label" style="color:#8a94a6;font-size:12px">' + esc(label) + '</div>'
-      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>'
+      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + (deltaHtml||"") + '</div>'
       + '</article>';
+  }
+
+  // Multi-series line chart as inline SVG (no library). series = array of
+  // {date,deposit,withdraw,bonus,profit}. Draws 4 polylines + a light grid.
+  function chartHtml(ov){
+    if (!ov || !Array.isArray(ov.series) || ov.series.length === 0){
+      return '<div style="color:#8a94a6;font-size:13px;padding:24px;text-align:center">ยังไม่มีข้อมูลในช่วงนี้</div>';
+    }
+    var s = ov.series;
+    var W = 760, H = 240, padL = 8, padR = 8, padT = 14, padB = 26;
+    var cw = W - padL - padR, ch = H - padT - padB;
+    var lines = [
+      { key:"deposit", color:"#4ade80", label:"ยอดฝาก" },
+      { key:"withdraw", color:"#f472b6", label:"ยอดถอน" },
+      { key:"bonus", color:"#fbbf24", label:"โบนัส" },
+      { key:"profit", color:"#60a5fa", label:"กำไร" },
+    ];
+    var max = 1;
+    for (var i=0;i<s.length;i++){ lines.forEach(function(l){ var v = Number(s[i][l.key])||0; if (v > max) max = v; }); }
+    var n = s.length;
+    var xAt = function(i){ return padL + (n<=1 ? cw/2 : (cw * i / (n-1))); };
+    var yAt = function(v){ return padT + ch - (ch * (Number(v)||0) / max); };
+    var grid = "";
+    for (var g=0; g<=4; g++){ var gy = padT + ch*g/4; grid += '<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="#2a3142" stroke-width="1"/>'; }
+    var paths = lines.map(function(l){
+      var pts = s.map(function(row,i){ return xAt(i).toFixed(1) + "," + yAt(row[l.key]).toFixed(1); }).join(" ");
+      return '<polyline fill="none" stroke="' + l.color + '" stroke-width="2" points="' + pts + '"/>';
+    }).join("");
+    // x labels: show ~7 evenly spaced day tags (DD)
+    var step = Math.max(1, Math.ceil(n/7));
+    var xlabels = "";
+    for (var xi=0; xi<n; xi+=step){ var dd = String(s[xi].date).slice(-2); xlabels += '<text x="'+xAt(xi).toFixed(1)+'" y="'+(H-8)+'" fill="#6b7488" font-size="10" text-anchor="middle">'+dd+'</text>'; }
+    var legend = lines.map(function(l){ return '<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px;color:#c7cede"><i style="width:12px;height:3px;background:'+l.color+';display:inline-block;border-radius:2px"></i>'+l.label+'</span>'; }).join("");
+    return '<div style="margin-bottom:8px">' + legend + '</div>'
+      + '<div style="width:100%;overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:520px;height:auto;display:block">'
+      + grid + paths + xlabels + '</svg></div>'
+      + '<div style="color:#6b7488;font-size:11px;margin-top:4px">สูงสุดในกราฟ: ' + money(max) + '</div>';
+  }
+
+  function periodTabs(){
+    var opts = [{d:7,l:"7 วัน"},{d:15,l:"15 วัน"},{d:30,l:"30 วัน"}];
+    return '<div class="report-period-tabs" style="display:inline-flex;gap:6px">' + opts.map(function(o){
+      var on = state.days === o.d;
+      return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptsum-days="' + o.d + '" ' + (state.busy?"disabled":"") + '>' + o.l + '</button>';
+    }).join("") + '</div>';
   }
 
   function panelHtml(){
@@ -13807,6 +13869,9 @@ function requireAdminLogin(){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📊 สรุปยอดจริง (Admin API)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อดูตัวเลขจริง</div></section>';
     }
     var d = state.data || {};
+    var ov = state.overview || {};
+    var t = ov.totals || {};
+    var dl = ov.deltas || {};
     var cards = ''
       + card("สมาชิกทั้งหมด", intf(d.member_count))
       + card("ยอดฝากรวม (อนุมัติ)", money(d.total_deposit), "#4ade80")
@@ -13815,11 +13880,20 @@ function requireAdminLogin(){
       + card("กำไร/ขาดทุน (mock)", money(d.total_profit_mock))
       + card("ฝากรอตรวจสอบ", intf(d.pending_deposit_count), (Number(d.pending_deposit_count)>0?"#f87171":"#e6eaf2"))
       + card("ถอนรอตรวจสอบ", intf(d.pending_withdraw_count), (Number(d.pending_withdraw_count)>0?"#f87171":"#e6eaf2"));
+    // Period cards with day-over-day deltas (fed by /reports/overview).
+    var periodCards = ''
+      + card("ยอดฝาก (" + state.days + " วัน)", money(t.deposit), "#4ade80", delta(dl.deposit, false))
+      + card("ยอดถอน (" + state.days + " วัน)", money(t.withdraw), "#f472b6", delta(dl.withdraw, true))
+      + card("โบนัสจ่าย (" + state.days + " วัน)", money(t.bonus), "#fbbf24", delta(dl.bonus, true))
+      + card("กำไรเงินสด (ฝาก-ถอน)", money(t.houseProfit), (Number(t.houseProfit)>=0?"#4ade80":"#f87171"), delta(dl.houseProfit, false));
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>📊 สรุปยอดจริง (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · ส่วนกราฟด้านล่างยังเป็นตัวอย่าง</div></div>'
-      + '<button class="btn btn-ghost btn-small" data-rptsum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>📊 สรุปยอดจริง (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · เทียบกับช่วงก่อนหน้า (▲▼)</div></div>'
+      + '<div style="display:flex;gap:8px;align-items:center">' + periodTabs() + '<button class="btn btn-ghost btn-small" data-rptsum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
+      + '<h4 style="margin:18px 0 10px;color:#c7cede">📈 แนวโน้ม ' + state.days + ' วันล่าสุด</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">' + periodCards + '</div>'
+      + '<div class="panel panel-soft panel-body">' + chartHtml(ov) + '</div>'
       + '</section>';
   }
 
@@ -13847,6 +13921,8 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-rptsum-refresh]")){ state.loaded=false; load(); return; }
+    var dayBtn = t.closest && t.closest("[data-rptsum-days]");
+    if (dayBtn){ var nd = Number(dayBtn.getAttribute("data-rptsum-days")); if (nd && nd !== state.days){ state.days = nd; load(); } return; }
     var nav = t.closest && t.closest('[data-page="report-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
