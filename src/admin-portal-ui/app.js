@@ -22341,3 +22341,36 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   setTimeout(ensureLoaded, 3400);
   setInterval(function(){ if (isPage() && !document.getElementById("deppoints-panel")) ensureLoaded(); }, 1600);
 })();
+
+/* =====================================================================
+ * pg77PortraitGate() — backoffice is LANDSCAPE-ONLY on phones.
+ * Injects a full-screen "please rotate" overlay and toggles a body class
+ * whenever a small screen is held in portrait. CSS in style.css shows the
+ * overlay + hides the app while portrait. No-op on tablets/desktops.
+ * ===================================================================== */
+(function pg77PortraitGate(){
+  "use strict";
+  function ensureGate(){
+    if (document.getElementById("pg77-rotate-gate")) return;
+    var g = document.createElement("div");
+    g.id = "pg77-rotate-gate";
+    g.innerHTML = '<div class="rg-phone">📱</div>'
+      + '<div class="rg-title">กรุณาหมุนหน้าจอเป็นแนวนอน</div>'
+      + '<div class="rg-sub">ระบบจัดการหลังบ้านออกแบบสำหรับจอกว้าง<br>โปรดหมุนโทรศัพท์เป็นแนวนอนเพื่อใช้งาน</div>';
+    document.body.appendChild(g);
+  }
+  function isPhonePortrait(){
+    var narrow = Math.min(window.innerWidth, window.innerHeight) <= 820;
+    var portrait = window.matchMedia ? window.matchMedia("(orientation:portrait)").matches
+      : (window.innerHeight >= window.innerWidth);
+    return narrow && portrait;
+  }
+  function apply(){
+    ensureGate();
+    document.body.classList.toggle("pg77-portrait-lock", isPhonePortrait());
+  }
+  window.addEventListener("resize", apply);
+  window.addEventListener("orientationchange", function(){ setTimeout(apply, 150); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
+  else apply();
+})();

@@ -1190,6 +1190,74 @@ body.pg77-login-active{overflow:hidden}
 .pg77-2fa-input:focus{outline:none;background:#fff;border-color:#c22b3c;box-shadow:0 0 0 3px rgba(194,43,60,0.15)}
 .pg77-2fa-codes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
 .pg77-2fa-codes code{text-align:center;padding:8px;font-size:14px}
+
+/* =====================================================================
+ * REPORT PANELS — readability fix (light theme).
+ * The report panels were authored with dark-theme text colors (#8a94a6,
+ * #6b7488, #c7cede, #e6eaf2) that are invisible on the light admin bg
+ * (--panel #fff). Force readable colors + clear, aligned headings here so
+ * we don't have to touch the hundreds of inline styles.
+ * ===================================================================== */
+#rptsum-panel,#rpt-promo-panel,#rpt-newmembers-panel,#rpt-online-panel,
+#rpt-vip-panel,#rpt-pl-panel,#rpt-retention-panel{color:#17324d}
+/* Faint labels/meta -> readable muted */
+#rptsum-panel [style*="#8a94a6"],#rpt-promo-panel [style*="#8a94a6"],
+#rpt-newmembers-panel [style*="#8a94a6"],#rpt-online-panel [style*="#8a94a6"],
+#rpt-vip-panel [style*="#8a94a6"],#rpt-pl-panel [style*="#8a94a6"],
+#rpt-retention-panel [style*="#8a94a6"],
+#rptsum-panel [style*="#6b7488"],#rpt-promo-panel [style*="#6b7488"],
+#rpt-newmembers-panel [style*="#6b7488"],#rpt-online-panel [style*="#6b7488"],
+#rpt-vip-panel [style*="#6b7488"],#rpt-pl-panel [style*="#6b7488"],
+#rpt-retention-panel [style*="#6b7488"]{color:#5c7089!important}
+/* Section headings (h3/h4 + the c7cede labels) -> dark + bold + aligned */
+#rptsum-panel h3,#rpt-promo-panel h3,#rpt-newmembers-panel h3,#rpt-online-panel h3,
+#rpt-vip-panel h3,#rpt-pl-panel h3,#rpt-retention-panel h3,
+#rptsum-panel h4,#rpt-promo-panel h4,#rpt-newmembers-panel h4,#rpt-online-panel h4,
+#rpt-vip-panel h4,#rpt-pl-panel h4,#rpt-retention-panel h4{
+  color:#12263d!important;font-weight:700;display:flex;align-items:center;gap:6px}
+#rptsum-panel [style*="#c7cede"],#rpt-promo-panel [style*="#c7cede"],
+#rpt-newmembers-panel [style*="#c7cede"],#rpt-online-panel [style*="#c7cede"],
+#rpt-vip-panel [style*="#c7cede"],#rpt-pl-panel [style*="#c7cede"],
+#rpt-retention-panel [style*="#c7cede"]{color:#2a3f57!important}
+/* Table header cells -> readable */
+#rptsum-panel th,#rpt-promo-panel th,#rpt-newmembers-panel th,#rpt-online-panel th,
+#rpt-vip-panel th,#rpt-pl-panel th,#rpt-retention-panel th{color:#5c7089!important}
+/* Dark bar/heatmap backgrounds -> light track so bars show on white */
+#rptsum-panel [style*="#2a3142"],#rpt-promo-panel [style*="#2a3142"],
+#rpt-newmembers-panel [style*="#2a3142"],#rpt-online-panel [style*="#2a3142"],
+#rpt-vip-panel [style*="#2a3142"],#rpt-pl-panel [style*="#2a3142"],
+#rpt-retention-panel [style*="#2a3142"],
+#rpt-newmembers-panel [style*="#232838"],#rpt-online-panel [style*="#232838"]{
+  background-color:#e6eef8!important}
+/* SVG chart gridlines + axis labels on white */
+#rptsum-panel svg line[stroke="#2a3142"],#rpt-newmembers-panel svg line[stroke="#2a3142"]{stroke:#d9e6f5!important}
+#rptsum-panel svg text,#rpt-newmembers-panel svg text{fill:#5c7089!important}
+/* Panel-soft inner cards get a subtle border so sections read as grouped */
+#rptsum-panel .panel-soft,#rpt-promo-panel .panel-soft,#rpt-newmembers-panel .panel-soft,
+#rpt-online-panel .panel-soft,#rpt-vip-panel .panel-soft,#rpt-pl-panel .panel-soft,
+#rpt-retention-panel .panel-soft{border:1px solid #e2ecf8}
+
+/* =====================================================================
+ * MOBILE = LANDSCAPE ONLY. The backoffice is dense (wide tables/charts) and
+ * is not usable in a narrow portrait column, so on phones we require the
+ * device be rotated. #pg77-rotate-gate is injected by app.js; CSS shows it
+ * only on small PORTRAIT screens and hides the app underneath.
+ * ===================================================================== */
+#pg77-rotate-gate{display:none}
+@media (max-width:820px) and (orientation:portrait){
+  #pg77-rotate-gate{
+    display:flex;position:fixed;inset:0;z-index:99999;
+    flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    padding:32px;text-align:center;
+    background:linear-gradient(160deg,#c93749 0%,#992335 100%);color:#fff}
+  #pg77-rotate-gate .rg-phone{font-size:64px;animation:pg77rotate 1.8s ease-in-out infinite}
+  #pg77-rotate-gate .rg-title{font-size:20px;font-weight:800}
+  #pg77-rotate-gate .rg-sub{font-size:14px;opacity:.9;line-height:1.6;max-width:340px}
+  /* Hide the whole app behind the gate while portrait */
+  body.pg77-portrait-lock #app,body.pg77-portrait-lock .main-sidebar,
+  body.pg77-portrait-lock main{visibility:hidden}
+}
+@keyframes pg77rotate{0%,45%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 .pg77-2fa-ok{text-align:center;font-size:15px;font-weight:800;color:#0c8a4d}
 .pg77-2fa-err{background:rgba(220,80,80,0.10);border:1px solid rgba(200,50,60,0.32);color:#b3242f;border-radius:10px;padding:9px 12px;font-size:13px;text-align:center;font-weight:600}
 .pg77-2fa-btn{width:100%;padding:13px;border:none;border-radius:12px;cursor:pointer;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,#c72c3d,#9c1e2f);box-shadow:0 8px 20px rgba(160,30,45,0.28);transition:transform .12s,filter .15s}
