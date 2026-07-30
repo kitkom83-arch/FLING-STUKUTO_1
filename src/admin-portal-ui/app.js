@@ -8,6 +8,7 @@ const menuConfig=[
 {id:'report-online-members',label:'สมาชิกออนไลน์'},
 {id:'report-referrals',label:'แนะนำเพื่อน'},
 {id:'report-vip-members',label:'สมาชิก VIP'},
+{id:'report-retention',label:'รักษาลูกค้า'},
 {id:'report-wheel',label:'กงล้อ'}]},
 {id:'members',label:'จัดการสมาชิก',children:[
 {id:'members-info',label:'ข้อมูลสมาชิก'},
@@ -165,7 +166,7 @@ function closeOverlay(){if(appState.monthPicker.open)closeMonthPicker();else if(
 function showToast(message,type='info'){appState.toastQueue.push({id:Date.now(),message:safeText(message,'บันทึกข้อมูลสำเร็จ'),type});renderToasts();window.setTimeout(()=>{appState.toastQueue.shift();renderToasts();},2200);}
  function bindEvents(){document.addEventListener('click',(event)=>{const pageTarget=event.target.closest('[data-page]');if(pageTarget){appState.currentPage=pageTarget.dataset.page;renderLayout();return;}const tabTarget=event.target.closest('[data-tab-group]');if(tabTarget){appState.activeTabs[tabTarget.dataset.tabGroup]=tabTarget.dataset.tabId;renderPage();return;}const periodTarget=event.target.closest('[data-period-group]');if(periodTarget){const value=periodTarget.dataset.periodValue;const group=periodTarget.dataset.periodGroup;appState.periodFilters[group]=value;if(value==='กำหนดเอง'){openDateRangePopup(group);return;}renderLayout();return;}const accordionTarget=event.target.closest('[data-accordion]');if(accordionTarget){const key=accordionTarget.dataset.accordion;if(appState.openAccordions.has(key))appState.openAccordions.delete(key);else appState.openAccordions.add(key);renderLayout();return;}const monthOpenTarget=event.target.closest('[data-month-open]');if(monthOpenTarget){openMonthPicker(monthOpenTarget.dataset.monthOpen);return;}const monthValue=event.target.closest('[data-month-value]');if(monthValue){appState.monthPicker.draft.month=safeNumber(monthValue.dataset.monthValue);renderModalLayer();return;}if(event.target.closest('[data-month-close]')){closeMonthPicker();return;}if(event.target.closest('[data-month-confirm]')){appState.monthPicker.value={...appState.monthPicker.draft};closeMonthPicker();renderLayout();return;}const dateRangeOpen=event.target.closest('[data-date-range-open]');if(dateRangeOpen){openDateRangePopup(dateRangeOpen.dataset.dateRangeOpen);return;}const datePreset=event.target.closest('[data-date-preset]');if(datePreset){appState.dateRange.preset=datePreset.dataset.datePreset;renderModalLayer();return;}if(event.target.closest('[data-date-range-close]')){closeDateRangePopup();return;}if(event.target.closest('[data-date-range-clear]')){appState.dateRange.range={startDate:'31-03-2026',startTime:'00:00:00',endDate:'29-04-2026',endTime:'23:59:59'};appState.dateRange.preset='กำหนดเอง';renderModalLayer();return;}if(event.target.closest('[data-date-range-confirm]')){if(appState.dateRange.target&&appState.dateRange.target.startsWith('report-'))appState.periodFilters[appState.dateRange.target]='กำหนดเอง';closeDateRangePopup();renderLayout();return;}if(event.target.closest('[data-modal-confirm-stay]')){appState.modalCloseConfirm=null;renderModalLayer();return;}if(event.target.closest('[data-modal-confirm-exit]')){appState.modalCloseConfirm=null;closeModal({force:true});return;}const modalOpen=event.target.closest('[data-modal-open]');if(modalOpen){openModal(modalOpen.dataset.modalOpen);return;}if(event.target.closest('[data-modal-close]')){closeModal();return;}if(event.target.closest('[data-customer-group-add]')){appState.customerGroups.push({name:'ชื่อกลุ่ม',min:0,max:0});renderModalLayer();return;}const removeGroup=event.target.closest('[data-customer-group-remove]');if(removeGroup){const index=safeNumber(removeGroup.dataset.customerGroupRemove);appState.customerGroups=appState.customerGroups.filter((_,itemIndex)=>itemIndex!==index);renderModalLayer();return;}if(event.target.closest('[data-customer-group-save]')){closeModal();showToast('บันทึกข้อมูลสำเร็จ');return;}if(event.target===dom.modalLayer){closeOverlay();}});document.addEventListener('change',(event)=>{const ranking=event.target.closest('[data-ranking-select]');if(ranking){appState.activeTabs.reportPromoRanking=ranking.value||'rank-all';renderPage();}});document.addEventListener('keydown',(event)=>{if(event.key==='Escape')closeOverlay();});}
 function init(){dom.sidebar=document.getElementById('sidebar');dom.topbar=document.getElementById('topbar');dom.content=document.getElementById('content');dom.modalLayer=document.getElementById('modal-layer');dom.toastStack=document.getElementById('toast-stack');bindEvents();renderLayout();}
-const pageRenderers={dashboard:renderDashboard,'report-system':renderReportSystem,'report-new-members':renderReportNewMembers,'report-profit-loss':renderReportProfitLoss,'report-promo-bonus':renderReportPromoBonus,'report-online-members':renderReportOnlineMembers,'report-referrals':renderReportReferrals,'report-vip-members':renderReportVipMembers,'report-wheel':renderReportWheel};
+const pageRenderers={dashboard:renderDashboard,'report-system':renderReportSystem,'report-new-members':renderReportNewMembers,'report-profit-loss':renderReportProfitLoss,'report-promo-bonus':renderReportPromoBonus,'report-online-members':renderReportOnlineMembers,'report-referrals':renderReportReferrals,'report-vip-members':renderReportVipMembers,'report-retention':function(){return '<div class="page-grid"></div>';},'report-wheel':renderReportWheel};
 init();
 appState.memberState={screen:'list',selectedUser:'uf5csama01l4o003',mainTab:'info',historyTab:'deposit',activityTab:'overview',lootboxTab:'list',referralTab:'share',creditTab:'add',pointTab:'add',outstandingTab:'add',accountModalSection:'menu'};
 appState.activeTabs.memberCreditTab='add';
@@ -17385,6 +17386,85 @@ function requireAdminLogin(){
   function render(){ var existing = document.getElementById("rpt-pl-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-pl-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
   async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
   document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var db = t.closest && t.closest("[data-rptpl-days]"); if (db){ var nd = Number(db.getAttribute("data-rptpl-days")); if (nd && nd !== state.days){ state.days = nd; load(); } return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
+
+/* =====================================================================
+ * wireRealRetentionReport()
+ * NEW "รักษาลูกค้า" report (report-retention). Buckets members by login
+ * recency (active/at-risk/dormant/churned/never) + retention & churn rate +
+ * repeat-deposit rate. GET /admin/reports/retention. Panel #rpt-retention-panel.
+ * ===================================================================== */
+(function wireRealRetentionReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+
+  var state = { loaded:false, busy:false, message:"", data:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/reports/retention", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.data = unwrap(json); state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function card(label, value, accent, sub){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>' + (sub?'<div style="color:#6b7488;font-size:11px;margin-top:2px">'+esc(sub)+'</div>':'') + '</article>'; }
+
+  // Horizontal stacked bar of the 5 login-recency buckets.
+  function bucketBar(b, total){
+    if (!total) return '<div style="color:#8a94a6;font-size:13px;text-align:center;padding:16px">ยังไม่มีสมาชิก</div>';
+    var segs = [
+      { k:"active", label:"ใช้งาน (≤7 วัน)", color:"#4ade80", v:b.active },
+      { k:"atRisk", label:"เริ่มห่าง (8-30 วัน)", color:"#fbbf24", v:b.atRisk },
+      { k:"dormant", label:"เงียบ (31-90 วัน)", color:"#fb923c", v:b.dormant },
+      { k:"churned", label:"หลุด (>90 วัน)", color:"#f87171", v:b.churned },
+      { k:"never", label:"ไม่เคยล็อกอิน", color:"#6b7488", v:b.never },
+    ];
+    var bar = '<div style="display:flex;height:26px;border-radius:6px;overflow:hidden;margin-bottom:12px">' + segs.map(function(s){ var pct = s.v/total*100; return pct>0 ? '<div title="'+s.label+': '+s.v+'" style="width:'+pct+'%;background:'+s.color+'"></div>' : ''; }).join("") + '</div>';
+    var legend = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">' + segs.map(function(s){ var pct = Math.round(s.v/total*100); return '<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#c7cede"><span style="width:12px;height:12px;background:'+s.color+';border-radius:3px"></span>'+esc(s.label)+' <strong>'+intf(s.v)+'</strong> <span style="color:#6b7488">('+pct+'%)</span></div>'; }).join("") + '</div>';
+    return bar + legend;
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🔄 รายงานการรักษาลูกค้า (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var d = state.data || {}; var b = d.buckets || {}; var dep = d.deposit || {};
+    var cards = card("อัตราคงอยู่ (Retention)", (d.retentionRate!=null?d.retentionRate+"%":"-"), "#4ade80", "ล็อกอินภายใน 7 วัน / เคยล็อกอิน")
+      + card("อัตราหลุด (Churn)", (d.churnRate!=null?d.churnRate+"%":"-"), "#f87171", "เงียบเกิน 30 วัน")
+      + card("อัตราฝากซ้ำ (Repeat)", (dep.repeatRate!=null?dep.repeatRate+"%":"-"), "#60a5fa", "ฝาก ≥2 ครั้ง / ผู้ที่เคยฝาก")
+      + card("สมาชิกทั้งหมด", intf(d.totalMembers), "#a78bfa");
+    var total = d.totalMembers || 0;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🔄 รายงานการรักษาลูกค้า (Retention/Churn)</h3><div class="meta">แบ่งกลุ่มสมาชิกตามความถี่การเข้าใช้งาน + อัตราฝากซ้ำ (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptret-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 16px">' + cards + '</div>'
+      + '<h4 style="margin:6px 0 10px;color:#c7cede">👥 กลุ่มสมาชิกตามการเข้าใช้งาน</h4>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:14px">' + bucketBar(b, total) + '</div>'
+      + '<h4 style="margin:6px 0 10px;color:#c7cede">💳 พฤติกรรมการฝาก</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">'
+      + card("ผู้ที่เคยฝาก", intf(dep.depositors), "#4ade80")
+      + card("ฝากซ้ำ (≥2 ครั้ง)", intf(dep.repeatDepositors), "#60a5fa")
+      + card("ฝากครั้งเดียว", intf(dep.oneTimeDepositors), "#fbbf24")
+      + '</div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-retention" || location.hash.indexOf("report-retention") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-retention-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-retention-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptret-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-retention"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();

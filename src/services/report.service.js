@@ -227,6 +227,62 @@ async function overview(query = {}, siteId = null) {
   };
 }
 
+// Retention / churn report. Buckets every member by how recently they logged
+// in (active <=7d, at-risk 8-30d, dormant 31-90d, churned >90d, never = no
+// login). Also computes a simple deposit-retention: of members who made their
+// FIRST approved deposit >=1 day ago, how many made a SECOND — the repeat rate.
+async function retention(query = {}, siteId = null) {
+  const siteWhere = siteId ? { siteId } : {};
+  const now = Date.now();
+  const DAY = 24 * 60 * 60 * 1000;
+
+  const [members, firstDeposits] = await Promise.all([
+    prisma.user.findMany({ where: siteWhere, select: { id: true, lastLoginAt: true, createdAt: true } }),
+    // Approved deposits per member (to derive repeat-deposit rate).
+    prisma.depositTransaction.findMany({
+      where: { ...siteWhere, status: { in: ["approved", "auto_approved", "success", "completed"] } },
+      select: { userId: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+
+  const buckets = { active: 0, atRisk: 0, dormant: 0, churned: 0, never: 0 };
+  for (const m of members) {
+    if (!m.lastLoginAt) { buckets.never += 1; continue; }
+    const ageDays = (now - new Date(m.lastLoginAt).getTime()) / DAY;
+    if (ageDays <= 7) buckets.active += 1;
+    else if (ageDays <= 30) buckets.atRisk += 1;
+    else if (ageDays <= 90) buckets.dormant += 1;
+    else buckets.churned += 1;
+  }
+  const totalMembers = members.length;
+  const loggedInMembers = totalMembers - buckets.never;
+  const retentionRate = loggedInMembers > 0 ? Math.round((buckets.active / loggedInMembers) * 1000) / 10 : 0;
+  const churnRate = loggedInMembers > 0 ? Math.round(((buckets.dormant + buckets.churned) / loggedInMembers) * 1000) / 10 : 0;
+
+  // Repeat-deposit rate: count members by number of approved deposits.
+  const depCountByUser = {};
+  for (const d of firstDeposits) { depCountByUser[d.userId] = (depCountByUser[d.userId] || 0) + 1; }
+  const depositorIds = Object.keys(depCountByUser);
+  const depositors = depositorIds.length;
+  const repeatDepositors = depositorIds.filter((id) => depCountByUser[id] >= 2).length;
+  const oneTimeDepositors = depositors - repeatDepositors;
+  const repeatRate = depositors > 0 ? Math.round((repeatDepositors / depositors) * 1000) / 10 : 0;
+
+  return {
+    totalMembers,
+    buckets,
+    retentionRate,   // % of ever-logged-in members active in last 7d
+    churnRate,       // % dormant+churned of ever-logged-in
+    deposit: {
+      depositors,
+      repeatDepositors,
+      oneTimeDepositors,
+      repeatRate,    // % of depositors who deposited >=2 times
+    },
+  };
+}
+
 module.exports = {
   summary,
   deposits,
@@ -234,4 +290,5 @@ module.exports = {
   walletLedger,
   reconciliation,
   overview,
+  retention,
 };
