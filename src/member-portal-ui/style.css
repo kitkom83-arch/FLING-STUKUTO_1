@@ -12358,6 +12358,60 @@ body.home-v2-active .provider-card.active,
   min-width: 0;
 }
 
+/* ค่ายเกมทั้งหมด (all providers grid) */
+.home-v2-allprov-btn {
+  white-space: nowrap;
+  background: linear-gradient(135deg, #1b6d3a, #a7d93b) !important;
+  color: #06210f !important;
+  font-weight: 800;
+}
+.all-prov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.all-prov-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(160deg, #10202f, #1a3348);
+  color: #eaf2ff;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.all-prov-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(167, 217, 59, 0.6);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.all-prov-logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 16px;
+  color: #06210f;
+  background: linear-gradient(135deg, #7ee7b4, #a7d93b);
+}
+.all-prov-card strong {
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.2;
+}
+.all-prov-card em {
+  font-size: 11px;
+  color: #9fb0c9;
+  font-style: normal;
+}
+
 body.home-v2-active .provider-logo-mock,
 .provider-logo-mock {
   flex: 0 0 auto;

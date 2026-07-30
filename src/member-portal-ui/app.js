@@ -449,6 +449,8 @@ const state = {
   lobbyCategory: null,
   lobbyProvider: "",
   lobbyLimit: 60,
+  providerView: false,
+  providerViewSearch: "",
   activeBanner: 0,
   quickMenuOpen: false,
   walletPanelOpen: false,
@@ -2580,7 +2582,9 @@ function homeV2HeroHtml() {
   return `<section class="home-v2-hero home-v2-hero-full"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article></section>`;
 }
 function homeV2CategoryHtml() {
-  return `<section class="home-v2-category"><div class="home-v2-scroll-row">${homeV2Categories().map((item) => `<button class="${item === state.activeCategory ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>${homeV2SearchHtml()}</section>`;
+  const catBtns = homeV2Categories().map((item) => `<button class="${item === state.activeCategory ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("");
+  const allProvBtn = `<button class="home-v2-allprov-btn" data-action="open-provider">🎰 ค่ายเกมทั้งหมด</button>`;
+  return `<section class="home-v2-category"><div class="home-v2-scroll-row">${catBtns}${allProvBtn}</div>${homeV2SearchHtml()}</section>`;
 }
 function homeV2ProviderHtml() {
   return `<section class="home-v2-section home-v2-provider-section"><div class="home-v2-section-head"><div><h2>ค่ายยอดนิยม</h2><p>ค่ายเกมแนะนำ</p></div><button data-action="open-provider">ทั้งหมด</button></div><div class="home-v2-provider-row">${mock.providers.slice(0, 10).map((provider) => `<button class="home-v2-provider-chip" data-action="open-provider"><strong>${text(provider.name)}</strong><span>${text(provider.category)}</span></button>`).join("")}</div></section>`;
@@ -3143,6 +3147,48 @@ function lobbyProvidersFor(category) {
   return Array.from(set.keys()).sort();
 }
 
+// Every provider that actually has games in the catalog, with a game count and
+// the lobby category it belongs to. Powers the "ค่ายเกมทั้งหมด" grid.
+function allProvidersWithGames() {
+  const map = new Map();
+  for (const game of mock.games) {
+    const name = game.provider;
+    if (!name) continue;
+    const cur = map.get(name) || { name, count: 0, rawCategory: game.rawCategory, sample: game };
+    cur.count += 1;
+    map.set(name, cur);
+  }
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+// Thai lobby tab for a raw DB category (so tapping a provider opens the right lobby).
+function rawCategoryToThaiTab(raw) {
+  const r = String(raw || "").toLowerCase();
+  const keys = Object.keys(LOBBY_CATEGORY_RAW);
+  for (const k of keys) { if ((LOBBY_CATEGORY_RAW[k] || []).includes(r)) return k; }
+  return "สล็อต";
+}
+
+function homeV2AllProvidersViewHtml() {
+  const provs = allProvidersWithGames();
+  const q = (state.providerViewSearch || "").trim().toLowerCase();
+  const shown = q ? provs.filter((p) => p.name.toLowerCase().includes(q)) : provs;
+  const cards = shown.length
+    ? shown.map((p) => {
+        const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
+        return `<button class="all-prov-card" data-action="open-provider-lobby" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}"><span class="all-prov-logo">${text(initials)}</span><strong>${text(p.name)}</strong><em>${p.count} เกม</em></button>`;
+      }).join("")
+    : `<div class="home-v2-empty"><strong>ไม่พบค่ายเกม</strong><span>ลองค้นด้วยชื่อค่าย</span></div>`;
+  return `<main class="home-v2-main home-v2-lobby-view">
+    <div class="lobby-view-head">
+      <button class="lobby-back-btn" data-action="lobby-back">← กลับหน้าแรก</button>
+      <div class="lobby-view-title"><h1>ค่ายเกมทั้งหมด</h1><span>${provs.length} ค่าย</span></div>
+    </div>
+    <div class="home-v2-search"><span class="home-v2-search-icon">${homeV2Icon("search")}</span><input data-field="providerViewSearch" value="${text(state.providerViewSearch || "")}" placeholder="ค้นหาค่ายเกม"></div>
+    <div class="all-prov-grid">${cards}</div>
+  </main>`;
+}
+
 function homeV2LobbyViewHtml() {
   const category = state.lobbyCategory;
   const all = lobbyGamesFor(category, { query: state.search, provider: state.lobbyProvider });
@@ -3190,6 +3236,10 @@ function orderedFeaturedSections(sections, activeCategory) {
 }
 
 function homeV2MainHtml() {
+  // "ค่ายเกมทั้งหมด" grid takes priority when opened.
+  if (state.providerView) {
+    return homeV2AllProvidersViewHtml();
+  }
   // When a real category is selected, show the full lobby view for it.
   if (state.lobbyCategory && lobbyCategoryIsFull(state.lobbyCategory)) {
     return homeV2LobbyViewHtml();
@@ -6357,9 +6407,27 @@ function handleAction(action, element) {
     render();
     return;
   }
-  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.search = ""; setLobbyHash(null); render(); return; }
+  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.providerView = false; state.providerViewSearch = ""; state.search = ""; setLobbyHash(null); render(); return; }
   if (action === "lobby-provider") { state.lobbyProvider = element.getAttribute("data-provider") || ""; state.lobbyLimit = 60; render(); return; }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
+  // Open the "ค่ายเกมทั้งหมด" grid (all providers that have games).
+  if (action === "open-provider") { state.providerView = true; state.providerViewSearch = ""; state.lobbyCategory = null; window.scrollTo({ top: 0, behavior: "smooth" }); render(); return; }
+  // Tap a provider card -> open its lobby filtered to that provider.
+  if (action === "open-provider-lobby") {
+    const prov = element.getAttribute("data-provider") || "";
+    const raw = element.getAttribute("data-raw") || "";
+    const thai = rawCategoryToThaiTab(raw);
+    state.providerView = false;
+    state.activeCategory = thai;
+    state.lobbyCategory = thai;
+    state.lobbyProvider = prov;
+    state.lobbyLimit = 60;
+    state.search = "";
+    setLobbyHash(thai);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+    return;
+  }
   if (/^banner-\d+$/.test(action)) { setActiveBanner(action.split("-")[1]); return; }
   const actions = {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
@@ -6757,6 +6825,7 @@ function clearFieldError(key) {
 function updateFieldFromEvent(target, key) {
   const value = fieldValue(target, key);
   if (key === "search") state.search = value;
+  else if (key === "providerViewSearch") state.providerViewSearch = value;
   else state.form[key] = value;
   if (key === "registerBonus") updateAuthRadioState(target);
   if (key === "promotionSelect") selectPromotionMock(value);
