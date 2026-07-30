@@ -9,9 +9,17 @@ const oroplayAdmin = require("../src/services/oroplayAdmin.service");
 
 const COMING_SOON = "/member/vendor-logos/coming-soon-cover.svg";
 const COVERS = {
+  // Seeded extra rooms (waiting on OroPlay creds).
   "casino-evolution": COMING_SOON,
   "casino-sexy": COMING_SOON,
   "sport-isports": COMING_SOON,
+  // Live-casino vendors synced with only a single "lobby" entry (no sub-games,
+  // launch not live yet): SA / Dream / Micro / PlayAce / Poker.
+  "casino-sa": COMING_SOON,
+  "casino-dream": COMING_SOON,
+  "casino-micro": COMING_SOON,
+  "casino-playace": COMING_SOON,
+  "board-poker": COMING_SOON,
 };
 
 (async () => {

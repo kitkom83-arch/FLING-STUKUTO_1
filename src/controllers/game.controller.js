@@ -184,12 +184,15 @@ async function controlledLaunch(req, res) {
 async function launch(req, res) {
   const data = publicLaunchSchema.parse(req.body);
 
-  // Placeholder "lobby" rooms (e.g. live/table/sportsbook vendors we seeded with
-  // one entry so members see the product) have gameCode ending in "-lobby" and no
-  // real launch URL. Answer with a friendly 409 instead of letting the OroPlay
-  // launch fail with a 403 — a 403 used to be misread as auth-expired and logged
-  // the member out.
-  if (/-lobby$/.test(String(data.gameCode || ""))) {
+  // Placeholder "lobby" rooms (live/table/sportsbook vendors we seeded with one
+  // entry so members see the product) have no real launch URL. Two shapes exist:
+  //   - "<vendor>-lobby" (seeded extra rooms: Evolution/Sexy/Sportsbook)
+  //   - bare "lobby"     (live-casino vendors synced with a single lobby entry:
+  //                       SA/Dream/Micro/PlayAce/Poker)
+  // Answer with a friendly 409 instead of letting the OroPlay launch fail with a
+  // 403 (which used to be misread as auth-expired and logged the member out).
+  const gc = String(data.gameCode || "");
+  if (/-lobby$/.test(gc) || gc === "lobby") {
     const error = new Error("เกมนี้กำลังเปิดให้บริการเร็ว ๆ นี้ ขออภัยในความไม่สะดวก");
     error.statusCode = 409;
     throw error;
