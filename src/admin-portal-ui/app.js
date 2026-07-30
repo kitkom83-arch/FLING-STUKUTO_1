@@ -20361,26 +20361,34 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     return '<div class="page-grid">' + inner + '</div>';
   }
   function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  // On a blanked page (e.g. settings-games) the app keeps rewriting an empty
+  // .page-grid, which wipes any sibling panel we inject into <main>. So when a
+  // blank .page-grid exists we render our content INSIDE it (survives app
+  // re-renders because the mock renderer only ever outputs an empty grid there).
+  function isSettingsGamesReuse(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "settings-games" || (location.hash || "").indexOf("settings-games") >= 0;
+  }
   function render(){
-    var existing = document.getElementById("oroplay-panel");
     var p = currentPage();
-    if (!p){
-      if (existing) existing.remove();
-      // restore any page-grid we hid while showing an oroplay panel over a blank page
-      var restored = document.querySelector('.page-grid[data-oro-hidden]');
-      if (restored){ restored.style.display = ""; restored.removeAttribute("data-oro-hidden"); }
-      return;
+    var existing = document.getElementById("oroplay-panel");
+    if (!p){ if (existing) existing.remove(); return; }
+
+    if (isSettingsGamesReuse()){
+      // Render inside the (blanked) page-grid so app re-renders don't wipe us.
+      var grid = document.querySelector(".page-grid");
+      if (grid){
+        var inner = grid.querySelector("#oroplay-panel");
+        if (!inner){ grid.innerHTML = ""; inner = document.createElement("div"); inner.id = "oroplay-panel"; grid.appendChild(inner); }
+        inner.innerHTML = pageHtml();
+        if (existing && existing !== inner) existing.remove(); // remove any stray sibling copy
+        return;
+      }
     }
+
     var host = mountPoint(); if (!host) return;
     if (!existing){ existing = document.createElement("div"); existing.id = "oroplay-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
     existing.innerHTML = pageHtml();
-    // On pages whose mock body was blanked (e.g. settings-games), an empty
-    // .page-grid still occupies space and overlaps our panel. Hide it while the
-    // oroplay panel is shown; restore it when we leave.
-    var grid = document.querySelector(".page-grid");
-    if (grid && grid !== existing && (grid.innerHTML || "").trim() === ""){
-      grid.style.display = "none"; grid.setAttribute("data-oro-hidden", "1");
-    }
   }
   function ensureLoaded(){
     var p = currentPage(); if (!p){ render(); return; }
@@ -20423,7 +20431,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
   setTimeout(ensureMenu, 1300);
-  setInterval(function(){ try { ensureMenu(); if (currentPage() && !document.getElementById("oroplay-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  // Re-inject fast if the app's re-render wiped our panel (esp. on the reused
+  // settings-games page where the mock renderer keeps rewriting page-grid).
+  setInterval(function(){ try { ensureMenu(); if (currentPage() && !document.getElementById("oroplay-panel")) render(); } catch(_e){} }, 700);
   setTimeout(ensureLoaded, 2700);
 })();
 
