@@ -142,9 +142,23 @@ class OroplayCatalogSyncAdapter {
         // Skip a single failing vendor rather than aborting the whole sync.
         continue;
       }
+      let added = 0;
       for (const game of games) {
         const mapped = mapGame(game, { ...vendor, code: vendorCode });
-        if (mapped.vendorCode && mapped.gameCode) out.push(mapped);
+        if (mapped.vendorCode && mapped.gameCode) { out.push(mapped); added++; }
+      }
+      // Live-dealer / table vendors often return NO sub-games (they are a single
+      // lobby). Add one launchable lobby entry so members can still enter them.
+      if (added === 0) {
+        const vendorName = String(first(vendor.name, vendor.vendorName, vendorCode) || "");
+        out.push({
+          vendorCode,
+          vendorName,
+          gameCode: `${vendorCode}-lobby`,
+          gameName: `${vendorName} Live`,
+          category: mapCategory(first(vendor.category, vendor.type, vendorCode, "live")),
+          underMaintenance: false,
+        });
       }
     }
     if (!out.length) throw fail("OroPlay catalog returned no games.", 502);
