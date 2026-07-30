@@ -988,6 +988,7 @@ const CATALOG_CATEGORY_TH = {
   fishing: "ยิงปลา",
   card: "โต๊ะ",
   lotto: "หวย",
+  sport: "กีฬา",
   other: "เกมโปรด",
 };
 const CATALOG_CARD_GRADIENTS = [
@@ -1006,6 +1007,7 @@ const CATALOG_BADGE_BY_CATEGORY = {
   fishing: "ยิงปลา",
   card: "โต๊ะ",
   lotto: "หวย",
+  sport: "⚽ กีฬา",
   other: "ฮิต",
 };
 
