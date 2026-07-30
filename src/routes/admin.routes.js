@@ -271,6 +271,7 @@ router.get("/reports/wallet-ledger", protectedSite, can("reports.view"), asyncHa
 router.get("/reports/reconciliation", protectedSite, can("reports.view"), asyncHandler(adminController.reportReconciliation));
 router.get("/reports/overview", protectedSite, can("reports.view"), asyncHandler(adminController.reportOverview));
 router.get("/reports/retention", protectedSite, can("reports.view"), asyncHandler(adminController.reportRetention));
+router.get("/reports/top-players", protectedSite, can("reports.view"), asyncHandler(adminController.reportTopPlayers));
 router.get("/promotions", protectedSite, can("settings.promotion.view"), asyncHandler(adminController.listPromotionConfigs));
 router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminDryRunController.promotionAdminDryRun));
 // Promotion admin CRUD (real write, local/mock, guarded + audited).

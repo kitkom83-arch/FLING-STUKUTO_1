@@ -769,6 +769,10 @@ async function reportRetention(req, res) {
   return success(res, await reportService.retention(req.query, req.siteId));
 }
 
+async function reportTopPlayers(req, res) {
+  return success(res, await reportService.topPlayers(req.query, req.siteId));
+}
+
 async function listReferrals(req, res) {
   return success(res, await referralService.listAdminReferrals({ siteId: req.siteId, query: req.query }));
 }
@@ -834,6 +838,7 @@ module.exports = {
   reportReconciliation,
   reportOverview,
   reportRetention,
+  reportTopPlayers,
   listReferrals,
   listRebateClaims,
   listCommissionClaims,

@@ -17405,22 +17405,38 @@ function requireAdminLogin(){
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
   function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-  var state = { loaded:false, busy:false, message:"", data:null };
+  var state = { loaded:false, busy:false, message:"", data:null, top:null };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/reports/retention", { headers: headers() });
-      var json = await res.json().catch(function(){ return null; });
-      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.data = unwrap(json); state.loaded = true; state.message = "";
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/retention", { headers: headers() }),
+        fetch(apiBase() + "/admin/reports/top-players?days=30&limit=10", { headers: headers() }),
+      ]);
+      var json = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(json);
+      var tJson = await results[1].json().catch(function(){ return null; });
+      if (results[1].ok) state.top = (tJson && tJson.data) ? tJson.data : tJson;
+      state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
   function card(label, value, accent, sub){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>' + (sub?'<div style="color:#6b7488;font-size:11px;margin-top:2px">'+esc(sub)+'</div>':'') + '</article>'; }
+
+  // Winners/losers table. `net` positive = member won (house risk).
+  function playerTable(list, netColor){
+    var rows = Array.isArray(list) ? list : [];
+    var body = rows.length ? rows.map(function(r,i){ return '<tr><td style="padding:6px;color:#8a94a6">' + (i+1) + '</td><td style="padding:6px;font-weight:600">' + esc(r.name) + '</td><td style="padding:6px;text-align:right;color:' + netColor + '">' + money(Math.abs(r.memberNet)) + '</td><td style="padding:6px;text-align:right">' + money(r.bet) + '</td><td style="padding:6px;text-align:right">' + intf(r.rounds) + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ไม่มีข้อมูล</td></tr>';
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['#','สมาชิก','ยอดสุทธิ','ยอดเล่น','รอบ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
 
   // Horizontal stacked bar of the 5 login-recency buckets.
   function bucketBar(b, total){
@@ -17452,12 +17468,23 @@ function requireAdminLogin(){
       + '<h4 style="margin:6px 0 10px;color:#c7cede">👥 กลุ่มสมาชิกตามการเข้าใช้งาน</h4>'
       + '<div class="panel panel-soft panel-body" style="margin-bottom:14px">' + bucketBar(b, total) + '</div>'
       + '<h4 style="margin:6px 0 10px;color:#c7cede">💳 พฤติกรรมการฝาก</h4>'
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px">'
       + card("ผู้ที่เคยฝาก", intf(dep.depositors), "#4ade80")
       + card("ฝากซ้ำ (≥2 ครั้ง)", intf(dep.repeatDepositors), "#60a5fa")
       + card("ฝากครั้งเดียว", intf(dep.oneTimeDepositors), "#fbbf24")
       + '</div>'
+      + topPlayersHtml()
       + '</section>';
+  }
+
+  // Top winners (member won = house risk) + top losers, 30-day window.
+  function topPlayersHtml(){
+    var t = state.top || {};
+    return '<h4 style="margin:6px 0 10px;color:#c7cede">🎲 ผู้เล่นเด่น 30 วัน (เฝ้าระวังความเสี่ยง)</h4>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">'
+      + '<div><div style="color:#4ade80;font-size:13px;font-weight:600;margin-bottom:6px">🏆 สมาชิกกำไรสูงสุด (บ้านเสีย)</div><div class="panel panel-soft panel-body">' + playerTable(t.winners, "#4ade80") + '</div></div>'
+      + '<div><div style="color:#f87171;font-size:13px;font-weight:600;margin-bottom:6px">📉 สมาชิกขาดทุนสูงสุด (บ้านได้)</div><div class="panel panel-soft panel-body">' + playerTable(t.losers, "#f87171") + '</div></div>'
+      + '</div>';
   }
 
   function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-retention" || location.hash.indexOf("report-retention") >= 0; }

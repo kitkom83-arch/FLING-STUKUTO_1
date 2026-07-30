@@ -283,6 +283,56 @@ async function retention(query = {}, siteId = null) {
   };
 }
 
+// Top winners / losers by member net game result over a period. profitAmount
+// in GameBetHistoryMock is the HOUSE profit per round (positive = house won =
+// member lost). So a member's net LOSS = sum(profitAmount); a member's WIN =
+// -sum(profitAmount). We return the biggest member-winners (house-losers) and
+// biggest member-losers (house-winners) for risk monitoring. days = window.
+async function topPlayers(query = {}, siteId = null) {
+  const siteWhere = siteId ? { siteId } : {};
+  const days = Math.min(Math.max(Number(query.days || 30), 1), 365);
+  const limit = Math.min(Math.max(Number(query.limit || 10), 1), 50);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const bets = await prisma.gameBetHistoryMock.findMany({
+    where: { ...siteWhere, playedAt: { gte: since } },
+    select: { userId: true, betAmount: true, profitAmount: true },
+    take: 20000,
+  });
+
+  const byUser = {};
+  for (const b of bets) {
+    const u = byUser[b.userId] || (byUser[b.userId] = { userId: b.userId, houseProfit: toDecimal(0), bet: toDecimal(0), rounds: 0 });
+    u.houseProfit = u.houseProfit.plus(toDecimal(b.profitAmount || 0));
+    u.bet = u.bet.plus(toDecimal(b.betAmount || 0));
+    u.rounds += 1;
+  }
+  const userIds = Object.keys(byUser);
+  const users = userIds.length
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, phone: true } })
+    : [];
+  const nameById = {};
+  users.forEach((u) => { nameById[u.id] = u.username || u.phone || u.id; });
+
+  const rows = userIds.map((id) => {
+    const u = byUser[id];
+    const houseProfit = Number(u.houseProfit.toFixed(2));
+    return {
+      userId: id,
+      name: nameById[id] || id,
+      memberNet: -houseProfit,        // + = member won, - = member lost
+      houseProfit,                    // + = house won
+      bet: Number(u.bet.toFixed(2)),
+      rounds: u.rounds,
+    };
+  });
+
+  const winners = rows.filter((r) => r.memberNet > 0).sort((a, b) => b.memberNet - a.memberNet).slice(0, limit);
+  const losers = rows.filter((r) => r.memberNet < 0).sort((a, b) => a.memberNet - b.memberNet).slice(0, limit);
+
+  return { days, playerCount: rows.length, winners, losers };
+}
+
 module.exports = {
   summary,
   deposits,
@@ -291,4 +341,5 @@ module.exports = {
   reconciliation,
   overview,
   retention,
+  topPlayers,
 };
