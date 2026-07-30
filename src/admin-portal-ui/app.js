@@ -14195,7 +14195,10 @@ function requireAdminLogin(){
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       bonusType: v.bonusType === "point" ? "point" : "credit",
       bonusAmount: v.bonusAmount != null ? String(v.bonusAmount) : "50",
       minDeposit: v.minDeposit != null ? String(v.minDeposit) : "100",
@@ -14275,6 +14278,8 @@ function requireAdminLogin(){
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           bonusType: state.form.bonusType,
           bonusAmount: Number(state.form.bonusAmount || 0),
           minDeposit: Number(state.form.minDeposit || 0),
@@ -14585,7 +14590,11 @@ function requireAdminLogin(){
           + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
           + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
           + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-referral-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-referral-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
           + '</div>'
+          + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#1b4e9e">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+          + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#b91c1c">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
           + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>')
       // 2) เงื่อนไขการคำนวณ (Tab 1)
       + accordion("calc", "📊", "เงื่อนไขการคำนวณ", "รูปแบบคำนวณ · ระดับขั้น % · เงื่อนไขปลดล็อค", calcConditionsHtml())
@@ -14712,7 +14721,10 @@ function requireAdminLogin(){
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
       rebatePercent: v.rebatePercent != null ? String(v.rebatePercent) : "5",
       minLoss: v.minLoss != null ? String(v.minLoss) : "100",
@@ -14745,6 +14757,8 @@ function requireAdminLogin(){
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           periodType: state.form.periodType,
           rebatePercent: Number(state.form.rebatePercent || 0),
           minLoss: Number(state.form.minLoss || 0),
@@ -14805,7 +14819,11 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ยอดเสียขั้นต่ำ</span>' + inp(f.minLoss, 'data-lossreb-f="minLoss"') + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คืนสูงสุด/รอบ (0=ไม่จำกัด)</span>' + inp(f.maxRebate, 'data-lossreb-f="maxRebate"') + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทที่คืน</span>' + sel(f.bonusType, BONUS_TYPES, 'data-lossreb-f="bonusType"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-lossreb-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-lossreb-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
       + '</div>'
+      + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+      + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-lossreb-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-lossreb-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="loss_rebate" data-cfg-history-label="คืนยอดเสีย">🕘 ประวัติ/ย้อนกลับ</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
@@ -18789,8 +18807,11 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       var d = unwrap(json); var v = (d && d.value) || {};
       var b = blank();
+      st.scheduleStatus = d ? d.scheduleStatus : "active";
       st.v = {
         enabled: d && d.enabled === false ? false : (v.enabled !== false),
+        effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+        effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
         name: v.name != null ? String(v.name) : b.name,
         credit: v.credit != null ? String(v.credit) : b.credit,
         hold: v.hold != null ? String(v.hold) : b.hold,
@@ -18818,6 +18839,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     st.busy = true; st.message = "กำลังบันทึก..."; render();
     var value = {
       enabled: !!v.enabled,
+      effectiveFrom: v.effectiveFrom || "",
+      effectiveTo: v.effectiveTo || "",
       name: String(v.name).trim(),
       credit: Number(v.credit) || 0,
       hold: Number(v.hold) || 0,
@@ -18902,7 +18925,15 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<h4 style="margin:16px 0 10px;color:#cdd6e6">รูปแบบการรับกิจกรรม</h4>'
       + toggleField("creditReceiveEnabled", "รับเป็นเครดิต (ติดเทิร์น)", v.creditReceiveEnabled)
       + toggleField("cashReceiveEnabled", "รับเป็นเงินสด (ถอนได้เลย)", v.cashReceiveEnabled)
-      // Section 5: rules
+      // Section 5: schedule window
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">ช่วงเวลาที่มีผล</h4>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" data-ckcfg-str="effectiveFrom" value="' + esc(v.effectiveFrom||"") + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" data-ckcfg-str="effectiveTo" value="' + esc(v.effectiveTo||"") + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + '</div>'
+      + (st.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+      + (st.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
+      // Section 6: rules
       + '<h4 style="margin:16px 0 10px;color:#cdd6e6">กฏของกิจกรรม</h4>'
       + '<textarea class="textarea-input" data-ckcfg-str="rules" rows="4" style="width:100%"' + (st.busy?" disabled":"") + '>' + esc(v.rules) + '</textarea>'
       + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ckcfg-save ' + (st.busy?"disabled":"") + '>💾 บันทึกตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="checkin" data-cfg-history-label="เช็คอิน">🕘 ประวัติ/ย้อนกลับ</button></div>'
