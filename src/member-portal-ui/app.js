@@ -481,6 +481,7 @@ const state = {
   activePromotionId: "",
   hasActivePromotion: false,
   promotionConfirm: null,
+  comingSoon: null, // { title, provider } -> shows the COMING SOON popup
   selectedDepositMethod: "slip",
   selectedDepositAccount: "kbank",
   selectedWithdrawAccount: "bio",
@@ -2663,14 +2664,17 @@ function homeV2GameCardHtml(game, index) {
   // and, on permanent failure, hide itself to reveal the gradient underneath.
   const bg = game.bg || CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length];
   const artStyle = `background:${text(bg)};`;
-  const artClass = game.thumbnail ? "home-v2-card-art has-thumb" : "home-v2-card-art";
+  // Use the real game art when present, else the provider cover (e.g. the COMING
+  // SOON placeholder on not-live lobby rooms). Either one gives the card an image.
+  const primaryArt = game.thumbnail || game.vendorCover || "";
+  const artClass = primaryArt ? "home-v2-card-art has-thumb" : "home-v2-card-art";
   const coverAttr = game.vendorCover ? ` data-cover="${text(game.vendorCover)}"` : "";
-  const thumbImg = game.thumbnail
-    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(game.thumbnail)}" data-src="${text(game.thumbnail)}"${coverAttr} onerror="gameImgError(this)">`
+  const thumbImg = primaryArt
+    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(primaryArt)}" data-src="${text(primaryArt)}"${coverAttr} onerror="gameImgError(this)">`
     : "";
   const fav = isFavorite(game);
   const favBtn = `<button class="home-v2-card-fav ${fav ? "is-fav" : ""}" data-action="toggle-fav"${dataAttrs} aria-label="favorite" title="${fav ? "เอาออกจากเกมโปรด" : "เพิ่มเป็นเกมโปรด"}">${fav ? "★" : "☆"}</button>`;
-  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}${favBtn}<span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}${favBtn}<span>${text(badge)}</span>${primaryArt ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 // Map a raw DB category ("slot"/"live"/...) to the Thai lobby tab name.
 function lobbyRawToThai(raw) {
@@ -4164,6 +4168,22 @@ function promoPopupHtml() {
   </div>`;
 }
 
+// Popup shown when a member taps a not-yet-live room (Evolution / Sexy /
+// Sportsbook = placeholder "-lobby" games). Shows the COMING SOON art.
+function comingSoonPopupHtml() {
+  const c = state.comingSoon;
+  if (!c) return "";
+  return `<div class="coming-soon-wrap" data-action="coming-soon-backdrop">
+    <div class="coming-soon-card" data-stop="1">
+      <button class="coming-soon-x" data-action="coming-soon-dismiss" aria-label="ปิด">×</button>
+      <img class="coming-soon-img" src="/member/vendor-logos/coming-soon-cover.svg" alt="Coming soon">
+      <div class="coming-soon-name">${text(c.provider || c.title || "")}</div>
+      <div class="coming-soon-note">เปิดให้บริการเร็ว ๆ นี้ ขออภัยในความไม่สะดวก</div>
+      <button class="primary-btn coming-soon-ok" data-action="coming-soon-dismiss">รับทราบ</button>
+    </div>
+  </div>`;
+}
+
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }
 function lossbackRealBody() {
   const r = state.rebate;
@@ -5570,7 +5590,7 @@ function renderNow() {
   // Only touch the DOM when the markup actually changed — this eliminates the
   // constant repaint from background timers/loaders that produce the same HTML.
   if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
-  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}${inPlay ? "" : comingSoonPopupHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
   // While the wheel is spinning, the disc animates via a CSS transition on a live
   // node. Rebuilding overlay-root's innerHTML here (e.g. from a background loader
   // or toast timer) would destroy that node and recreate it already at the final
@@ -6622,12 +6642,25 @@ function handleAction(action, element) {
     "home-v2-play-game": () => {
       const vendorCode = element.getAttribute("data-vendor");
       const gameCode = element.getAttribute("data-game");
+      // Not-live placeholder rooms (Evolution/Sexy/Sportsbook) have a "-lobby"
+      // game code and no real launch URL — show the COMING SOON popup instead of
+      // calling the launch API (which would 409).
+      if (/-lobby$/.test(String(gameCode || ""))) {
+        state.comingSoon = {
+          provider: element.getAttribute("data-provider-name") || "",
+          title: element.getAttribute("data-name") || "",
+        };
+        render();
+        return;
+      }
       if (vendorCode && gameCode) {
         requireLogin(() => launchCatalogGame(vendorCode, gameCode, element));
       } else {
         requireLogin(() => launchGameMock(element));
       }
     },
+    "coming-soon-dismiss": () => { state.comingSoon = null; render(); },
+    "coming-soon-backdrop": () => { state.comingSoon = null; render(); },
     "live-settle": () => settleLiveGameNow(),
     "live-reopen": () => { const url = state.liveGame && state.liveGame.launchUrl; if (url) window.open(url, "_blank", "noopener"); },
     "home-v2-focus-games": () => { const target = document.getElementById("home-v2-games"); if (target) target.scrollIntoView({ behavior: "smooth", block: "start" }); },
@@ -6896,6 +6929,9 @@ document.addEventListener("click", (event) => {
   // The promo-confirm backdrop only dismisses when the backdrop itself is
   // clicked (not a click that bubbled up from the card inside it).
   if (action === "promo-confirm-dismiss" && event.target !== button) return;
+  // Same for the COMING SOON popup backdrop (the × / OK buttons use a separate
+  // "coming-soon-dismiss" action that always closes).
+  if (action === "coming-soon-backdrop" && event.target !== button) return;
   handleAction(action, button);
 });
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
