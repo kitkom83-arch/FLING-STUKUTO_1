@@ -3189,28 +3189,48 @@ function homeV2AllProvidersViewHtml() {
   </main>`;
 }
 
+// All games matching the current lobby state. A selected provider filters ACROSS
+// all categories (the vendor rail is the primary nav); otherwise show the
+// category (default สล็อต). A search query overrides both and matches everything.
+function lobbyGamesForState() {
+  const query = (state.search || "").trim().toLowerCase();
+  const provider = (state.lobbyProvider || "").trim();
+  return mock.games.filter((game) => {
+    if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
+    if (query) return true;
+    if (provider) return game.provider === provider;
+    const raws = LOBBY_CATEGORY_RAW[state.lobbyCategory] || LOBBY_CATEGORY_RAW["สล็อต"] || [];
+    return !(raws.length && !raws.includes(game.rawCategory));
+  });
+}
+
 function homeV2LobbyViewHtml() {
-  const category = state.lobbyCategory;
-  const all = lobbyGamesFor(category, { query: state.search, provider: state.lobbyProvider });
+  const all = lobbyGamesForState();
   const shown = all.slice(0, state.lobbyLimit);
-  const providers = lobbyProvidersFor(category);
-  const providerChips = ['<button class="lobby-prov-chip ' + (state.lobbyProvider ? "" : "active") + '" data-action="lobby-provider" data-provider="">ทั้งหมด</button>']
-    .concat(providers.map((p) => `<button class="lobby-prov-chip ${state.lobbyProvider === p ? "active" : ""}" data-action="lobby-provider" data-provider="${text(p)}">${text(p)}</button>`))
+  // Header rail = every provider that has games, horizontally scrollable, with
+  // an "ทั้งหมด" entry first. Tapping a vendor swaps the games below.
+  const provs = allProvidersWithGames();
+  const vendorRail = ['<button class="lobby-vendor-chip ' + (state.lobbyProvider ? "" : "active") + '" data-action="lobby-provider" data-provider=""><span class="lobby-vendor-logo all">ALL</span><b>ทั้งหมด</b><em>${all}</em></button>'.replace("${all}", String(mock.games.length))]
+    .concat(provs.map((p) => {
+      const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
+      const active = state.lobbyProvider === p.name ? "active" : "";
+      return `<button class="lobby-vendor-chip ${active}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}"><span class="lobby-vendor-logo">${text(initials)}</span><b>${text(p.name)}</b><em>${p.count}</em></button>`;
+    }))
     .join("");
+  const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider || state.lobbyCategory || "เกมทั้งหมด");
   const grid = shown.length
     ? `<div class="home-v2-grid lobby-grid">${shown.map(homeV2GameCardHtml).join("")}</div>`
-    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเปลี่ยนค่ายหรือค้นหาด้วยชื่อเกม</span></div>`;
+    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเลือกค่ายอื่นหรือค้นหาด้วยชื่อเกม</span></div>`;
   const more = all.length > shown.length
     ? `<div class="lobby-more"><button data-action="lobby-more">ดูเพิ่ม (${all.length - shown.length})</button></div>`
     : "";
   return `<main class="home-v2-main home-v2-lobby-view">
     <div class="lobby-view-head">
       <button class="lobby-back-btn" data-action="lobby-back">← กลับหน้าแรก</button>
-      <div class="lobby-view-title"><h1>${text(category)}</h1><span>พบ ${all.length} เกม</span></div>
+      <div class="lobby-view-title"><h1>${text(heading)}</h1><span>พบ ${all.length} เกม</span></div>
     </div>
     ${homeV2SearchHtml("lobby-search")}
-    <div class="lobby-category-tabs">${homeV2Categories().filter(lobbyCategoryIsFull).map((item) => `<button class="${item === category ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>
-    <div class="lobby-provider-row">${providerChips}</div>
+    <div class="lobby-vendor-rail">${vendorRail}</div>
     ${grid}
     ${more}
   </main>`;
@@ -6408,11 +6428,31 @@ function handleAction(action, element) {
     return;
   }
   if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.providerView = false; state.providerViewSearch = ""; state.search = ""; setLobbyHash(null); render(); return; }
-  if (action === "lobby-provider") { state.lobbyProvider = element.getAttribute("data-provider") || ""; state.lobbyLimit = 60; render(); return; }
+  if (action === "lobby-provider") {
+    const prov = element.getAttribute("data-provider") || "";
+    const raw = element.getAttribute("data-raw") || "";
+    state.lobbyProvider = prov;
+    if (prov && raw) { state.lobbyCategory = rawCategoryToThaiTab(raw); state.activeCategory = state.lobbyCategory; }
+    state.search = "";
+    state.lobbyLimit = 60;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+    return;
+  }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
-  // Open the "ค่ายเกมทั้งหมด" grid (all providers that have games).
-  if (action === "open-provider") { state.providerView = true; state.providerViewSearch = ""; state.lobbyCategory = null; window.scrollTo({ top: 0, behavior: "smooth" }); render(); return; }
-  // Tap a provider card -> open its lobby filtered to that provider.
+  // "🎰 ค่ายเกมทั้งหมด" now just opens the lobby (vendor rail is its header).
+  if (action === "open-provider") {
+    state.providerView = false;
+    state.lobbyCategory = state.lobbyCategory || "สล็อต";
+    state.activeCategory = state.lobbyCategory;
+    state.lobbyProvider = "";
+    state.lobbyLimit = 60;
+    state.search = "";
+    setLobbyHash(state.lobbyCategory);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+    return;
+  }
   if (action === "open-provider-lobby") {
     const prov = element.getAttribute("data-provider") || "";
     const raw = element.getAttribute("data-raw") || "";
