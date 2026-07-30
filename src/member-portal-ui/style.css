@@ -12413,14 +12413,50 @@ body.home-v2-active .provider-card.active,
 }
 
 /* Lobby header vendor rail (horizontal scroll of all providers) */
+.lobby-vendor-rail-wrap {
+  position: relative;
+  margin: 8px 0 6px;
+}
 .lobby-vendor-rail {
   display: flex;
   gap: 10px;
   overflow-x: auto;
   padding: 6px 2px 12px;
-  margin: 8px 0 6px;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
+}
+/* PC left/right arrows — glassy, glowing. Hidden on touch/small screens. */
+.lobby-rail-arrow {
+  display: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #eaffe6;
+  background: rgba(10, 24, 18, 0.45);
+  border: 1px solid rgba(167, 217, 59, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 0 14px rgba(167, 217, 59, 0.45), inset 0 0 8px rgba(167, 217, 59, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.lobby-rail-arrow:hover {
+  background: rgba(167, 217, 59, 0.22);
+  box-shadow: 0 0 22px rgba(167, 217, 59, 0.8), inset 0 0 10px rgba(167, 217, 59, 0.4);
+  transform: translateY(-50%) scale(1.08);
+}
+.lobby-rail-arrow svg { width: 18px; height: 18px; }
+.lobby-rail-arrow.prev { left: -6px; }
+.lobby-rail-arrow.next { right: -6px; }
+@media (min-width: 900px) and (hover: hover) {
+  .lobby-rail-arrow { display: flex; }
+  .lobby-vendor-rail { scroll-behavior: smooth; }
 }
 .lobby-vendor-rail::-webkit-scrollbar { height: 6px; }
 .lobby-vendor-rail::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 6px; }
@@ -12461,6 +12497,18 @@ body.home-v2-active .provider-card.active,
   font-size: 12px;
   background: linear-gradient(135deg, #64d6ff, #3b82f6);
   color: #04121f;
+}
+/* Uploaded provider logo (full-frame, name+count overlaid below) */
+.lobby-vendor-logo-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: cover;
+  background: #0c1a26;
+}
+.lobby-vendor-chip.has-logo .lobby-vendor-logo-img {
+  width: 46px;
+  height: 46px;
 }
 .lobby-vendor-chip b {
   font-size: 11px;

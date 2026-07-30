@@ -1003,6 +1003,8 @@ function normalizeCatalogGame(item, index) {
     thumbnail: thumb && !thumb.includes("game-art.svg") ? thumb : "",
     // Admin-uploaded provider cover (fallback when the real art fails to load).
     vendorCover: String(item.vendorCover || "").trim(),
+    // Admin-uploaded provider logo (shown on the lobby vendor rail).
+    vendorLogo: String(item.vendorLogo || "").trim(),
     // Admin vendor badge wins; else "เกมใหม่" for new; else category default.
     badge: adminBadge || (item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต")),
     adminBadge, // set when the provider is admin-tagged (for optional styling)
@@ -3154,8 +3156,9 @@ function allProvidersWithGames() {
   for (const game of mock.games) {
     const name = game.provider;
     if (!name) continue;
-    const cur = map.get(name) || { name, count: 0, rawCategory: game.rawCategory, sample: game };
+    const cur = map.get(name) || { name, count: 0, rawCategory: game.rawCategory, logo: game.vendorLogo || "", sample: game };
     cur.count += 1;
+    if (!cur.logo && game.vendorLogo) cur.logo = game.vendorLogo;
     map.set(name, cur);
   }
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
@@ -3208,13 +3211,21 @@ function homeV2LobbyViewHtml() {
   const all = lobbyGamesForState();
   const shown = all.slice(0, state.lobbyLimit);
   // Header rail = every provider that has games, horizontally scrollable, with
-  // an "ทั้งหมด" entry first. Tapping a vendor swaps the games below.
+  // an "ทั้งหมด" entry first. Tapping a vendor swaps the games below. Each chip
+  // shows the admin-uploaded logo (full-frame) with name+count overlaid; falls
+  // back to letter initials when no logo is set.
   const provs = allProvidersWithGames();
-  const vendorRail = ['<button class="lobby-vendor-chip ' + (state.lobbyProvider ? "" : "active") + '" data-action="lobby-provider" data-provider=""><span class="lobby-vendor-logo all">ALL</span><b>ทั้งหมด</b><em>${all}</em></button>'.replace("${all}", String(mock.games.length))]
+  const chipInner = (logo, initials, name, count, logoClass) => {
+    const media = logo
+      ? `<img class="lobby-vendor-logo-img" loading="lazy" decoding="async" alt="" src="${text(logo)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="lobby-vendor-logo ${logoClass || ""}" style="display:none">${text(initials)}</span>`
+      : `<span class="lobby-vendor-logo ${logoClass || ""}">${text(initials)}</span>`;
+    return `${media}<b>${text(name)}</b><em>${text(count)}</em>`;
+  };
+  const vendorRail = [`<button class="lobby-vendor-chip ${state.lobbyProvider ? "" : "active"}" data-action="lobby-provider" data-provider="">${chipInner("", "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`]
     .concat(provs.map((p) => {
       const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
       const active = state.lobbyProvider === p.name ? "active" : "";
-      return `<button class="lobby-vendor-chip ${active}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}"><span class="lobby-vendor-logo">${text(initials)}</span><b>${text(p.name)}</b><em>${p.count}</em></button>`;
+      return `<button class="lobby-vendor-chip ${active}${p.logo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}">${chipInner(p.logo, initials, p.name, String(p.count))}</button>`;
     }))
     .join("");
   const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider || state.lobbyCategory || "เกมทั้งหมด");
@@ -3230,7 +3241,11 @@ function homeV2LobbyViewHtml() {
       <div class="lobby-view-title"><h1>${text(heading)}</h1><span>พบ ${all.length} เกม</span></div>
     </div>
     ${homeV2SearchHtml("lobby-search")}
-    <div class="lobby-vendor-rail">${vendorRail}</div>
+    <div class="lobby-vendor-rail-wrap">
+      <button class="lobby-rail-arrow prev" data-action="lobby-rail-prev" aria-label="เลื่อนซ้าย">${homeV2Icon("arrowLeft")}</button>
+      <div class="lobby-vendor-rail" id="lobby-vendor-rail">${vendorRail}</div>
+      <button class="lobby-rail-arrow next" data-action="lobby-rail-next" aria-label="เลื่อนขวา">${homeV2Icon("arrowRight")}</button>
+    </div>
     ${grid}
     ${more}
   </main>`;
@@ -6440,6 +6455,11 @@ function handleAction(action, element) {
     return;
   }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
+  if (action === "lobby-rail-prev" || action === "lobby-rail-next") {
+    const rail = document.getElementById("lobby-vendor-rail");
+    if (rail) rail.scrollBy({ left: (action === "lobby-rail-next" ? 1 : -1) * Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
+    return;
+  }
   // "🎰 ค่ายเกมทั้งหมด" now just opens the lobby (vendor rail is its header).
   if (action === "open-provider") {
     state.providerView = false;

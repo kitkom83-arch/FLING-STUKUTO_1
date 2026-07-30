@@ -19952,7 +19952,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
     history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
-    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendors:null, catFilter:"" }
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendorLogos:{}, vendors:null, catFilter:"" }
   };
 
   function ensureMenu(){
@@ -20060,6 +20060,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       s.disabledVendors = (cfg && cfg.disabledVendors) || [];
       s.vendorBadges = (cfg && cfg.vendorBadges) || {};
       s.vendorCovers = (cfg && cfg.vendorCovers) || {};
+      s.vendorLogos = (cfg && cfg.vendorLogos) || {};
       // also load the vendor list so we can toggle each one
       var v = await getJson("/admin/oroplay/vendors");
       s.vendors = (v && v.vendors) || [];
@@ -20073,7 +20074,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var s = st.settings;
     s.busy = true; render();
     try {
-      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges, vendorCovers: s.vendorCovers }) });
+      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges, vendorCovers: s.vendorCovers, vendorLogos: s.vendorLogos }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       s.msg = "บันทึกแล้ว ✓";
@@ -20121,6 +20122,35 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     delete st.settings.vendorCovers[code];
     persistSettings();
   }
+  // Provider LOGO (shown on the member lobby vendor rail).
+  function uploadLogo(code){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลดโลโก้..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "vendor-logo" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorLogos[code] = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeLogo(code){
+    delete st.settings.vendorLogos[code];
+    persistSettings();
+  }
   var BADGE_OPTS = [["","— ไม่มีป้าย —"],["hit","🔥 ฮิต"],["new","🆕 ใหม่"],["event","🎉 กิจกรรม"]];
   var BADGE_LABEL = { hit:"🔥 ฮิต", "new":"🆕 ใหม่", event:"🎉 กิจกรรม" };
   function vendorCategory(v){ return String((v && (v.category || v.type || v.gameType)) || "").toLowerCase(); }
@@ -20142,8 +20172,12 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var off = s.disabledVendors.indexOf(code) >= 0;
       var badge = s.vendorBadges[code] || "";
       var cover = s.vendorCovers[code] || "";
+      var logo = s.vendorLogos[code] || "";
       var badgeSel = '<select class="select" style="max-width:130px;font-size:12px" data-oro-badge="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>'
         + BADGE_OPTS.map(function(o){ return '<option value="' + o[0] + '" ' + (badge===o[0]?"selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select>';
+      var logoBlock = logo
+        ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(logo) + '" style="width:44px;height:44px;object-fit:cover;border-radius:10px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-logo-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนโลโก้</button><button class="btn btn-danger btn-small" data-oro-logo-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบโลโก้</button></div></div>'
+        : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-logo-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🏷️ อัปโหลดโลโก้ค่าย (แถวหน้าเล่น)</button></div>';
       var coverBlock = cover
         ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(cover) + '" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนรูป</button><button class="btn btn-danger btn-small" data-oro-cover-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบรูป</button></div></div>'
         : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🖼️ อัปโหลดรูปหน้าปก</button></div>';
@@ -20152,6 +20186,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
         + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
         + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>'
         + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="color:#8a94a6;font-size:11px">ป้ายบนการ์ดเกม:</span>' + badgeSel + '</div>'
+        + logoBlock
         + coverBlock
         + '</div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
@@ -20476,6 +20511,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var vc = t.closest("[data-oro-cat]"); if (vc){ event.preventDefault(); st.settings.catFilter = vc.getAttribute("data-oro-cat") || ""; render(); return; }
     var cu = t.closest("[data-oro-cover-up]"); if (cu){ event.preventDefault(); uploadCover(cu.getAttribute("data-oro-cover-up")); return; }
     var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
+    var lu = t.closest("[data-oro-logo-up]"); if (lu){ event.preventDefault(); uploadLogo(lu.getAttribute("data-oro-logo-up")); return; }
+    var ld = t.closest("[data-oro-logo-del]"); if (ld){ event.preventDefault(); removeLogo(ld.getAttribute("data-oro-logo-del")); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
     var gtu = t.closest("[data-oro-gthumb-up]"); if (gtu){ event.preventDefault(); uploadGameThumb(gtu.getAttribute("data-oro-gthumb-up")); return; }

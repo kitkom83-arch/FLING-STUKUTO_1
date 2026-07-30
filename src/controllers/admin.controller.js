@@ -613,15 +613,16 @@ async function oroplaySetSettings(req, res) {
     disabledVendors: z.array(z.string()).default([]),
     vendorBadges: z.record(z.string(), z.string()).optional(),
     vendorCovers: z.record(z.string(), z.string()).optional(),
+    vendorLogos: z.record(z.string(), z.string()).optional(),
   });
-  const { disabledVendors, vendorBadges, vendorCovers } = schema.parse(req.body);
-  const result = await oroplayAdmin.setVendorSettings(req.siteId, disabledVendors, vendorBadges, vendorCovers);
+  const { disabledVendors, vendorBadges, vendorCovers, vendorLogos } = schema.parse(req.body);
+  const result = await oroplayAdmin.setVendorSettings(req.siteId, disabledVendors, vendorBadges, vendorCovers, vendorLogos);
   await logAdminAction({
     admin: req.admin,
     action: "oroplay.vendor_settings",
     targetType: "site",
     targetId: req.siteId,
-    metadata: { disabledVendors, vendorBadges: vendorBadges || {}, vendorCovers: vendorCovers || {} },
+    metadata: { disabledVendors, vendorBadges: vendorBadges || {}, vendorCovers: vendorCovers || {}, vendorLogos: vendorLogos || {} },
     req,
     siteId: req.siteId,
   }).catch(() => {});

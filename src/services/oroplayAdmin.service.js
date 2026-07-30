@@ -250,28 +250,31 @@ async function getVendorSettings(siteId) {
   const oro = (meta.oroplay && typeof meta.oroplay === "object") ? meta.oroplay : {};
   // disabledVendors = array of vendorCodes that are turned OFF.
   // vendorBadges = { vendorCode: "hit"|"new"|"event" } badge shown on member cards.
-  // vendorCovers = { vendorCode: url } cover image per provider.
+  // vendorCovers = { vendorCode: url } cover image per provider (game-art fallback).
+  // vendorLogos = { vendorCode: url } provider logo shown on the lobby vendor rail.
   return {
     disabledVendors: Array.isArray(oro.disabledVendors) ? oro.disabledVendors : [],
     vendorBadges: sanitizeVendorBadges(oro.vendorBadges),
     vendorCovers: sanitizeVendorCovers(oro.vendorCovers),
+    vendorLogos: sanitizeVendorCovers(oro.vendorLogos),
   };
 }
-async function setVendorSettings(siteId, disabledVendors, vendorBadges, vendorCovers) {
+async function setVendorSettings(siteId, disabledVendors, vendorBadges, vendorCovers, vendorLogos) {
   const setting = await prisma.siteSetting.findFirst({ where: { siteId } });
   const baseMeta = (setting && setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
   const oro = (baseMeta.oroplay && typeof baseMeta.oroplay === "object") ? baseMeta.oroplay : {};
   const nextOro = { ...oro, disabledVendors: Array.isArray(disabledVendors) ? disabledVendors : [] };
-  // Only overwrite badges/covers when the caller provided them (keeps back-compat).
+  // Only overwrite badges/covers/logos when the caller provided them (back-compat).
   if (vendorBadges !== undefined) nextOro.vendorBadges = sanitizeVendorBadges(vendorBadges);
   if (vendorCovers !== undefined) nextOro.vendorCovers = sanitizeVendorCovers(vendorCovers);
+  if (vendorLogos !== undefined) nextOro.vendorLogos = sanitizeVendorCovers(vendorLogos);
   const nextMeta = { ...baseMeta, oroplay: nextOro };
   if (setting) {
     await prisma.siteSetting.update({ where: { id: setting.id }, data: { metadata: nextMeta } });
   } else {
     await prisma.siteSetting.create({ data: { siteId, metadata: nextMeta } });
   }
-  return { disabledVendors: nextOro.disabledVendors, vendorBadges: nextOro.vendorBadges || {}, vendorCovers: nextOro.vendorCovers || {} };
+  return { disabledVendors: nextOro.disabledVendors, vendorBadges: nextOro.vendorBadges || {}, vendorCovers: nextOro.vendorCovers || {}, vendorLogos: nextOro.vendorLogos || {} };
 }
 
 module.exports = {

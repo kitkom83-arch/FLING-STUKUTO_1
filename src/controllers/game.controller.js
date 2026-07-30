@@ -70,12 +70,13 @@ async function games(req, res) {
   return success(res, adapter.listGames(req.params.provider));
 }
 
-function safeCatalogGame(game, badges, covers) {
+function safeCatalogGame(game, badges, covers, logos) {
   const vc = game.vendorCode || game.provider;
   const badge = (badges && vc && badges[vc]) ? badges[vc] : "";
   // Admin-uploaded provider cover: used as a FALLBACK (via vendorCover) when the
   // real game art is missing/broken — keeps the real art first, cover as backup.
   const cover = (covers && vc && covers[vc]) ? covers[vc] : "";
+  const logo = (logos && vc && logos[vc]) ? logos[vc] : "";
   const gameThumb = game.thumbnail && !String(game.thumbnail).includes("game-art.svg") ? game.thumbnail : "";
   return {
     vendorCode: game.vendorCode,
@@ -85,6 +86,7 @@ function safeCatalogGame(game, badges, covers) {
     // Prefer the real game art; if none, use the admin cover right away.
     thumbnail: gameThumb || cover || "",
     vendorCover: cover, // fallback used by the member card when the art fails to load
+    vendorLogo: logo, // provider logo shown on the lobby vendor rail
     category: game.category || "other",
     isNew: Boolean(game.isNew),
     underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
@@ -123,26 +125,28 @@ async function catalog(req, res) {
   let disabled = [];
   let badges = {};
   let covers = {};
+  let logos = {};
   try {
     if (req && req.siteId) {
       const cfg = await oroplayAdmin.getVendorSettings(req.siteId);
       disabled = (cfg && cfg.disabledVendors) || [];
       badges = (cfg && cfg.vendorBadges) || {};
       covers = (cfg && cfg.vendorCovers) || {};
+      logos = (cfg && cfg.vendorLogos) || {};
     }
-  } catch (_e) { disabled = []; badges = {}; covers = {}; }
+  } catch (_e) { disabled = []; badges = {}; covers = {}; logos = {}; }
   const isOff = (g) => disabled.length && disabled.indexOf(g.vendorCode || g.provider) >= 0;
 
   // Production read-only catalog mode uses its dedicated adapter.
   if (usingProductionReadOnlyCatalog()) {
     const games = await memberGameAdapter().listCatalog();
-    return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers)));
+    return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers, logos)));
   }
   // Everywhere else (including live transfer mode) the catalog source of truth
   // is the DB, which already holds the synced OroPlay games. This keeps the full
   // 3000+ game catalog visible even when OROPLAY_ENABLED=1 for live launches.
   const games = await listDbCatalog();
-  return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers)));
+  return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers, logos)));
 }
 
 function controlledLaunchLoopbackOnly(req, _res, next) {
