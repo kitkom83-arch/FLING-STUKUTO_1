@@ -683,7 +683,14 @@ function apiErrorMessage(error) {
 }
 function isAuthExpiredError(error) {
   const message = String(error && error.message || "").toLowerCase();
-  return error && (error.status === 401 || error.status === 403 || message.includes("authentication required") || message.includes("unauthorized"));
+  // 401 = token missing/expired -> real logout. 403 must NOT force logout: it
+  // means "logged in but this action is refused" (e.g. launching a lobby-only
+  // room, or a maintenance/read-only block) — logging out there kicked members
+  // out of their session when they tapped a not-yet-playable game.
+  if (!error) return false;
+  if (error.status === 401) return true;
+  if (error.status === 403) return false;
+  return message.includes("authentication required") || message.includes("unauthorized");
 }
 function handleAuthExpired(message) {
   stopIdleTimer();
