@@ -8,18 +8,13 @@ const prisma = require("../src/config/prisma");
 const oroplayAdmin = require("../src/services/oroplayAdmin.service");
 
 const COMING_SOON = "/member/vendor-logos/coming-soon-cover.svg";
+// ONLY the seeded rooms that truly have no live launch yet (waiting on OroPlay
+// creds). SA/Dream/Micro/PlayAce/Poker were verified to launch live via
+// gameCode="lobby", so they are NOT here (see unset-coming-soon-covers.js).
 const COVERS = {
-  // Seeded extra rooms (waiting on OroPlay creds).
   "casino-evolution": COMING_SOON,
   "casino-sexy": COMING_SOON,
   "sport-isports": COMING_SOON,
-  // Live-casino vendors synced with only a single "lobby" entry (no sub-games,
-  // launch not live yet): SA / Dream / Micro / PlayAce / Poker.
-  "casino-sa": COMING_SOON,
-  "casino-dream": COMING_SOON,
-  "casino-micro": COMING_SOON,
-  "casino-playace": COMING_SOON,
-  "board-poker": COMING_SOON,
 };
 
 (async () => {

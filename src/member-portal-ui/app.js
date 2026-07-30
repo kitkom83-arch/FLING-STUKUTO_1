@@ -6642,12 +6642,12 @@ function handleAction(action, element) {
     "home-v2-play-game": () => {
       const vendorCode = element.getAttribute("data-vendor");
       const gameCode = element.getAttribute("data-game");
-      // Not-live placeholder rooms have no real launch URL — either "<vendor>-lobby"
-      // (Evolution/Sexy/Sportsbook) or a bare "lobby" (live-casino vendors synced
-      // with one entry: SA/Dream/Micro/PlayAce/Poker). Show the COMING SOON popup
-      // instead of calling the launch API (which would 409).
+      // Seeded placeholder rooms ("<vendor>-lobby": Evolution/Sexy/Sportsbook) have
+      // no real launch URL yet -> show COMING SOON. A BARE "lobby" gameCode is the
+      // real live-casino entry (SA/Dream/Micro/PlayAce/Poker) and DOES launch, so
+      // it must NOT be gated here.
       const gc = String(gameCode || "");
-      if (/-lobby$/.test(gc) || gc === "lobby") {
+      if (/-lobby$/.test(gc)) {
         state.comingSoon = {
           provider: element.getAttribute("data-provider-name") || "",
           title: element.getAttribute("data-name") || "",
