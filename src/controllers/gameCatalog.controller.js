@@ -16,11 +16,12 @@ const updateStatusSchema = z.object({
 
 // GET /admin/games  -> list every game in the catalog (all statuses) for admin.
 async function list(req, res) {
-  const providerFilter = String(req.query.provider || "").trim().toUpperCase();
+  const providerFilter = String(req.query.provider || "").trim();
   const categoryFilter = String(req.query.category || "").trim().toLowerCase();
 
   const where = {};
-  if (providerFilter) where.providerCode = providerFilter;
+  // providerCode casing varies (OroPlay "slot-pgsoft" vs legacy "PGSOFT") — match case-insensitively.
+  if (providerFilter) where.providerCode = { equals: providerFilter, mode: "insensitive" };
   if (categoryFilter) where.category = categoryFilter;
 
   const games = await prisma.game.findMany({
