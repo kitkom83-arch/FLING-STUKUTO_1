@@ -14422,20 +14422,58 @@ html {
 /* ============================================================
    PG77+ (ม่วง-ทอง) SKIN — ported from the casino-lobby template.
    Only re-skins the home-v2 shell; layout/handlers/backend unchanged.
+   The skin class sits on the inner shell, so we RETINT the whole page
+   via :has() on the body + override the --v2-* tokens it consumes.
    ============================================================ */
-.home-v2-layout-pg77plus{
+:root{
   --pgp-bg:#090627; --pgp-panel:#130E3D; --pgp-panel2:#1A1550;
   --pgp-purple:#6846FF; --pgp-purple2:#6D61FE; --pgp-cyan:#1FB2E4;
   --pgp-gold:#f8c85b; --pgp-pink:#CF49FD; --pgp-green:#98FC44;
   --pgp-muted:#A9A7D1; --pgp-line:#272066;
+}
+
+/* Repaint the full-page background when the pg77plus skin is active */
+body.home-v2-active:has(.home-v2-layout-pg77plus){
+  --v2-bg:#090627;
+  --v2-surface:#1a1550;
+  --v2-surface-2:#231a63;
+  --v2-lime:#98FC44;
+  --v2-gold:#f8c85b;
+  --v2-muted:#A9A7D1;
+  --v2-line:rgba(179,133,255,.22);
+  --v2-card-line:rgba(179,133,255,.20);
   background:
-    radial-gradient(circle at 70% 0%, #261E67 0, transparent 30%),
-    radial-gradient(circle at 0% 100%, #1a0d3f 0, transparent 34%),
-    var(--pgp-bg) !important;
+    radial-gradient(circle at 70% -5%, #2a1f74 0, transparent 34%),
+    radial-gradient(circle at 5% 105%, #23124f 0, transparent 36%),
+    linear-gradient(180deg, #0d0932 0%, #090627 55%, #060420 100%) !important;
+}
+html:has(body.home-v2-active .home-v2-layout-pg77plus),
+body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
+
+/* Retint the home-v2 layer tokens (surfaces/borders used across the page) */
+.home-v2-layout-pg77plus.home-v2,
+.home-v2-layout-pg77plus .home-v2,
+.home-v2-layout-pg77plus{
+  --v2-bg:#090627;
+  --v2-surface:#1a1550;
+  --v2-surface-2:#231a63;
+  --v2-lime:#98FC44;
+  --v2-gold:#f8c85b;
+  --v2-muted:#A9A7D1;
+  --v2-line:rgba(179,133,255,.22);
+  --v2-card-line:rgba(179,133,255,.20);
+  --v2-layer-bg:
+    radial-gradient(circle at 12% 0%, rgba(150,71,252,.16), transparent 32%),
+    radial-gradient(circle at 96% 12%, rgba(31,178,228,.12), transparent 30%),
+    linear-gradient(145deg, rgba(38,31,101,.96), rgba(19,14,61,.95) 58%, rgba(26,21,80,.94));
+  --v2-layer-bg-subtle:
+    radial-gradient(circle at 10% 0%, rgba(150,71,252,.10), transparent 28%),
+    linear-gradient(145deg, rgba(26,21,80,.92), rgba(15,11,50,.92));
+  --v2-layer-border:rgba(179,133,255,.22);
+  --v2-layer-border-hover:rgba(170,128,255,.42);
+  --v2-watermark:linear-gradient(135deg, rgba(150,71,252,.72), rgba(248,200,91,.6));
   color:#f8f7ff;
 }
-.home-v2-layout-pg77plus .home-v2-shell,
-body.home-v2-active .home-v2-layout-pg77plus{background:transparent}
 
 /* Announcement / marquee */
 .home-v2-layout-pg77plus .home-v2-announcement{
@@ -14509,6 +14547,39 @@ body.home-v2-active .home-v2-layout-pg77plus{background:transparent}
 /* Bottom nav active -> purple */
 .home-v2-layout-pg77plus .home-v2-bottom-nav button.active,
 .home-v2-layout-pg77plus .home-v2-bottom-nav .active{color:#b087ff}
+
+/* Section sub-labels + "ดูทั้งหมด" pill accent */
+.home-v2-layout-pg77plus .home-v2-section-head .home-v2-view-all,
+.home-v2-layout-pg77plus .home-v2-section-head a{color:#98FC44}
+
+/* Search bar */
+.home-v2-layout-pg77plus .home-v2-search,
+.home-v2-layout-pg77plus .home-v2-topbar input[type="search"],
+.home-v2-layout-pg77plus .home-v2-topbar input[type="text"]{
+  border:1px solid rgba(179,133,255,.24);background:rgba(255,255,255,.04)
+}
+.home-v2-layout-pg77plus .home-v2-search:focus-within{
+  border-color:rgba(155,116,255,.55);box-shadow:0 0 0 3px rgba(139,92,246,.12)
+}
+
+/* Header / topbar tint */
+.home-v2-layout-pg77plus .home-v2-topbar{
+  background:linear-gradient(180deg,rgba(9,6,39,.98) 74%,rgba(9,6,39,0))
+}
+
+/* News / promo side cards */
+.home-v2-layout-pg77plus .home-v2-news,
+.home-v2-layout-pg77plus .home-v2-side-card,
+.home-v2-layout-pg77plus .home-v2-promo-side{
+  border:1px solid rgba(179,133,255,.22);
+  background:linear-gradient(160deg,rgba(38,31,101,.85),rgba(19,14,61,.9));border-radius:16px
+}
+
+/* Register button keeps the green accent for contrast, login goes purple */
+.home-v2-layout-pg77plus .home-v2-login,
+.home-v2-layout-pg77plus button.login{
+  background:var(--pgp-panel);border:1px solid var(--pgp-line);color:#fff
+}
 
 /* ===== PromptPay QR deposit (no-gateway) ===== */
 .ppqr-field{margin-bottom:12px}
