@@ -3921,18 +3921,63 @@ async function pollPromptpayStatus() {
   } catch (_e) { /* ignore */ }
 }
 
+// Draw the QR onto a canvas with the amount + PromptPay id + created date-time
+// burned in (dark grey) so the DOWNLOADED image also shows when it was made.
 function downloadPromptpayQr() {
   const q = state.promptpayQr;
   if (!q || !q.qrDataUrl) { addToast("ยังไม่มี QR ให้ดาวน์โหลด"); return; }
+  const doPlainDownload = () => {
+    try {
+      const a = document.createElement("a");
+      a.href = q.qrDataUrl; a.download = `promptpay-${q.amount || "qr"}.png`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      addToast("ดาวน์โหลด QR แล้ว");
+    } catch (_e) { addToast("ดาวน์โหลดไม่สำเร็จ"); }
+  };
   try {
-    const a = document.createElement("a");
-    a.href = q.qrDataUrl;
-    a.download = `promptpay-${q.amount || "qr"}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    addToast("ดาวน์โหลด QR แล้ว");
-  } catch (_e) { addToast("ดาวน์โหลดไม่สำเร็จ"); }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const pad = 24, footer = 92;
+        const size = img.naturalWidth || 512;
+        const cv = document.createElement("canvas");
+        cv.width = size + pad * 2;
+        cv.height = size + pad + footer;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, pad, pad, size, size);
+        // burned-in caption (dark grey)
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#333a44";
+        ctx.font = "bold " + Math.round(size * 0.058) + "px Kanit, sans-serif";
+        ctx.fillText("฿" + money(q.amount) + "  ·  " + (q.promptPayId || ""), cv.width / 2, size + pad + 30);
+        ctx.fillStyle = "#5a6675";
+        ctx.font = Math.round(size * 0.042) + "px Kanit, sans-serif";
+        ctx.fillText("สร้างเมื่อ " + promptpayCreatedStampText(q), cv.width / 2, size + pad + 62);
+        const out = cv.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = out; a.download = `promptpay-${q.amount || "qr"}.png`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        addToast("ดาวน์โหลด QR แล้ว");
+      } catch (_e) { doPlainDownload(); }
+    };
+    img.onerror = doPlainDownload;
+    img.src = q.qrDataUrl;
+  } catch (_e) { doPlainDownload(); }
+}
+
+// Cancel the current pending QR on the BACKEND too (so an admin can no longer
+// approve it after the member pressed ยกเลิก), then clear the client view.
+async function cancelPromptpayQr() {
+  stopPromptpayTimer();
+  const wasPending = state.promptpayStatus === "pending";
+  state.promptpayQr = null; state.promptpayStatus = ""; state.promptpayAmount = "";
+  render();
+  if (wasPending) {
+    try { await apiPost("/deposits/promptpay-qr/cancel", {}); addToast("ยกเลิกรายการแล้ว"); }
+    catch (_e) { /* client already cleared; ignore */ }
+  }
 }
 
 function walletUnavailableFormHtml() {
@@ -7031,7 +7076,7 @@ function handleAction(action, element) {
     "ppqr-create": createPromptpayQr,
     "ppqr-refresh": pollPromptpayStatus,
     "ppqr-download": downloadPromptpayQr,
-    "ppqr-reset": () => { state.promptpayQr = null; state.promptpayStatus = ""; state.promptpayAmount = ""; stopPromptpayTimer(); render(); },
+    "ppqr-reset": () => cancelPromptpayQr(),
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "omise-create-qr": submitOmisePromptPay,
     "omise-poll": () => pollOmiseCharge(element.getAttribute("data-deposit")),

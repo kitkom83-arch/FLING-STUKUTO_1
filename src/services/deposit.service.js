@@ -137,6 +137,24 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       throw error;
     }
 
+    // For a PromptPay QR deposit, never approve one whose QR has already expired
+    // (the member's QR is dead / they cancelled). Guards the "กดยกเลิกแล้วยัง
+    // approve ได้" bug: an expired/cancelled QR must not credit.
+    if (before.channel === "promptpay-qr") {
+      let marker = null;
+      try { marker = JSON.parse(before.note || "{}"); } catch (_e) { marker = null; }
+      const exp = marker && marker.expiresAt ? new Date(marker.expiresAt).getTime() : 0;
+      if (exp && exp < Date.now()) {
+        await tx.depositTransaction.update({
+          where: { id: before.id },
+          data: { status: "auto_rejected", rejectReason: "หมดเวลาชำระ (QR expired) — อนุมัติไม่ได้" },
+        });
+        const error = new Error("QR หมดเวลาแล้ว อนุมัติไม่ได้ (ให้สมาชิกสร้างยอดใหม่)");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
     const movement = await createWalletMovement({
       tx,
       userId: before.userId,

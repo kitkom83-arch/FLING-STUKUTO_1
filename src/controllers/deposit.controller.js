@@ -65,6 +65,10 @@ async function promptpayCreate(req, res) {
 async function promptpayStatus(req, res) {
   return success(res, await promptpayService.getMyQrStatus(req.user.id, req.siteId));
 }
+async function promptpayCancel(req, res) {
+  const cancelled = await promptpayService.cancelMyPendingQr(req.user.id, req.siteId);
+  return success(res, { cancelled });
+}
 
 async function listMine(req, res) {
   return success(res, await depositService.listUserDeposits(req.user.id, req.siteId));
@@ -168,6 +172,7 @@ module.exports = {
   slipVerifyExisting,
   promptpayCreate,
   promptpayStatus,
+  promptpayCancel,
   promptpayConfigGet,
   promptpayConfigSave,
 };

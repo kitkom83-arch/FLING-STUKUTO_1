@@ -89,11 +89,29 @@ function parseMarker(note) {
 
 // Create a PromptPay QR deposit: pick a receiving id, build the payload, store a
 // pending DepositTransaction with the marker + expiry. Returns { deposit, qr }.
+// Anti-abuse: how many QR creates a member may make within the rolling window,
+// and how long they must wait after hitting the cap (กันสายป่วน).
+const QR_CREATE_MAX = 2;                    // creates allowed per window
+const QR_CREATE_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+
 async function createQrDeposit(userId, siteId, { amount, bankAccountId }) {
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) { const e = new Error("ยังไม่เปิดใช้งานฝากผ่าน PromptPay QR"); e.statusCode = 400; throw e; }
   const amt = Number(amount);
   if (!Number.isFinite(amt) || amt <= 0) { const e = new Error("จำนวนเงินไม่ถูกต้อง"); e.statusCode = 400; throw e; }
+
+  // Rate-limit QR creation (กันสายป่วน): max QR_CREATE_MAX per rolling window.
+  // Counts this member's promptpay-qr rows created in the window regardless of
+  // status (creating + cancelling repeatedly still counts).
+  const since = new Date(Date.now() - QR_CREATE_WINDOW_MS);
+  const recentCount = await prisma.depositTransaction.count({
+    where: { siteId, userId, channel: "promptpay-qr", createdAt: { gte: since } },
+  });
+  if (recentCount >= QR_CREATE_MAX) {
+    const e = new Error("สร้าง QR ครบจำนวนแล้ว กรุณารอสักครู่ (~30 นาที) หรือติดต่อแอดมิน");
+    e.statusCode = 429;
+    throw e;
+  }
 
   // Auto-clean this member's stale QR requests so they never pile up:
   // 1) expire anything past its timer, 2) cancel any still-pending QR (1 active
@@ -158,6 +176,16 @@ async function sweepExpired(siteId) {
   return expired;
 }
 
+// Member cancels their own pending QR (real backend cancel so an admin can no
+// longer approve it after the member pressed "ยกเลิก"). Returns cancelled count.
+async function cancelMyPendingQr(userId, siteId) {
+  const r = await prisma.depositTransaction.updateMany({
+    where: { siteId, userId, channel: "promptpay-qr", status: "pending" },
+    data: { status: "auto_rejected", rejectReason: "ผู้ใช้กดยกเลิก" },
+  });
+  return r.count || 0;
+}
+
 // Member polls their latest QR deposit status (also sweeps expiry first).
 async function getMyQrStatus(userId, siteId) {
   await sweepExpired(siteId);
@@ -181,6 +209,7 @@ module.exports = {
   getConfig,
   saveConfig,
   createQrDeposit,
+  cancelMyPendingQr,
   sweepExpired,
   getMyQrStatus,
   __parseMarker: parseMarker,
