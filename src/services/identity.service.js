@@ -37,6 +37,19 @@ async function unlinkIdentity(siteId, userId, provider) {
   return prisma.authIdentity.deleteMany({ where: { siteId, userId, provider } });
 }
 
+// Enforce "1 email = 1 user": returns the userId that already owns this email
+// (any provider) on the tenant, or null. Used to block a new sign-up that would
+// bind an email already tied to a different member.
+async function findUserIdByEmail(siteId, email) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean) return null;
+  const row = await prisma.authIdentity.findFirst({
+    where: { siteId, providerEmail: { equals: clean, mode: "insensitive" } },
+    select: { userId: true },
+  });
+  return row ? row.userId : null;
+}
+
 async function listIdentities(siteId, userId) {
   const rows = await prisma.authIdentity.findMany({
     where: { siteId, userId },
@@ -45,4 +58,4 @@ async function listIdentities(siteId, userId) {
   return rows;
 }
 
-module.exports = { findUserByIdentity, linkIdentity, unlinkIdentity, listIdentities };
+module.exports = { findUserByIdentity, linkIdentity, unlinkIdentity, listIdentities, findUserIdByEmail };

@@ -103,6 +103,16 @@ async function findOrCreateLineMember(siteId, subject, profile) {
   let user = await identityService.findUserByIdentity(siteId, PROVIDER, subject);
   let created = false;
   if (!user) {
+    // 1 email = 1 user: block if this LINE email already belongs to another member.
+    const email = (profile && profile.email) || null;
+    if (email) {
+      const ownerId = await identityService.findUserIdByEmail(siteId, email);
+      if (ownerId) {
+        const e = new Error("อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว (1 อีเมล = 1 ผู้ใช้)");
+        e.statusCode = 409;
+        throw e;
+      }
+    }
     user = await prisma.$transaction(async (tx) => {
       return tx.user.create({
         data: {

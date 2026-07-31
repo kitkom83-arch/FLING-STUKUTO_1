@@ -1215,7 +1215,11 @@ function registerStepErrors(step = state.registerStep) {
     if (!state.registerMethod) errors.method = "กรุณาเลือกวิธีสมัคร";
   }
   if (step === 2) {
-    if (state.registerMethod === "phone" && !state.form.registerPhone.trim()) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
+    if (state.registerMethod === "phone") {
+      const phone = state.form.registerPhone.replace(/[\s-]/g, "");
+      if (!phone) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
+      else if (!/^0[0-9]{9}$/.test(phone)) errors.phone = "เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0";
+    }
     if (state.registerMethod === "email") {
       const email = state.form.registerEmail.trim();
       if (!email) errors.email = "กรุณากรอก Email";
@@ -1229,8 +1233,12 @@ function registerStepErrors(step = state.registerStep) {
   }
   if (step === 3) {
     if (!state.form.registerBank.trim()) errors.bank = "กรุณาเลือกธนาคาร";
-    if (!state.form.registerAccount.trim()) errors.account = "กรุณากรอกเลขบัญชีธนาคาร";
-    if (!state.form.registerName.trim()) errors.name = "กรุณากรอกชื่อ - นามสกุล";
+    const account = state.form.registerAccount.replace(/[\s-]/g, "");
+    if (!account) errors.account = "กรุณากรอกเลขบัญชีธนาคาร";
+    else if (!/^[0-9]{10,15}$/.test(account)) errors.account = "เลขบัญชีต้องเป็นตัวเลข 10-15 หลัก";
+    const name = state.form.registerName.trim().replace(/\s+/g, " ");
+    if (!name) errors.name = "กรุณากรอกชื่อ - นามสกุล";
+    else if (/[0-9]/.test(name) || !/^[\u0E00-\u0E7Fa-zA-Z]+(?:\s[\u0E00-\u0E7Fa-zA-Z]+)+$/.test(name)) errors.name = "กรอกชื่อ-นามสกุลจริง (ตัวอักษร เว้นวรรคระหว่างชื่อกับนามสกุล)";
     if (!state.form.registerSource.trim()) errors.source = "กรุณาเลือกช่องทางที่รู้จักเรา";
     if (!state.form.registerAccepted) errors.accepted = "กรุณายอมรับเงื่อนไข";
   }
@@ -3539,7 +3547,7 @@ function lineOfficialIcon() {
 function googleOfficialIcon() {
   return '<span class="auth-icon auth-icon-google-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.26 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z"/></svg></span>';
 }
-function registerField(label, key, value, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
+function registerField(label, key, value, error, opts) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; const o = opts || {}; const ph = o.placeholder != null ? o.placeholder : label; const extra = `${o.inputmode ? ` inputmode="${text(o.inputmode)}"` : ""}${o.maxlength ? ` maxlength="${text(o.maxlength)}"` : ""}`; const hint = o.hint ? `<div class="field-hint">${text(o.hint)}</div>` : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(ph)}"${extra}></div>${hint}${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function registerPasswordField(key = "registerPassword", label = "รหัสผ่าน", error = state.errors.register.password) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell field-input-wrap"><input id="${text(id)}" class="field-input" type="${state.form.registerReveal ? "text" : "password"}" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"><button class="field-toggle" type="button" data-action="toggle-register-reveal">${state.form.registerReveal ? "ซ่อน" : "แสดง"}</button></div>${validationText(error)}</div>`; }
 function selectField(label, key, value, options, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell${inv}"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function amountInputField(label, key, value) { return `<div><label class="field-label">${text(label)}</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"><span class="input-suffix">บาท</span></div></div>`; }
@@ -3607,7 +3615,7 @@ function registerStepTwoHtml() {
       ? registerConnectBox("line", state.registerLineConnected)
       : state.registerMethod === "telegram"
         ? registerConnectBox("telegram", state.registerTelegramConnected)
-        : registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone);
+        : registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone, { placeholder: "เช่น 0812345678", inputmode: "tel", maxlength: 10, hint: "เบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0 (ใช้ยืนยันตัวตน)" });
   return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>ข้อมูลบัญชี</h4><p>ช่องทาง: ${text(registerMethodLabel())}</p></div><div class="auth-form-grid compact">${identity}${registerPasswordField("registerPassword", "รหัสผ่าน *", errors.password)}${registerPasswordField("registerConfirmPassword", "ยืนยันรหัสผ่าน *", errors.confirmPassword)}</div></div>`;
 }
 function registerStepThreeHtml() {
@@ -3619,7 +3627,7 @@ function registerStepThreeHtml() {
     ["ชื่อบัญชี", state.form.registerName || "-"],
     ["โบนัส", state.form.registerBonus || "-"]
   ];
-  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, registerSourceOptions(), errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
+  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account, { placeholder: "เช่น 1234567890", inputmode: "numeric", maxlength: 15, hint: "เลขบัญชี 10-15 หลัก (ตัวเลขเท่านั้น ต้องตรงกับชื่อ)" })}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name, { placeholder: "เช่น สมชาย ใจดี", hint: "ชื่อ-นามสกุลจริง ตรงกับบัญชีธนาคาร (ใช้ยืนยันตัวตน)" })}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, registerSourceOptions(), errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>สรุปข้อมูลสมัคร</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
 // OTP block shown on the last register step when the tenant requires sign-up OTP.
 function registerOtpBlockHtml() {
