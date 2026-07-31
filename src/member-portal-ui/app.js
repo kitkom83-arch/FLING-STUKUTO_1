@@ -3389,82 +3389,10 @@ function orderedFeaturedSections(sections, activeCategory) {
   return matched.concat(rest);
 }
 
-// True when the current render should use the phone layout.
-function homeV2IsMobileView() {
-  try {
-    if (typeof isHandheldDevice === "function" && isHandheldDevice()) return true;
-    const w = window.innerWidth || document.documentElement.clientWidth || 1024;
-    return w <= 768;
-  } catch (_e) { return false; }
-}
-
-// The vendor rail (all providers, horizontally scrollable) shared by the full
-// lobby view and the mobile home "game flow" so tapping a vendor swaps the grid
-// below to that whole provider. Pure presentation — reuses the real
-// lobby-provider handler.
-function homeV2VendorRailHtml() {
-  const provs = allProvidersWithGames();
-  const chipInner = (logo, initials, name, count, logoClass) => {
-    const media = logo
-      ? `<img class="lobby-vendor-logo-img" loading="lazy" decoding="async" alt="" src="${text(logo)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="lobby-vendor-logo ${logoClass || ""}" style="display:none">${text(initials)}</span>`
-      : `<span class="lobby-vendor-logo ${logoClass || ""}">${text(initials)}</span>`;
-    return `${media}<b>${text(name)}</b><em>${text(count)}</em>`;
-  };
-  const favCount = favoriteGames().length;
-  const favChip = `<button class="lobby-vendor-chip ${state.lobbyProvider === "__fav__" ? "active" : ""}" data-action="lobby-provider" data-provider="__fav__">${chipInner("", "★", "เกมโปรด", String(favCount), "fav")}</button>`;
-  const allLogo = (mock.games.find((g) => g.allLogo) || {}).allLogo || "";
-  const allChip = `<button class="lobby-vendor-chip ${state.lobbyProvider || state.lobbyProvider === "__fav__" ? "" : "active"}${allLogo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="">${chipInner(allLogo, "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`;
-  const rail = [favChip, allChip]
-    .concat(provs.map((p) => {
-      const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
-      const active = state.lobbyProvider === p.name ? "active" : "";
-      return `<button class="lobby-vendor-chip ${active}${p.logo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}">${chipInner(p.logo, initials, p.name, String(p.count))}</button>`;
-    }))
-    .join("");
-  return `<div class="lobby-vendor-rail-wrap">
-    <button class="lobby-rail-arrow prev" data-action="lobby-rail-prev" aria-label="เลื่อนซ้าย">${homeV2Icon("arrowLeft")}</button>
-    <div class="lobby-vendor-rail" id="lobby-vendor-rail">${rail}</div>
-    <button class="lobby-rail-arrow next" data-action="lobby-rail-next" aria-label="เลื่อนขวา">${homeV2Icon("arrowRight")}</button>
-  </div>`;
-}
-
-// Mobile home "game flow": vendor rail + the selected provider's whole game
-// grid, flowing straight on the home page (no separate lobby screen, no back
-// button). Tapping a vendor swaps to that whole provider's games.
-function homeV2MobileGameFlowHtml() {
-  const all = lobbyGamesForState();
-  const shown = all.slice(0, state.lobbyLimit);
-  const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider === "__fav__" ? "⭐ เกมโปรดของฉัน" : (state.lobbyProvider || "เกมทั้งหมด"));
-  const emptyMsg = state.lobbyProvider === "__fav__"
-    ? `<div class="home-v2-empty"><strong>ยังไม่มีเกมโปรด</strong><span>กดรูปดาว ☆ ที่มุมการ์ดเกมเพื่อเพิ่มเข้าห้องนี้</span></div>`
-    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเลือกค่ายอื่นหรือค้นหาด้วยชื่อเกม</span></div>`;
-  const grid = shown.length
-    ? `<div class="home-v2-grid lobby-grid">${shown.map(homeV2GameCardHtml).join("")}</div>`
-    : emptyMsg;
-  const more = all.length > shown.length
-    ? `<div class="lobby-more"><button data-action="lobby-more">ดูเพิ่ม (${all.length - shown.length})</button></div>`
-    : "";
-  return `<section class="home-v2-section home-v2-mobile-flow" id="home-v2-games">
-    ${homeV2VendorRailHtml()}
-    <div class="home-v2-section-head"><div><h2>${text(heading)}</h2><p>พบ ${all.length} เกม</p></div></div>
-    ${grid}
-    ${more}
-  </section>`;
-}
-
 function homeV2MainHtml() {
   // "ค่ายเกมทั้งหมด" grid takes priority when opened.
   if (state.providerView) {
     return homeV2AllProvidersViewHtml();
-  }
-  // On the phone with the pg77plus skin, the home page shows the game "flow"
-  // directly: a vendor rail + the whole selected provider's grid (tap a vendor
-  // -> its whole row of games) INLINE on home, instead of the 3 fixed featured
-  // rows or the separate full-screen lobby view. Checked BEFORE the
-  // lobbyCategory branch so tapping a vendor stays on the home flow.
-  if (homeV2IsMobileView() && (state.layoutSkin === "pg77plus")) {
-    const flow = homeV2MobileGameFlowHtml();
-    return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${flow}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}</main>`;
   }
   // When a real category is selected, show the full lobby view for it.
   if (state.lobbyCategory && lobbyCategoryIsFull(state.lobbyCategory)) {
