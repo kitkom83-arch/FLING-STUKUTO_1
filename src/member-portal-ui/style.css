@@ -14419,6 +14419,97 @@ html {
   .home-v2-layout-sidebar .home-v2-section{grid-column:2}
 }
 
+/* ============================================================
+   PG77+ (ม่วง-ทอง) SKIN — ported from the casino-lobby template.
+   Only re-skins the home-v2 shell; layout/handlers/backend unchanged.
+   ============================================================ */
+.home-v2-layout-pg77plus{
+  --pgp-bg:#090627; --pgp-panel:#130E3D; --pgp-panel2:#1A1550;
+  --pgp-purple:#6846FF; --pgp-purple2:#6D61FE; --pgp-cyan:#1FB2E4;
+  --pgp-gold:#f8c85b; --pgp-pink:#CF49FD; --pgp-green:#98FC44;
+  --pgp-muted:#A9A7D1; --pgp-line:#272066;
+  background:
+    radial-gradient(circle at 70% 0%, #261E67 0, transparent 30%),
+    radial-gradient(circle at 0% 100%, #1a0d3f 0, transparent 34%),
+    var(--pgp-bg) !important;
+  color:#f8f7ff;
+}
+.home-v2-layout-pg77plus .home-v2-shell,
+body.home-v2-active .home-v2-layout-pg77plus{background:transparent}
+
+/* Announcement / marquee */
+.home-v2-layout-pg77plus .home-v2-announcement{
+  background:linear-gradient(90deg,rgba(104,70,255,.16),rgba(207,73,253,.12));
+  border:1px solid rgba(179,133,255,.24);border-radius:14px;color:#e7ddff
+}
+
+/* Hero */
+.home-v2-layout-pg77plus .home-v2-hero-main{
+  border-radius:24px;border:1px solid rgba(181,133,255,.24);
+  box-shadow:0 26px 70px rgba(0,0,0,.42)
+}
+
+/* Category chips */
+.home-v2-layout-pg77plus .home-v2-category-strip button,
+.home-v2-layout-pg77plus .home-v2-categories button{
+  border:1px solid var(--pgp-line);background:rgba(255,255,255,.035);
+  color:#b6b0d6;border-radius:11px
+}
+.home-v2-layout-pg77plus .home-v2-category-strip button.active,
+.home-v2-layout-pg77plus .home-v2-categories button.active{
+  background:linear-gradient(180deg,var(--pgp-purple),var(--pgp-purple2));
+  color:#fff;border-color:transparent;box-shadow:0 8px 22px rgba(104,70,255,.34)
+}
+
+/* Quick-action tiles — coloured glow cards like the template */
+.home-v2-layout-pg77plus .home-v2-actions-grid button{
+  border:1px solid var(--pgp-line);
+  background:linear-gradient(145deg,#261F65,#1b1550);
+  border-radius:18px;position:relative;overflow:hidden;transition:.2s ease
+}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:hover{
+  transform:translateY(-3px);border-color:rgba(170,128,255,.42)
+}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n+1){background:linear-gradient(160deg,#7169ff,#3a2f9e)}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n+2){background:linear-gradient(160deg,#307DD1,#1C2568)}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n+3){background:linear-gradient(160deg,#1FB2E4,#173a72)}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n+4){background:linear-gradient(160deg,#2b2568,#3a3170);box-shadow:inset 0 0 0 1px rgba(241,181,48,.3)}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n+5){background:linear-gradient(160deg,#9647FC,#CF49FD)}
+.home-v2-layout-pg77plus .home-v2-actions-grid button:nth-child(6n){background:linear-gradient(160deg,#5a51d8,#7a3fb8)}
+
+/* Game cards */
+.home-v2-layout-pg77plus .home-v2-card{
+  border-radius:16px;border:1px solid var(--pgp-line);
+  background:linear-gradient(145deg,#1a1550,#130e3d);
+  box-shadow:0 16px 34px rgba(0,0,0,.34)
+}
+.home-v2-layout-pg77plus .home-v2-card:hover{
+  transform:translateY(-4px);border-color:rgba(170,128,255,.42)
+}
+
+/* Section headings */
+.home-v2-layout-pg77plus .home-v2-section-head h2{color:#fff}
+.home-v2-layout-pg77plus .home-v2-section-head .home-v2-section-sub{color:var(--pgp-muted)}
+
+/* Wallet / member strip */
+.home-v2-layout-pg77plus .home-v2-member-strip,
+.home-v2-layout-pg77plus .home-v2-wallet{
+  border:1px solid rgba(179,133,255,.22);
+  background:linear-gradient(160deg,rgba(38,31,101,.9),rgba(19,14,61,.9));border-radius:18px
+}
+
+/* Primary buttons -> purple gradient, secondary accent stays green */
+.home-v2-layout-pg77plus .home-v2-hero button.primary,
+.home-v2-layout-pg77plus .auth-submit,
+.home-v2-layout-pg77plus .primary-btn{
+  background:linear-gradient(180deg,var(--pgp-purple),var(--pgp-purple2)) !important;
+  color:#fff !important;box-shadow:0 10px 26px rgba(104,70,255,.32);border:0 !important
+}
+
+/* Bottom nav active -> purple */
+.home-v2-layout-pg77plus .home-v2-bottom-nav button.active,
+.home-v2-layout-pg77plus .home-v2-bottom-nav .active{color:#b087ff}
+
 /* ===== PromptPay QR deposit (no-gateway) ===== */
 .ppqr-field{margin-bottom:12px}
 .ppqr-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 14px}

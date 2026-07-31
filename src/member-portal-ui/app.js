@@ -397,6 +397,7 @@ const mock = {
 // --- Home layout skins (re-arrange only; buttons/actions unchanged) ---
 const LAYOUT_SKINS = [
   { id: "classic", name: "คลาสสิก", icon: "▦" },
+  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" },
   { id: "modern", name: "โมเดิร์น", icon: "◈" },
   { id: "sidebar", name: "เมนูข้าง", icon: "◧" },
   { id: "compact", name: "กะทัดรัด", icon: "▤" }
