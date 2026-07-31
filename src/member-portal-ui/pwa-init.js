@@ -35,12 +35,14 @@
     };
     document.body.appendChild(btn);
   }
+  // Kept available on demand (not auto-shown).
+  window.pg77ShowInstallButton = pg77ShowInstallButton;
 
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
+    // Keep the prompt available (drawer "ดาวน์โหลดแอป" / browser menu can install)
+    // but do NOT show the floating green FAB — it overlapped the game cards.
     window.__pg77DeferredInstall = e;
-    // Only prompt on the standalone browser (not already installed).
-    if (!window.matchMedia("(display-mode: standalone)").matches) pg77ShowInstallButton();
   });
   window.addEventListener("appinstalled", function () {
     window.__pg77DeferredInstall = null;
