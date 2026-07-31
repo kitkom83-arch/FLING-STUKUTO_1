@@ -100,6 +100,18 @@ async function createQrDeposit(userId, siteId, { amount, bankAccountId }) {
   const amt = Number(amount);
   if (!Number.isFinite(amt) || amt <= 0) { const e = new Error("จำนวนเงินไม่ถูกต้อง"); e.statusCode = 400; throw e; }
 
+  // The member must have at least one APPROVED bank account before depositing:
+  // an unapproved (pending) account means the name/phone are not yet verified,
+  // so an incoming transfer can't be reliably matched to this member.
+  const approvedAcct = await prisma.userBankAccount.count({
+    where: { userId, siteId, status: "approved" },
+  });
+  if (approvedAcct < 1) {
+    const e = new Error("บัญชีของคุณยังรอแอดมินอนุมัติ กรุณารอการอนุมัติก่อนทำรายการฝาก");
+    e.statusCode = 403;
+    throw e;
+  }
+
   // Rate-limit QR creation (กันสายป่วน): max QR_CREATE_MAX per rolling window.
   // Counts this member's promptpay-qr rows created in the window regardless of
   // status (creating + cancelling repeatedly still counts).

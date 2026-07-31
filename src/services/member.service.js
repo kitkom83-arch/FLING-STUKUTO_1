@@ -26,6 +26,8 @@ function publicUser(user) {
     needsProfile,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    lastLoginAt: user.lastLoginAt,
+    lastLogoutAt: user.lastLogoutAt,
   };
 }
 
@@ -242,6 +244,7 @@ async function getMemberHistory(id, query = {}, siteId = null) {
       createdAt: true,
       updatedAt: true,
       lastLoginAt: true,
+      lastLogoutAt: true,
     },
   });
   if (!member) {

@@ -231,6 +231,18 @@ async function me(req, res) {
   });
 }
 
+// Record the logout time. The client also clears its token locally; this just
+// stamps lastLogoutAt so the member/admin history has an accurate sign-out time.
+async function logout(req, res) {
+  try {
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { lastLogoutAt: new Date() },
+    });
+  } catch (_e) { /* best-effort: never block logout */ }
+  return success(res, { loggedOut: true });
+}
+
 const completeProfileSchema = z.object({
   phone: z.string().min(6),
   bank_code: bankCodeSchema,
@@ -447,6 +459,7 @@ async function loginOtpVerify(req, res) {
 module.exports = {
   register,
   login,
+  logout,
   me,
   completeProfile,
   setAvatar,

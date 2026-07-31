@@ -795,8 +795,20 @@ function displayDate(value) {
   if (!value) return "-";
   const date = new Date(value);
   if (date.getTime() !== date.getTime()) return String(value);
-  const pad = (item) => String(item).padStart(2, "0");
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  // Always render in Asia/Bangkok + Buddhist year (พ.ศ.) so history matches the
+  // backend regardless of the member's device timezone.
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(date).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+    const be = Number(parts.year) + 543;
+    return `${parts.day}/${parts.month}/${be} ${parts.hour}:${parts.minute}`;
+  } catch (_e) {
+    const pad = (item) => String(item).padStart(2, "0");
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear() + 543} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
 }
 function pickAmount(value, fallback = 0) {
   const parsed = Number(value);
@@ -2108,6 +2120,14 @@ function requireProfile(feature) {
   const gateOn = feature ? gates[feature] !== false : true;
   if (!gateOn) return true;
   if (!memberNeedsProfile(state.member || {})) return true;
+  // If they already added a bank account that is just awaiting admin approval,
+  // don't reopen the (already-filled) profile form — tell them to wait instead.
+  const banks = state.bankAccounts || [];
+  const hasPending = Array.isArray(banks) && banks.some((b) => String(b.rawStatus || b.status || "").toLowerCase() === "pending");
+  if (hasPending) {
+    addToast("บัญชีของคุณกำลังรอแอดมินอนุมัติ กรุณารอสักครู่ก่อนทำรายการ");
+    return false;
+  }
   state.completeProfile = { returnFeature: feature || "" };
   state.activeModal = "complete-profile";
   addToast("กรอกข้อมูลบัญชีก่อนใช้บริการนี้");
@@ -2136,12 +2156,13 @@ function resumeAfterProfile(feature) {
 // A member needs to complete their profile if the backend says so (needsProfile),
 // their phone is a placeholder (tg:/tg_<id>), or they have no bank account yet.
 function memberNeedsProfile(user) {
-  if (user && user.needsProfile === true) return true;
-  if (user && user.needsProfile === false) return false;
   const phone = String((user && user.phone) || "");
   if (!phone || phone.startsWith("tg:") || phone.startsWith("tg_")) return true;
+  // Must have at least one APPROVED bank account: a pending (รออนุมัติ) account
+  // is not enough to deposit, because the name/phone aren't verified yet.
   const banks = state.bankAccounts || [];
-  return !(Array.isArray(banks) && banks.length > 0);
+  const hasApproved = Array.isArray(banks) && banks.some((b) => String(b.rawStatus || b.status || "").toLowerCase() === "approved");
+  return !hasApproved;
 }
 
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
@@ -2309,6 +2330,13 @@ function registerStepErrorsFrom(errors, step) {
   return out;
 }
 function logoutMember() {
+  // Best-effort: stamp the sign-out time on the server while we still hold the
+  // token (fire-and-forget; never block the local logout on it).
+  try {
+    if (localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
+      apiPost("/auth/logout").catch(() => {});
+    }
+  } catch (_e) {}
   clearAuth();
   state.loggedIn = false;
   state.member = {};

@@ -21,6 +21,19 @@ async function getDepositLimits(siteId) {
 
 async function createDeposit(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
+
+  // The member must have at least one APPROVED bank account before depositing
+  // (slip / QR / any channel): a pending account means the name/phone are not
+  // yet verified, so an incoming transfer can't be reliably matched.
+  const approvedAcct = await prisma.userBankAccount.count({
+    where: { userId, siteId, status: "approved" },
+  });
+  if (approvedAcct < 1) {
+    const error = new Error("บัญชีของคุณยังรอแอดมินอนุมัติ กรุณารอการอนุมัติก่อนทำรายการฝาก");
+    error.statusCode = 403;
+    throw error;
+  }
+
   // Enforce admin-configured deposit min/max (server-side, can't be bypassed).
   const dlimits = await getDepositLimits(siteId);
   const amtNum = Number(amount);

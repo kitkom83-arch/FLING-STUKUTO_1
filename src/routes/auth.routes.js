@@ -4,12 +4,15 @@ const telegramAuthController = require("../controllers/telegramAuth.controller")
 const lineAuthController = require("../controllers/lineAuth.controller");
 const googleAuthController = require("../controllers/googleAuth.controller");
 const recoveryController = require("../controllers/recovery.controller");
+const auth = require("../middleware/auth");
 const { asyncHandler } = require("../middleware/errorHandler");
 
 const router = express.Router();
 
 router.post("/register", asyncHandler(authController.register));
 router.post("/login", asyncHandler(authController.login));
+// Stamp the sign-out time (best-effort). Client still clears its token locally.
+router.post("/logout", auth, asyncHandler(authController.logout));
 
 // Phone sign-up OTP (only used when the tenant's signupOtpMode = REQUIRED).
 router.post("/phone/register/start", asyncHandler(authController.signupOtpStart));
