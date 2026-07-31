@@ -71,6 +71,14 @@ const env = {
     // mock (default) | live. Live hits api.omise.co with the per-tenant secret key.
     mode: modeEnv("OMISE_MODE"),
   },
+  senior: {
+    // The senior/network-owner control layer (ซีเนีย): multi-system overview,
+    // central dashboard, billing, lock, central wallet. Enabled ONLY on the
+    // senior instance. A child "betting-only" site sets SENIOR_ENABLED=false so
+    // it can be handed to customers WITHOUT any senior surface (menu + API).
+    // Default ON so the primary instance keeps working; children opt OUT.
+    enabled: !/^(0|false|no|off|disabled)$/i.test(optionalEnv("SENIOR_ENABLED") || "1"),
+  },
 };
 
 env.gameProviderMode = env.gameProvider.mode;

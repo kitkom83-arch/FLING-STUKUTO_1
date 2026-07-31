@@ -1,6 +1,15 @@
 const express = require("express");
+const env = require("../config/env");
 const adminAuth = require("../middleware/adminAuth");
 const { siteAccess } = require("../middleware/siteAccess");
+
+// Gate the whole ซีเนีย (senior) control layer at the API. When SENIOR_ENABLED
+// is off (a child betting-only site), every /senior/* route 403s so the layer
+// cannot be reached even by hitting the API directly.
+function requireSenior(req, res, next) {
+  if (env.senior && env.senior.enabled) return next();
+  return res.status(403).json({ success: false, code: "SENIOR_DISABLED", message: "ระบบซีเนียถูกปิดใช้งานบนไซต์นี้" });
+}
 const { requirePermission } = require("../middleware/adminPermission");
 const { requireStepUp } = require("../middleware/requireStepUp");
 const adminController = require("../controllers/admin.controller");
@@ -196,7 +205,22 @@ router.patch(
 );
 
 router.get("/sites", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.listSites));
-router.get("/senior/overview", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
+router.get("/senior/overview", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
+// Senior Control — win/lose + billing + lock/unlock + holders (owner-only control layer)
+router.get("/senior/control", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorControl));
+router.post("/senior/sites/:siteId/billing", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.setSeniorBilling));
+router.post("/senior/sites/:siteId/lock", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.setSeniorLock));
+router.get("/senior/sites/:siteId/holders", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorSiteHolders));
+// Central Wallet (ถังกลาง) — senior pays credit out to child sites
+router.get("/senior/wallet", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorWallet));
+router.post("/senior/wallet/topup", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorWalletTopup));
+router.post("/senior/wallet/transfer", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorWalletTransfer));
+router.get("/senior/sites/:siteId/credit-pool", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorSiteCreditPool));
+// Bills (ประวัติบิล + mark-paid)
+router.post("/senior/sites/:siteId/bill/issue", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorIssueBill));
+router.get("/senior/bills", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorBills));
+router.post("/senior/bills/:billId/mark-paid", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorBillMarkPaid));
+router.post("/senior/bills/auto-lock", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorAutoLockOverdue));
 // OroPlay admin dashboard (second control panel over the live agent)
 router.get("/oroplay/dashboard", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayDashboard));
 router.get("/oroplay/vendors", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayVendors));
@@ -258,6 +282,9 @@ router.post("/deposits/:id/reconcile", protectedSite, can("deposits.approve"), a
 router.post("/deposits/truemoney/reconcile-all", protectedSite, can("deposits.approve"), asyncHandler(truemoneyController.reconcileAll));
 router.post("/deposits/truemoney/mock-ingest", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(truemoneyController.mockIngest));
 router.post("/deposits/omise/mock-mark", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(omiseDepositController.mockMarkCharge));
+// PromptPay QR (no-gateway) config: manage PromptPay IDs + timer.
+router.get("/deposits/promptpay/config", protectedSite, canAny(["deposits.view", "settings.website.view", "admin.manage"]), asyncHandler(depositController.promptpayConfigGet));
+router.post("/deposits/promptpay/config", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(depositController.promptpayConfigSave));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
 router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), requireStepUp(), asyncHandler(withdrawController.approve));

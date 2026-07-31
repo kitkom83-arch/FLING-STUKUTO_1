@@ -11,6 +11,7 @@ const authPolicyService = require("../services/authPolicy.service");
 const otpService = require("../services/otp.service");
 const authEventLog = require("../services/authEventLog.service");
 const activityConfig = require("../services/activityConfig.service");
+const { assertSiteNotSeniorLocked } = require("../middleware/seniorLock");
 
 const bankCodeSchema = z
   .string()
@@ -60,6 +61,7 @@ function clientIp(req) {
 }
 
 async function register(req, res) {
+  assertSiteNotSeniorLocked(req);
   const data = registerSchema.parse(req.body);
 
   // Enforce the tenant's sign-up policy (admin-controlled, not user's choice).
@@ -163,6 +165,7 @@ async function register(req, res) {
 }
 
 async function login(req, res) {
+  assertSiteNotSeniorLocked(req);
   const data = loginSchema.parse(req.body);
 
   // Password login is only allowed when the tenant's login mode permits it.

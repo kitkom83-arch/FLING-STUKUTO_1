@@ -5,6 +5,7 @@ const { success } = require("../utils/response");
 const activityConfig = require("../services/activityConfig.service");
 const authProviderService = require("../services/authProvider.service");
 const articleService = require("../services/article.service");
+const promptpayService = require("../services/promptpayDeposit.service");
 
 // Only allow http/https URLs to prevent javascript: and data: injection.
 function safeUrl(value) {
@@ -344,10 +345,22 @@ async function depositConfig(req, res) {
     } catch (_e) { /* non-fatal */ }
   }
 
+  // PromptPay QR (no-gateway) — expose enabled + timer + note (never the IDs list).
+  let promptpayQr = false;
+  let promptpayTimerSeconds = 600;
+  let promptpayNote = null;
+  try {
+    const pp = await promptpayService.getConfig(req.siteId);
+    promptpayQr = !!pp.enabled;
+    promptpayTimerSeconds = pp.timerSeconds;
+    promptpayNote = pp.note;
+  } catch (_e) { /* not configured */ }
+
   return success(res, {
     slipAuto, truemoney, truemoneyMobile, truemoneyWebhook,
     truemoneyWebhookMobile, omise, omisePublicKey, bankAccounts,
     hasPendingSlip,
+    promptpayQr, promptpayTimerSeconds, promptpayNote,
   });
 }
 

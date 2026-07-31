@@ -47,6 +47,11 @@ async function health(req, res) {
       smsProvider: safeMode(env.smsProvider.mode),
       slipOcr: safeMode(env.slipOcr.mode),
     },
+    // Feature flags the UI can read BEFORE login (no auth). seniorEnabled gates
+    // the whole ซีเนีย control layer so a child betting-only site hides it.
+    features: {
+      seniorEnabled: !!(env.senior && env.senior.enabled),
+    },
   });
 }
 

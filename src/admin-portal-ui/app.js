@@ -18590,9 +18590,57 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
 
   function tabBtn(id, label){ return '<button class="btn btn-small ' + (state.tab===id?"btn-blue":"btn-ghost") + '" data-ss-tab="' + id + '">' + esc(label) + '</button>'; }
 
+  // Ready-made theme skins so each site can look different with one click.
+  // Each preset fills primary/secondary/background; admin can still fine-tune after.
+  var THEME_PRESETS = [
+    { id:"pink",    name:"ชมพูนีออน",   primary:"#ff2d78", secondary:"#7a1f4a", background:"#0d0510" },
+    { id:"green",   name:"เขียวมรกต",   primary:"#22c55e", secondary:"#0f5132", background:"#04140b" },
+    { id:"gold",    name:"ดำ-ทอง",      primary:"#f5c542", secondary:"#8a6d1f", background:"#0a0a0a" },
+    { id:"blue",    name:"น้ำเงินคราม",  primary:"#3b82f6", secondary:"#1e3a8a", background:"#050b18" },
+    { id:"purple",  name:"ม่วงราตรี",    primary:"#a855f7", secondary:"#5b2196", background:"#0c0614" },
+    { id:"red",     name:"แดงมังกร",     primary:"#ef4444", secondary:"#8a1c1c", background:"#120606" },
+    { id:"teal",    name:"เขียวเทอร์ควอยซ์", primary:"#14b8a6", secondary:"#0d5c54", background:"#04120f" },
+    { id:"orange",  name:"ส้มพระอาทิตย์", primary:"#f97316", secondary:"#9a3b0c", background:"#140a04" }
+  ];
+
+  function presetSwatchHtml(p){
+    var active = String(state.form.primaryColor||"").toLowerCase() === p.primary.toLowerCase()
+      && String(state.form.backgroundColor||"").toLowerCase() === p.background.toLowerCase();
+    return '<button type="button" class="btn btn-small" data-ss-preset="' + p.id + '" '
+      + 'style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;'
+      + 'border:2px solid ' + (active?p.primary:'rgba(255,255,255,.12)') + ';background:' + p.background + ';'
+      + 'color:#fff' + (active?';box-shadow:0 0 0 2px '+p.primary+'55':'') + '" ' + (state.busy?"disabled":"") + '>'
+      + '<span style="display:inline-flex;gap:3px">'
+      + '<i style="width:14px;height:14px;border-radius:50%;background:' + p.primary + '"></i>'
+      + '<i style="width:14px;height:14px;border-radius:50%;background:' + p.secondary + '"></i>'
+      + '</span>'
+      + '<span style="font-size:12px">' + esc(p.name) + '</span>'
+      + (active?'<span style="font-size:11px;color:'+p.primary+'">✓</span>':'')
+      + '</button>';
+  }
+
+  function presetPickerHtml(){
+    return '<div style="grid-column:1/-1;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px">'
+      + '<div style="color:#cfd6e4;font-size:13px;font-weight:600;margin-bottom:3px">✨ ธีมสำเร็จรูป (Theme Presets)</div>'
+      + '<div style="color:#8a94a6;font-size:11px;margin-bottom:10px">กดเลือกสกินสำเร็จรูป → ระบบจะเติมสีหลัก/สีรอง/สีพื้นหลังให้อัตโนมัติ (ปรับเองต่อได้ แล้วกด 💾 บันทึก)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + THEME_PRESETS.map(presetSwatchHtml).join("") + '</div>'
+      + '</div>';
+  }
+
+  function applyPreset(id){
+    var p = THEME_PRESETS.filter(function(x){ return x.id === id; })[0];
+    if (!p) return;
+    state.form.primaryColor = p.primary;
+    state.form.secondaryColor = p.secondary;
+    state.form.backgroundColor = p.background;
+    state.message = 'เลือกธีม "' + p.name + '" แล้ว — กด 💾 บันทึก เพื่อให้มีผลกับหน้าสมาชิก';
+    render();
+  }
+
   function themeTabHtml(){
     var f = state.form;
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + presetPickerHtml()
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเว็บ</span><input class="search-input" style="width:100%" data-ss-f="siteName" value="' + esc(f.siteName) + '" placeholder="เช่น FLING STUKUTO." ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความประกาศจากเว็บไซต์</span><input class="search-input" style="width:100%" data-ss-f="announcement" value="' + esc(f.announcement) + '" placeholder="ข้อความประกาศแสดงบนหน้าสมาชิก" ' + (state.busy?"disabled":"") + ' /></label>'
       + colorField("สีหลัก (primary)", "primaryColor")
@@ -18723,6 +18771,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (t.closest && t.closest("[data-ss-save]")){ save(); return; }
     var tab = t.closest && t.closest("[data-ss-tab]");
     if (tab){ state.tab = tab.getAttribute("data-ss-tab"); render(); return; }
+    var preset = t.closest && t.closest("[data-ss-preset]");
+    if (preset){ applyPreset(preset.getAttribute("data-ss-preset")); return; }
     if (t.closest && t.closest("[data-ss-badd]")){ addBanner(); return; }
     var bd = t.closest && t.closest("[data-ss-bdel]");
     if (bd){ delBanner(Number(bd.getAttribute("data-ss-bdel"))); return; }
@@ -20683,6 +20733,60 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
  * base for running 2-5 brands from one dashboard; every Site is isolated by
  * siteId so numbers never mix. Data: GET /admin/senior/overview.
  * ==========================================================================*/
+/* ============================================================================
+ * pg77EnsureSeniorMenu — shared builder that keeps ALL senior pages inside ONE
+ * menu group "🏢 ซีเนีย" (separated from the game/OroPlay/betting menus), and
+ * ONLY registers the group when the senior layer is enabled on this instance
+ * (GET /health -> features.seniorEnabled). A child betting-only site has the
+ * flag off -> the whole group never appears (menu) and its APIs 403 (backend).
+ * ==========================================================================*/
+(function seniorMenuGroupHelper(){
+  "use strict";
+  if (window.pg77EnsureSeniorMenu) return;
+  var GROUP_ID = "senior-hub";
+  var GROUP_LABEL = "🏢 ซีเนีย";
+  var CHILD_ORDER = ["senior-overview", "central-dashboard", "senior-control", "senior-wallet"];
+  // seniorEnabled: undefined = unknown (not fetched yet), true/false once known.
+  var seniorEnabled;
+  var pending = {}; // childId -> label, queued until the flag is known
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  function applyGroup(){
+    try {
+      if (seniorEnabled === false) return; // child site: never show senior menu
+      if (typeof menuConfig === "undefined" || !Array.isArray(menuConfig)) return;
+      // Only re-render the layout when something ACTUALLY changed; otherwise the
+      // 1600ms watchdog would call renderLayout() forever -> whole-UI flicker.
+      var changed = false;
+      var group = menuConfig.filter(function(m){ return m && m.id === GROUP_ID; })[0];
+      if (!group){ group = { id: GROUP_ID, label: GROUP_LABEL, children: [] }; menuConfig.unshift(group); changed = true; }
+      if (!Array.isArray(group.children)) { group.children = []; changed = true; }
+      Object.keys(pending).forEach(function(id){
+        if (!group.children.some(function(c){ return c && c.id === id; })) { group.children.push({ id: id, label: pending[id] }); changed = true; }
+      });
+      if (changed) {
+        group.children.sort(function(a, b){ return CHILD_ORDER.indexOf(a.id) - CHILD_ORDER.indexOf(b.id); });
+        if (typeof renderLayout === "function") { try { renderLayout(); } catch(_e){} }
+      }
+    } catch (_e) {}
+  }
+
+  function fetchFlag(){
+    if (seniorEnabled !== undefined) return;
+    fetch(apiBase() + "/health").then(function(r){ return r.json(); }).then(function(j){
+      var d = (j && j.data) ? j.data : j;
+      seniorEnabled = !!(d && d.features && d.features.seniorEnabled);
+      applyGroup();
+    }).catch(function(){ seniorEnabled = true; applyGroup(); }); // fail-open to senior on error
+  }
+
+  window.pg77EnsureSeniorMenu = function(childId, childLabel){
+    pending[childId] = childLabel;
+    if (seniorEnabled === undefined) { fetchFlag(); return; }
+    applyGroup();
+  };
+})();
+
 (function wireSeniorAgent(){
   "use strict";
   if (window.__pg77SeniorAgentWired) return;
@@ -20700,14 +20804,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   var PAGE_ID = "senior-overview";
   var state = { loaded:false, busy:false, message:"", systems:null };
 
-  // Inject the menu item at the very top of menuConfig (idempotent).
+  // Register as a child of the shared "🏢 ซีเนีย" group (gated by seniorEnabled).
   function ensureMenu(){
-    try {
-      if (typeof menuConfig === "undefined" || !Array.isArray(menuConfig)) return;
-      if (menuConfig.some(function(m){ return m && m.id === PAGE_ID; })) return;
-      menuConfig.unshift({ id: PAGE_ID, label: "🏢 ซีเนียร์เอเจ้น" });
-      if (typeof renderLayout === "function") { try { renderLayout(); } catch(_e){} }
-    } catch (_e) {}
+    try { if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "🏢 ภาพรวมระบบ"); } catch (_e) {}
   }
 
   async function load(){
@@ -20812,6 +20911,643 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   setTimeout(ensureMenu, 1200);
   setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("senior-panel")) ensureLoaded(); } catch(_e){} }, 1600);
   setTimeout(ensureLoaded, 2600);
+})();
+
+/* ============================================================================
+ * wireCentralDashboard()
+ * "ศูนย์รวมระบบ" — a phased central multi-provider dashboard on top of the same
+ * /admin/senior/overview data (now enriched with houseProfit / totalBonus /
+ * newMembers + a ?days=N window). Where Senior Agent shows per-system cards,
+ * this page adds: (1) combined KPI bar, (2) a sortable COMPARE TABLE across all
+ * systems, (3) a PROFIT RANKING (best->worst house profit) with mini bars, and
+ * (4) a period switcher (วันนี้/7/30 วัน/ทั้งหมด). Read-only, no migration.
+ * ==========================================================================*/
+(function wireCentralDashboard(){
+  "use strict";
+  if (window.__pg77CentralDashboardWired) return;
+  window.__pg77CentralDashboardWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v){ return num(v).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ return num(v).toLocaleString("th-TH"); }
+
+  var PAGE_ID = "central-dashboard";
+  var PERIODS = [ [0,"ทั้งหมด"], [1,"วันนี้"], [7,"7 วัน"], [30,"30 วัน"] ];
+  var SORT_KEYS = {
+    houseProfit: "กำไร",
+    totalDeposit: "ยอดฝาก",
+    totalWithdraw: "ยอดถอน",
+    memberTotal: "สมาชิก",
+    newMembers: "สมาชิกใหม่",
+    walletBalance: "เครดิตในระบบ",
+  };
+  var state = { loaded:false, busy:false, message:"", systems:null, days:0, sortKey:"houseProfit", sortDir:"desc" };
+
+  function ensureMenu(){
+    try { if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "📊 ศูนย์รวมระบบ"); } catch (_e) {}
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var url = apiBase() + "/admin/senior/overview" + (state.days > 0 ? ("?days=" + state.days) : "");
+      var res = await fetch(url, { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.systems = (d && d.systems) || [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sortedSystems(){
+    var list = (state.systems || []).slice();
+    var k = state.sortKey, dir = state.sortDir === "asc" ? 1 : -1;
+    list.sort(function(a, b){ return (num(a[k]) - num(b[k])) * dir; });
+    return list;
+  }
+
+  function totals(list){
+    var t = { members:0, active:0, newM:0, dep:0, wd:0, bonus:0, profit:0, wallet:0, pend:0, systems:(list||[]).length };
+    (list||[]).forEach(function(s){
+      t.members += num(s.memberTotal); t.active += num(s.memberActive); t.newM += num(s.newMembers);
+      t.dep += num(s.totalDeposit); t.wd += num(s.totalWithdraw); t.bonus += num(s.totalBonus);
+      t.profit += num(s.houseProfit); t.wallet += num(s.walletBalance);
+      t.pend += num(s.pendingDeposits) + num(s.pendingWithdrawals);
+    });
+    return t;
+  }
+
+  function kpi(label, value, color, sub){
+    return '<div style="background:#fff;border:1px solid #e2e9f3;border-radius:14px;padding:13px 14px;box-shadow:0 6px 16px rgba(18,53,105,.05)">'
+      + '<div style="color:#52607a;font-size:12px;font-weight:600">' + esc(label) + '</div>'
+      + '<div style="color:' + (color||"#12203a") + ';font-size:20px;font-weight:800;margin-top:2px">' + value + '</div>'
+      + (sub ? '<div style="color:#8a94a6;font-size:11px;margin-top:2px">' + esc(sub) + '</div>' : "")
+      + '</div>';
+  }
+
+  function kpiBar(t){
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px">'
+      + kpi("จำนวนระบบ", intf(t.systems) + " ระบบ", "#1f61c4")
+      + kpi("กำไรรวมทุกระบบ", "฿" + money(t.profit), t.profit>=0?"#059669":"#dc2626", "ฝาก − ถอน")
+      + kpi("ยอดฝากรวม", "฿" + money(t.dep), "#059669")
+      + kpi("ยอดถอนรวม", "฿" + money(t.wd), "#dc2626")
+      + kpi("โบนัสจ่ายรวม", "฿" + money(t.bonus), "#d97706")
+      + kpi("สมาชิกรวม", intf(t.members) + " คน", "#12203a", "ใหม่ " + intf(t.newM) + " · ใช้งาน " + intf(t.active))
+      + kpi("เครดิตคงเหลือในระบบ", "฿" + money(t.wallet), "#7c3aed")
+      + kpi("รอตรวจสอบรวม", intf(t.pend) + " รายการ", t.pend>0?"#d97706":"#52607a")
+      + '</div>';
+  }
+
+  function periodTabs(){
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + PERIODS.map(function(p){
+      var active = state.days === p[0];
+      return '<button class="btn btn-small ' + (active?"btn-blue":"btn-ghost") + '" data-cd-days="' + p[0] + '" ' + (state.busy?"disabled":"") + '>' + esc(p[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function sortHead(key, label, alignRight){
+    var active = state.sortKey === key;
+    var arrow = active ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+    return '<th style="padding:9px 10px;font-size:12px;color:#52607a;cursor:pointer;white-space:nowrap;' + (alignRight?"text-align:right":"text-align:left") + '" data-cd-sort="' + key + '">' + esc(label) + arrow + '</th>';
+  }
+
+  function statusDot(s){
+    var map = { active:"#059669", disabled:"#dc2626", suspended:"#d97706" };
+    return '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + (map[s]||"#94a3b8") + ';margin-right:6px"></span>';
+  }
+
+  function compareTable(list){
+    if (!list.length) return '<div style="text-align:center;color:#52607a;padding:24px">ยังไม่มีข้อมูลระบบ</div>';
+    var rows = list.map(function(s){
+      var profit = num(s.houseProfit);
+      var pend = num(s.pendingDeposits) + num(s.pendingWithdrawals);
+      return '<tr style="border-top:1px solid #eef3f9">'
+        + '<td style="padding:9px 10px;font-size:13px;color:#12203a;font-weight:700;white-space:nowrap">' + statusDot(s.status) + esc(s.brandName || s.name || s.code)
+        + (s.maintenanceMode ? ' <span title="ปิดปรับปรุง">🚧</span>' : "")
+        + '<div style="color:#8a94a6;font-size:11px;font-weight:500">' + esc(s.code) + '</div></td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#059669;font-weight:700">฿' + money(s.totalDeposit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#dc2626;font-weight:700">฿' + money(s.totalWithdraw) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#d97706">฿' + money(s.totalBonus) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:' + (profit>=0?"#059669":"#dc2626") + '">฿' + money(profit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#12203a">' + intf(s.memberTotal) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#1f61c4">' + intf(s.newMembers) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#7c3aed">฿' + money(s.walletBalance) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:' + (pend>0?"#d97706":"#52607a") + '">' + intf(pend) + '</td>'
+        + '</tr>';
+    }).join("");
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:760px">'
+      + '<thead><tr style="background:#f5f8fc">'
+      + sortHead("brandName","ระบบ")
+      + sortHead("totalDeposit","ยอดฝาก",true)
+      + sortHead("totalWithdraw","ยอดถอน",true)
+      + sortHead("totalBonus","โบนัส",true)
+      + sortHead("houseProfit","กำไร (ฝาก−ถอน)",true)
+      + sortHead("memberTotal","สมาชิก",true)
+      + sortHead("newMembers","ใหม่",true)
+      + sortHead("walletBalance","เครดิต",true)
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">รอตรวจ</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function profitRanking(list){
+    var ranked = list.slice().sort(function(a,b){ return num(b.houseProfit) - num(a.houseProfit); });
+    var maxAbs = ranked.reduce(function(m,s){ return Math.max(m, Math.abs(num(s.houseProfit))); }, 0) || 1;
+    var body = ranked.map(function(s, i){
+      var p = num(s.houseProfit);
+      var pct = Math.min(100, Math.round(Math.abs(p) / maxAbs * 100));
+      var col = p >= 0 ? "#059669" : "#dc2626";
+      return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:' + (i?"1px solid #eef3f9":"none") + '">'
+        + '<div style="flex:0 0 26px;text-align:center;font-weight:800;color:' + (i===0?"#d97706":"#52607a") + ';font-size:15px">' + (i+1) + '</div>'
+        + '<div style="flex:0 0 140px;font-size:13px;font-weight:700;color:#12203a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.brandName || s.name || s.code) + '</div>'
+        + '<div style="flex:1;height:14px;background:#eef2f8;border-radius:7px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + col + ';border-radius:7px"></div></div>'
+        + '<div style="flex:0 0 110px;text-align:right;font-size:13px;font-weight:800;color:' + col + '">฿' + money(p) + '</div>'
+        + '</div>';
+    }).join("");
+    return '<div>' + body + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>📊 ศูนย์รวมระบบ</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var list = sortedSystems();
+    var t = totals(list);
+    var periodLabel = (PERIODS.filter(function(p){ return p[0]===state.days; })[0] || [0,"ทั้งหมด"])[1];
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>📊 ศูนย์รวมระบบ (Central Dashboard)</h2><div class="meta">เปรียบเทียบทุกระบบในที่เดียว · กำไร/ฝาก/ถอน/สมาชิก · ช่วงเวลา: ' + esc(periodLabel) + '</div></div>'
+      + '<div class="report-hero-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + periodTabs()
+      + '<button class="btn btn-ghost btn-small" data-cd-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + '<section class="panel panel-body">'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + kpiBar(t)
+      + '</section>'
+      + '<section class="panel panel-body"><div class="section-head"><div><h3>🏆 จัดอันดับกำไรตามระบบ</h3><div class="meta">เรียงกำไรมาก→น้อย (' + esc(periodLabel) + ')</div></div></div>'
+      + profitRanking(list) + '</section>'
+      + '<section class="panel panel-body"><div class="section-head"><div><h3>📋 ตารางเปรียบเทียบระบบ</h3><div class="meta">กดหัวคอลัมน์เพื่อจัดเรียง</div></div></div>'
+      + compareTable(list) + '</section>'
+      + '</div>';
+  }
+
+  function isPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === PAGE_ID || location.hash.indexOf(PAGE_ID) >= 0;
+  }
+  function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  function render(){
+    var existing = document.getElementById("central-dashboard-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "central-dashboard-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token() && !state.busy) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-cd-refresh]")){ event.preventDefault(); state.loaded = false; load(); return; }
+    var dbtn = t.closest("[data-cd-days]");
+    if (dbtn){ event.preventDefault(); state.days = Number(dbtn.getAttribute("data-cd-days")) || 0; state.loaded = false; load(); return; }
+    var sort = t.closest("[data-cd-sort]");
+    if (sort){ event.preventDefault(); var k = sort.getAttribute("data-cd-sort"); if (state.sortKey === k){ state.sortDir = state.sortDir === "asc" ? "desc" : "asc"; } else { state.sortKey = k; state.sortDir = "desc"; } render(); return; }
+    var nav = t.closest('[data-page="' + PAGE_ID + '"]');
+    if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
+  setTimeout(ensureMenu, 1300);
+  setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("central-dashboard-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2700);
+})();
+
+/* ============================================================================
+ * wireSeniorControl()
+ * "🎛️ ควบคุมสาย (Senior Control)" — the network-owner control layer OVER the
+ * child systems. Separate from member/child-admin surfaces. 4 sections:
+ *   1) 🎰 win/lose table per system (turnover / player win / house profit)
+ *   2) 🧾 billing: set a % rate + basis per line -> auto-computed bill
+ *   3) 🔌 lock/unlock a system (e.g. overdue) with a reason
+ *   4) 👥 holders: who (which admins) hold each system
+ * Data: GET /admin/senior/control (+ /billing /lock /holders). NO migration
+ * (config stored in SiteSetting.metadata.seniorControl).
+ * ==========================================================================*/
+(function wireSeniorControl(){
+  "use strict";
+  if (window.__pg77SeniorControlWired) return;
+  window.__pg77SeniorControlWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v){ return num(v).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var PAGE_ID = "senior-control";
+  var PERIODS = [ [1,"วันนี้"], [7,"7 วัน"], [30,"30 วัน"], [0,"ทั้งหมด"] ];
+  var LINE_TYPES = { game:"🎮 เกม", sms:"📩 SMS", payment:"💳 เพย์เมนต์", mixed:"🔀 ผสม" };
+  var BASIS = { profit:"กำไรเจ้า", turnover:"ยอดเล่น(turnover)", deposit:"ยอดฝาก", withdraw:"ยอดถอน" };
+  var state = { loaded:false, busy:false, message:"", systems:null, totals:null, days:30, edit:null, holders:null, holdersFor:"", wallet:null, walletBusy:false, topupAmount:"", transferTo:"", transferAmount:"", bills:null, billTotals:null, billOverdue:0 };
+
+  function ensureMenu(){
+    try {
+      if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "🎛️ ควบคุมสาย");
+      if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu("senior-wallet", "💰 ถังกลาง");
+    } catch (_e) {}
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var url = apiBase() + "/admin/senior/control?days=" + state.days;
+      var res = await fetch(url, { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.systems = (d && d.systems) || [];
+      state.totals = (d && d.totals) || null;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function saveBilling(siteId, body, okMsg){
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/billing", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.edit = null; state.message = okMsg || "บันทึกแล้ว ✓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function setLock(siteId, locked, reason){
+    state.busy = true; state.message = locked ? "กำลังปิดระบบ..." : "กำลังเปิดระบบ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/lock", { method:"POST", headers: headers(), body: JSON.stringify({ locked: locked, reason: reason || "" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = locked ? "ปิดระบบแล้ว 🔒" : "เปิดระบบแล้ว 🔓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function loadHolders(siteId){
+    state.holdersFor = siteId; state.holders = null; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/holders", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.holders = (unwrap(json) || {}).holders || [];
+    }catch(e){ state.holders = []; state.message = "โหลดผู้ถือระบบไม่สำเร็จ: " + String(e && e.message || e); }
+    render();
+  }
+
+  // ---- Central Wallet (ถังกลาง) ----
+  async function loadWallet(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.walletBusy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.wallet = unwrap(json); state.message = "";
+    }catch(e){ state.message = "โหลดถังกลางไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+  async function walletTopup(){
+    var amt = Number(state.topupAmount); if (!(amt > 0)){ state.message = "ใส่จำนวนเงินที่ถูกต้อง"; render(); return; }
+    state.walletBusy = true; state.message = "กำลังเติมเข้าถัง..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet/topup", { method:"POST", headers: headers(), body: JSON.stringify({ amount: amt }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.topupAmount = ""; state.message = "เติมเข้าถังกลางแล้ว ✓"; await loadWallet(); return;
+    }catch(e){ state.message = "เติมไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+  async function walletTransfer(){
+    var amt = Number(state.transferAmount); if (!(amt > 0)){ state.message = "ใส่จำนวนที่จะโอน"; render(); return; }
+    if (!state.transferTo){ state.message = "เลือกระบบปลายทาง"; render(); return; }
+    state.walletBusy = true; state.message = "กำลังจ่ายเครดิต..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet/transfer", { method:"POST", headers: headers(), body: JSON.stringify({ toSiteId: state.transferTo, amount: amt }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.transferAmount = ""; state.message = "จ่ายเครดิต ฿" + money(d.amount) + " ไป " + esc(d.transferredTo) + " แล้ว ✓ (ถังลูกคงเหลือ ฿" + money(d.childPoolBalance) + ")"; await loadWallet(); return;
+    }catch(e){ state.message = "จ่ายไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+
+  // ---- Bills (ประวัติบิล + mark-paid) ----
+  async function loadBills(){
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/bills", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.bills = d.bills || []; state.billTotals = d.totals || null; state.billOverdue = Number(d.overdueCount) || 0;
+    }catch(e){ state.bills = []; state.message = "โหลดบิลไม่สำเร็จ: " + String(e && e.message || e); }
+    render();
+  }
+  function autoLockOverdue(){
+    if (!window.confirm) { doAutoLock(); return; }
+    if (window.confirm("ล็อกทุกระบบที่ค้างบิลเกินกำหนด?\n(สมาชิกเว็บนั้นจะ login/ฝากไม่ได้ จนกว่าจะปลดล็อก)")) doAutoLock();
+  }
+  function doAutoLock(){
+    state.busy = true; state.message = "กำลังล็อกระบบค้างจ่าย..."; render();
+    fetch(apiBase() + "/admin/senior/bills/auto-lock", { method:"POST", headers: headers(), body: JSON.stringify({}) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); var d = (r.j && r.j.data) ? r.j.data : r.j; state.busy=false; state.message = d.lockedCount ? ("ล็อก " + d.lockedCount + " ระบบ: " + (d.locked||[]).join(", ")) : "ไม่มีระบบที่ต้องล็อก"; state.loaded=false; load(); loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "ล็อกไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+  function issueBill(siteId){
+    var s = (state.systems || []).filter(function(x){ return x.id === siteId; })[0]; if (!s) return;
+    state.busy = true; state.message = "กำลังออกบิล..."; render();
+    fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/bill/issue", { method:"POST", headers: headers(), body: JSON.stringify({ amount: Number(s.billAmount)||0, basis: s.billBasis, ratePercent: s.billRatePercent, basisValue: Number(s.billBasisValue)||0, note: s.billNote || "" }) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); state.busy=false; state.message = "ออกบิล ฿" + money(s.billAmount) + " ให้ " + esc(s.code) + " แล้ว ✓"; loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "ออกบิลไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+  function markBillPaid(billId){
+    state.busy = true; state.message = "กำลังบันทึกชำระ..."; render();
+    fetch(apiBase() + "/admin/senior/bills/" + encodeURIComponent(billId) + "/mark-paid", { method:"POST", headers: headers(), body: JSON.stringify({}) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); state.busy=false; state.message = "บันทึกชำระบิลแล้ว ✓"; loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+
+  function billsSectionHtml(){
+    var bills = state.bills; var t = state.billTotals; var od = Number(state.billOverdue) || 0;
+    var autoLockBtn = od > 0 ? '<button class="btn btn-danger btn-small" data-sc-autolock title="ล็อกทุกระบบที่ค้างบิลเกินกำหนด">🔒 ล็อกระบบค้างจ่าย (' + od + ')</button> ' : '';
+    var head = '<div class="section-head"><div><h3>🧾 ประวัติบิลเรียกเก็บ</h3><div class="meta">'
+      + (t ? ('รวม ฿' + money(t.total) + ' · ชำระแล้ว ฿' + money(t.paid) + ' · ค้างชำระ ฿' + money(t.unpaid) + (od>0?(' · ⏰ เกินกำหนด ' + od + ' บิล'):'')) : 'กด 📤 ในตารางด้านบนเพื่อออกบิล')
+      + '</div></div><div>' + autoLockBtn + '<button class="btn btn-ghost btn-small" data-sc-bills-refresh>รีเฟรชบิล</button></div></div>';
+    if (bills == null) return '<section class="panel panel-body">' + head + '<div style="color:#64748b;padding:16px;text-align:center">กำลังโหลด...</div></section>';
+    if (!bills.length) return '<section class="panel panel-body">' + head + '<div style="color:#64748b;padding:16px;text-align:center">ยังไม่มีบิล — กด 📤 ที่ระบบในตารางเพื่อออกบิล</div></section>';
+    var rows = bills.map(function(b){
+      var paid = b.status === "paid";
+      var statusCell = paid
+        ? '<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">✓ ชำระแล้ว</span>'
+        : (b.overdue
+            ? '<span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">⏰ เกินกำหนด</span>'
+            : '<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">ค้างชำระ</span>');
+      return '<tr style="border-top:1px solid #eef3f9;' + (b.overdue?"background:#fff5f5":"") + '">'
+        + '<td style="padding:8px 10px;font-size:12px;color:#64748b;white-space:nowrap">' + esc(String(b.at||"").replace("T"," ").slice(0,16)) + (b.period?('<div style="color:#94a3b8;font-size:10px">รอบ ' + esc(b.period) + '</div>'):'') + '</td>'
+        + '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#12203a">' + esc(b.siteName || b.siteCode) + '<div style="color:#94a3b8;font-size:11px;font-weight:500">' + esc(b.siteCode) + '</div></td>'
+        + '<td style="padding:8px 10px;font-size:12px;color:#64748b">' + esc(BASIS[b.basis]||b.basis||"-") + ' ' + esc(String(b.ratePercent||0)) + '%' + (b.dueAt?('<div style="color:#94a3b8;font-size:10px">ครบกำหนด ' + esc(String(b.dueAt).slice(0,10)) + '</div>'):'') + '</td>'
+        + '<td style="padding:8px 10px;text-align:right;font-size:14px;font-weight:800;color:#d97706">฿' + money(b.amount) + '</td>'
+        + '<td style="padding:8px 10px;text-align:center">' + statusCell + '</td>'
+        + '<td style="padding:8px 10px;text-align:right;white-space:nowrap">' + (paid ? '<span style="color:#94a3b8;font-size:11px">' + esc(String(b.paidAt||"").replace("T"," ").slice(0,16)) + '</span>' : '<button class="btn btn-green btn-small" data-sc-bill-paid="' + esc(b.id) + '">บันทึกชำระ</button>') + '</td>'
+        + '</tr>';
+    }).join("");
+    return '<section class="panel panel-body">' + head
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:680px"><thead><tr style="background:#f5f8fc">'
+      + '<th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ออกเมื่อ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ระบบ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">อัตรา</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">ยอดบิล</th><th style="padding:8px 10px;text-align:center;font-size:12px;color:#52607a">สถานะ</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">ชำระ</th></tr></thead><tbody>'
+      + rows + '</tbody></table></div></section>';
+  }
+
+  function kpi(label, value, color, sub){
+    return '<div style="background:#fff;border:1px solid #e2e9f3;border-radius:14px;padding:13px 14px;box-shadow:0 6px 16px rgba(18,53,105,.05)">'
+      + '<div style="color:#52607a;font-size:12px;font-weight:600">' + esc(label) + '</div>'
+      + '<div style="color:' + (color||"#12203a") + ';font-size:20px;font-weight:800;margin-top:2px">' + value + '</div>'
+      + (sub ? '<div style="color:#8a94a6;font-size:11px;margin-top:2px">' + esc(sub) + '</div>' : "")
+      + '</div>';
+  }
+
+  function periodTabs(){
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + PERIODS.map(function(p){
+      var active = state.days === p[0];
+      return '<button class="btn btn-small ' + (active?"btn-blue":"btn-ghost") + '" data-sc-days="' + p[0] + '" ' + (state.busy?"disabled":"") + '>' + esc(p[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function kpiBar(t){
+    if (!t) return "";
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">'
+      + kpi("ยอดเล่นรวม (Turnover)", "฿" + money(t.turnover), "#1f61c4")
+      + kpi("ผู้เล่นชนะรวม", "฿" + money(t.playerWin), "#dc2626")
+      + kpi("กำไรเจ้ารวม", "฿" + money(t.houseProfit), num(t.houseProfit)>=0?"#059669":"#dc2626")
+      + kpi("บิลเรียกเก็บรวม", "฿" + money(t.bill), "#d97706", "รวมทุกสาย")
+      + kpi("ระบบที่ถูกปิด", (t.lockedCount||0) + " ระบบ", num(t.lockedCount)>0?"#dc2626":"#52607a")
+      + '</div>';
+  }
+
+  function lineChip(lt){ return '<span style="font-size:12px;color:#334155">' + esc(LINE_TYPES[lt] || lt || "-") + '</span>'; }
+
+  function billingEditor(s){
+    var e = state.edit || {};
+    return '<tr style="background:#f0f7ff"><td colspan="9" style="padding:12px 14px">'
+      + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
+      + '<label style="font-size:12px;color:#52607a">ประเภทสาย<br><select class="search-input" data-sc-edit="lineType" style="min-width:120px">' + Object.keys(LINE_TYPES).map(function(k){ return '<option value="' + k + '"' + ((e.lineType||s.lineType)===k?" selected":"") + '>' + esc(LINE_TYPES[k]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="font-size:12px;color:#52607a">คิดจาก (basis)<br><select class="search-input" data-sc-edit="basis" style="min-width:130px">' + Object.keys(BASIS).map(function(k){ return '<option value="' + k + '"' + ((e.basis||s.billBasis)===k?" selected":"") + '>' + esc(BASIS[k]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="font-size:12px;color:#52607a">เปอร์เซ็นต์ (%)<br><input type="number" min="0" max="100" step="0.1" class="search-input" data-sc-edit="ratePercent" value="' + esc(e.ratePercent!=null?e.ratePercent:s.billRatePercent) + '" style="width:90px"></label>'
+      + '<label style="font-size:12px;color:#52607a;flex:1;min-width:160px">หมายเหตุบิล<br><input class="search-input" data-sc-edit="note" value="' + esc(e.note!=null?e.note:s.billNote) + '" placeholder="เช่น ค่าเกม รอบเดือน" style="width:100%"></label>'
+      + '<div style="display:flex;gap:6px"><button class="btn btn-green btn-small" data-sc-billing-save="' + esc(s.id) + '" ' + (state.busy?"disabled":"") + '>💾 บันทึก</button>'
+      + '<button class="btn btn-ghost btn-small" data-sc-billing-cancel>ยกเลิก</button></div>'
+      + '</div></td></tr>';
+  }
+
+  function statusPill(s){
+    if (s.locked) return '<span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🔒 ปิด</span>';
+    if (s.maintenanceMode) return '<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🚧 ปรับปรุง</span>';
+    return '<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🟢 เปิด</span>';
+  }
+
+  function winLoseTable(list){
+    if (!list.length) return '<div style="text-align:center;color:#52607a;padding:24px">ยังไม่มีข้อมูลระบบ</div>';
+    var rows = list.map(function(s){
+      var mainRow = '<tr style="border-top:1px solid #eef3f9;' + (s.locked?"background:#fff5f5":"") + '">'
+        + '<td style="padding:9px 10px;font-size:13px;font-weight:700;color:#12203a;white-space:nowrap">' + esc(s.brandName || s.name || s.code) + '<div style="color:#8a94a6;font-size:11px;font-weight:500">' + esc(s.code) + ' · ' + esc(LINE_TYPES[s.lineType]||s.lineType) + '</div></td>'
+        + '<td style="padding:9px 10px;text-align:center">' + statusPill(s) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#1f61c4">฿' + money(s.turnover) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#dc2626">฿' + money(s.playerWin) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:' + (num(s.houseProfit)>=0?"#059669":"#dc2626") + '">฿' + money(s.houseProfit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:12px;color:#64748b">' + esc(BASIS[s.billBasis]||s.billBasis) + ' ' + esc(String(s.billRatePercent)) + '%</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:#d97706">฿' + money(s.billAmount) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;white-space:nowrap">'
+        + '<button class="btn btn-ghost btn-small" data-sc-billing-edit="' + esc(s.id) + '" title="ตั้งบิล">🧾</button> '
+        + (num(s.billAmount) > 0 ? '<button class="btn btn-blue btn-small" data-sc-bill-issue="' + esc(s.id) + '" title="ออกบิลตามยอดนี้">📤</button> ' : "")
+        + (s.locked
+            ? '<button class="btn btn-green btn-small" data-sc-unlock="' + esc(s.id) + '" title="เปิดระบบ">🔓</button>'
+            : '<button class="btn btn-danger btn-small" data-sc-lock="' + esc(s.id) + '" title="ปิดระบบ">🔒</button>')
+        + ' <button class="btn btn-ghost btn-small" data-sc-holders="' + esc(s.id) + '" title="ผู้ถือระบบ">👥</button>'
+        + '</td></tr>';
+      var editRow = (state.edit && state.edit.siteId === s.id) ? billingEditor(s) : "";
+      var lockNote = (s.locked && s.lockReason) ? '<tr><td colspan="8" style="padding:0 10px 8px;color:#b91c1c;font-size:12px">เหตุผลที่ปิด: ' + esc(s.lockReason) + '</td></tr>' : "";
+      var holderRow = (state.holdersFor === s.id) ? holdersRow(s) : "";
+      return mainRow + lockNote + editRow + holderRow;
+    }).join("");
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:820px">'
+      + '<thead><tr style="background:#f5f8fc">'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:left">ระบบ / สาย</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:center">สถานะ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">ยอดเล่น</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">ผู้เล่นชนะ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">กำไรเจ้า</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">อัตราบิล</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">บิลเรียกเก็บ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">จัดการ</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function holdersRow(s){
+    var body;
+    if (state.holders == null) body = '<div style="color:#64748b;font-size:12px">กำลังโหลดผู้ถือระบบ...</div>';
+    else if (!state.holders.length) body = '<div style="color:#64748b;font-size:12px">ยังไม่มีแอดมินที่ถือระบบนี้</div>';
+    else body = '<table style="width:100%;border-collapse:collapse"><thead><tr style="background:#eef4fb">'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">ผู้ใช้</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">ชื่อ</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">สิทธิ์ในระบบ</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">Role หลัก</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">สถานะ</th>'
+      + '</tr></thead><tbody>' + state.holders.map(function(h){
+        return '<tr style="border-top:1px solid #e5edf6"><td style="padding:6px 8px;font-size:12px;font-weight:600">' + esc(h.username) + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.name||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.siteRole||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.globalRole||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.status||"-") + '</td></tr>';
+      }).join("") + '</tbody></table>';
+    return '<tr style="background:#f7fbff"><td colspan="8" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="font-size:13px;color:#12203a">👥 ผู้ถือระบบ ' + esc(s.brandName||s.code) + '</strong><button class="btn btn-ghost btn-small" data-sc-holders-close>ปิด</button></div>' + body + '</td></tr>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>🎛️ ควบคุมสาย</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var list = state.systems || [];
+    var periodLabel = (PERIODS.filter(function(p){ return p[0]===state.days; })[0] || [30,"30 วัน"])[1];
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>🎛️ ควบคุมสาย (Senior Control)</h2><div class="meta">ชั้นควบคุมของเจ้าของสาย · แพ้ชนะ · บิลเรียกเก็บ · เปิด/ปิดระบบ · ผู้ถือระบบ · ช่วง: ' + esc(periodLabel) + '</div></div>'
+      + '<div class="report-hero-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + periodTabs()
+      + '<button class="btn btn-ghost btn-small" data-sc-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + '<section class="panel panel-body">'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + kpiBar(state.totals)
+      + '<div style="color:#64748b;font-size:12px;margin-bottom:8px">💡 กด 🧾 ตั้ง% บิล · 📤 ออกบิลตามยอด · 🔒/🔓 เปิด-ปิดระบบ (ค้างจ่าย) · 👥 ผู้ถือระบบ</div>'
+      + winLoseTable(list)
+      + '</section>'
+      + billsSectionHtml()
+      + '</div>';
+  }
+
+  function walletLedgerRow(r){
+    var isTransfer = r.type === "transfer";
+    return '<tr style="border-top:1px solid #eef3f9">'
+      + '<td style="padding:8px 10px;font-size:12px;color:#64748b;white-space:nowrap">' + esc(String(r.at||"").replace("T"," ").slice(0,16)) + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px">' + (isTransfer ? '<span style="color:#dc2626;font-weight:700">↗ จ่ายออก</span>' : '<span style="color:#059669;font-weight:700">↘ เติมเข้า</span>') + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px">' + (isTransfer ? esc(r.toSiteCode || r.toSiteId || "-") : "-") + '</td>'
+      + '<td style="padding:8px 10px;text-align:right;font-size:13px;font-weight:800;color:' + (isTransfer?"#dc2626":"#059669") + '">' + (isTransfer?"-":"+") + '฿' + money(r.amount) + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px;color:#64748b">' + esc(r.note || "") + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px;color:#94a3b8">' + esc(r.by || "") + '</td>'
+      + '</tr>';
+  }
+
+  function walletPanelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>💰 ถังกลาง</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var w = state.wallet;
+    var bal = w ? w.balance : "0.00";
+    var targets = (w && w.targets) || [];
+    var ledger = (w && w.ledger) || [];
+    var opts = '<option value="">— เลือกระบบปลายทาง —</option>' + targets.map(function(s){ return '<option value="' + esc(s.id) + '"' + (state.transferTo===s.id?" selected":"") + '>' + esc(s.name) + ' (' + esc(s.code) + ')</option>'; }).join("");
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>💰 ถังกลาง (Central Wallet)</h2><div class="meta">ถังกลางของซีเนีย · เติมเข้าถัง · จ่ายเครดิตออกไปเว็บลูก · ประวัติการจ่าย</div></div>'
+      + '<div class="report-hero-actions"><button class="btn btn-ghost btn-small" data-sw-refresh ' + (state.walletBusy?"disabled":"") + '>' + (state.walletBusy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + (state.message ? '<section class="panel panel-body" style="padding:10px 14px"><div class="bo-warning-note" style="margin:0">' + esc(state.message) + '</div></section>' : "")
+      + '<section class="panel panel-body" style="text-align:center;background:linear-gradient(135deg,#0b3a67,#12203a);color:#fff">'
+      + '<div style="font-size:13px;color:#a8c4e6">ยอดคงเหลือในถังกลาง</div>'
+      + '<div style="font-size:34px;font-weight:900;margin-top:4px">฿' + money(bal) + '</div></section>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">↘ เติมเข้าถัง</h3>'
+      + '<div style="display:flex;gap:8px;align-items:flex-end"><label style="flex:1;font-size:12px;color:#52607a">จำนวนเงิน<br><input type="number" min="0" step="0.01" class="search-input" data-sw-field="topupAmount" value="' + esc(state.topupAmount) + '" placeholder="0.00" style="width:100%"></label>'
+      + '<button class="btn btn-green" data-sw-topup ' + (state.walletBusy?"disabled":"") + '>เติมเข้าถัง</button></div></section>'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">↗ จ่ายเครดิตไปเว็บลูก</h3>'
+      + '<label style="display:block;font-size:12px;color:#52607a;margin-bottom:8px">ระบบปลายทาง<br><select class="search-input" data-sw-field="transferTo" style="width:100%">' + opts + '</select></label>'
+      + '<div style="display:flex;gap:8px;align-items:flex-end"><label style="flex:1;font-size:12px;color:#52607a">จำนวนที่จะจ่าย<br><input type="number" min="0" step="0.01" class="search-input" data-sw-field="transferAmount" value="' + esc(state.transferAmount) + '" placeholder="0.00" style="width:100%"></label>'
+      + '<button class="btn btn-blue" data-sw-transfer ' + (state.walletBusy?"disabled":"") + '>จ่ายเครดิต</button></div>'
+      + '<div style="color:#94a3b8;font-size:11px;margin-top:6px">จ่ายจากถังกลาง → บันทึกประวัติ (หักยอดถัง)</div></section>'
+      + '</div>'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">🧾 ประวัติถังกลาง</h3>'
+      + (ledger.length
+          ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:640px"><thead><tr style="background:#f5f8fc">'
+            + '<th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">เวลา</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ประเภท</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ปลายทาง</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">จำนวน</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">หมายเหตุ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">โดย</th></tr></thead><tbody>'
+            + ledger.map(walletLedgerRow).join("") + '</tbody></table></div>'
+          : '<div style="text-align:center;color:#64748b;padding:20px">ยังไม่มีรายการ</div>')
+      + '</section></div>';
+  }
+
+  function isControlPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === PAGE_ID || location.hash.indexOf(PAGE_ID) >= 0; }
+  function isWalletPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "senior-wallet" || location.hash.indexOf("senior-wallet") >= 0; }
+  function isPage(){ return isControlPage() || isWalletPage(); }
+  function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  function render(){
+    var existing = document.getElementById("senior-control-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "senior-control-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = isWalletPage() ? walletPanelHtml() : panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isPage()){ render(); return; }
+    render();
+    if (isWalletPage()){ if (!state.wallet && token() && !state.walletBusy) await loadWallet(); return; }
+    if (!state.loaded && token() && !state.busy) { await load(); if (state.bills == null && token()) loadBills(); }
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    // Central wallet actions
+    if (t.closest("[data-sw-refresh]")){ event.preventDefault(); loadWallet(); return; }
+    if (t.closest("[data-sw-topup]")){ event.preventDefault(); walletTopup(); return; }
+    if (t.closest("[data-sw-transfer]")){ event.preventDefault(); walletTransfer(); return; }
+    if (t.closest("[data-sc-refresh]")){ event.preventDefault(); state.loaded = false; load(); return; }
+    var dbtn = t.closest("[data-sc-days]");
+    if (dbtn){ event.preventDefault(); state.days = Number(dbtn.getAttribute("data-sc-days")) || 0; state.loaded = false; load(); return; }
+    var ed = t.closest("[data-sc-billing-edit]");
+    if (ed){ event.preventDefault(); state.edit = { siteId: ed.getAttribute("data-sc-billing-edit") }; render(); return; }
+    if (t.closest("[data-sc-billing-cancel]")){ event.preventDefault(); state.edit = null; render(); return; }
+    var sv = t.closest("[data-sc-billing-save]");
+    if (sv){ event.preventDefault(); var sid = sv.getAttribute("data-sc-billing-save"); var e = state.edit || {}; saveBilling(sid, { lineType: e.lineType, basis: e.basis, ratePercent: e.ratePercent!=null?Number(e.ratePercent):undefined, note: e.note }, "ตั้งบิลแล้ว ✓"); return; }
+    var lk = t.closest("[data-sc-lock]");
+    if (lk){ event.preventDefault(); var lid = lk.getAttribute("data-sc-lock"); if (window.pg77AskReason){ window.pg77AskReason({ title:"ปิดระบบ (ล็อก)", message:"ระบุเหตุผลที่ปิดระบบนี้ (เช่น ค้างชำระบิล)", confirmLabel:"🔒 ปิดระบบ", confirmClass:"btn-danger" }).then(function(reason){ if (reason != null) setLock(lid, true, reason); }); } else { var r = window.prompt("เหตุผลที่ปิดระบบ:"); if (r != null) setLock(lid, true, r); } return; }
+    var ul = t.closest("[data-sc-unlock]");
+    if (ul){ event.preventDefault(); setLock(ul.getAttribute("data-sc-unlock"), false, ""); return; }
+    var hd = t.closest("[data-sc-holders]");
+    if (hd){ event.preventDefault(); loadHolders(hd.getAttribute("data-sc-holders")); return; }
+    if (t.closest("[data-sc-holders-close]")){ event.preventDefault(); state.holdersFor = ""; state.holders = null; render(); return; }
+    var bi = t.closest("[data-sc-bill-issue]");
+    if (bi){ event.preventDefault(); issueBill(bi.getAttribute("data-sc-bill-issue")); return; }
+    var bp = t.closest("[data-sc-bill-paid]");
+    if (bp){ event.preventDefault(); markBillPaid(bp.getAttribute("data-sc-bill-paid")); return; }
+    if (t.closest("[data-sc-bills-refresh]")){ event.preventDefault(); loadBills(); return; }
+    if (t.closest("[data-sc-autolock]")){ event.preventDefault(); autoLockOverdue(); return; }
+    var nav = t.closest('[data-page="' + PAGE_ID + '"]') || t.closest('[data-page="senior-wallet"]');
+    if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    var f = t.closest("[data-sc-edit]");
+    if (f && state.edit){ state.edit[f.getAttribute("data-sc-edit")] = f.value; return; }
+    var wf = t.closest("[data-sw-field]");
+    if (wf){ state[wf.getAttribute("data-sw-field")] = wf.value; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    var f = t.closest("[data-sc-edit]");
+    if (f && state.edit){ state.edit[f.getAttribute("data-sc-edit")] = f.value; return; }
+    var wf = t.closest("[data-sw-field]");
+    if (wf){ state[wf.getAttribute("data-sw-field")] = wf.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
+  setTimeout(ensureMenu, 1400);
+  setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("senior-control-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2800);
 })();
 
 /* ============================================================================
@@ -22478,5 +23214,146 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setInterval(function(){ try{ if (isPage() && !document.getElementById("feature-flags-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1500);
   setTimeout(ensureLoaded, 3100);
+})();
+
+/* ============================================================================
+ * wireRealPromptpayConfig()
+ * "PromptPay QR (ไม่ง้อ Gateway)" admin panel on the ธนาคาร (bank) page. Manage
+ * multiple PromptPay IDs (เบอร์/บัตร ปชช.) + merchant name + countdown timer +
+ * note + enable. Receiving IDs rotate least-recently-used at member checkout.
+ * Includes a SITE picker so the owner can configure ANY site (not just PG77) by
+ * switching the X-Site-Code header. GET/POST /admin/deposits/promptpay/config.
+ * ==========================================================================*/
+(function wireRealPromptpayConfig(){
+  "use strict";
+  if (window.__pg77PromptpayCfgWired) return;
+  window.__pg77PromptpayCfgWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+
+  // state.site = the X-Site-Code we configure (default PG77). state.sites = list.
+  var state = { loaded:false, busy:false, message:"", site:"PG77", sites:null, cfg:null };
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code": state.site || "PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+
+  async function loadSites(){
+    if (state.sites) return;
+    try {
+      var res = await fetch(apiBase() + "/admin/senior/overview", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (res.ok) { var d = unwrap(json); state.sites = ((d && d.systems) || []).map(function(s){ return { code: s.code, name: s.brandName || s.name || s.code }; }); }
+      else state.sites = [{ code: "PG77", name: "PG77" }];
+    } catch(_e){ state.sites = [{ code: "PG77", name: "PG77" }]; }
+  }
+
+  async function loadConfig(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try {
+      await loadSites();
+      var res = await fetch(apiBase() + "/admin/deposits/promptpay/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.cfg = {
+        enabled: d.enabled !== false,
+        merchantName: d.merchantName || "",
+        note: d.note || "",
+        timerSeconds: Number(d.timerSeconds) || 600,
+        ids: Array.isArray(d.ids) ? d.ids.map(function(x){ return { id: x.id || "", label: x.label || "" }; }) : [],
+      };
+      state.loaded = true; state.message = "";
+    } catch(e){ state.message = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.cfg) return;
+    var c = state.cfg;
+    var cleanIds = c.ids.map(function(x){ return { id: String(x.id||"").replace(/[^0-9]/g,""), label: String(x.label||"").trim() }; }).filter(function(x){ return x.id; });
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try {
+      var body = { enabled: !!c.enabled, merchantName: c.merchantName, note: c.note, timerSeconds: Number(c.timerSeconds) || 600, ids: cleanIds };
+      var res = await fetch(apiBase() + "/admin/deposits/promptpay/config", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกแล้ว ✓ (สมาชิกเห็นเมื่อโหลดหน้าฝากใหม่)"; state.loaded = false; await loadConfig(); return;
+    } catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function addId(){ if (!state.cfg) return; state.cfg.ids.push({ id: "", label: "" }); render(); }
+  function delId(i){ if (!state.cfg) return; state.cfg.ids.splice(i, 1); render(); }
+
+  function sitePicker(){
+    var opts = (state.sites || [{ code:"PG77", name:"PG77" }]).map(function(s){ return '<option value="' + esc(s.code) + '"' + (s.code === state.site ? " selected" : "") + '>' + esc(s.name) + ' (' + esc(s.code) + ')</option>'; }).join("");
+    return '<label style="display:block;margin-bottom:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🌐 ตั้งค่าให้เว็บไหน</span><select class="search-input" data-pp-site style="max-width:260px">' + opts + '</select></label>';
+  }
+
+  function idsHtml(){
+    var c = state.cfg;
+    var rows = c.ids.length ? c.ids.map(function(x, i){
+      return '<div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:8px">'
+        + '<label style="flex:1"><span style="display:block;color:#8a94a6;font-size:11px;margin-bottom:2px">เบอร์ / บัตร ปชช. (พร้อมเพย์)</span><input class="search-input" data-pp-id="' + i + '" value="' + esc(x.id) + '" placeholder="0812345678 หรือ เลขบัตร 13 หลัก" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="flex:1"><span style="display:block;color:#8a94a6;font-size:11px;margin-bottom:2px">ชื่อเรียก (ไม่บังคับ)</span><input class="search-input" data-pp-label="' + i + '" value="' + esc(x.label) + '" placeholder="เช่น พร้อมเพย์หลัก" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<button class="btn btn-danger btn-small" data-pp-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button></div>';
+    }).join("") : '<div style="color:#8a94a6;padding:8px 0;font-size:13px">ยังไม่มีพร้อมเพย์ — กด "+ เพิ่มพร้อมเพย์"</div>';
+    return rows + '<button class="btn btn-blue btn-small" data-pp-add ' + (state.busy?"disabled":"") + '>+ เพิ่มพร้อมเพย์</button>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>▣ ตั้งค่า PromptPay QR</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var c = state.cfg;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>▣ ตั้งค่า PromptPay QR (ไม่ง้อ Gateway)</h3><div class="meta">สร้าง QR เอง ฟรี · ใส่พร้อมเพย์หลายอัน ระบบสุ่มบัญชีรับ · ตั้งเวลานับถอยหลัง</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-pp-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + sitePicker()
+      + (c ? (''
+          + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-pp-enabled ' + (c.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานฝากผ่าน PromptPay QR</label>'
+          + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px">'
+          + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อร้าน/เว็บ (โชว์ใต้ QR)</span><input class="search-input" data-pp-merchant value="' + esc(c.merchantName) + '" placeholder="เช่น FLING PAY" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เวลานับถอยหลัง (วินาที)</span><input class="search-input" type="number" min="30" max="7200" data-pp-timer value="' + esc(String(c.timerSeconds)) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความใต้ QR</span><input class="search-input" data-pp-note value="' + esc(c.note) + '" placeholder="สแกน QR เพื่อโอน แล้วรอระบบยืนยัน" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '</div>'
+          + '<div style="color:#cfd6e4;font-size:13px;font-weight:600;margin-bottom:6px">📱 พร้อมเพย์รับเงิน (ใส่ได้หลายอัน — ระบบสุ่มออกทีละอัน)</div>'
+          + idsHtml()
+          + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-pp-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่า PromptPay</button></div>'
+        ) : '<div style="color:#8a94a6;padding:16px;text-align:center">กำลังโหลด...</div>')
+      + '</section>';
+  }
+
+  function isBankPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("promptpay-cfg-panel"); if (!isBankPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "promptpay-cfg-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isBankPage()){ render(); return; } render(); if (!state.loaded && token() && !state.busy) await loadConfig(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-pp-refresh]")){ event.preventDefault(); state.loaded = false; loadConfig(); return; }
+    if (t.closest("[data-pp-save]")){ event.preventDefault(); save(); return; }
+    if (t.closest("[data-pp-add]")){ event.preventDefault(); addId(); return; }
+    var del = t.closest("[data-pp-del]"); if (del){ event.preventDefault(); delId(Number(del.getAttribute("data-pp-del"))); return; }
+    var nav = t.closest('[data-page="bank"]'); if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target; if (!t || !t.closest || !state.cfg) return;
+    if (t.closest("[data-pp-merchant]")){ state.cfg.merchantName = t.value; return; }
+    if (t.closest("[data-pp-timer]")){ state.cfg.timerSeconds = Number(t.value) || 600; return; }
+    if (t.closest("[data-pp-note]")){ state.cfg.note = t.value; return; }
+    var idEl = t.closest("[data-pp-id]"); if (idEl){ var i = Number(idEl.getAttribute("data-pp-id")); if (state.cfg.ids[i]) state.cfg.ids[i].id = t.value; return; }
+    var lbEl = t.closest("[data-pp-label]"); if (lbEl){ var j = Number(lbEl.getAttribute("data-pp-label")); if (state.cfg.ids[j]) state.cfg.ids[j].label = t.value; return; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-pp-enabled]") && state.cfg){ state.cfg.enabled = t.checked; return; }
+    if (t.closest("[data-pp-site]")){ state.site = t.value; state.loaded = false; loadConfig(); return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (isBankPage() && !document.getElementById("promptpay-cfg-panel")){ render(); if (!state.loaded && token()) loadConfig(); } }catch(_e){} }, 1500);
+  setTimeout(ensureLoaded, 3200);
 })();
 

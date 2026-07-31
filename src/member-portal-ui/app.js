@@ -165,6 +165,7 @@ const mock = {
     qrQuickAmounts: ["100", "200", "300", "400", "500"],
     walletAccount: { phone: "080-xxx-9999", name: "PG77 Wallet Mock", min: 10, max: 5000 },
     depositMethods: [
+      { id: "promptpay-qr", label: "PromptPay QR", icon: "▣", badge: "สแกนจ่าย", text: "สร้างยอด สแกน QR แล้วรอยืนยัน", status: "เปิดใช้งาน", accounts: [] },
       { id: "auto", label: "ฝากออโต้ ฝากไว", icon: "🏦", badge: "ยอดนิยม", text: "ฝากจากธนาคาร เครดิตเข้าไว", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "decimal", label: "ฝากทศนิยม", icon: "💯", badge: "แม่นยำ", text: "ใช้ยอดทศนิยมตรวจฝาก", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "qr-pay", label: "QR PAY", icon: "▣", badge: "ฝากเร็ว 1 วิ", text: "สแกน QR แล้วรอเครดิต", status: "Mock", accounts: ["qr"] },
@@ -393,6 +394,24 @@ const mock = {
   }
 };
 
+// --- Home layout skins (re-arrange only; buttons/actions unchanged) ---
+const LAYOUT_SKINS = [
+  { id: "classic", name: "คลาสสิก", icon: "▦" },
+  { id: "modern", name: "โมเดิร์น", icon: "◈" },
+  { id: "sidebar", name: "เมนูข้าง", icon: "◧" },
+  { id: "compact", name: "กะทัดรัด", icon: "▤" }
+];
+const LAYOUT_SKIN_KEY = "pg77_layout_skin";
+function loadLayoutSkin() {
+  try {
+    const v = localStorage.getItem(LAYOUT_SKIN_KEY);
+    return LAYOUT_SKINS.some((s) => s.id === v) ? v : "classic";
+  } catch (_e) { return "classic"; }
+}
+function saveLayoutSkin(id) {
+  try { localStorage.setItem(LAYOUT_SKIN_KEY, id); } catch (_e) { /* ignore */ }
+}
+
 const state = {
   loggedIn: isLoggedIn(),
   apiStatus: "checking",
@@ -452,6 +471,10 @@ const state = {
   providerView: false,
   providerViewSearch: "",
   activeBanner: 0,
+  // Member-selectable home layout skin (classic|modern|sidebar|compact). Only
+  // re-arranges the layout via CSS; buttons/actions are unchanged. Persisted.
+  layoutSkin: loadLayoutSkin(),
+  layoutSwitcherOpen: false,
   quickMenuOpen: false,
   walletPanelOpen: false,
   newsOpen: false,
@@ -484,6 +507,16 @@ const state = {
   comingSoon: null, // { title, provider } -> shows the COMING SOON popup
   selectedDepositMethod: "slip",
   selectedDepositAccount: "kbank",
+  // PromptPay QR (no-gateway) deposit state.
+  promptpayEnabled: false,
+  promptpayTimerSeconds: 600,
+  promptpayNote: "",
+  promptpaySourceBank: "",      // member's registered UserBankAccount id (source)
+  promptpayAmount: "",          // decimal amount input
+  promptpayQr: null,            // { qrDataUrl, payload, amount, expiresAt, promptPayId, merchantName }
+  promptpayStatus: "",          // pending | approved | auto_rejected | ""
+  promptpayCreating: false,
+  promptpayNow: Date.now(),     // ticked by the countdown timer
   selectedWithdrawAccount: "bio",
   // Collapsible deposit sections (method/account pickers). key -> collapsed bool.
   depositCollapse: {},
@@ -2928,12 +2961,22 @@ async function loadSiteConfig() {
     state.maintenanceOn = Boolean(d.features && d.features.maintenanceMode);
     state.maintenanceMessage = (d.system && d.system.maintenanceMessage) || "";
     applyMaintenanceBanner();
-    // Apply theme primary color as a CSS custom property on the root.
+    // Apply theme colors as CSS custom properties on the root. primary drives
+    // the brand accent; secondary + background come from Theme Presets (skins).
     try {
-      const primary = d.theme && d.theme.primaryColor;
-      if (primary && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(primary) && typeof document !== "undefined") {
-        document.documentElement.style.setProperty("--brand-primary", primary);
-        document.documentElement.style.setProperty("--home-v2-accent", primary);
+      const isHex = (c) => typeof c === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c);
+      const theme = d.theme || {};
+      if (typeof document !== "undefined") {
+        if (isHex(theme.primaryColor)) {
+          document.documentElement.style.setProperty("--brand-primary", theme.primaryColor);
+          document.documentElement.style.setProperty("--home-v2-accent", theme.primaryColor);
+        }
+        if (isHex(theme.secondaryColor)) {
+          document.documentElement.style.setProperty("--brand-secondary", theme.secondaryColor);
+        }
+        if (isHex(theme.backgroundColor)) {
+          document.documentElement.style.setProperty("--brand-background", theme.backgroundColor);
+        }
       }
     } catch (_e) { /* ignore */ }
     render();
@@ -3098,6 +3141,10 @@ async function loadDepositConfig() {
       state.truemoneyWebhookMobile = payload.data.truemoneyWebhookMobile || null;
       state.omiseEnabled = Boolean(payload.data.omise);
       state.omisePublicKey = payload.data.omisePublicKey || null;
+      // PromptPay QR (no-gateway) — admin enables + configurable timer/note.
+      state.promptpayEnabled = Boolean(payload.data.promptpayQr);
+      state.promptpayTimerSeconds = Number(payload.data.promptpayTimerSeconds) || 600;
+      state.promptpayNote = payload.data.promptpayNote || "";
       // Real receiving bank accounts configured in backoffice.
       state.siteBankAccounts = Array.isArray(payload.data.bankAccounts)
         ? payload.data.bankAccounts.map(normalizeSiteBankAccount)
@@ -3370,8 +3417,15 @@ function homeV2MainHtml() {
   }
   return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}</main>`;
 }
+function homeV2LayoutSwitcherHtml() {
+  const cur = state.layoutSkin || "classic";
+  const open = state.layoutSwitcherOpen ? " open" : "";
+  const options = LAYOUT_SKINS.map((s) => `<button class="home-v2-layout-opt${s.id === cur ? " active" : ""}" data-action="set-layout-skin" data-skin="${text(s.id)}"><span class="home-v2-layout-opt-icon">${text(s.icon)}</span><span>${text(s.name)}</span>${s.id === cur ? '<span class="home-v2-layout-opt-check">✓</span>' : ""}</button>`).join("");
+  return `<div class="home-v2-layout-switcher${open}"><button class="home-v2-layout-fab" data-action="toggle-layout-switcher" title="เปลี่ยนรูปแบบหน้าจอ"><span>🎛️</span></button><div class="home-v2-layout-menu"><div class="home-v2-layout-menu-head">รูปแบบหน้าจอ</div>${options}</div></div>`;
+}
 function homeV2PageHtml() {
-  return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
+  const skin = `home-v2-layout-${state.layoutSkin || "classic"}`;
+  return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${skin} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}${homeV2LayoutSwitcherHtml()}</div>`;
 }
 function quickMenuHtml() {
   const memberItems = state.loggedIn
@@ -3658,6 +3712,8 @@ function availableDepositMethods() {
   //   ถูกซ่อนไว้ชั่วคราวตามคำขอ (code kept for future use, not deleted).
   return depositData().depositMethods.filter((m) => {
     switch (m.id) {
+      // PromptPay QR (no-gateway): shown when the admin enabled it.
+      case "promptpay-qr": return !!state.promptpayEnabled;
       // แนบสลิป: the only visible channel for now.
       case "slip": return true;
       // Hidden channels (temporarily): ฝากออโต้ / TrueMoney / อื่น ๆ
@@ -3787,6 +3843,78 @@ async function pollOmiseCharge(depositId) {
   state.loading.omisePoll = false; render();
 }
 
+// ---- PromptPay QR (no-gateway) member flow ----
+let _ppqrTimer = null;
+function stopPromptpayTimer() { if (_ppqrTimer) { clearInterval(_ppqrTimer); _ppqrTimer = null; } }
+function startPromptpayTimer() {
+  stopPromptpayTimer();
+  _ppqrTimer = setInterval(() => {
+    state.promptpayNow = Date.now();
+    const q = state.promptpayQr;
+    const expired = q && q.expiresAt && new Date(q.expiresAt).getTime() <= state.promptpayNow;
+    // Refresh only the countdown text in place (avoid full re-render every second
+    // so the QR image doesn't flicker). Fall back to render if the node is gone.
+    const el = document.querySelector(".ppqr-timer strong");
+    if (el && !expired) { el.textContent = promptpayQrCountdownText(); }
+    else { render(); }
+    // When expired, poll once to let the backend mark it auto_rejected.
+    if (expired && state.promptpayStatus === "pending") { pollPromptpayStatus(); }
+  }, 1000);
+}
+
+async function createPromptpayQr() {
+  if (!requireProfile("deposit")) return;
+  const amount = Number(state.promptpayAmount || "0");
+  if (!Number.isFinite(amount) || amount <= 0) { addToast("กรอกจำนวนเงินที่ต้องการฝาก"); return; }
+  if (state.promptpayCreating) return;
+  state.promptpayCreating = true; render();
+  try {
+    const data = await apiPost("/deposits/promptpay-qr", { amount, bank_account_id: state.promptpaySourceBank || null });
+    state.promptpayQr = data.qr || null;
+    state.promptpayStatus = (data.deposit && data.deposit.status) || "pending";
+    state.promptpayNow = Date.now();
+    addToast("สร้างยอดฝากแล้ว สแกน QR เพื่อโอน 📲");
+    startPromptpayTimer();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "สร้างยอดฝากไม่สำเร็จ");
+  }
+  state.promptpayCreating = false; render();
+}
+
+async function pollPromptpayStatus() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/deposits/promptpay-qr/status`, { headers: { Accept: "application/json", "X-Site-Code": "PG77", ...getAuthHeaders() } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && payload.data.deposit) {
+      const dep = payload.data.deposit;
+      state.promptpayStatus = dep.status;
+      if (state.promptpayQr) state.promptpayQr.expiresAt = dep.expiresAt || state.promptpayQr.expiresAt;
+      if (dep.status === "approved") {
+        stopPromptpayTimer();
+        if (state.loggedIn) loadWallet().catch(() => {});
+        addToast("เติมเครดิตสำเร็จ 🎉");
+      } else if (dep.status === "auto_rejected") {
+        stopPromptpayTimer();
+      }
+      render();
+    }
+  } catch (_e) { /* ignore */ }
+}
+
+function downloadPromptpayQr() {
+  const q = state.promptpayQr;
+  if (!q || !q.qrDataUrl) { addToast("ยังไม่มี QR ให้ดาวน์โหลด"); return; }
+  try {
+    const a = document.createElement("a");
+    a.href = q.qrDataUrl;
+    a.download = `promptpay-${q.amount || "qr"}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    addToast("ดาวน์โหลด QR แล้ว");
+  } catch (_e) { addToast("ดาวน์โหลดไม่สำเร็จ"); }
+}
+
 function walletUnavailableFormHtml() {
   // When TrueMoney auto-deposit is active, show a real "declare transfer" form:
   // the member transfers to our wallet number, enters the exact amount, and the
@@ -3891,12 +4019,82 @@ function confirmFormHtml() {
 
 function depositFormPanelHtml() {
   const method = currentDepositMethod();
-  const form = method.id === "qr-pay" ? depositQrFormHtml() : method.id === "truemoney-wallet" ? walletUnavailableFormHtml() : method.id === "true-wallet-gift" ? giftFormHtml() : method.id === "slip" ? slipFormHtml() : method.id === "confirm-deposit" ? confirmFormHtml() : depositAutoFormHtml(method);
+  const form = method.id === "promptpay-qr" ? promptpayFormHtml() : method.id === "qr-pay" ? depositQrFormHtml() : method.id === "truemoney-wallet" ? walletUnavailableFormHtml() : method.id === "true-wallet-gift" ? giftFormHtml() : method.id === "slip" ? slipFormHtml() : method.id === "confirm-deposit" ? confirmFormHtml() : depositAutoFormHtml(method);
   return `<section class="deposit-section">${sectionTitle(`ฟอร์มฝากเงิน: ${method.label}`, method.text)}<div class="deposit-form-panel field-stack">${form}</div></section>`;
 }
 
+// PromptPay QR (no-gateway): source bank picker + round quick-amount buttons +
+// decimal input -> "สร้างยอดฝาก" -> QR + countdown timer + download.
+function PROMPTPAY_QUICK() { return ["100", "300", "500", "1000", "2000", "5000"]; }
+
+function promptpaySourceBankOptions() {
+  const accts = Array.isArray(state.bankAccounts) ? state.bankAccounts : [];
+  return accts.map((a) => {
+    const bank = a.bankCode || a.bank || a.bankName || "บัญชี";
+    const num = a.accountNumber || a.number || "";
+    return { value: a.id, label: `${bank} ${num ? "•" + String(num).slice(-4) : ""}`.trim() };
+  });
+}
+
+function promptpayQrCountdownText() {
+  const q = state.promptpayQr;
+  if (!q || !q.expiresAt) return "";
+  const ms = new Date(q.expiresAt).getTime() - state.promptpayNow;
+  if (ms <= 0) return "หมดเวลา";
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60), s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function promptpayFormHtml() {
+  const q = state.promptpayQr;
+  const st = state.promptpayStatus;
+  // Result states (after a QR was created).
+  if (q) {
+    if (st === "approved") {
+      return `<div class="ppqr-result ok"><div class="ppqr-result-icon">✅</div><h4>เติมเครดิตสำเร็จ</h4><p>ยอด ฿${money(q.amount)} เข้าเครดิตแล้ว</p><button class="secondary-btn" data-action="ppqr-reset">สร้างยอดใหม่</button></div>`;
+    }
+    if (st === "auto_rejected") {
+      return `<div class="ppqr-result expired"><div class="ppqr-result-icon">⌛</div><h4>หมดเวลาชำระ</h4><p>QR หมดอายุแล้ว กรุณาสร้างยอดฝากใหม่</p><button class="auth-submit" data-action="ppqr-reset">สร้างยอดใหม่</button></div>`;
+    }
+    const countdown = promptpayQrCountdownText();
+    const expired = countdown === "หมดเวลา";
+    return `<div class="ppqr-box">
+      <div class="ppqr-timer ${expired ? "is-expired" : ""}">⏱ เหลือเวลา <strong>${text(countdown)}</strong></div>
+      <div class="ppqr-qr-wrap">${q.qrDataUrl ? `<img class="ppqr-img" src="${text(q.qrDataUrl)}" alt="PromptPay QR" />` : `<div class="ppqr-img placeholder">กำลังสร้าง QR...</div>`}</div>
+      <div class="ppqr-amount">฿${money(q.amount)}</div>
+      <div class="ppqr-payto">พร้อมเพย์: ${text(q.promptPayId || "-")}${q.merchantName ? " · " + text(q.merchantName) : ""}</div>
+      <p class="ppqr-note">${text(state.promptpayNote || "สแกน QR เพื่อโอนผ่านแอปธนาคาร แล้วรอระบบยืนยัน")}</p>
+      <div class="ppqr-actions">
+        ${q.qrDataUrl ? `<button class="secondary-btn" data-action="ppqr-download">⬇️ ดาวน์โหลด QR</button>` : ""}
+        <button class="secondary-btn" data-action="ppqr-refresh">🔄 เช็คสถานะ</button>
+        <button class="link-btn" data-action="ppqr-reset">ยกเลิก / สร้างใหม่</button>
+      </div>
+      <div class="ppqr-hint">โอนตามยอดนี้เป๊ะ แล้วแจ้งยอดจะเข้าหลังบ้านให้แอดมินยืนยันทันที</div>
+    </div>`;
+  }
+  // Create form.
+  const sources = promptpaySourceBankOptions();
+  const sourceOptionsHtml = `<option value="">— เลือกบัญชีต้นทาง —</option>` + sources.map((o) => `<option value="${text(o.value)}" ${o.value === state.promptpaySourceBank ? "selected" : ""}>${text(o.label)}</option>`).join("");
+  const sourceField = sources.length
+    ? `<div class="ppqr-field"><label class="field-label">โอนมาจากบัญชีไหน</label><div class="select-shell"><select class="select-input" data-field="promptpaySourceBank">${sourceOptionsHtml}</select></div></div>`
+    : `<div class="notice-alert warning">ยังไม่มีบัญชีที่ลงทะเบียน — เพิ่มบัญชีในโปรไฟล์ก่อนได้ (ไม่บังคับ)</div>`;
+  const quick = PROMPTPAY_QUICK();
+  const amountVal = state.promptpayAmount || "";
+  const canCreate = Number(amountVal) > 0 && !state.promptpayCreating;
+  return `${sourceField}
+    <div class="ppqr-field"><label class="field-label">💰 จำนวนเงินที่ต้องการฝาก <span class="field-hint">(กรอกเศษได้)</span></label>
+      <div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="promptpayAmount" value="${text(amountVal)}" placeholder="0.00"><span class="input-suffix">บาท</span></div>
+    </div>
+    <div class="ppqr-quick">${quick.map((v) => `<button type="button" class="ppqr-chip ${amountVal === v ? "active" : ""}" data-action="ppqr-amount" data-value="${v}">${Number(v).toLocaleString("en-US")}</button>`).join("")}</div>
+    <button class="${canCreate ? "auth-submit" : "disabled-btn"}" data-action="ppqr-create" ${canCreate ? "" : "disabled"}>${state.promptpayCreating ? "กำลังสร้างยอด..." : "สร้างยอดฝาก + รับ QR"}</button>`;
+}
+
 function depositMainHtml() {
-  return `${depositTabsHtml()}<div class="deposit-hub">${depositMethodCarouselHtml()}${depositAccountCarouselHtml()}${depositFormPanelHtml()}</div>`;
+  // PromptPay QR has its own source-bank picker inside the form, so hide the
+  // generic receiving-account carousel for it.
+  const accountCarousel = normalizeDepositMethodId(state.selectedDepositMethod) === "promptpay-qr" ? "" : depositAccountCarouselHtml();
+  return `${depositTabsHtml()}<div class="deposit-hub">${depositMethodCarouselHtml()}${accountCarousel}${depositFormPanelHtml()}</div>`;
 }
 
 function updateDepositModalBody() {
@@ -6584,6 +6782,8 @@ function handleAction(action, element) {
   const actions = {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
     "toggle-quick-menu": () => { state.quickMenuOpen = !state.quickMenuOpen; render(); },
+    "toggle-layout-switcher": () => { state.layoutSwitcherOpen = !state.layoutSwitcherOpen; render(); },
+    "set-layout-skin": () => { const skin = element && element.getAttribute("data-skin"); if (skin && LAYOUT_SKINS.some((s) => s.id === skin)) { state.layoutSkin = skin; saveLayoutSkin(skin); } state.layoutSwitcherOpen = false; render(); },
     "toggle-wallet-panel": () => { state.walletPanelOpen = !state.walletPanelOpen; render(); },
     "close-drawer": closeDrawer,
     "close-modal": closeModal,
@@ -6794,6 +6994,11 @@ function handleAction(action, element) {
     "upload-slip": pickSlipImage,
     "submit-slip": submitSlipDeposit,
     "refresh-deposit-config": async () => { await loadDepositConfig(); if (!state.hasPendingSlip) addToast("แนบสลิปได้แล้ว"); render(); },
+    "ppqr-amount": () => { const v = element.getAttribute("data-value"); state.promptpayAmount = v; render(); },
+    "ppqr-create": createPromptpayQr,
+    "ppqr-refresh": pollPromptpayStatus,
+    "ppqr-download": downloadPromptpayQr,
+    "ppqr-reset": () => { state.promptpayQr = null; state.promptpayStatus = ""; state.promptpayAmount = ""; stopPromptpayTimer(); render(); },
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "omise-create-qr": submitOmisePromptPay,
     "omise-poll": () => pollOmiseCharge(element.getAttribute("data-deposit")),
@@ -6944,13 +7149,13 @@ const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "
 // form). Typing here updates state silently — NO full re-render — so the input
 // is never rebuilt and the caret never jumps. Their preview/buttons don't need
 // to react on every keystroke, so this is safe.
-const noRerenderFieldKeys = new Set(["slipAmount", "slipBaht", "slipSatang", "slipTime"]);
+const noRerenderFieldKeys = new Set(["slipAmount", "slipBaht", "slipSatang", "slipTime", "promptpayAmount"]);
 // Bank/date <select> + date fields whose new value is already shown natively by
 // the control and that nothing else in the form reacts to. Changing them used to
 // trigger a full overlay re-render, which rebuilt the whole modal and made it
 // visibly jump/scroll to the top ("พิมพ์เด้ง"). We now skip the re-render for
 // these and just drop their inline validation message in place.
-const noRerenderChangeKeys = new Set(["slipOwnBank", "slipTargetBank", "confirmOwnBank", "confirmTargetBank", "confirmDate"]);
+const noRerenderChangeKeys = new Set(["slipOwnBank", "slipTargetBank", "confirmOwnBank", "confirmTargetBank", "confirmDate", "promptpaySourceBank"]);
 // Remove the inline `<div class="validation">` tied to a <select>/date control
 // without a full re-render. The node sits as a sibling a level or two above the
 // control depending on the field markup, so walk a few ancestors to find it.
@@ -7003,6 +7208,8 @@ function updateFieldFromEvent(target, key) {
   const value = fieldValue(target, key);
   if (key === "search") state.search = value;
   else if (key === "providerViewSearch") state.providerViewSearch = value;
+  else if (key === "promptpayAmount") state.promptpayAmount = value;
+  else if (key === "promptpaySourceBank") state.promptpaySourceBank = value;
   else state.form[key] = value;
   if (key === "registerBonus") updateAuthRadioState(target);
   if (key === "promotionSelect") selectPromotionMock(value);
