@@ -395,13 +395,11 @@ const mock = {
 };
 
 // --- Home layout skins (re-arrange only; buttons/actions unchanged) ---
+// V1 ships TWO home models only: classic (template 1) + pg77plus (template 2).
+// The 4 experimental skins were removed on 2026-07-31 to lock the V1 lineup.
 const LAYOUT_SKINS = [
   { id: "classic", name: "คลาสสิก", icon: "▦" },
-  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" },
-  { id: "melbet", name: "เมลเบ็ต (เมนูข้าง)", icon: "▨" },
-  { id: "modern", name: "โมเดิร์น", icon: "◈" },
-  { id: "sidebar", name: "เมนูข้าง", icon: "◧" },
-  { id: "compact", name: "กะทัดรัด", icon: "▤" }
+  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" }
 ];
 const LAYOUT_SKIN_KEY = "pg77_layout_skin";
 function loadLayoutSkin() {
@@ -3847,20 +3845,39 @@ async function pollOmiseCharge(depositId) {
 
 // ---- PromptPay QR (no-gateway) member flow ----
 let _ppqrTimer = null;
+let _ppqrPollAt = 0; // last time we polled the backend (throttle)
 function stopPromptpayTimer() { if (_ppqrTimer) { clearInterval(_ppqrTimer); _ppqrTimer = null; } }
 function startPromptpayTimer() {
   stopPromptpayTimer();
+  _ppqrPollAt = Date.now();
   _ppqrTimer = setInterval(() => {
     state.promptpayNow = Date.now();
     const q = state.promptpayQr;
     const expired = q && q.expiresAt && new Date(q.expiresAt).getTime() <= state.promptpayNow;
-    // Refresh only the countdown text in place (avoid full re-render every second
-    // so the QR image doesn't flicker). Fall back to render if the node is gone.
-    const el = document.querySelector(".ppqr-timer strong");
-    if (el && !expired) { el.textContent = promptpayQrCountdownText(); }
-    else { render(); }
-    // When expired, poll once to let the backend mark it auto_rejected.
-    if (expired && state.promptpayStatus === "pending") { pollPromptpayStatus(); }
+    // Poll the backend every ~7s while pending so an admin approval shows up
+    // automatically (member no longer has to press "เช็คสถานะ" themselves).
+    if (state.promptpayStatus === "pending" && state.promptpayNow - _ppqrPollAt >= 7000) {
+      _ppqrPollAt = state.promptpayNow;
+      pollPromptpayStatus();
+    }
+    if (!expired) {
+      // Just tick the countdown text in place (no full re-render -> no QR flicker).
+      const el = document.querySelector(".ppqr-timer strong");
+      if (el) el.textContent = promptpayQrCountdownText();
+      else render();
+      return;
+    }
+    // EXPIRED: poll once so the backend marks it auto_rejected, then collapse the
+    // QR view to the "หมดเวลา" result. If the backend is slow, force the client
+    // to auto_rejected after a short grace so the member is never stuck staring
+    // at a dead QR ("ยอดเก่าไม่ยกเลิกเอง").
+    if (state.promptpayStatus === "pending") {
+      pollPromptpayStatus();
+      const overdueMs = state.promptpayNow - new Date(q.expiresAt).getTime();
+      if (overdueMs > 6000) state.promptpayStatus = "auto_rejected";
+    }
+    stopPromptpayTimer();
+    render();
   }, 1000);
 }
 
@@ -7223,11 +7240,27 @@ function updateFieldFromEvent(target, key) {
   if (authFieldKeys.has(key) || noRerenderFieldKeys.has(key)) clearFieldValidation(target);
   return value;
 }
+// Enable/disable the PromptPay "create" button live as the member types the
+// amount — WITHOUT a full re-render (which would jump the caret). So the button
+// turns green from the first digit instead of only after blurring the field.
+function syncPromptpayCreateButton() {
+  const btn = document.querySelector('[data-action="ppqr-create"]');
+  if (!btn) return;
+  const ok = Number(state.promptpayAmount || "0") > 0 && !state.promptpayCreating;
+  btn.disabled = !ok;
+  btn.classList.toggle("auth-submit", ok);
+  btn.classList.toggle("disabled-btn", !ok);
+  // reflect the active quick-chip too
+  document.querySelectorAll('[data-action="ppqr-amount"]').forEach((chip) => {
+    chip.classList.toggle("active", chip.getAttribute("data-value") === String(state.promptpayAmount || ""));
+  });
+}
 document.addEventListener("input", (event) => {
   const target = event.target;
   const key = target.getAttribute("data-field");
   if (!key) return;
   const value = updateFieldFromEvent(target, key);
+  if (key === "promptpayAmount") syncPromptpayCreateButton();
   if (key === "musicType") addToast(`เปลี่ยนเพลงเป็น ${value}`);
   // Skip the full re-render for auth fields AND for the slip amount/time fields
   // so the caret stays put while the member types (normal online-form feel).

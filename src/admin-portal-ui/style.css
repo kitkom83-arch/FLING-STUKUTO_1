@@ -1262,6 +1262,18 @@ body.pg77-login-active{overflow:hidden}
   /* Hide the whole app behind the gate while portrait */
   body.pg77-portrait-lock #app,body.pg77-portrait-lock .main-sidebar,
   body.pg77-portrait-lock main{visibility:hidden}
+
+/* Save-button "flash" feedback — a quick glow so a successful save is obvious
+   (reusable on any save button by adding class pp-saved-flash). */
+@keyframes ppSavedFlash{
+  0%{transform:scale(1);box-shadow:0 0 0 0 rgba(46,204,113,.6)}
+  30%{transform:scale(1.05);box-shadow:0 0 0 6px rgba(46,204,113,.28)}
+  100%{transform:scale(1);box-shadow:0 0 0 10px rgba(46,204,113,0)}
+}
+.pp-saved-flash{
+  animation:ppSavedFlash .7s ease-out;
+  background:linear-gradient(160deg,#2ecc71,#27ae60)!important;
+}
 }
 @keyframes pg77rotate{0%,45%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 .pg77-2fa-ok{text-align:center;font-size:15px;font-weight:800;color:#0c8a4d}

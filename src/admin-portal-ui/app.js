@@ -23274,14 +23274,22 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (!token() || state.busy || !state.cfg) return;
     var c = state.cfg;
     var cleanIds = c.ids.map(function(x){ return { id: String(x.id||"").replace(/[^0-9]/g,""), label: String(x.label||"").trim() }; }).filter(function(x){ return x.id; });
-    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    state.busy = true; state.saved = false; state.message = "กำลังบันทึก..."; render();
     try {
       var body = { enabled: !!c.enabled, merchantName: c.merchantName, note: c.note, timerSeconds: Number(c.timerSeconds) || 600, ids: cleanIds };
       var res = await fetch(apiBase() + "/admin/deposits/promptpay/config", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.message = "บันทึกแล้ว ✓ (สมาชิกเห็นเมื่อโหลดหน้าฝากใหม่)"; state.loaded = false; await loadConfig(); return;
-    } catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+      state.message = "บันทึกแล้ว ✓ (สมาชิกเห็นเมื่อโหลดหน้าฝากใหม่)";
+      state.saved = true; // makes the save button flash green "✓ บันทึกแล้ว!"
+      try { if (typeof showToast === "function") showToast("บันทึกตั้งค่า PromptPay แล้ว ✓", "success"); } catch(_e){}
+      state.loaded = false; await loadConfig();
+      window.setTimeout(function(){ state.saved = false; try { render(); } catch(_e){} }, 1800);
+      return;
+    } catch(e){
+      state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e);
+      try { if (typeof showToast === "function") showToast("บันทึกไม่สำเร็จ: " + String(e && e.message || e), "error"); } catch(_e){}
+    }
     state.busy = false; render();
   }
 
@@ -23321,7 +23329,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
           + '</div>'
           + '<div style="color:#cfd6e4;font-size:13px;font-weight:600;margin-bottom:6px">📱 พร้อมเพย์รับเงิน (ใส่ได้หลายอัน — ระบบสุ่มออกทีละอัน)</div>'
           + idsHtml()
-          + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-pp-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่า PromptPay</button></div>'
+          + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn ' + (state.saved?"btn-green pp-saved-flash":"btn-green") + '" data-pp-save ' + (state.busy?"disabled":"") + '>' + (state.busy?"⏳ กำลังบันทึก...":(state.saved?"✓ บันทึกแล้ว!":"💾 บันทึกตั้งค่า PromptPay")) + '</button></div>'
         ) : '<div style="color:#8a94a6;padding:16px;text-align:center">กำลังโหลด...</div>')
       + '</section>';
   }

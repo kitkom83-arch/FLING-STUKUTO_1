@@ -95,6 +95,16 @@ async function createQrDeposit(userId, siteId, { amount, bankAccountId }) {
   const amt = Number(amount);
   if (!Number.isFinite(amt) || amt <= 0) { const e = new Error("จำนวนเงินไม่ถูกต้อง"); e.statusCode = 400; throw e; }
 
+  // Auto-clean this member's stale QR requests so they never pile up:
+  // 1) expire anything past its timer, 2) cancel any still-pending QR (1 active
+  // QR per member — creating a new one supersedes the old). This fixes "ยอดเก่า
+  // ไม่ยกเลิกเอง" and "รอบสองไม่มีข้อมูลตามมา".
+  await sweepExpired(siteId);
+  await prisma.depositTransaction.updateMany({
+    where: { siteId, userId, channel: "promptpay-qr", status: "pending" },
+    data: { status: "auto_rejected", rejectReason: "สร้างยอดใหม่แทน (ยกเลิกอัตโนมัติ)" },
+  });
+
   const receiving = await pickReceivingId(siteId);
   if (!receiving) { const e = new Error("ยังไม่ได้ตั้งค่าพร้อมเพย์รับเงิน"); e.statusCode = 400; throw e; }
 
