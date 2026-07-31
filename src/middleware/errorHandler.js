@@ -13,7 +13,14 @@ function errorHandler(error, req, res, next) {
   if (res.headersSent) return next(error);
 
   if (error instanceof ZodError) {
-    return fail(res, "Validation error", 400, error.flatten());
+    // Surface the first meaningful field message (e.g. "จำนวนเงินไม่ถูกต้อง")
+    // as the top-level message so members see a clear reason, not just the
+    // generic "Validation error". The full per-field map is still returned.
+    const first = Array.isArray(error.issues) ? error.issues.find((i) => i && i.message) : null;
+    const message = (first && first.message && first.message !== "Required")
+      ? first.message
+      : "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";
+    return fail(res, message, 400, error.flatten());
   }
 
   if (error.code === "P2002") {

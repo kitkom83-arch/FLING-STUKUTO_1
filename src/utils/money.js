@@ -26,7 +26,7 @@ function toDecimal(value) {
 function assertPositiveAmount(value) {
   const amount = toDecimal(value);
   if (amount.lte(0)) {
-    const error = new Error("Amount must be greater than 0");
+    const error = new Error("จำนวนเงินไม่ถูกต้อง กรุณากรอกจำนวนมากกว่า 0");
     error.statusCode = 400;
     throw error;
   }

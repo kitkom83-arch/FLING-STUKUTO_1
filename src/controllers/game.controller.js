@@ -43,7 +43,7 @@ const transferSchema = z.object({
 
 const playMockSchema = z.object({
   provider: z.string().default("PG"),
-  game_code: z.string().min(1),
+  game_code: z.string().min(1, "กรุณาเลือกเกม"),
   bet_amount: z.union([z.string(), z.number()]),
 });
 
