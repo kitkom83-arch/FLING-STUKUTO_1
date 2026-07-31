@@ -14759,31 +14759,27 @@ body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
   /* 1) Hide announcement */
   .home-v2-layout-pg77plus .home-v2-announcement{display:none}
 
-  /* 2) Quick-menu -> horizontal scrollable icon strip.
-     Items are narrow and left-aligned so the NEXT item peeks in at the right
-     edge, and a fade mask on the right hints "there's more, swipe →". */
+  /* 2) Quick-menu -> horizontal scrollable icon strip */
   .home-v2-layout-pg77plus .home-v2-actions .home-v2-section-head{display:none}
   .home-v2-layout-pg77plus .home-v2-actions{margin-top:4px}
   .home-v2-layout-pg77plus .home-v2-actions-grid{
-    display:flex !important;flex-wrap:nowrap;gap:14px;justify-content:flex-start;
+    display:flex !important;flex-wrap:nowrap;gap:10px;
     overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
     padding:2px 2px 6px;scroll-snap-type:x proximity;
-    -webkit-mask-image:linear-gradient(90deg,#000 0,#000 86%,transparent 100%);
-            mask-image:linear-gradient(90deg,#000 0,#000 86%,transparent 100%);
   }
   .home-v2-layout-pg77plus .home-v2-actions-grid::-webkit-scrollbar{display:none}
   .home-v2-layout-pg77plus .home-v2-actions-grid button{
-    flex:0 0 auto;width:62px;min-height:auto;
-    flex-direction:column;gap:6px;padding:6px 2px;
+    flex:0 0 auto;width:72px;min-height:auto;
+    flex-direction:column;gap:6px;padding:8px 4px;
     background:transparent !important;border:0 !important;box-shadow:none !important;
     scroll-snap-align:start;
   }
   /* Keep only the round icon chip prominent; shrink the label */
   .home-v2-layout-pg77plus .home-v2-actions-grid button .home-v2-action-icon{
-    width:54px;height:54px;
+    width:52px;height:52px;
   }
   .home-v2-layout-pg77plus .home-v2-actions-grid button strong{
-    font-size:10.5px;font-weight:600;line-height:1.15;text-align:center;
+    font-size:11px;font-weight:600;line-height:1.2;text-align:center;
     white-space:normal;color:#d8d2f2;
   }
 
