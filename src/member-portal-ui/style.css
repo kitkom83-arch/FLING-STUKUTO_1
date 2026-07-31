@@ -14443,3 +14443,26 @@ html {
 .ppqr-result h4{margin:8px 0 4px;color:#fff;font-size:19px}
 .ppqr-result p{color:#a8bac7;font-size:14px;margin-bottom:16px}
 .ppqr-result .auth-submit,.ppqr-result .secondary-btn{width:100%}
+/* ===== PWA install button (ติดตั้งแอป PG77) ===== */
+/* Desktop / tablet: floating pill above the bottom nav (original look). */
+.pg77-install-fab{
+  position:fixed; left:50%; transform:translateX(-50%);
+  bottom:calc(84px + env(safe-area-inset-bottom,0)); z-index:9999;
+  padding:11px 20px; border:none; border-radius:999px;
+  background:linear-gradient(135deg,#c6f24a,#8fd42f); color:#0a1420;
+  font-family:'Kanit',sans-serif; font-weight:700; font-size:14px;
+  box-shadow:0 8px 24px rgba(0,0,0,.45); cursor:pointer;
+  display:flex; align-items:center; gap:6px;
+}
+/* Phone: dock it flat to the very bottom, under the bottom nav, full width so
+   it no longer floats over the game cards. */
+@media (max-width:768px){
+  .pg77-install-fab{
+    left:0; right:0; transform:none;
+    bottom:0; width:100%; border-radius:0;
+    padding:calc(9px + env(safe-area-inset-bottom,0)) 16px 9px;
+    font-size:13px; justify-content:center;
+    box-shadow:0 -6px 18px rgba(0,0,0,.4);
+    z-index:60; /* same layer as bottom nav so it sits with it, not over cards */
+  }
+}

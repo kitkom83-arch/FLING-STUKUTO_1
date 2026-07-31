@@ -21,17 +21,9 @@
     if (document.getElementById("pg77-install-fab")) return;
     var btn = document.createElement("button");
     btn.id = "pg77-install-fab";
+    btn.className = "pg77-install-fab";
     btn.type = "button";
     btn.innerHTML = "⬇️ ติดตั้งแอป PG77";
-    btn.setAttribute("style", [
-      "position:fixed", "left:50%", "transform:translateX(-50%)",
-      "bottom:calc(84px + env(safe-area-inset-bottom,0))", "z-index:9999",
-      "padding:11px 20px", "border:none", "border-radius:999px",
-      "background:linear-gradient(135deg,#c6f24a,#8fd42f)", "color:#0a1420",
-      "font-family:'Kanit',sans-serif", "font-weight:700", "font-size:14px",
-      "box-shadow:0 8px 24px rgba(0,0,0,.45)", "cursor:pointer",
-      "display:flex", "align-items:center", "gap:6px"
-    ].join(";"));
     btn.onclick = async function () {
       var e = window.__pg77DeferredInstall;
       if (!e) { btn.remove(); return; }
