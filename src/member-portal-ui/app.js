@@ -396,7 +396,8 @@ const mock = {
 
 // --- Home layout skins (re-arrange only; buttons/actions unchanged) ---
 // V1 ships TWO home models only: classic (template 1) + pg77plus (template 2).
-// The 4 experimental skins were removed on 2026-07-31 to lock the V1 lineup.
+// The 3 experimental skins (modern / compact / sidebar) were removed on
+// 2026-07-31 to lock the V1 lineup. Classic is LOCKED — do not restructure.
 const LAYOUT_SKINS = [
   { id: "classic", name: "คลาสสิก", icon: "▦" },
   { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" }
@@ -471,8 +472,8 @@ const state = {
   providerView: false,
   providerViewSearch: "",
   activeBanner: 0,
-  // Member-selectable home layout skin (classic|modern|sidebar|compact). Only
-  // re-arranges the layout via CSS; buttons/actions are unchanged. Persisted.
+  // Member-selectable home layout skin (classic|pg77plus). Only re-arranges the
+  // layout via CSS; buttons/actions are unchanged. Persisted in localStorage.
   layoutSkin: loadLayoutSkin(),
   layoutSwitcherOpen: false,
   quickMenuOpen: false,

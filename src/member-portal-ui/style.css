@@ -14596,15 +14596,10 @@ body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
   }
   .home-v2-layout-pg77plus .home-v2-right-panel{display:none}
 
-  /* Two-column shell via CSS grid. The category nav sits in col 1 and spans
-     ALL rows (grid-row:1/-1) so its height is shared across the whole content
-     column instead of stretching a single row. Every content block is pinned
-     to col 2 and flows top-to-bottom with no gap. DOM order is preserved. */
-  /* Two-column shell using padding + absolute sidebar. The content column is
+  /* Two-column shell using padding + an absolute sidebar. The content column is
      normal block flow (no gaps); the category nav is absolutely positioned in
-     the reserved left gutter and made sticky via an inner wrapper trick isn't
-     needed — we use position:sticky on the nav and reserve space with
-     padding-left so it never overlaps content. DOM order preserved. */
+     the reserved left gutter, and space is reserved with padding-left so it
+     never overlaps content. DOM order preserved. */
   .home-v2-layout-pg77plus .home-v2-left{
     display:block;
     position:relative;
