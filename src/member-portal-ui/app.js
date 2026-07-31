@@ -3890,6 +3890,7 @@ async function createPromptpayQr() {
   try {
     const data = await apiPost("/deposits/promptpay-qr", { amount, bank_account_id: state.promptpaySourceBank || null });
     state.promptpayQr = data.qr || null;
+    if (state.promptpayQr) state.promptpayQr.createdAt = state.promptpayQr.createdAt || Date.now();
     state.promptpayStatus = (data.deposit && data.deposit.status) || "pending";
     state.promptpayNow = Date.now();
     addToast("สร้างยอดฝากแล้ว สแกน QR เพื่อโอน 📲");
@@ -4065,6 +4066,17 @@ function promptpayQrCountdownText() {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+// The faint "created at" stamp shown under the QR (Thai date + HH:MM). Derives
+// the time from the QR's createdAt (set on create); falls back to now.
+function promptpayCreatedStampText(q) {
+  try {
+    const ms = (q && q.createdAt) ? Number(q.createdAt) : Date.now();
+    const d = new Date(ms);
+    if (!isFinite(d.getTime())) return "";
+    return d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " น.";
+  } catch (_e) { return ""; }
+}
+
 function promptpayFormHtml() {
   const q = state.promptpayQr;
   const st = state.promptpayStatus;
@@ -4078,11 +4090,13 @@ function promptpayFormHtml() {
     }
     const countdown = promptpayQrCountdownText();
     const expired = countdown === "หมดเวลา";
+    const stamp = promptpayCreatedStampText(q);
     return `<div class="ppqr-box">
       <div class="ppqr-timer ${expired ? "is-expired" : ""}">⏱ เหลือเวลา <strong>${text(countdown)}</strong></div>
       <div class="ppqr-qr-wrap">${q.qrDataUrl ? `<img class="ppqr-img" src="${text(q.qrDataUrl)}" alt="PromptPay QR" />` : `<div class="ppqr-img placeholder">กำลังสร้าง QR...</div>`}</div>
       <div class="ppqr-amount">฿${money(q.amount)}</div>
       <div class="ppqr-payto">พร้อมเพย์: ${text(q.promptPayId || "-")}${q.merchantName ? " · " + text(q.merchantName) : ""}</div>
+      ${stamp ? `<div class="ppqr-stamp">สร้างเมื่อ ${text(stamp)}</div>` : ""}
       <p class="ppqr-note">${text(state.promptpayNote || "สแกน QR เพื่อโอนผ่านแอปธนาคาร แล้วรอระบบยืนยัน")}</p>
       <div class="ppqr-actions">
         ${q.qrDataUrl ? `<button class="secondary-btn" data-action="ppqr-download">⬇️ ดาวน์โหลด QR</button>` : ""}

@@ -14726,6 +14726,7 @@ body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
 .ppqr-img.placeholder{display:grid;place-items:center;color:#8a94a6;font-size:14px}
 .ppqr-amount{font-size:30px;font-weight:900;color:var(--brand-primary,#a7d93b);margin-top:10px}
 .ppqr-payto{font-size:13px;color:#a8bac7;margin-top:2px}
+.ppqr-stamp{font-size:11px;color:rgba(168,186,199,.45);margin-top:4px;letter-spacing:.02em}
 .ppqr-note{font-size:12.5px;color:#9fb0c9;margin:10px auto 0;max-width:280px;line-height:1.5}
 .ppqr-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .ppqr-actions .secondary-btn,.ppqr-actions .link-btn{width:100%}
