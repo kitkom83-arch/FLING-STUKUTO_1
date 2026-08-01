@@ -1200,6 +1200,14 @@ body.pg77-login-active{overflow:hidden}
  * ===================================================================== */
 #rptsum-panel,#rpt-promo-panel,#rpt-newmembers-panel,#rpt-online-panel,
 #rpt-vip-panel,#rpt-pl-panel,#rpt-retention-panel{color:#17324d}
+/* Web-alert (ประกาศหน้าเว็บ) panel: same dark-theme labels on a light bg.
+   Force readable field labels/headings without touching each inline style. */
+#webalert-panel{color:#17324d}
+#webalert-panel h3{color:#12263d!important;font-weight:700}
+#webalert-panel .meta,
+#webalert-panel [style*="#8a94a6"],#webalert-panel [style*="#c9d2e3"],
+#webalert-panel [style*="#cfd6e4"],#webalert-panel [style*="#e6ebf5"]{color:#455a72!important;font-weight:500}
+#webalert-panel label{color:#2a3f57}
 /* Faint labels/meta -> readable muted */
 #rptsum-panel [style*="#8a94a6"],#rpt-promo-panel [style*="#8a94a6"],
 #rpt-newmembers-panel [style*="#8a94a6"],#rpt-online-panel [style*="#8a94a6"],
