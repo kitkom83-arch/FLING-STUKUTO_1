@@ -418,6 +418,7 @@ const state = {
   apiStatus: "checking",
   apiMessage: "กำลังตรวจ Backend...",
   loading: {},
+  pushSubscribed: false,
   member: isLoggedIn() ? { ...DEMO_MEMBER_PROFILE } : {},
   walletLedger: [],
   gameHistory: [],
@@ -5734,10 +5735,82 @@ function notificationCardHtml(item) {
     : `<div class="notification-cover">${text(item.cover)}</div>`;
   return `<article class="notification-card ${read ? "read" : "unread"}"><button class="notification-card-main" data-action="open-notification-detail" data-id="${text(item.id)}">${cover}<div class="notification-copy"><div class="notification-card-head"><span class="status-pill ${read ? "primary" : "warning"}">${read ? "อ่านแล้ว" : "ใหม่"}</span><span class="notification-tag">${text(item.tag)}</span></div><h4>${text(item.title)}</h4><p>${text(item.summary)}</p><div class="helper-text">${text(item.date)}</div></div></button><button class="link-btn notification-more" data-action="open-notification-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button></article>`;
 }
+// ---- Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ) ----
+function pushIsSupported() {
+  return typeof navigator !== "undefined" && "serviceWorker" in navigator
+    && typeof window !== "undefined" && "PushManager" in window && typeof Notification !== "undefined";
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
+async function pushGetPublicKey() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/push/public-key`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    return (payload && payload.data && payload.data.publicKey) || "";
+  } catch (_e) { return ""; }
+}
+async function pushSendSubscription(sub) {
+  try {
+    await fetch(`${API_BASE_URL}/push/subscribe`, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json", "X-Site-Code": "PG77" }, getAuthHeaders ? getAuthHeaders() : {}),
+      body: JSON.stringify({ subscription: sub }),
+    });
+    state.pushSubscribed = true;
+  } catch (_e) { /* ignore */ }
+}
+// Member taps "เปิดแจ้งเตือน": ask permission, subscribe, POST to server.
+async function enablePush() {
+  if (!pushIsSupported()) { showToast("อุปกรณ์นี้ไม่รองรับการแจ้งเตือน", "warning"); return; }
+  state.loading.push = true; render();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { showToast(perm === "denied" ? "คุณปิดการแจ้งเตือนไว้" : "ยังไม่ได้เปิดแจ้งเตือน", "warning"); state.loading.push = false; render(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const key = await pushGetPublicKey();
+    if (!key) { showToast("ระบบแจ้งเตือนยังไม่พร้อม", "warning"); state.loading.push = false; render(); return; }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    await pushSendSubscription(sub.toJSON ? sub.toJSON() : sub);
+    showToast("เปิดแจ้งเตือนแล้ว 🔔", "success");
+  } catch (e) {
+    showToast("เปิดแจ้งเตือนไม่สำเร็จ", "warning");
+  }
+  state.loading.push = false; render();
+}
+// On load: if the member already granted permission, silently refresh the
+// subscription (keeps the server endpoint fresh, re-links userId after login).
+async function pushAutoResubscribe() {
+  if (!pushIsSupported() || Notification.permission !== "granted") return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const key = await pushGetPublicKey();
+      if (!key) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    }
+    await pushSendSubscription(sub.toJSON ? sub.toJSON() : sub);
+  } catch (_e) { /* ignore */ }
+}
+function pushEnableBannerHtml() {
+  // Only show when push is supported AND the member hasn't granted it yet.
+  if (!pushIsSupported()) return "";
+  const perm = (typeof Notification !== "undefined") ? Notification.permission : "default";
+  if (perm === "granted" && state.pushSubscribed) return "";
+  if (perm === "denied") return `<div class="push-enable-banner denied">🔕 การแจ้งเตือนถูกปิดในเบราว์เซอร์ — เปิดได้ที่ตั้งค่าเว็บไซต์</div>`;
+  return `<div class="push-enable-banner"><div><strong>🔔 รับแจ้งเตือนทะลุเว็บถึงมือถือ</strong><div class="helper-text">มีโปรใหม่/ข่าวสาร เด้งเตือนแม้ปิดเว็บ</div></div><button class="primary-btn" data-action="enable-push" ${state.loading.push ? "disabled" : ""}>${state.loading.push ? "กำลังเปิด..." : "เปิดแจ้งเตือน"}</button></div>`;
+}
 function notificationsModalHtml() {
   const list = filteredNotifications();
   const count = unreadCount();
-  const body = `<div class="notification-center"><div class="notification-summary"><div><div class="menu-title">ข่าวสาร</div><div class="helper-text">แจ้งเตือนจากระบบและโปรโมชัน mock</div></div><button class="${count > 0 ? "primary-btn" : "disabled-btn"}" data-action="read-all-notifications" ${count > 0 ? "" : "disabled"}>อ่านทั้งหมด</button></div>${notificationTabsHtml()}${list.length ? `<div class="notification-list">${list.map(notificationCardHtml).join("")}</div>` : `<div class="empty-box notification-empty"><div class="empty-icon">🔔</div><div class="menu-title">ไม่มีข่าวในหมวดนี้</div><div class="helper-text">ลองเปลี่ยน filter หรือกลับมาดูใหม่ภายหลัง</div></div>`}</div>`;
+  const body = `<div class="notification-center"><div class="notification-summary"><div><div class="menu-title">ข่าวสาร</div><div class="helper-text">แจ้งเตือนจากระบบและโปรโมชัน</div></div><button class="${count > 0 ? "primary-btn" : "disabled-btn"}" data-action="read-all-notifications" ${count > 0 ? "" : "disabled"}>อ่านทั้งหมด</button></div>${pushEnableBannerHtml()}${notificationTabsHtml()}${list.length ? `<div class="notification-list">${list.map(notificationCardHtml).join("")}</div>` : `<div class="empty-box notification-empty"><div class="empty-icon">🔔</div><div class="menu-title">ไม่มีข่าวในหมวดนี้</div><div class="helper-text">ลองเปลี่ยน filter หรือกลับมาดูใหม่ภายหลัง</div></div>`}</div>`;
   return modalShell("ศูนย์ข่าวสาร", body, { panelClass: "notification-panel" });
 }
 function notificationCtaButtonHtml(item) {
@@ -7026,6 +7099,7 @@ function handleAction(action, element) {
     "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; render(); },
     "back-notifications": () => { state.selectedNotificationId = ""; state.activeModal = "notifications"; render(); },
     "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); saveNotificationRead(); render(); },
+    "enable-push": () => { enablePush(); },
     "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (state.promoPopup) dismissPromoPopup(); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
     "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; const inPopup = !!state.promoPopup; if (inPopup) dismissPromoPopup(); if (act && actions[act]) { if (!inPopup) closeModal(); actions[act](); } },
     "close-promo-popup": () => { state.promoPopup = null; render(); },
@@ -7693,6 +7767,7 @@ async function initApp() {
   loadRegisterSources();
   loadDepositConfig();
   loadArticles();
+  pushAutoResubscribe();
   // Not silent: re-render the home once the admin-picked featured sections load
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();

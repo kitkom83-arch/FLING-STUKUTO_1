@@ -10,7 +10,7 @@
  * Bump CACHE_VERSION whenever the cached shell files change so old caches are
  * cleaned up on activate.
  */
-const CACHE_VERSION = "pg77-member-v1";
+const CACHE_VERSION = "pg77-member-v2-push";
 const SHELL_CACHE = CACHE_VERSION + "-shell";
 
 // Precache the minimal app shell so the app opens even with no network.
@@ -103,5 +103,34 @@ self.addEventListener("fetch", (event) => {
   // 4) Everything else (fonts.gstatic, uploads, etc.) -> cache-first best-effort.
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request).catch(() => cached))
+  );
+});
+
+// ---- Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ) ----
+// The server sends a JSON body {title, body, icon, url}. Show it as a system
+// notification even when the site is closed.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_e) { data = { title: "ประกาศใหม่", body: (event.data && event.data.text()) || "" }; }
+  const title = data.title || "PG77";
+  const options = {
+    body: data.body || "",
+    icon: data.icon || "/member/icons/icon-192.png",
+    badge: "/member/icons/icon-192.png",
+    data: { url: data.url || "/member/" },
+    vibrate: [120, 60, 120],
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+// Tapping the notification focuses an open member tab or opens a new one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/member/";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) { if (c.url.indexOf("/member") >= 0 && "focus" in c) return c.focus(); }
+      if (clients.openWindow) return clients.openWindow(url);
+    })
   );
 });

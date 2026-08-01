@@ -661,6 +661,26 @@ model Article {
   @@map("articles")
 }
 
+// Web Push subscription (แจ้งเตือนทะลุเว็บถึงมือถือ). One row per browser/device
+// that a member allowed notifications on. endpoint is the unique push target;
+// p256dh + auth are the encryption keys. Pruned when the push service returns
+// 404/410 (expired). No hard FK to keep migrations additive/low-risk.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  siteId    String   @map("site_id")
+  userId    String?  @map("user_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([siteId])
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
 // Expense record (รายจ่าย). Admin logs operational expenses (marketing, system,
 // bank fees, etc.) with an optional line-item breakdown. amount is the total.
 // Read/aggregate for the finance รายจ่าย page. status void = soft-cancel.

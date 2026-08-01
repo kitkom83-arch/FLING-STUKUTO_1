@@ -79,6 +79,15 @@ const env = {
     // Default ON so the primary instance keeps working; children opt OUT.
     enabled: !/^(0|false|no|off|disabled)$/i.test(optionalEnv("SENIOR_ENABLED") || "1"),
   },
+  webPush: {
+    // VAPID keys for Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ). publicKey is safe to
+    // expose (embedded in client); privateKey MUST stay in env. Sending is a
+    // no-op until privateKey is set. Public key has a built-in default so the
+    // subscribe flow works even before the VPS env is configured.
+    publicKey: optionalEnv("VAPID_PUBLIC_KEY") || "BMmYkStQ_lVl3UxqC-77eWRZN5D2gpVn6090tndI4d-ocEH5fz37i4sAPwV6eEbyxQh7R87WNddPG3NTdiQ37TI",
+    privateKey: optionalEnv("VAPID_PRIVATE_KEY"),
+    subject: optionalEnv("VAPID_SUBJECT") || "mailto:admin@maha1.duckdns.org",
+  },
 };
 
 env.gameProviderMode = env.gameProvider.mode;

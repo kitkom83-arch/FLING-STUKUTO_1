@@ -14792,3 +14792,10 @@ body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
 /* Maintenance takeover: freeze the page under the full-screen overlay */
 body.maintenance-locked{overflow:hidden!important}
 body.maintenance-locked #app,body.maintenance-locked .home-v2-shell{filter:blur(2px);pointer-events:none;user-select:none}
+
+/* Web Push enable banner (ศูนย์ข่าวสาร) */
+.push-enable-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(100,214,255,.14),rgba(59,130,246,.14));border:1px solid rgba(100,214,255,.3)}
+.push-enable-banner strong{color:#eaf6ff;font-size:14px}
+.push-enable-banner .helper-text{margin-top:2px}
+.push-enable-banner.denied{color:#f8c9c9;justify-content:center;text-align:center;font-size:13px;background:rgba(220,60,60,.12);border-color:rgba(220,60,60,.3)}
+.push-enable-banner .primary-btn{white-space:nowrap;flex:0 0 auto}

@@ -59,6 +59,11 @@ router.get("/site/register-sources", asyncHandler(siteController.registerSources
 router.get("/site/deposit-config", asyncHandler(siteController.depositConfig));
 router.get("/site/articles", asyncHandler(siteController.articles));
 router.get("/site/articles/:slug", asyncHandler(siteController.articleBySlug));
+// Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ) — public: get key + subscribe/unsubscribe.
+const pushController = require("../controllers/push.controller");
+router.get("/push/public-key", asyncHandler(pushController.publicKey));
+router.post("/push/subscribe", asyncHandler(pushController.subscribe));
+router.post("/push/unsubscribe", asyncHandler(pushController.unsubscribe));
 const authController = require("../controllers/auth.controller");
 router.get("/public/auth/config", asyncHandler(authController.publicConfig));
 router.use("/auth", authRoutes);

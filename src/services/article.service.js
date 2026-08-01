@@ -152,6 +152,20 @@ async function create({ siteId, body }) {
   data.slug = await uniqueSlug(siteId, body.slug || data.title);
   if (data.status === "published") data.publishedAt = new Date();
   const created = await prisma.article.create({ data: { siteId, ...data } });
+  // Fire Web Push to members when a message is published now (not scheduled for
+  // later). Best-effort: never let a push error break the broadcast.
+  const publishedNow = created.status === "published" && (!created.publishAt || new Date(created.publishAt) <= new Date());
+  if (publishedNow) {
+    try {
+      const pushService = require("./push.service");
+      pushService.sendToSite(siteId, {
+        title: created.title || "ประกาศใหม่",
+        body: (created.summary || created.content || "").slice(0, 120),
+        icon: created.coverImage || "/member/icons/icon-192.png",
+        url: "/member/",
+      }).catch(() => {});
+    } catch (_e) { /* push disabled */ }
+  }
   return adminArticle(created);
 }
 
