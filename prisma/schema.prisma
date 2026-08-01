@@ -649,6 +649,7 @@ model Article {
   ctaTarget   String?   @map("cta_target") // internal destination key (promotions, deposit, ...)
   ctaUrl      String?   @map("cta_url") // external URL when ctaType = external
   publishAt   DateTime? @map("publish_at") // scheduled publish time; feed hides until reached
+  expireAt    DateTime? @map("expire_at") // auto-hide time; feed hides once passed
   popup       Boolean   @default(false) // show as an entry/login popup on the member site
   publishedAt DateTime? @map("published_at")
   createdAt   DateTime  @default(now()) @map("created_at")

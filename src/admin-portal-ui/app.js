@@ -16376,8 +16376,8 @@ function requireAdminLogin(){
   var CATS = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"]];
   var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
 
-  function blankForm(){ return { title:"", content:"", category:"news", pinned:false }; }
-  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null };
+  function blankForm(){ return { title:"", content:"", category:"news", pinned:false, coverImage:"", scheduleMode:"now", publishAt:"", linkMode:"none", ctaLabel:"", ctaUrl:"", promotionId:"" }; }
+  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null, promos:null };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -16387,9 +16387,55 @@ function requireAdminLogin(){
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.list = (json && json.data) ? json.data : json;
+      // Promotions to attach (best-effort; ignored if no permission).
+      try {
+        var pr = await fetch(apiBase() + "/admin/promotions?limit=100", { headers: headers() });
+        var pj = await pr.json().catch(function(){ return null; });
+        if (pr.ok) { var pd = (pj && pj.data) ? pj.data : pj; state.promos = Array.isArray(pd) ? pd : (pd && pd.rows) || []; }
+      } catch(_e){ /* no promo perm */ }
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดประวัติไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
+  }
+
+  // Upload a broadcast cover image -> /admin/uploads/image (kind=broadcast).
+  function uploadCover(){
+    if (!token()) { state.message = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+        try{
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "broadcast" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          state.form.coverImage = (j && (j.url || (j.data && j.data.url))) || "";
+          state.message = "อัปโหลดรูปแล้ว ✓";
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        state.busy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  // Pick a promotion -> prefill title + image + set CTA to the promo page.
+  function pickPromotion(id){
+    state.form.promotionId = id || "";
+    var p = (state.promos || []).filter(function(x){ return String(x.id) === String(id); })[0];
+    if (p){
+      if (!String(state.form.title||"").trim()) state.form.title = p.title || "";
+      var meta = p.metadata || {};
+      if (meta && meta.image && !state.form.coverImage) state.form.coverImage = meta.image;
+      state.form.category = "promotion";
+      state.form.linkMode = "promo";
+      state.form.ctaLabel = state.form.ctaLabel || "รับโปรโมชั่น";
+    }
+    render();
   }
 
   async function send(){
@@ -16397,7 +16443,11 @@ function requireAdminLogin(){
     var f = state.form;
     if (!String(f.title || "").trim()){ state.message = "กรุณากรอกหัวข้อข้อความ"; render(); return; }
     if (!String(f.content || "").trim()){ state.message = "กรุณากรอกเนื้อหาข้อความ"; render(); return; }
-    if (typeof window !== "undefined" && window.confirm && !window.confirm("ส่งข้อความนี้ถึงสมาชิกทุกคน?")) return;
+    var scheduled = f.scheduleMode === "later" && String(f.publishAt || "").trim();
+    if (f.scheduleMode === "later" && !String(f.publishAt || "").trim()){ state.message = "กรุณาเลือกวันเวลาที่จะส่ง"; render(); return; }
+    if (f.linkMode === "external" && !/^https?:\/\//i.test(String(f.ctaUrl||"").trim())){ state.message = "ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://"; render(); return; }
+    var confirmMsg = scheduled ? "ตั้งเวลาส่งข้อความนี้ถึงสมาชิกทุกคน?" : "ส่งข้อความนี้ถึงสมาชิกทุกคนตอนนี้?";
+    if (typeof window !== "undefined" && window.confirm && !window.confirm(confirmMsg)) return;
     state.busy = true; state.message = "กำลังส่ง..."; render();
     try{
       var body = {
@@ -16410,12 +16460,39 @@ function requireAdminLogin(){
         pinned: !!f.pinned,
         showOnHome: true,
         sortOrder: 0,
+        coverImage: f.coverImage || "",
+        publishAt: scheduled ? new Date(f.publishAt).toISOString() : null,
       };
+      // Link / CTA button on the member news card.
+      if (f.linkMode === "external"){ body.ctaType = "external"; body.ctaUrl = String(f.ctaUrl).trim(); body.ctaLabel = f.ctaLabel || "เปิดลิงก์"; }
+      else if (f.linkMode === "promo"){ body.ctaType = "internal"; body.ctaTarget = "promotions"; body.ctaLabel = f.ctaLabel || "ดูโปรโมชั่น"; }
+      else { body.ctaType = "none"; }
       var res = await fetch(apiBase() + "/admin/articles", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.form = blankForm(); state.message = "ส่งข้อความถึงสมาชิกแล้ว ✓ (แสดงในข่าวสาร + กระดิ่งของสมาชิก)"; await load(); return;
+      state.form = blankForm();
+      state.message = scheduled ? "ตั้งเวลาส่งแล้ว ✓ (จะขึ้นหน้าสมาชิกตามเวลาที่ตั้ง)" : "ส่งข้อความถึงสมาชิกแล้ว ✓ (แสดงในข่าวสาร + กระดิ่งของสมาชิกทันที)";
+      await load(); return;
     }catch(e){ state.message = "ส่งไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  // Set / clear an auto-delete (expire) date on an already-sent message.
+  async function setExpire(id, currentExpire){
+    if (!token() || state.busy || !id) return;
+    var def = currentExpire ? String(currentExpire).slice(0,16) : "";
+    var input = window.prompt("ตั้งวันเวลาที่จะลบข้อความนี้อัตโนมัติ (YYYY-MM-DD HH:mm)\\nเว้นว่าง = ไม่ลบอัตโนมัติ", def.replace("T"," "));
+    if (input === null) return;
+    var val = String(input).trim();
+    var iso = null;
+    if (val){ var d = new Date(val.replace(" ","T")); if (isNaN(d.getTime())){ state.message = "รูปแบบวันเวลาไม่ถูกต้อง"; render(); return; } iso = d.toISOString(); }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"PUT", headers: headers(), body: JSON.stringify({ expireAt: iso }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = iso ? "ตั้งวันลบแล้ว ✓" : "ยกเลิกวันลบแล้ว"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
@@ -16436,38 +16513,93 @@ function requireAdminLogin(){
     return tags.map(function(x){ return String(x).trim(); }).indexOf(BROADCAST_TAG) >= 0;
   }
 
+  var lbl = 'display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:4px';
+  function coverBlockHtml(f){
+    var url = f.coverImage || "";
+    var preview = url
+      ? '<img src="' + esc(url) + '" style="max-width:260px;width:100%;border-radius:10px;border:1px solid #d8e2f0;margin-top:6px" />'
+      : '<div style="margin-top:6px;color:#8a94a6;font-size:12px">ยังไม่มีรูป (ไม่ใส่ก็ได้)</div>';
+    return '<div style="grid-column:1/-1"><span style="' + lbl + '">🖼️ รูปประกอบ (แสดงบนการ์ดข่าว/ป็อปอัป)</span>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-small" data-bc-cover-up ' + (state.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยนรูป":"อัปโหลดรูป") + '</button>'
+      + (url ? '<button type="button" class="btn btn-danger btn-small" data-bc-cover-del ' + (state.busy?"disabled":"") + '>ลบรูป</button>' : "") + '</div>'
+      + preview + '</div>';
+  }
+  function scheduleBlockHtml(f){
+    var later = f.scheduleMode === "later";
+    return '<div><span style="' + lbl + '">⏰ เวลาส่ง</span>'
+      + '<select class="select" style="width:100%" data-bc-f="scheduleMode" ' + (state.busy?"disabled":"") + '>'
+      + '<option value="now" ' + (!later?"selected":"") + '>ส่งทันที</option>'
+      + '<option value="later" ' + (later?"selected":"") + '>ตั้งเวลาส่ง</option></select></div>'
+      + (later ? '<div><span style="' + lbl + '">📅 วันเวลาที่จะส่ง</span><input class="search-input" style="width:100%" type="datetime-local" data-bc-f="publishAt" value="' + esc(f.publishAt) + '" ' + (state.busy?"disabled":"") + ' /></div>' : '<div></div>');
+  }
+  function promoBlockHtml(f){
+    var promos = state.promos || [];
+    if (!promos.length) return "";
+    return '<div style="grid-column:1/-1"><span style="' + lbl + '">🎁 ดึงโปรโมชั่นมาส่ง (เลือกแล้วเติมหัวข้อ/รูป + ปุ่มไปหน้าโปรฯ)</span>'
+      + '<select class="select" style="width:100%" data-bc-promo ' + (state.busy?"disabled":"") + '>'
+      + '<option value="">— ไม่ดึงโปรโมชั่น —</option>'
+      + promos.map(function(p){ return '<option value="' + esc(p.id) + '" ' + (String(f.promotionId)===String(p.id)?"selected":"") + '>' + esc(p.title || p.id) + '</option>'; }).join("")
+      + '</select></div>';
+  }
+  function linkBlockHtml(f){
+    var mode = f.linkMode || "none";
+    var opts = [["none","— ไม่มีปุ่ม —"],["external","ปุ่มลิงก์ภายนอก (แนบ URL)"],["promo","ปุ่มไปหน้าโปรโมชั่น"]];
+    var rows = '<div><span style="' + lbl + '">🔗 ปุ่มลิงก์บนข้อความ</span><select class="select" style="width:100%" data-bc-f="linkMode" ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (mode===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></div>';
+    if (mode === "external") rows += '<div><span style="' + lbl + '">ข้อความบนปุ่ม</span><input class="search-input" style="width:100%" data-bc-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น สมัครเลย" ' + (state.busy?"disabled":"") + ' /></div>'
+      + '<div style="grid-column:1/-1"><span style="' + lbl + '">ลิงก์ (http/https)</span><input class="search-input" style="width:100%" data-bc-f="ctaUrl" value="' + esc(f.ctaUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></div>';
+    else if (mode === "promo") rows += '<div><span style="' + lbl + '">ข้อความบนปุ่ม</span><input class="search-input" style="width:100%" data-bc-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น รับโปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></div><div></div>';
+    else rows += '<div></div>';
+    return rows;
+  }
   function composerHtml(){
     var f = state.form;
     return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
-      + '<h4 style="margin:0 0 10px">✉️ เขียนข้อความใหม่</h4>'
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หัวข้อ *</span><input class="search-input" style="width:100%" data-bc-f="title" value="' + esc(f.title) + '" placeholder="เช่น โปรโมชั่นวันนี้ / แจ้งปิดปรับปรุงระบบ" ' + (state.busy?"disabled":"") + ' /></label>'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภท</span><select class="select" data-bc-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(o){ return '<option value="' + o[0] + '" ' + (f.category===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>'
-      + '<label style="display:flex;align-items:flex-end;gap:6px;color:#aab;font-size:13px;padding-bottom:8px"><input type="checkbox" data-bc-f="pinned" ' + (f.pinned?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ปักหมุดไว้บนสุด</label>'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา *</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-bc-f="content" placeholder="พิมพ์ข้อความที่จะส่งถึงสมาชิก… (ขึ้นบรรทัดใหม่ได้)" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '<h4 style="margin:0 0 10px;color:#12203a">✉️ เขียนข้อความใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="' + lbl + '">พาดหัว (หัวข้อ) *</span><input class="search-input" style="width:100%" data-bc-f="title" value="' + esc(f.title) + '" placeholder="เช่น โปรโมชั่นวันนี้ / แจ้งปิดปรับปรุงระบบ" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="' + lbl + '">เนื้อหา *</span><textarea class="textarea-input" style="width:100%;min-height:110px" data-bc-f="content" placeholder="พิมพ์ข้อความที่จะส่งถึงสมาชิก… (ขึ้นบรรทัดใหม่ได้)" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + coverBlockHtml(f)
+      + promoBlockHtml(f)
+      + '<label><span style="' + lbl + '">ประเภท</span><select class="select" style="width:100%" data-bc-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(o){ return '<option value="' + o[0] + '" ' + (f.category===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="display:flex;align-items:flex-end;gap:6px;color:#1f2937;font-size:13px;padding-bottom:8px"><input type="checkbox" data-bc-f="pinned" ' + (f.pinned?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ปักหมุดไว้บนสุด</label>'
+      + scheduleBlockHtml(f)
+      + linkBlockHtml(f)
       + '</div>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bc-send ' + (state.busy?"disabled":"") + '>📢 ส่งถึงสมาชิกทั้งหมด</button><button class="btn btn-ghost" data-bc-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
-      + '<div class="lineprov-help" style="margin-top:6px">ข้อความจะแสดงใน "ข่าวสาร" หน้าสมาชิก + กระดิ่งแจ้งเตือน ทันทีหลังส่ง</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bc-send ' + (state.busy?"disabled":"") + '>' + (f.scheduleMode==="later"?"⏰ ตั้งเวลาส่ง":"📢 ส่งถึงสมาชิกทั้งหมด") + '</button><button class="btn btn-ghost" data-bc-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
+      + '<div class="lineprov-help" style="margin-top:6px;color:#64748b">ส่งทันที = ขึ้นข่าวสาร + กระดิ่งแดงหน้าสมาชิกทันที · ตั้งเวลา = ขึ้นตามเวลาที่ตั้ง</div>'
       + '</div>';
   }
 
+  function statusPill(r){
+    var now = Date.now();
+    if (r.status !== "published") return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#475569;font-size:12px">ร่าง</span>';
+    if (r.expireAt && new Date(r.expireAt).getTime() < now) return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:12px">หมดอายุแล้ว</span>';
+    if (r.publishAt && new Date(r.publishAt).getTime() > now) return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#a16207;font-size:12px">⏰ รอส่ง</span>';
+    return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:12px">ส่งแล้ว</span>';
+  }
+  function fmtDt(v){ return v ? String(v).slice(0,16).replace("T"," ") : ""; }
   function listHtml(){
     var d = state.list || {}; var rows = (d.rows || []).filter(isBroadcastRow);
     var body = rows.length ? rows.map(function(r){
-      var st = r.status === "published"
-        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">ส่งแล้ว</span>'
-        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
+      var thumb = r.coverImage
+        ? '<img src="' + esc(r.coverImage) + '" style="width:44px;height:44px;object-fit:cover;border-radius:8px" onerror="this.style.display=\'none\'" />'
+        : '<div style="width:44px;height:44px;border-radius:8px;background:#e5e7eb;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:16px">📢</div>';
+      var whenTxt = (r.publishAt && new Date(r.publishAt).getTime() > Date.now())
+        ? ('ส่ง ' + fmtDt(r.publishAt)) : fmtDt(r.publishedAt||r.updatedAt||r.createdAt);
+      var expTxt = r.expireAt ? ('<div style="color:#b91c1c;font-size:11px">ลบ ' + esc(fmtDt(r.expireAt)) + '</div>') : '';
       return '<tr>'
-        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + thumb + '</td>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + (r.ctaType && r.ctaType!=="none" ? ' <span style="color:#2563eb;font-size:11px">🔗</span>' : '') + '</td>'
         + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
-        + '<td style="padding:6px">' + st + '</td>'
-        + '<td style="padding:6px"><small>' + esc(String(r.publishedAt||r.updatedAt||r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td>'
-        + '<td style="padding:6px"><button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '<td style="padding:6px">' + statusPill(r) + '</td>'
+        + '<td style="padding:6px"><small>' + esc(whenTxt) + '</small>' + expTxt + '</td>'
+        + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-ghost btn-small" data-bc-expire="' + esc(r.id) + '" title="ตั้งวันลบอัตโนมัติ">🗓️ วันลบ</button> <button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
         + '</tr>';
-    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
-    return '<h4 style="margin:14px 0 6px">📜 ข้อความที่ส่งแล้ว</h4>'
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
+    return '<h4 style="margin:14px 0 6px;color:#12203a">📜 ข้อความที่ส่งแล้ว</h4>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + ['หัวข้อ','ประเภท','สถานะ','เวลา','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + ['รูป','หัวข้อ','ประเภท','สถานะ','เวลา','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -16508,8 +16640,12 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-bc-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-bc-cover-up]")){ uploadCover(); return; }
+    if (t.closest && t.closest("[data-bc-cover-del]")){ state.form.coverImage=""; render(); return; }
     if (t.closest && t.closest("[data-bc-send]")){ send(); return; }
     if (t.closest && t.closest("[data-bc-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    var ex = t.closest && t.closest("[data-bc-expire]");
+    if (ex){ var eid = ex.getAttribute("data-bc-expire"); var row = ((state.list&&state.list.rows)||[]).filter(function(r){return String(r.id)===String(eid);})[0]; setExpire(eid, row && row.expireAt); return; }
     var dl = t.closest && t.closest("[data-bc-del]");
     if (dl){ del(dl.getAttribute("data-bc-del")); return; }
     var nav = t.closest && t.closest('[data-page="service-sms"]');
@@ -16520,8 +16656,10 @@ function requireAdminLogin(){
     if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
   });
   document.addEventListener("change", function(event){
+    var promo = event.target.closest && event.target.closest("[data-bc-promo]");
+    if (promo){ pickPromotion(promo.value); return; }
     var f = event.target.closest && event.target.closest("[data-bc-f]");
-    if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f){ var k = f.getAttribute("data-bc-f"); var reRender = (k==="scheduleMode"||k==="linkMode"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; if (reRender) render(); }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3200);

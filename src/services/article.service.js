@@ -54,6 +54,7 @@ function publicArticle(a) {
     ctaTarget: a.ctaTarget || "",
     ctaUrl: a.ctaUrl || "",
     publishAt: a.publishAt || null,
+    expireAt: a.expireAt || null,
     popup: Boolean(a.popup),
     publishedAt: a.publishedAt,
     createdAt: a.createdAt,
@@ -69,9 +70,14 @@ async function listPublic({ siteId, query = {} }) {
   const where = { siteId, status: "published" };
   if (query.category && CATEGORIES.includes(query.category)) where.category = query.category;
   if (query.home === "1" || query.home === true) where.showOnHome = true;
-  // Scheduled publish: hide articles whose publish time hasn't arrived yet.
-  // No cron needed — the gate is evaluated at query time.
-  where.OR = [{ publishAt: null }, { publishAt: { lte: new Date() } }];
+  // Scheduled publish + auto-expire: hide articles whose publish time hasn't
+  // arrived yet, and hide those past their expire time. Evaluated at query time
+  // (no cron). AND the two windows so both must pass.
+  const now = new Date();
+  where.AND = [
+    { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+    { OR: [{ expireAt: null }, { expireAt: { gte: now } }] },
+  ];
   const rows = await prisma.article.findMany({
     where,
     orderBy: [{ pinned: "desc" }, { sortOrder: "asc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
@@ -130,6 +136,10 @@ function buildData(body, { partial = false } = {}) {
   if (body.publishAt !== undefined) {
     if (body.publishAt == null || body.publishAt === "") data.publishAt = null;
     else { const d = new Date(body.publishAt); data.publishAt = isNaN(d.getTime()) ? null : d; }
+  }
+  if (body.expireAt !== undefined) {
+    if (body.expireAt == null || body.expireAt === "") data.expireAt = null;
+    else { const d = new Date(body.expireAt); data.expireAt = isNaN(d.getTime()) ? null : d; }
   }
   if (body.popup !== undefined) data.popup = Boolean(body.popup);
   // Keep CTA fields coherent: if type=none, clear the rest so stale values don't leak.
