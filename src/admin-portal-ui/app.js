@@ -18408,6 +18408,13 @@ function requireAdminLogin(){
 
   async function save(){
     if (!token() || state.busy) return;
+    // Warn if an enabled announcement has an end time already in the past — it
+    // would silently NOT show on the member site (this is why "ตั้งแล้วไม่ขึ้น").
+    var now = Date.now();
+    var expired = state.items.filter(function(it){ return it.enabled !== false && it.endAt && new Date(it.endAt).getTime() < now; });
+    if (expired.length && typeof window !== "undefined" && window.confirm){
+      if (!window.confirm("⚠️ มีประกาศที่ 'วันสิ้นสุด' เป็นอดีต (" + (expired[0].endAt) + ") ประกาศนี้จะไม่แสดงบนหน้าเว็บ\n\nต้องการบันทึกต่อไหม? (ถ้าอยากให้แสดง ให้ลบช่องวันสิ้นสุดออกเพื่อแสดงตลอด)")) { return; }
+    }
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
       var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
