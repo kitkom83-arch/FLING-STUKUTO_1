@@ -11,6 +11,8 @@ const PROFILES = {
     patterns: [
       // Thai: "01/08/58 08:00 บชX292955X เงินเข้า 500.00 คงเหลือ 5500.00บ"
       { id: "kbk-th-deposit", regex: /บช\s*X?(\d+)X?\s*เงินเข้า\s*([\d,]+\.\d{2})/u, fields: { accountLast4: 1, amount: 2 } },
+      // Thai (spaced/dashed acct, optional decimals): "02/08/69 03:46 บช X-2073 เงินเข้า 5.00 คงเหลือ 5.06 บ."
+      { id: "kbk-th-deposit-spaced", regex: /บช\s*[Xx]?[-\s]*(\d{4})\s*เงินเข้า\s*([\d,]+(?:\.\d{1,2})?)/u, fields: { accountLast4: 1, amount: 2 } },
       // English: "A/C X292955X Deposit 500.00 ..."
       { id: "kbk-en-deposit", regex: /A\/C\s*X?(\d+)X?\s*Deposit\s*([\d,]+\.\d{2})/iu, fields: { accountLast4: 1, amount: 2 } },
     ],
