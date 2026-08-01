@@ -2629,7 +2629,13 @@ function homeV2AnnouncementHtml() {
   // Prefer real admin-managed web alerts; then a single site-wide announcement;
   // then fall back to the mock defaults.
   const items = (Array.isArray(state.webAlerts) && state.webAlerts.length)
-    ? state.webAlerts.map((a) => ["webalert-" + a.id, a.title || a.detail || ""])
+    ? state.webAlerts.map((a) => {
+        const title = (a.title || "").trim();
+        const detail = (a.detail || "").trim();
+        // Show both on the marquee: "ประกาศ — ข้อความรอง". Fall back to whichever exists.
+        const label = title && detail ? `${title} — ${detail}` : (title || detail || "");
+        return ["webalert-" + a.id, label];
+      })
     : (state.siteAnnouncement
       ? [["site-announcement", state.siteAnnouncement]]
       : [
