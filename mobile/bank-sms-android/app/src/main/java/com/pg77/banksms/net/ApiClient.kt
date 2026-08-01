@@ -23,13 +23,13 @@ class ApiClient(private val baseUrl: String = BuildConfig.BASE_URL) {
             .put("deviceName", deviceName)
             .put("appVersion", appVersion)
             .toString()
-        return post("/api/internal/bank-sms/devices/enroll", payload, null)
+        return post("/bank-sms/devices/enroll", payload, null)
     }
 
     /** Heartbeat (signed). */
     fun heartbeat(deviceId: String, secret: String): Response {
         val payload = JSONObject().put("deviceId", deviceId).toString()
-        return post("/api/internal/bank-sms/devices/heartbeat", payload, secret)
+        return post("/bank-sms/devices/heartbeat", payload, secret)
     }
 
     /**
@@ -38,7 +38,7 @@ class ApiClient(private val baseUrl: String = BuildConfig.BASE_URL) {
      */
     fun postEvent(rawJson: String, secret: String, idempotencyKey: String?): Response {
         val extra = idempotencyKey?.let { mapOf("X-Idempotency-Key" to it) } ?: emptyMap()
-        return post("/api/internal/bank-sms/events", rawJson, secret, extra)
+        return post("/bank-sms/events", rawJson, secret, extra)
     }
 
     private fun post(
@@ -55,6 +55,7 @@ class ApiClient(private val baseUrl: String = BuildConfig.BASE_URL) {
             conn.readTimeout = 20_000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("X-Site-Code", BuildConfig.SITE_CODE)
 
             if (secret != null) {
                 val timestamp = Instant.now().toString()

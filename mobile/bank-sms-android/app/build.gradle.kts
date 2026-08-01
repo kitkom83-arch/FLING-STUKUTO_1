@@ -19,6 +19,10 @@ android {
         val baseUrl = (project.findProperty("baseUrl") as String?)
             ?: "http://10.0.2.2:4100"
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+
+        // Site code sent as X-Site-Code header so the backend resolves the tenant.
+        val siteCode = (project.findProperty("siteCode") as String?) ?: "PG77"
+        buildConfigField("String", "SITE_CODE", "\"$siteCode\"")
     }
 
     buildFeatures {
@@ -40,6 +44,21 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
+            )
+        }
+    }
+
+    // Drop duplicate/licence metadata that trips MergeJavaResource on JDK 21 + AGP 8.5.
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.kotlin_module",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "/META-INF/versions/**",
+                "**/*.kotlin_metadata"
             )
         }
     }
