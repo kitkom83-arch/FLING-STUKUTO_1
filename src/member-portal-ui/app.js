@@ -2053,16 +2053,12 @@ async function startGoogleLogin() {
       ux_mode: "popup",
       auto_select: false,
       cancel_on_tap_outside: true,
+      use_fedcm_for_prompt: false,
     });
-    // Show the One-Tap / account chooser. If it can't display, fall back to a
-    // rendered button prompt.
-    window.google.accounts.id.prompt(function (notification) {
-      if (notification && (notification.isNotDisplayed && notification.isNotDisplayed() || notification.isSkippedMoment && notification.isSkippedMoment())) {
-        // One-Tap suppressed (e.g. user dismissed before) — render a popup button
-        // fallback so the member can still click to sign in.
-        renderGoogleButtonFallback(clientId);
-      }
-    });
+    // Show the official Google button immediately (a real click -> popup account
+    // chooser). This is far more reliable than One-Tap, which silently fails when
+    // the browser has no Google session (the "ทำไม่ได้" the owner hit).
+    renderGoogleButtonFallback(clientId);
   } catch (err) {
     state.loading.googleLogin = false;
     addToast("❌ " + (apiErrorMessage(err) || "เปิด Google ไม่สำเร็จ"));
@@ -2076,17 +2072,25 @@ function renderGoogleButtonFallback(clientId) {
   if (!host) {
     host = document.createElement("div");
     host.id = "google-btn-fallback";
-    host.style.cssText = "position:fixed;z-index:9999;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;padding:18px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:10px";
+    // Dark backdrop so it reads as a real dialog; click backdrop = cancel.
+    host.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(6,8,20,.6);display:flex;align-items:center;justify-content:center";
+    var card = document.createElement("div");
+    card.style.cssText = "background:#fff;padding:22px 24px;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:12px;min-width:280px";
     var title = document.createElement("div");
     title.textContent = "เข้าสู่ระบบด้วย Google";
-    title.style.cssText = "color:#333;font-weight:700;font-size:14px";
-    host.appendChild(title);
-    var slot = document.createElement("div"); slot.id = "google-btn-slot"; host.appendChild(slot);
+    title.style.cssText = "color:#17324d;font-weight:800;font-size:16px";
+    var hint = document.createElement("div");
+    hint.textContent = "กดปุ่มด้านล่างเพื่อเลือกบัญชี Google ของคุณ";
+    hint.style.cssText = "color:#68819f;font-size:12.5px;text-align:center";
+    card.appendChild(title); card.appendChild(hint);
+    var slot = document.createElement("div"); slot.id = "google-btn-slot"; card.appendChild(slot);
     var close = document.createElement("button");
     close.textContent = "ยกเลิก";
-    close.style.cssText = "margin-top:4px;padding:6px 14px;border:1px solid #ddd;border-radius:8px;background:#f5f5f5;color:#333;cursor:pointer";
+    close.style.cssText = "margin-top:2px;padding:8px 18px;border:1px solid #d9e6f5;border-radius:9px;background:#f4f8ff;color:#17324d;cursor:pointer;font-weight:600";
     close.onclick = function () { host.remove(); state.loading.googleLogin = false; render(); };
-    host.appendChild(close);
+    card.appendChild(close);
+    host.appendChild(card);
+    host.onclick = function (e) { if (e.target === host) { host.remove(); state.loading.googleLogin = false; render(); } };
     document.body.appendChild(host);
   }
   try {
