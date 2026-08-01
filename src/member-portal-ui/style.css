@@ -5338,7 +5338,8 @@ body {
 /* ⚡ Quick-takeover popup — full-screen announcement on load (every page). */
 .qtakeover-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,8,20,.78);backdrop-filter:blur(3px);animation:qtoFade .18s ease-out}
 .qtakeover-card{position:relative;width:min(440px,92vw);max-height:90vh;overflow:auto;background:linear-gradient(180deg,#0c2033,#06131f);border:1px solid rgba(244,200,93,.35);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:qtoPop .22s cubic-bezier(.2,.9,.3,1.2)}
-.qtakeover-x{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;font-size:16px;cursor:pointer}
+.qtakeover-x{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(244,200,93,.7);background:rgba(6,19,31,.72);color:#ffd27a;font-size:18px;font-weight:700;cursor:pointer;line-height:1;transition:background .15s,transform .15s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.qtakeover-x:hover{background:#f4c85d;color:#06131f;transform:scale(1.08)}
 /* Hero image locked to a 4:3 ratio per the template. */
 .qtakeover-hero{width:100%;background:#0b0b17;aspect-ratio:4/3;overflow:hidden}
 .qtakeover-hero img{display:block;width:100%;height:100%;object-fit:cover}

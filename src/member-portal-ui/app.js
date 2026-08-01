@@ -2980,7 +2980,9 @@ function quickTakeoverHtml() {
         <div class="qtakeover-actions">${cta}<button class="qtakeover-ok" data-action="qtakeover-close">รับทราบ</button></div>
       </div>`
     : "";
-  return `<div class="qtakeover-overlay" data-action="qtakeover-backdrop">
+  // No backdrop action: clicking outside must NOT close the popup — it closes
+  // only via ✕, รับทราบ, or the CTA button (owner's request).
+  return `<div class="qtakeover-overlay">
     <div class="qtakeover-card${img && !hasText ? " qtakeover-image-only" : ""}" data-stop>
       <button class="qtakeover-x" data-action="qtakeover-close" aria-label="ปิด">✕</button>
       ${heroHtml}
