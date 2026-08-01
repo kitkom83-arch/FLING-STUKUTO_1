@@ -2081,6 +2081,7 @@ function renderGoogleButtonFallback(clientId) {
     title.textContent = "เข้าสู่ระบบด้วย Google";
     title.style.cssText = "color:#17324d;font-weight:800;font-size:16px";
     var hint = document.createElement("div");
+    hint.className = "g-fallback-hint";
     hint.textContent = "กดปุ่มด้านล่างเพื่อเลือกบัญชี Google ของคุณ";
     hint.style.cssText = "color:#68819f;font-size:12.5px;text-align:center";
     card.appendChild(title); card.appendChild(hint);
@@ -2098,24 +2099,31 @@ function renderGoogleButtonFallback(clientId) {
     host.onclick = function (e) { if (e.target === host) { host.remove(); state.loading.googleLogin = false; render(); } };
     document.body.appendChild(host);
   }
-  // Render on the next frame so the slot has a layout box (prevents 0x0 iframe),
-  // then verify the button actually painted; if not, fall back to One-Tap prompt.
-  requestAnimationFrame(function () {
+  // GIS renderButton needs the target to have a real layout box (width>0) at the
+  // moment it runs, or it produces a 0x0 invisible iframe (the blank-card bug).
+  // Poll until the slot has width, then render; verify it painted and retry once,
+  // finally fall back to the One-Tap prompt so the member is never stuck.
+  var attempts = 0;
+  function tryRender() {
     var target = document.getElementById("google-btn-slot");
     if (!target) return;
+    if (target.offsetWidth < 40 && attempts < 20) { attempts += 1; requestAnimationFrame(tryRender); return; }
+    target.innerHTML = "";
     try {
-      window.google.accounts.id.renderButton(target, { theme: "outline", size: "large", width: 260, text: "signin_with", shape: "pill" });
+      window.google.accounts.id.renderButton(target, { type: "standard", theme: "filled_blue", size: "large", width: 260, text: "signin_with", shape: "pill", logo_alignment: "left" });
     } catch (_e) { /* ignore */ }
     setTimeout(function () {
       var ifr = target.querySelector("iframe");
       var painted = ifr && (ifr.offsetWidth > 20 && ifr.offsetHeight > 10);
-      if (!painted) {
-        // Button failed to paint (0x0). Use One-Tap prompt as a fallback so the
-        // member can still pick an account instead of staring at a blank card.
-        try { window.google.accounts.id.prompt(); } catch (_e2) { /* ignore */ }
-      }
-    }, 1200);
-  });
+      if (painted) return;
+      if (attempts < 22) { attempts += 1; requestAnimationFrame(tryRender); return; }
+      // Still 0x0 after retries -> fall back to One-Tap so the user can pick an account.
+      var hint = document.querySelector("#google-btn-fallback .g-fallback-hint");
+      if (hint) hint.textContent = "กำลังเปิดหน้าต่างเลือกบัญชี Google...";
+      try { window.google.accounts.id.prompt(); } catch (_e2) { /* ignore */ }
+    }, 700);
+  }
+  requestAnimationFrame(function () { requestAnimationFrame(tryRender); });
 }
 async function onGoogleCredential(resp) {
   var credential = resp && resp.credential;
