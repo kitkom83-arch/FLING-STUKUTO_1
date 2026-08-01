@@ -2627,13 +2627,14 @@ function homeV2HeaderHtml() {
   return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
 function homeV2AnnouncementHtml() {
-  // Prefer real admin-managed web alerts; then a single site-wide announcement;
-  // then fall back to the mock defaults.
-  const items = (Array.isArray(state.webAlerts) && state.webAlerts.length)
-    ? state.webAlerts.map((a) => {
+  // The marquee bar shows only NON-popup alerts (quickTakeover ones live in the
+  // full-screen popup instead, so the two are separate). Fall back to the site
+  // announcement / mock defaults when there are no marquee alerts.
+  const marqueeAlerts = (Array.isArray(state.webAlerts) ? state.webAlerts : []).filter((a) => a && !a.quickTakeover);
+  const items = marqueeAlerts.length
+    ? marqueeAlerts.map((a) => {
         const title = (a.title || "").trim();
         const detail = (a.detail || "").trim();
-        // Show both on the marquee: "ประกาศ — ข้อความรอง". Fall back to whichever exists.
         const label = title && detail ? `${title} — ${detail}` : (title || detail || "");
         return ["webalert-" + a.id, label];
       })
@@ -2645,6 +2646,7 @@ function homeV2AnnouncementHtml() {
         ["maintenance", "แจ้งปิดปรับปรุงระบบคืนนี้ 02:00-03:00"],
         ["shop-wheel", "โปรโมชันใหม่อัปเดตแล้วที่ PG77"]
       ]);
+  if (!items.length) return "";
   const row = items.map(([id, label]) => `<button data-action="open-announcement-detail" data-id="${text(id)}">${text(label)}</button>`).join('<span class="home-v2-announcement-dot">•</span>');
   return `<section class="home-v2-announcement" data-action="open-announcement-detail" data-id="${text(items[0][0])}"><span>ประกาศ</span><div class="home-v2-announcement-marquee"><div class="home-v2-announcement-track">${row}<span class="home-v2-announcement-dot">•</span>${row}</div></div></section>`;
 }
@@ -2957,22 +2959,30 @@ function dismissQuickTakeover() {
 function quickTakeoverHtml() {
   const a = state.quickTakeover;
   if (!a) return "";
+  // Template (per owner spec): 4:3 image on top -> title -> detail -> CTA button
+  // (embeds a link) -> ✕ top-right. Any part is optional: image-only, text-only,
+  // or both — the card renders only the parts that have content.
   const img = a.image ? (/^https?:/.test(a.image) ? a.image : (API_BASE_URL || "") + a.image) : "";
+  const title = (a.title || "").trim();
+  const detail = (a.detail || "").trim();
   const hasUrl = a.url && /^https?:\/\//i.test(a.url);
   const heroHtml = img
-    ? `<div class="qtakeover-hero"><img src="${text(img)}" alt="${text(a.title || "ประกาศ")}" loading="eager" onerror="this.parentElement.style.display='none'"></div>`
+    ? `<div class="qtakeover-hero"><img src="${text(img)}" alt="${text(title || "ประกาศ")}" loading="eager" onerror="this.parentElement.style.display='none'"></div>`
     : "";
+  const hasText = !!(title || detail);
   const cta = hasUrl ? `<a class="qtakeover-cta" href="${text(a.url)}" target="_blank" rel="noopener" data-action="qtakeover-cta">เปิดดูรายละเอียด</a>` : "";
+  const bodyHtml = (hasText || cta)
+    ? `<div class="qtakeover-body">
+        ${title ? `<h3 class="qtakeover-title">${text(title)}</h3>` : ""}
+        ${detail ? `<p class="qtakeover-detail">${text(detail)}</p>` : ""}
+        <div class="qtakeover-actions">${cta}<button class="qtakeover-ok" data-action="qtakeover-close">รับทราบ</button></div>
+      </div>`
+    : "";
   return `<div class="qtakeover-overlay" data-action="qtakeover-backdrop">
-    <div class="qtakeover-card" data-stop>
+    <div class="qtakeover-card${img && !hasText ? " qtakeover-image-only" : ""}" data-stop>
       <button class="qtakeover-x" data-action="qtakeover-close" aria-label="ปิด">✕</button>
       ${heroHtml}
-      <div class="qtakeover-body">
-        <div class="qtakeover-badge">⚡ ประกาศด่วน</div>
-        ${a.title ? `<h3 class="qtakeover-title">${text(a.title)}</h3>` : ""}
-        ${a.detail ? `<p class="qtakeover-detail">${text(a.detail)}</p>` : ""}
-        <div class="qtakeover-actions">${cta}<button class="qtakeover-ok" data-action="qtakeover-close">รับทราบ</button></div>
-      </div>
+      ${bodyHtml}
     </div>
   </div>`;
 }

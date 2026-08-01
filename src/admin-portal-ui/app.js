@@ -18463,9 +18463,7 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function itemsHtml(){
-    if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความแจ้งเตือน กด "+ เพิ่มข้อความ"</div>';
-    return state.items.map(function(it, i){
+  function renderItem(it, i){
       return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงประกาศนี้</label>'
         + '<label style="display:flex;align-items:center;gap:6px;color:#ffd27a;font-size:13px" title="เมื่อเปิด: ประกาศนี้จะเด้งเต็มจอทันทีที่สมาชิกเข้าเว็บ (ทุกหน้า) — ใช้สำหรับประกาศด่วน/สำคัญ"><input type="checkbox" data-wa-i="' + i + ':quickTakeover" ' + (it.quickTakeover?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ⚡ เมนูด่วน (เด้งเต็มจอทุกหน้า)</label>'
@@ -18483,7 +18481,22 @@ function requireAdminLogin(){
         + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
-    }).join("");
+  }
+
+  // Two groups so the owner sees them separately: the running marquee bar vs the
+  // full-screen popup. Each item keeps its real index (i) for the data-wa-i wiring.
+  function groupHtml(title, desc, indexes){
+    var head = '<div style="margin:14px 0 8px"><div style="font-size:14px;font-weight:800;color:#12263d">' + title + '</div><div style="font-size:12px;color:#5c7089">' + desc + '</div></div>';
+    if (!indexes.length) return head + '<div style="padding:10px;text-align:center;color:#8a94a6;font-size:13px;border:1px dashed #cfd9ea;border-radius:10px;margin-bottom:8px">ยังไม่มี — กด "+ เพิ่ม" ด้านล่าง</div>';
+    return head + indexes.map(function(i){ return renderItem(state.items[i], i); }).join("");
+  }
+  function itemsHtml(){
+    if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความ กด "+ เพิ่มข้อความ"</div>';
+    var marquee = [], popup = [];
+    state.items.forEach(function(it, i){ (it.quickTakeover ? popup : marquee).push(i); });
+    return groupHtml("📰 ประกาศแถบวิ่ง (marquee ด้านบนหน้าเว็บ)", "ข้อความที่วิ่งบนแถบด้านบน — ไม่เด้งเต็มจอ", marquee)
+      + '<div style="border-top:1px dashed #d9e6f5;margin:16px 0"></div>'
+      + groupHtml("⚡ ป๊อปอัป เมนูด่วน (เด้งเต็มจอตอนเข้าเว็บ)", "รูป 4:3 + หัวเรื่อง + รายละเอียด + ปุ่มลิงก์ — เลือกใส่แค่รูป/แค่ข้อความก็ได้ (ติ๊ก ⚡ เมนูด่วน ที่ประกาศ)", popup);
   }
 
   function panelHtml(){
