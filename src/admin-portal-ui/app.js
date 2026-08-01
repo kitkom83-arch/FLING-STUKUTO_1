@@ -18392,6 +18392,25 @@ function requireAdminLogin(){
   function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, startAt:"", endAt:"" }); render(); }
   function delItem(idx){ state.items.splice(idx, 1); render(); }
 
+  // Upload a chosen image file: read as base64 -> POST /admin/uploads/image ->
+  // store the returned /uploads URL (domain-relative) into that item's image.
+  async function uploadImage(idx, file){
+    if (!state.items[idx] || !file) return;
+    if (file.size > 5 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+    state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+    try{
+      var dataUrl = await new Promise(function(resolve, reject){ var r = new FileReader(); r.onload = function(){ resolve(String(r.result||"")); }; r.onerror = reject; r.readAsDataURL(file); });
+      var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: dataUrl, kind: "webalert" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var url = (json && json.data && json.data.url) || (json && json.url) || "";
+      if (!url) throw new Error("ไม่พบ URL ที่อัปโหลด");
+      state.items[idx].image = url;
+      state.message = "อัปโหลดรูปสำเร็จ ✓ (อย่าลืมกดบันทึก)";
+    }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   function itemsHtml(){
     if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความแจ้งเตือน กด "+ เพิ่มข้อความ"</div>';
     return state.items.map(function(it, i){
@@ -18401,8 +18420,11 @@ function requireAdminLogin(){
         + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ประกาศ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รายละเอียด (ข้อความรองใต้ประกาศ)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ลิงก์ปลายทาง (กดแล้วเปิด · ถ้ามี)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':url" value="' + esc(it.url) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รูปประกอบ (URL) — โผล่ในป๊อปอัปตอนสมาชิกกดที่ประกาศ</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':image" value="' + esc(it.image) + '" placeholder="https://…/banner.jpg" ' + (state.busy?"disabled":"") + ' /></label>'
-        + (it.image ? '<div style="grid-column:1/-1"><img src="' + esc(it.image) + '" alt="preview" style="max-width:220px;max-height:120px;border-radius:8px;border:1px solid #2a3346" onerror="this.style.display=\'none\'" /></div>' : '')
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รูปประกอบ — โผล่ในป๊อปอัปตอนสมาชิกกดที่ประกาศ (อัปโหลดไฟล์ หรือวางลิงก์ก็ได้)</span>'
+        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input class="search-input" style="flex:1;min-width:180px" data-wa-i="' + i + ':image" value="' + esc(it.image) + '" placeholder="https://…/banner.jpg หรือกดอัปโหลด →" ' + (state.busy?"disabled":"") + ' />'
+        + '<button type="button" class="btn btn-blue btn-small" data-wa-upload="' + i + '" ' + (state.busy?"disabled":"") + '>📤 อัปโหลดรูป</button>'
+        + '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-wa-file="' + i + '" style="display:none" /></div></label>'
+        + (it.image ? '<div style="grid-column:1/-1"><img src="' + (/^https?:|^\//.test(String(it.image))?esc(it.image):esc(apiBase()+it.image)) + '" alt="preview" style="max-width:220px;max-height:120px;border-radius:8px;border:1px solid #2a3346" onerror="this.style.display=\'none\'" /></div>' : '')
         + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
@@ -18432,6 +18454,8 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-wa-save]")){ save(); return; }
     var dl = t.closest && t.closest("[data-wa-del]");
     if (dl){ delItem(Number(dl.getAttribute("data-wa-del"))); return; }
+    var up = t.closest && t.closest("[data-wa-upload]");
+    if (up){ var uidx = up.getAttribute("data-wa-upload"); var fileEl = document.querySelector('[data-wa-file="' + uidx + '"]'); if (fileEl) fileEl.click(); return; }
     var nav = t.closest && t.closest('[data-page="settings-web-alert"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -18443,6 +18467,8 @@ function requireAdminLogin(){
   document.addEventListener("change", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-wa-enabled]")){ state.enabled = t.checked; return; }
+    var fileEl = t.closest && t.closest("[data-wa-file]");
+    if (fileEl && fileEl.files && fileEl.files[0]){ uploadImage(Number(fileEl.getAttribute("data-wa-file")), fileEl.files[0]); fileEl.value = ""; return; }
     var f = t.closest && t.closest("[data-wa-i]");
     if (f){ var p = f.getAttribute("data-wa-i").split(":"); var idx = Number(p[0]); if (state.items[idx]){ state.items[idx][p[1]] = (f.type === "checkbox") ? f.checked : f.value; } }
   });

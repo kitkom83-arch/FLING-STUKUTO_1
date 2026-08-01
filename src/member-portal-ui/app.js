@@ -5672,8 +5672,11 @@ function notificationDetailModalHtml() {
   const item = (String(state.selectedNotificationId).indexOf("webalert-") === 0 && webAlertToNotification(state.selectedNotificationId))
     || mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
   if (!item) return modalShell("รายละเอียดข่าวสาร", `<div class="notification-detail"><div class="empty-box"><div class="empty-icon">🔔</div><div class="menu-title">ไม่พบข่าวนี้</div></div></div>`, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
-  const hero = item.coverImage
-    ? `<div class="notification-hero" style="background-image:url('${text(item.coverImage)}');background-size:cover;background-position:center;min-height:120px"></div>`
+  // Use a real <img> (with alt = the announcement title) so the image is
+  // SEO-indexable, not a background-image. Fall back to the emoji cover.
+  const heroSrc = item.coverImage ? (/^https?:/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
+  const hero = heroSrc
+    ? `<div class="notification-hero notification-hero-img"><img src="${text(heroSrc)}" alt="${text(item.title || "ประกาศ")}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.textContent='📢'"></div>`
     : `<div class="notification-hero">${text(item.cover)}</div>`;
   // Rich text when available (CMS content), else fall back to plain body lines.
   const bodyHtml = item.content

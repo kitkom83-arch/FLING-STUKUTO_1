@@ -5332,6 +5332,9 @@ body {
   border-radius: 22px;
   font-size: 26px;
 }
+/* Announcement image hero: real <img> for SEO; clip to the rounded hero. */
+.notification-hero-img { overflow: hidden; padding: 0; display: block; }
+.notification-hero-img img { display: block; border-radius: 22px; }
 
 .notification-detail-meta {
   justify-content: flex-start;
