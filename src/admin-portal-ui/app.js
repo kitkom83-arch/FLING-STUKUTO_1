@@ -18427,7 +18427,10 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:false, takeoverFreq:"always", startAt:"", endAt:"" }); render(); }
+  function newItem(isPopup){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:!!isPopup, takeoverFreq:"always", startAt:"", endAt:"" }); render(); }
+  function addItem(){ newItem(false); }        // legacy generic add (marquee)
+  function addMarqueeItem(){ newItem(false); }
+  function addPopupItem(){ newItem(true); }    // pre-flags quickTakeover so it lands in the popup section
   function delItem(idx){ state.items.splice(idx, 1); render(); }
 
   function takeoverFreqVal(it){ var f = it && it.takeoverFreq; return (f === "daily" || f === "once") ? f : "always"; }
@@ -18485,18 +18488,26 @@ function requireAdminLogin(){
 
   // Two groups so the owner sees them separately: the running marquee bar vs the
   // full-screen popup. Each item keeps its real index (i) for the data-wa-i wiring.
-  function groupHtml(title, desc, indexes){
+  function groupHtml(title, desc, indexes, extraTop, addBtn){
     var head = '<div style="margin:14px 0 8px"><div style="font-size:14px;font-weight:800;color:#12263d">' + title + '</div><div style="font-size:12px;color:#5c7089">' + desc + '</div></div>';
-    if (!indexes.length) return head + '<div style="padding:10px;text-align:center;color:#8a94a6;font-size:13px;border:1px dashed #cfd9ea;border-radius:10px;margin-bottom:8px">ยังไม่มี — กด "+ เพิ่ม" ด้านล่าง</div>';
-    return head + indexes.map(function(i){ return renderItem(state.items[i], i); }).join("");
+    var body = indexes.length
+      ? indexes.map(function(i){ return renderItem(state.items[i], i); }).join("")
+      : '<div style="padding:10px;text-align:center;color:#8a94a6;font-size:13px;border:1px dashed #cfd9ea;border-radius:10px;margin-bottom:8px">ยังไม่มี — กดปุ่มด้านล่างเพื่อเพิ่ม</div>';
+    return head + (extraTop || "") + body + (addBtn || "");
   }
   function itemsHtml(){
-    if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความ กด "+ เพิ่มข้อความ"</div>';
     var marquee = [], popup = [];
     state.items.forEach(function(it, i){ (it.quickTakeover ? popup : marquee).push(i); });
-    return groupHtml("📰 ประกาศแถบวิ่ง (marquee ด้านบนหน้าเว็บ)", "ข้อความที่วิ่งบนแถบด้านบน — ไม่เด้งเต็มจอ", marquee)
-      + '<div style="border-top:1px dashed #d9e6f5;margin:16px 0"></div>'
-      + groupHtml("⚡ ป๊อปอัป เมนูด่วน (เด้งเต็มจอตอนเข้าเว็บ)", "รูป 4:3 + หัวเรื่อง + รายละเอียด + ปุ่มลิงก์ — เลือกใส่แค่รูป/แค่ข้อความก็ได้ (ติ๊ก ⚡ เมนูด่วน ที่ประกาศ)", popup);
+    // Clear "where it shows" note + a dedicated add button for each section, so
+    // the owner can't forget which section they are configuring.
+    var marqueeAdd = '<div style="margin:6px 0 4px"><button class="btn btn-blue btn-small" data-wa-add-marquee ' + (state.busy?"disabled":"") + '>➕ เพิ่มประกาศแถบวิ่ง</button></div>';
+    var popupNote = '<div style="background:#eef6ff;border:1px solid #cfe3fb;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;color:#2a4a6b">'
+      + '<b>📍 ป๊อปอัปนี้ขึ้นที่ไหน?</b> เด้งเต็มจอ <b>ทันทีที่สมาชิกเปิด/รีเฟรชหน้าเว็บ</b> (ทุกหน้า) '
+      + 'ทับหน้าจอจนกว่าจะกดปิด. เหมาะกับประกาศด่วน/โปรสำคัญ. ตั้ง “เด้ง” ได้ว่าทุกครั้ง/วันละครั้ง/ครั้งเดียว.</div>';
+    var popupAdd = '<div style="margin:6px 0 4px"><button class="btn btn-green btn-small" data-wa-add-popup ' + (state.busy?"disabled":"") + '>⚡ เพิ่มป๊อปอัปใหม่ (ตั้งค่าแยกตรงนี้)</button></div>';
+    return groupHtml("📰 ประกาศแถบวิ่ง (marquee ด้านบนหน้าเว็บ)", "ข้อความที่วิ่งบนแถบด้านบน — ไม่เด้งเต็มจอ", marquee, "", marqueeAdd)
+      + '<div style="border-top:2px dashed #d9e6f5;margin:18px 0"></div>'
+      + groupHtml("⚡ ป๊อปอัป เมนูด่วน", "รูป 4:3 + หัวเรื่อง + รายละเอียด + ปุ่มลิงก์ — ใส่แค่รูป/แค่ข้อความก็ได้", popup, popupNote, popupAdd);
   }
 
   function panelHtml(){
@@ -18506,7 +18517,7 @@ function requireAdminLogin(){
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5"><input type="checkbox" data-wa-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานประกาศหน้าเว็บ (ปิด = ซ่อนทั้งหมด)</label></div>'
       + itemsHtml()
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-wa-add ' + (state.busy?"disabled":"") + '>+ เพิ่มข้อความ</button><button class="btn btn-green" data-wa-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:16px;padding-top:12px;border-top:1px solid #e3ecf7"><button class="btn btn-green" data-wa-save ' + (state.busy?"disabled":"") + '>💾 บันทึกทั้งหมด</button></div>'
       + '</section>';
   }
 
@@ -18518,6 +18529,8 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-wa-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-wa-add-marquee]")){ addMarqueeItem(); return; }
+    if (t.closest && t.closest("[data-wa-add-popup]")){ addPopupItem(); return; }
     if (t.closest && t.closest("[data-wa-add]")){ addItem(); return; }
     if (t.closest && t.closest("[data-wa-save]")){ (window.pg77ConfirmSave ? window.pg77ConfirmSave("ยืนยันบันทึกประกาศหน้าเว็บ? (สมาชิกจะเห็นทันที)", save) : save()); return; }
     var dl = t.closest && t.closest("[data-wa-del]");
