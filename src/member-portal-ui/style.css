@@ -5146,6 +5146,17 @@ body {
   font-size: 13px;
 }
 
+/* When a real image is set, fill the cover box (no gradient/padding). */
+.notification-cover.notification-cover-img {
+  padding: 0;
+  overflow: hidden;
+  background: #0c1420;
+}
+.notification-cover.notification-cover-img img {
+  display: block;
+  border-radius: inherit;
+}
+
 .notification-copy h4,
 .notification-detail h3 {
   margin: 8px 0 4px;

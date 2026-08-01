@@ -16447,7 +16447,12 @@ function requireAdminLogin(){
     if (f.scheduleMode === "later" && !String(f.publishAt || "").trim()){ state.message = "กรุณาเลือกวันเวลาที่จะส่ง"; render(); return; }
     if (f.linkMode === "external" && !/^https?:\/\//i.test(String(f.ctaUrl||"").trim())){ state.message = "ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://"; render(); return; }
     var confirmMsg = scheduled ? "ตั้งเวลาส่งข้อความนี้ถึงสมาชิกทุกคน?" : "ส่งข้อความนี้ถึงสมาชิกทุกคนตอนนี้?";
-    if (typeof window !== "undefined" && window.confirm && !window.confirm(confirmMsg)) return;
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask(confirmMsg, function(){ doSend(scheduled); }, { title: scheduled?"ยืนยันตั้งเวลาส่ง":"ยืนยันส่งข้อความ", okLabel: scheduled?"ตั้งเวลาส่ง":"ส่งเลย", toast:false }); return; }
+    doSend(scheduled);
+  }
+  async function doSend(scheduled){
+    var f = state.form;
     state.busy = true; state.message = "กำลังส่ง..."; render();
     try{
       var body = {
@@ -16496,9 +16501,13 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  async function del(id){
+  function del(id){
     if (!token() || state.busy || !id) return;
-    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบข้อความนี้? สมาชิกจะไม่เห็นอีก")) return;
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask("ลบข้อความนี้? สมาชิกจะไม่เห็นอีก", function(){ doDel(id); }, { title:"ยืนยันลบข้อความ", okLabel:"ลบ", toast:false }); return; }
+    doDel(id);
+  }
+  async function doDel(id){
     state.busy = true; render();
     try{
       var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
@@ -16506,6 +16515,33 @@ function requireAdminLogin(){
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.message = "ลบข้อความแล้ว"; await load(); return;
     }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  // Resend an already-sent message as a NEW broadcast (fresh red-dot notify).
+  function resend(id){
+    if (!token() || state.busy || !id) return;
+    var r = ((state.list && state.list.rows) || []).filter(function(x){ return String(x.id) === String(id); })[0];
+    if (!r) return;
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask('ส่งซ้ำข้อความ "' + (r.title||"") + '" ถึงสมาชิกทุกคนอีกครั้ง?', function(){ doResend(r); }, { title:"ยืนยันส่งซ้ำ", okLabel:"ส่งซ้ำ", toast:false }); return; }
+    doResend(r);
+  }
+  async function doResend(r){
+    state.busy = true; state.message = "กำลังส่งซ้ำ..."; render();
+    try{
+      var body = {
+        title: r.title, summary: r.summary || "", content: r.content || "",
+        category: r.category || "news", tags: BROADCAST_TAG, status: "published",
+        pinned: !!r.pinned, showOnHome: true, sortOrder: 0,
+        coverImage: r.coverImage || "", publishAt: null,
+        ctaType: r.ctaType || "none", ctaLabel: r.ctaLabel || "", ctaTarget: r.ctaTarget || "", ctaUrl: r.ctaUrl || "",
+      };
+      var res = await fetch(apiBase() + "/admin/articles", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ส่งซ้ำแล้ว ✓ (แจ้งเตือนสมาชิกอีกครั้ง)"; await load(); return;
+    }catch(e){ state.message = "ส่งซ้ำไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
   }
 
   function isBroadcastRow(r){
@@ -16594,7 +16630,7 @@ function requireAdminLogin(){
         + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
         + '<td style="padding:6px">' + statusPill(r) + '</td>'
         + '<td style="padding:6px"><small>' + esc(whenTxt) + '</small>' + expTxt + '</td>'
-        + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-ghost btn-small" data-bc-expire="' + esc(r.id) + '" title="ตั้งวันลบอัตโนมัติ">🗓️ วันลบ</button> <button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-green btn-small" data-bc-resend="' + esc(r.id) + '" title="ส่งข้อความนี้ซ้ำอีกครั้ง">🔁 ส่งซ้ำ</button> <button class="btn btn-ghost btn-small" data-bc-expire="' + esc(r.id) + '" title="ตั้งวันลบอัตโนมัติ">🗓️ วันลบ</button> <button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
         + '</tr>';
     }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
     return '<h4 style="margin:14px 0 6px;color:#12203a">📜 ข้อความที่ส่งแล้ว</h4>'
@@ -16643,7 +16679,9 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-bc-cover-up]")){ uploadCover(); return; }
     if (t.closest && t.closest("[data-bc-cover-del]")){ state.form.coverImage=""; render(); return; }
     if (t.closest && t.closest("[data-bc-send]")){ send(); return; }
-    if (t.closest && t.closest("[data-bc-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-bc-clear]")){ var askc = window.pg77ConfirmSave; if (askc){ askc("ล้างฟอร์มทั้งหมด?", function(){ state.form = blankForm(); state.message=""; render(); }, { title:"ยืนยันล้างฟอร์ม", okLabel:"ล้าง", toast:false }); } else { state.form = blankForm(); state.message=""; render(); } return; }
+    var rs = t.closest && t.closest("[data-bc-resend]");
+    if (rs){ resend(rs.getAttribute("data-bc-resend")); return; }
     var ex = t.closest && t.closest("[data-bc-expire]");
     if (ex){ var eid = ex.getAttribute("data-bc-expire"); var row = ((state.list&&state.list.rows)||[]).filter(function(r){return String(r.id)===String(eid);})[0]; setExpire(eid, row && row.expireAt); return; }
     var dl = t.closest && t.closest("[data-bc-del]");
@@ -16657,7 +16695,15 @@ function requireAdminLogin(){
   });
   document.addEventListener("change", function(event){
     var promo = event.target.closest && event.target.closest("[data-bc-promo]");
-    if (promo){ pickPromotion(promo.value); return; }
+    if (promo){
+      var pid = promo.value;
+      if (!pid){ pickPromotion(""); return; }
+      var pname = promo.options[promo.selectedIndex] ? promo.options[promo.selectedIndex].text : "";
+      var askp = window.pg77ConfirmSave;
+      if (askp){ askp('ดึงโปรโมชั่น "' + pname + '" มาใส่? (จะเติมหัวข้อ/รูป + ตั้งปุ่มไปหน้าโปรฯ)', function(){ pickPromotion(pid); }, { title:"ยืนยันดึงโปรโมชั่น", okLabel:"ดึงมาใส่", toast:false }); }
+      else pickPromotion(pid);
+      return;
+    }
     var f = event.target.closest && event.target.closest("[data-bc-f]");
     if (f){ var k = f.getAttribute("data-bc-f"); var reRender = (k==="scheduleMode"||k==="linkMode"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; if (reRender) render(); }
   });

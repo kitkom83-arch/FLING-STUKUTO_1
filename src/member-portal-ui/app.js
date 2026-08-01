@@ -5726,7 +5726,13 @@ function filteredNotifications() {
 }
 function notificationCardHtml(item) {
   const read = notificationIsRead(item);
-  return `<article class="notification-card ${read ? "read" : "unread"}"><button class="notification-card-main" data-action="open-notification-detail" data-id="${text(item.id)}"><div class="notification-cover">${text(item.cover)}</div><div class="notification-copy"><div class="notification-card-head"><span class="status-pill ${read ? "primary" : "warning"}">${read ? "อ่านแล้ว" : "ใหม่"}</span><span class="notification-tag">${text(item.tag)}</span></div><h4>${text(item.title)}</h4><p>${text(item.summary)}</p><div class="helper-text">${text(item.date)}</div></div></button><button class="link-btn notification-more" data-action="open-notification-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button></article>`;
+  // Small thumbnail: use the uploaded/promotion image when present, else the
+  // text/emoji cover (was always a brown gradient before).
+  const thumbSrc = item.coverImage ? (/^(https?:|\/)/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
+  const cover = thumbSrc
+    ? `<div class="notification-cover notification-cover-img"><img src="${text(thumbSrc)}" alt="${text(item.title || "")}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.classList.remove('notification-cover-img');this.parentElement.textContent='${text(item.cover)}'"></div>`
+    : `<div class="notification-cover">${text(item.cover)}</div>`;
+  return `<article class="notification-card ${read ? "read" : "unread"}"><button class="notification-card-main" data-action="open-notification-detail" data-id="${text(item.id)}">${cover}<div class="notification-copy"><div class="notification-card-head"><span class="status-pill ${read ? "primary" : "warning"}">${read ? "อ่านแล้ว" : "ใหม่"}</span><span class="notification-tag">${text(item.tag)}</span></div><h4>${text(item.title)}</h4><p>${text(item.summary)}</p><div class="helper-text">${text(item.date)}</div></div></button><button class="link-btn notification-more" data-action="open-notification-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button></article>`;
 }
 function notificationsModalHtml() {
   const list = filteredNotifications();
