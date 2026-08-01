@@ -164,6 +164,37 @@ function closeDateRangePopup(){appState.dateRange.open=false;appState.dateRange.
 function closeModal(options={}){popModal(options);}
 function closeOverlay(){if(appState.monthPicker.open)closeMonthPicker();else if(appState.dateRange.open)closeDateRangePopup();else if(appState.modal.open)closeModal();}
 function showToast(message,type='info'){appState.toastQueue.push({id:Date.now(),message:safeText(message,'บันทึกข้อมูลสำเร็จ'),type});renderToasts();window.setTimeout(()=>{appState.toastQueue.shift();renderToasts();},2200);}
+// Global reusable "ยืนยันบันทึก" dialog (ตกลง/ยกเลิก) for any save button across
+// the backoffice. Builds a lightweight overlay so it works from every IIFE panel
+// without touching the app's modal state. Resolves onConfirm() only when the
+// admin presses ตกลง. Keeps a consistent confirm-then-toast flow everywhere.
+window.pg77ConfirmSave = function(message, onConfirm, opts){
+  opts = opts || {};
+  var prev = document.getElementById("pg77-confirm-save");
+  if (prev) prev.remove();
+  var esc = function(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c];}); };
+  var wrap = document.createElement("div");
+  wrap.id = "pg77-confirm-save";
+  wrap.className = "pg77-confirm-overlay";
+  wrap.innerHTML =
+    '<div class="pg77-confirm-card" role="dialog" aria-modal="true">'
+    + '<div class="pg77-confirm-title">' + esc(opts.title || "ยืนยันการบันทึก") + '</div>'
+    + '<div class="pg77-confirm-msg">' + esc(message || "ต้องการบันทึกการเปลี่ยนแปลงนี้หรือไม่?") + '</div>'
+    + '<div class="pg77-confirm-actions"><button class="btn btn-ghost" data-confirm-cancel>ยกเลิก</button>'
+    + '<button class="btn btn-green" data-confirm-ok>' + esc(opts.okLabel || "ตกลง บันทึก") + '</button></div>'
+    + '</div>';
+  document.body.appendChild(wrap);
+  var close = function(){ wrap.remove(); document.removeEventListener("keydown", onKey); };
+  var onKey = function(e){ if (e.key === "Escape") close(); else if (e.key === "Enter"){ runOk(); } };
+  var runOk = function(){ close(); try { onConfirm && onConfirm(); } catch(_e){} try { if (typeof showToast === "function" && opts.toast !== false) showToast(opts.toast || "บันทึกแล้ว ✓", "success"); } catch(_e){} };
+  wrap.addEventListener("click", function(e){
+    var t = e.target;
+    if (t === wrap || (t.closest && t.closest("[data-confirm-cancel]"))){ close(); return; }
+    if (t.closest && t.closest("[data-confirm-ok]")){ runOk(); }
+  });
+  document.addEventListener("keydown", onKey);
+  var ok = wrap.querySelector("[data-confirm-ok]"); if (ok) ok.focus();
+};
  function bindEvents(){document.addEventListener('click',(event)=>{const pageTarget=event.target.closest('[data-page]');if(pageTarget){appState.currentPage=pageTarget.dataset.page;renderLayout();return;}const tabTarget=event.target.closest('[data-tab-group]');if(tabTarget){appState.activeTabs[tabTarget.dataset.tabGroup]=tabTarget.dataset.tabId;renderPage();return;}const periodTarget=event.target.closest('[data-period-group]');if(periodTarget){const value=periodTarget.dataset.periodValue;const group=periodTarget.dataset.periodGroup;appState.periodFilters[group]=value;if(value==='กำหนดเอง'){openDateRangePopup(group);return;}renderLayout();return;}const accordionTarget=event.target.closest('[data-accordion]');if(accordionTarget){const key=accordionTarget.dataset.accordion;if(appState.openAccordions.has(key))appState.openAccordions.delete(key);else appState.openAccordions.add(key);renderLayout();return;}const monthOpenTarget=event.target.closest('[data-month-open]');if(monthOpenTarget){openMonthPicker(monthOpenTarget.dataset.monthOpen);return;}const monthValue=event.target.closest('[data-month-value]');if(monthValue){appState.monthPicker.draft.month=safeNumber(monthValue.dataset.monthValue);renderModalLayer();return;}if(event.target.closest('[data-month-close]')){closeMonthPicker();return;}if(event.target.closest('[data-month-confirm]')){appState.monthPicker.value={...appState.monthPicker.draft};closeMonthPicker();renderLayout();return;}const dateRangeOpen=event.target.closest('[data-date-range-open]');if(dateRangeOpen){openDateRangePopup(dateRangeOpen.dataset.dateRangeOpen);return;}const datePreset=event.target.closest('[data-date-preset]');if(datePreset){appState.dateRange.preset=datePreset.dataset.datePreset;renderModalLayer();return;}if(event.target.closest('[data-date-range-close]')){closeDateRangePopup();return;}if(event.target.closest('[data-date-range-clear]')){appState.dateRange.range={startDate:'31-03-2026',startTime:'00:00:00',endDate:'29-04-2026',endTime:'23:59:59'};appState.dateRange.preset='กำหนดเอง';renderModalLayer();return;}if(event.target.closest('[data-date-range-confirm]')){if(appState.dateRange.target&&appState.dateRange.target.startsWith('report-'))appState.periodFilters[appState.dateRange.target]='กำหนดเอง';closeDateRangePopup();renderLayout();return;}if(event.target.closest('[data-modal-confirm-stay]')){appState.modalCloseConfirm=null;renderModalLayer();return;}if(event.target.closest('[data-modal-confirm-exit]')){appState.modalCloseConfirm=null;closeModal({force:true});return;}const modalOpen=event.target.closest('[data-modal-open]');if(modalOpen){openModal(modalOpen.dataset.modalOpen);return;}if(event.target.closest('[data-modal-close]')){closeModal();return;}if(event.target.closest('[data-customer-group-add]')){appState.customerGroups.push({name:'ชื่อกลุ่ม',min:0,max:0});renderModalLayer();return;}const removeGroup=event.target.closest('[data-customer-group-remove]');if(removeGroup){const index=safeNumber(removeGroup.dataset.customerGroupRemove);appState.customerGroups=appState.customerGroups.filter((_,itemIndex)=>itemIndex!==index);renderModalLayer();return;}if(event.target.closest('[data-customer-group-save]')){closeModal();showToast('บันทึกข้อมูลสำเร็จ');return;}if(event.target===dom.modalLayer){closeOverlay();}});document.addEventListener('change',(event)=>{const ranking=event.target.closest('[data-ranking-select]');if(ranking){appState.activeTabs.reportPromoRanking=ranking.value||'rank-all';renderPage();}});document.addEventListener('keydown',(event)=>{if(event.key==='Escape')closeOverlay();});}
 function init(){dom.sidebar=document.getElementById('sidebar');dom.topbar=document.getElementById('topbar');dom.content=document.getElementById('content');dom.modalLayer=document.getElementById('modal-layer');dom.toastStack=document.getElementById('toast-stack');bindEvents();renderLayout();}
 const pageRenderers={dashboard:renderDashboard,'report-system':renderReportSystem,'report-new-members':renderReportNewMembers,'report-profit-loss':renderReportProfitLoss,'report-promo-bonus':renderReportPromoBonus,'report-online-members':renderReportOnlineMembers,'report-referrals':renderReportReferrals,'report-vip-members':renderReportVipMembers,'report-retention':function(){return '<div class="page-grid"></div>';},'report-wheel':renderReportWheel};
@@ -10426,7 +10457,7 @@ function requireAdminLogin(){
     // popup close / done
     if (t.closest && (t.closest("[data-ft-picker-close]") || t.closest("[data-ft-picker-done]"))){ state.pickerOpen = false; renderPanel(); return; }
     // save
-    if (t.closest && t.closest("[data-ft-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ft-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     // navigate to games page -> mount panel
     var nav = t.closest && t.closest('[data-page="settings-games"]');
     if (nav) setTimeout(ensureLoaded, 500);
@@ -12355,7 +12386,7 @@ function requireAdminLogin(){
     if (pq && state.preview){ state.preview.calcDeposit = pq.getAttribute("data-promo-prev-quick"); state.preview.form.calcDeposit = state.preview.calcDeposit; render(); return; }
     var ed = t.closest && t.closest("[data-promo-edit]");
     if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), turnoverMethod:r.turnoverMethod||"credit", maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), maxWithdrawMultiplier:r.maxWithdrawMultiplier==null?"":String(r.maxWithdrawMultiplier), calcDeposit:"", status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands), customerGroup:(meta.customerGroup||(meta.conditions&&meta.conditions.customerGroup)||"any"), requireDepositBeforeWithdraw:meta.requireDepositBeforeWithdraw===true }; render(); } return; }
-    if (t.closest && t.closest("[data-promo-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-promo-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-promo-upload]")){ pickPromoImage(); return; }
     if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-promo-toggle]");
@@ -12531,7 +12562,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-shop-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
     var ed = t.closest && t.closest("[data-shop-edit]");
     if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-shop-edit"); }); if (r) { state.editing = { id:r.id, name:r.name||"", description:r.description||"", pricePoints:r.pricePoints==null?"":String(r.pricePoints), rewardType:r.rewardType||"credit", rewardValue:r.rewardValue==null?"":String(r.rewardValue), stock:r.stock==null?"":String(r.stock), status:r.status||"active", sortOrder:r.sortOrder==null?"":String(r.sortOrder) }; render(); } return; }
-    if (t.closest && t.closest("[data-shop-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-shop-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-shop-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-shop-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-shop-toggle"), tg.getAttribute("data-shop-cur")); return; }
@@ -12737,7 +12768,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-box-prize-add]")){ if (state.editing){ state.editing.prizes.push({ label:"", rewardType:"point", rewardValue:"", weight:"1" }); render(); } return; }
     var pd = t.closest && t.closest("[data-box-prize-del]");
     if (pd && state.editing){ state.editing.prizes.splice(Number(pd.getAttribute("data-box-prize-del")), 1); if (!state.editing.prizes.length) state.editing.prizes=[{ label:"", rewardType:"point", rewardValue:"", weight:"1" }]; render(); return; }
-    if (t.closest && t.closest("[data-box-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-box-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-box-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-box-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-box-toggle"), tg.getAttribute("data-box-cur")); return; }
@@ -13385,7 +13416,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-cc-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
-    if (t.closest && t.closest("[data-cc-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-cc-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-cc-cancel]")){ state.editing = null; render(); return; }
     if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
     if (t.closest && t.closest("[data-cc-download-last]")){
@@ -13746,7 +13777,7 @@ function requireAdminLogin(){
     var t = event.target;
     var tg = t.closest && t.closest("[data-regpol-toggle]");
     if (tg){ var f = tg.getAttribute("data-regpol-toggle"); state.form[f] = !state.form[f]; render(); return; }
-    if (t.closest && t.closest("[data-regpol-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-regpol-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-regpol-refresh]")){ state.loaded=false; load(); return; }
     var nav = t.closest && t.closest('[data-page="settings-register"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
@@ -14740,7 +14771,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-referral-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-referral-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-referral-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     // Accordion header: toggle this section open, collapse others.
     var accHead = t.closest && t.closest("[data-referral-section]");
     if (accHead){ var sid = accHead.getAttribute("data-referral-section"); state.openSection = (state.openSection === sid) ? null : sid; render(); return; }
@@ -14963,7 +14994,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-lossreb-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-lossreb-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-lossreb-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-lossreb-toggle]")){ state.enabled = !state.enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="settings-loss"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
@@ -15296,7 +15327,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-comm-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-comm-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-comm-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-comm-history]")){ openHistory(); return; }
     if (t.closest && t.closest("[data-comm-hist-rollback]")){ var at = t.closest("[data-comm-hist-rollback]").getAttribute("data-comm-hist-rollback"); rollbackTo(at); return; }
     if (t.closest && t.closest("[data-comm-hist-close]")){ var m = document.getElementById("comm-history-modal"); if (m) m.remove(); return; }
@@ -15555,7 +15586,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-art-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-art-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
     if (t.closest && t.closest("[data-art-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-art-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-art-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var ed = t.closest && t.closest("[data-art-edit]");
     if (ed){ var row = (state.list.rows||[]).filter(function(r){ return r.id === ed.getAttribute("data-art-edit"); })[0]; if (row){ state.editing = editFrom(row); state.message=""; render(); } return; }
     var dl = t.closest && t.closest("[data-art-del]");
@@ -15762,7 +15793,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-trn-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-trn-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
     if (t.closest && t.closest("[data-trn-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-trn-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-trn-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-trn-radd]")){ if(state.editing){ state.editing.rewards.push({ startRank:"1", endRank:"1", rewardType:"credit", amount:"0" }); render(); } return; }
     var rr = t.closest && t.closest("[data-trn-rrem]");
     if (rr && state.editing){ state.editing.rewards.splice(Number(rr.getAttribute("data-trn-rrem")),1); render(); return; }
@@ -16005,7 +16036,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cp-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-cp-new]")){ state.editing = blankForm(); state.msg=""; render(); return; }
     if (t.closest && t.closest("[data-cp-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-cp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-cp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-cp-clearcodes]")){ state.generated = null; render(); return; }
     var g = t.closest && t.closest("[data-cp-gen]");
     if (g){ generate(g.getAttribute("data-cp-gen")); return; }
@@ -16780,7 +16811,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-exp-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-exp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-exp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-exp-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
     var dl = t.closest && t.closest("[data-exp-del]");
     if (dl){ del(dl.getAttribute("data-exp-del")); return; }
@@ -17048,7 +17079,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-db-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-db-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-db-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-db-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
     // Upload a logo for the NEW account form.
     if (t.closest && t.closest("[data-db-logo]")){ pickBankLogo(function(url){ state.form.logoUrl = url; render(); }); return; }
@@ -18451,7 +18482,7 @@ function requireAdminLogin(){
     var t = event.target;
     if (t.closest && t.closest("[data-wa-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-wa-add]")){ addItem(); return; }
-    if (t.closest && t.closest("[data-wa-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-wa-save]")){ (window.pg77ConfirmSave ? window.pg77ConfirmSave("ยืนยันบันทึกประกาศหน้าเว็บ? (สมาชิกจะเห็นทันที)", save) : save()); return; }
     var dl = t.closest && t.closest("[data-wa-del]");
     if (dl){ delItem(Number(dl.getAttribute("data-wa-del"))); return; }
     var up = t.closest && t.closest("[data-wa-upload]");
@@ -18794,7 +18825,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-ss-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-ss-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ss-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var tab = t.closest && t.closest("[data-ss-tab]");
     if (tab){ state.tab = tab.getAttribute("data-ss-tab"); render(); return; }
     var preset = t.closest && t.closest("[data-ss-preset]");
@@ -19004,7 +19035,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-sy-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-sy-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-sy-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var nav = t.closest && t.closest('[data-page="settings-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -19425,7 +19456,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-ckcfg-refresh]")){ st.loaded = false; load(); return; }
-    if (t.closest && t.closest("[data-ckcfg-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ckcfg-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var g = t.closest && t.closest("[data-ckcfg-game]");
     if (g && st.v){ var name = g.getAttribute("data-ckcfg-game"); var i = st.v.games.indexOf(name); if (i >= 0) st.v.games.splice(i,1); else st.v.games.push(name); render(); return; }
     var nav = t.closest && t.closest('[data-page]');
@@ -22852,7 +22883,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var t = event.target;
     if (t.closest && t.closest("[data-av-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-av-upload]")){ uploadAvatar(); return; }
-    if (t.closest && t.closest("[data-av-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-av-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var dl = t.closest && t.closest("[data-av-del]");
     if (dl){ delAvatar(Number(dl.getAttribute("data-av-del"))); return; }
     var nav = t.closest && t.closest('[data-page="settings-website"]');
@@ -22963,7 +22994,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var t = event.target;
     if (t.closest && t.closest("[data-rs-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-rs-add]")){ addRow(); return; }
-    if (t.closest && t.closest("[data-rs-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-rs-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var dl = t.closest && t.closest("[data-rs-del]");
     if (dl){ delRow(Number(dl.getAttribute("data-rs-del"))); return; }
     var nav = t.closest && t.closest('[data-page="settings-register"]');
@@ -23085,7 +23116,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-dp-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-dp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-dp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var nav = t.closest && t.closest('[data-page="settings-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -23233,7 +23264,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
 
   document.addEventListener("click", function(event){
     var t = event.target;
-    if (t.closest && t.closest("[data-ff-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ff-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var tg = t.closest && t.closest("[data-ff-toggle]"); if (tg){ toggle(tg.getAttribute("data-ff-toggle")); return; }
     var nav = t.closest && t.closest('[data-page="settings-website"]'); if (nav){ setTimeout(ensureLoaded, 500); }
   });

@@ -791,6 +791,13 @@ body.modal-open{overflow:hidden}
 .accordion-content{padding:16px}
 .toast{padding:12px 14px;border-radius:var(--radius-md);font-size:var(--font-sm)}
 .table td .btn,.table td .icon-btn{vertical-align:middle}
+/* Reusable "ยืนยันบันทึก" confirm dialog (window.pg77ConfirmSave). */
+.pg77-confirm-overlay{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(15,27,45,.5);backdrop-filter:blur(2px);animation:pg77ConfIn .15s ease-out}
+.pg77-confirm-card{background:#fff;color:#17324d;border-radius:16px;padding:22px 24px;width:min(420px,92vw);box-shadow:0 24px 60px rgba(15,27,45,.35);border:1px solid #e3ecf7}
+.pg77-confirm-title{font-size:17px;font-weight:800;color:#12263d;margin-bottom:8px}
+.pg77-confirm-msg{font-size:14px;color:#3a506b;line-height:1.5;margin-bottom:18px}
+.pg77-confirm-actions{display:flex;justify-content:flex-end;gap:10px}
+@keyframes pg77ConfIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
 @media (max-width:1366px){
   .content{padding:20px}
   .topbar{padding:16px 20px}
