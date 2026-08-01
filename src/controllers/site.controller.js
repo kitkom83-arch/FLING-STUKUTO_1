@@ -69,6 +69,9 @@ async function webAlerts(req, res) {
         detail: String(it.detail || ""),
         url: safeUrl(it.url),
         image: safeImg(it.image),
+        // เมนูด่วน: when true, the member site pops this alert full-screen on
+        // load (takeover) instead of only the marquee bar.
+        quickTakeover: !!it.quickTakeover,
       })),
   });
 }

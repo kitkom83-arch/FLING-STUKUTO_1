@@ -485,6 +485,7 @@ const state = {
   notificationRead: loadNotificationRead(),
   favorites: loadFavorites(),
   promoPopup: null,
+  quickTakeover: null,
   toasts: [],
   sharePopupOpen: false,
   promotionDetailId: "",
@@ -2912,9 +2913,51 @@ async function loadWebAlerts() {
     const payload = await res.json().catch(() => ({}));
     if (res.ok && payload.success && payload.data && payload.data.enabled && Array.isArray(payload.data.items) && payload.data.items.length) {
       state.webAlerts = payload.data.items;
+      maybeShowQuickTakeover();
       render();
     }
   } catch (_e) { /* keep mock announcements */ }
+}
+
+// ⚡ "เมนูด่วน" takeover: if any active web-alert is flagged quickTakeover, pop it
+// full-screen once per day (per-alert) the moment the member lands on the site,
+// on top of whatever page/popup they're on. Suppressed for 12h after dismiss.
+function quickTakeoverSeen(id) {
+  try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; return m[id] && (Date.now() - m[id]) < 12 * 60 * 60 * 1000; } catch (_e) { return false; }
+}
+function markQuickTakeoverSeen(id) {
+  try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; m[id] = Date.now(); localStorage.setItem("pg77_qtakeover_seen", JSON.stringify(m)); } catch (_e) {}
+}
+function maybeShowQuickTakeover() {
+  if (state.quickTakeover) return;
+  const list = Array.isArray(state.webAlerts) ? state.webAlerts : [];
+  const hit = list.find((a) => a && a.quickTakeover && !quickTakeoverSeen("webalert-" + a.id));
+  if (hit) state.quickTakeover = hit;
+}
+function dismissQuickTakeover() {
+  if (state.quickTakeover) { markQuickTakeoverSeen("webalert-" + state.quickTakeover.id); state.quickTakeover = null; render(); }
+}
+function quickTakeoverHtml() {
+  const a = state.quickTakeover;
+  if (!a) return "";
+  const img = a.image ? (/^https?:/.test(a.image) ? a.image : (API_BASE_URL || "") + a.image) : "";
+  const hasUrl = a.url && /^https?:\/\//i.test(a.url);
+  const heroHtml = img
+    ? `<div class="qtakeover-hero"><img src="${text(img)}" alt="${text(a.title || "ประกาศ")}" loading="eager" onerror="this.parentElement.style.display='none'"></div>`
+    : "";
+  const cta = hasUrl ? `<a class="qtakeover-cta" href="${text(a.url)}" target="_blank" rel="noopener" data-action="qtakeover-cta">เปิดดูรายละเอียด</a>` : "";
+  return `<div class="qtakeover-overlay" data-action="qtakeover-backdrop">
+    <div class="qtakeover-card" data-stop>
+      <button class="qtakeover-x" data-action="qtakeover-close" aria-label="ปิด">✕</button>
+      ${heroHtml}
+      <div class="qtakeover-body">
+        <div class="qtakeover-badge">⚡ ประกาศด่วน</div>
+        ${a.title ? `<h3 class="qtakeover-title">${text(a.title)}</h3>` : ""}
+        ${a.detail ? `<p class="qtakeover-detail">${text(a.detail)}</p>` : ""}
+        <div class="qtakeover-actions">${cta}<button class="qtakeover-ok" data-action="qtakeover-close">รับทราบ</button></div>
+      </div>
+    </div>
+  </div>`;
 }
 
 // Load real site branding (admin "ตั้งค่าเว็บไซต์"): applies the primary color as
@@ -5912,7 +5955,7 @@ function renderNow() {
   // Only touch the DOM when the markup actually changed — this eliminates the
   // constant repaint from background timers/loaders that produce the same HTML.
   if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
-  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}${inPlay ? "" : comingSoonPopupHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}${inPlay ? "" : comingSoonPopupHtml()}${quickTakeoverHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
   // While the wheel is spinning, the disc animates via a CSS transition on a live
   // node. Rebuilding overlay-root's innerHTML here (e.g. from a background loader
   // or toast timer) would destroy that node and recreate it already at the final
@@ -6926,6 +6969,9 @@ function handleAction(action, element) {
     "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (state.promoPopup) dismissPromoPopup(); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
     "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; const inPopup = !!state.promoPopup; if (inPopup) dismissPromoPopup(); if (act && actions[act]) { if (!inPopup) closeModal(); actions[act](); } },
     "close-promo-popup": () => { state.promoPopup = null; render(); },
+    "qtakeover-close": () => { dismissQuickTakeover(); },
+    "qtakeover-backdrop": () => { dismissQuickTakeover(); },
+    "qtakeover-cta": () => { const a = state.quickTakeover; dismissQuickTakeover(); if (a && a.url && /^https?:\/\//i.test(a.url)) window.open(a.url, "_blank", "noopener,noreferrer"); },
     "promo-popup-suppress": () => { dismissPromoPopup(); },
     "open-popup-detail": () => { const id = element.getAttribute("data-id") || ""; dismissPromoPopup(); state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
     "confirm-news": () => { if (state.suppressNews) saveNewsPreference(); state.newsOpen = false; state.activeModal = ""; render(); },
@@ -7263,6 +7309,7 @@ document.addEventListener("click", (event) => {
   // Same for the COMING SOON popup backdrop (the × / OK buttons use a separate
   // "coming-soon-dismiss" action that always closes).
   if (action === "coming-soon-backdrop" && event.target !== button) return;
+  if (action === "qtakeover-backdrop" && event.target !== button) return;
   handleAction(action, button);
 });
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });

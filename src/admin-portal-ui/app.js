@@ -18400,7 +18400,7 @@ function requireAdminLogin(){
       var d = unwrapOne(json); var v = d.value || {};
       state.enabled = d.enabled !== false;
       state.name = v.name || "แจ้งเตือนหน้าเว็บ";
-      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
+      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, quickTakeover:!!it.quickTakeover, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -18417,7 +18417,7 @@ function requireAdminLogin(){
     }
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
-      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
+      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, quickTakeover: !!it.quickTakeover, startAt: it.startAt||"", endAt: it.endAt||"" }; });
       var body = { enabled: !!state.enabled, value: { name: state.name, items: items } };
       var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -18427,8 +18427,21 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, startAt:"", endAt:"" }); render(); }
+  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:false, startAt:"", endAt:"" }); render(); }
   function delItem(idx){ state.items.splice(idx, 1); render(); }
+
+  // Live status pill so the admin sees whether an item is showing now, waiting
+  // to start, expired, or disabled — the fix for "ตั้งแล้วไม่ขึ้น" confusion.
+  function waStatusBadge(it){
+    var pill = function(bg, txt){ return '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:' + bg + ';color:#fff">' + txt + '</span>'; };
+    if (it.enabled === false) return pill("#8a94a6", "⏸ ปิดอยู่");
+    var now = Date.now();
+    var s = it.startAt ? new Date(it.startAt).getTime() : NaN;
+    var e = it.endAt ? new Date(it.endAt).getTime() : NaN;
+    if (!isNaN(e) && now > e) return pill("#d25163", "⛔ หมดเวลาแล้ว (ไม่แสดง)");
+    if (!isNaN(s) && now < s) return pill("#e08a2f", "⏳ รอถึงเวลาเริ่ม");
+    return pill("#2e9e5b", "✅ กำลังแสดง");
+  }
 
   // Upload a chosen image file: read as base64 -> POST /admin/uploads/image ->
   // store the returned /uploads URL (domain-relative) into that item's image.
@@ -18453,7 +18466,9 @@ function requireAdminLogin(){
     if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความแจ้งเตือน กด "+ เพิ่มข้อความ"</div>';
     return state.items.map(function(it, i){
       return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
-        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงประกาศนี้</label><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงประกาศนี้</label>'
+        + '<label style="display:flex;align-items:center;gap:6px;color:#ffd27a;font-size:13px" title="เมื่อเปิด: ประกาศนี้จะเด้งเต็มจอทันทีที่สมาชิกเข้าเว็บ (ทุกหน้า) — ใช้สำหรับประกาศด่วน/สำคัญ"><input type="checkbox" data-wa-i="' + i + ':quickTakeover" ' + (it.quickTakeover?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ⚡ เมนูด่วน (เด้งเต็มจอทุกหน้า)</label>'
+        + waStatusBadge(it) + '</div><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ประกาศ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รายละเอียด (ข้อความรองใต้ประกาศ)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
