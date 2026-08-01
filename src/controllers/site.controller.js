@@ -70,8 +70,9 @@ async function webAlerts(req, res) {
         url: safeUrl(it.url),
         image: safeImg(it.image),
         // เมนูด่วน: when true, the member site pops this alert full-screen on
-        // load (takeover) instead of only the marquee bar.
+        // load (takeover). takeoverFreq controls how often: always|daily|once.
         quickTakeover: !!it.quickTakeover,
+        takeoverFreq: (it.takeoverFreq === "daily" || it.takeoverFreq === "once") ? it.takeoverFreq : "always",
       })),
   });
 }

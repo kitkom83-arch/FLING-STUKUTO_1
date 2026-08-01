@@ -2919,24 +2919,34 @@ async function loadWebAlerts() {
   } catch (_e) { /* keep mock announcements */ }
 }
 
-// ⚡ "เมนูด่วน" takeover: if any active web-alert is flagged quickTakeover, pop it
-// full-screen once per day (per-alert) the moment the member lands on the site,
-// on top of whatever page/popup they're on. Suppressed for 12h after dismiss.
-function quickTakeoverSeen(id) {
+// ⚡ "เมนูด่วน" takeover: pop an alert full-screen on page load. The frequency
+// is per-alert (a.takeoverFreq): "always" (every visit/reload — default),
+// "daily" (once per calendar-ish 12h), or "once" (once then never for 12h).
+// "always" only suppresses within the current tab session (so it re-shows on a
+// fresh reload) — this fixes the owner's "เห็นแวบ แล้วรีไม่ขึ้น".
+function takeoverFreqOf(a) { const f = a && a.takeoverFreq; return (f === "daily" || f === "once") ? f : "always"; }
+function quickTakeoverSeen(a) {
+  const id = "webalert-" + a.id;
+  const freq = takeoverFreqOf(a);
+  if (freq === "always") {
+    try { return sessionStorage.getItem("pg77_qtakeover_session_" + id) === "1"; } catch (_e) { return false; }
+  }
   try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; return m[id] && (Date.now() - m[id]) < 12 * 60 * 60 * 1000; } catch (_e) { return false; }
 }
-function markQuickTakeoverSeen(id) {
+function markQuickTakeoverSeen(a) {
+  const id = "webalert-" + a.id;
+  if (takeoverFreqOf(a) === "always") { try { sessionStorage.setItem("pg77_qtakeover_session_" + id, "1"); } catch (_e) {} return; }
   try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; m[id] = Date.now(); localStorage.setItem("pg77_qtakeover_seen", JSON.stringify(m)); } catch (_e) {}
 }
 function maybeShowQuickTakeover() {
   if (state.quickTakeover) return;
   const list = Array.isArray(state.webAlerts) ? state.webAlerts : [];
-  const hit = list.find((a) => a && a.quickTakeover && !quickTakeoverSeen("webalert-" + a.id));
+  const hit = list.find((a) => a && a.quickTakeover && !quickTakeoverSeen(a));
   if (hit) state.quickTakeover = hit;
 }
 function dismissQuickTakeover() {
   if (!state.quickTakeover) return;
-  markQuickTakeoverSeen("webalert-" + state.quickTakeover.id);
+  markQuickTakeoverSeen(state.quickTakeover);
   state.quickTakeover = null;
   // Remove the node directly (don't rely on the render diff guard, which can be
   // desynced by background poll re-renders) then force the next render to rewrite.

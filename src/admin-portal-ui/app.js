@@ -18400,7 +18400,7 @@ function requireAdminLogin(){
       var d = unwrapOne(json); var v = d.value || {};
       state.enabled = d.enabled !== false;
       state.name = v.name || "แจ้งเตือนหน้าเว็บ";
-      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, quickTakeover:!!it.quickTakeover, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
+      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, quickTakeover:!!it.quickTakeover, takeoverFreq:(it.takeoverFreq==='daily'||it.takeoverFreq==='once')?it.takeoverFreq:'always', startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -18417,7 +18417,7 @@ function requireAdminLogin(){
     }
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
-      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, quickTakeover: !!it.quickTakeover, startAt: it.startAt||"", endAt: it.endAt||"" }; });
+      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, quickTakeover: !!it.quickTakeover, takeoverFreq: (it.takeoverFreq==='daily'||it.takeoverFreq==='once')?it.takeoverFreq:'always', startAt: it.startAt||"", endAt: it.endAt||"" }; });
       var body = { enabled: !!state.enabled, value: { name: state.name, items: items } };
       var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -18427,9 +18427,10 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:false, startAt:"", endAt:"" }); render(); }
+  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:false, takeoverFreq:"always", startAt:"", endAt:"" }); render(); }
   function delItem(idx){ state.items.splice(idx, 1); render(); }
 
+  function takeoverFreqVal(it){ var f = it && it.takeoverFreq; return (f === "daily" || f === "once") ? f : "always"; }
   // Live status pill so the admin sees whether an item is showing now, waiting
   // to start, expired, or disabled — the fix for "ตั้งแล้วไม่ขึ้น" confusion.
   function waStatusBadge(it){
@@ -18468,6 +18469,7 @@ function requireAdminLogin(){
       return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงประกาศนี้</label>'
         + '<label style="display:flex;align-items:center;gap:6px;color:#ffd27a;font-size:13px" title="เมื่อเปิด: ประกาศนี้จะเด้งเต็มจอทันทีที่สมาชิกเข้าเว็บ (ทุกหน้า) — ใช้สำหรับประกาศด่วน/สำคัญ"><input type="checkbox" data-wa-i="' + i + ':quickTakeover" ' + (it.quickTakeover?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ⚡ เมนูด่วน (เด้งเต็มจอทุกหน้า)</label>'
+        + (it.quickTakeover ? '<label style="display:flex;align-items:center;gap:5px;color:#c9d2e3;font-size:12px">เด้ง: <select class="search-input" style="width:auto;padding:3px 6px" data-wa-i="' + i + ':takeoverFreq" ' + (state.busy?"disabled":"") + '><option value="always"' + (takeoverFreqVal(it)==='always'?' selected':'') + '>ทุกครั้งที่เข้าเว็บ</option><option value="daily"' + (takeoverFreqVal(it)==='daily'?' selected':'') + '>วันละครั้ง</option><option value="once"' + (takeoverFreqVal(it)==='once'?' selected':'') + '>ครั้งเดียว</option></select></label>' : '')
         + waStatusBadge(it) + '</div><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ประกาศ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
