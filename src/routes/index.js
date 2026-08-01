@@ -48,6 +48,11 @@ router.post("/webhooks/truemoney/:siteCode", asyncHandler(truemoneyWebhookContro
 // Omise (Opn) posts charge events here (no X-Site-Code; site is in the path).
 const omiseDepositController = require("../controllers/omiseDeposit.controller");
 router.post("/webhooks/omise/:siteCode", asyncHandler(omiseDepositController.webhook));
+// Bank SMS generic webhook (Flow B). No X-Site-Code; the URL token resolves the
+// site. Any bank / LINE / forwarder POSTs raw text (JSON or text/plain). Mount
+// BEFORE siteResolver, with a text/plain parser so forwarder apps can POST raw.
+const bankSmsController = require("../controllers/bankSms.controller");
+router.post("/bank-sms/hook/:token", express.text({ type: ["text/*"], limit: "64kb" }), asyncHandler(bankSmsController.postHook));
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));

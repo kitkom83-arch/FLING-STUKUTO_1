@@ -74,6 +74,7 @@ model Site {
   bankSmsDevices            BankSmsDevice[]
   bankSmsAccounts           BankSmsAccount[]
   bankSmsEvents             BankSmsEvent[]
+  bankSmsWebhooks           BankSmsWebhook[]
   expenses                  Expense[]
 
   @@map("sites")
@@ -527,6 +528,7 @@ model BankSmsAccount {
   accountLast4  String         @map("account_last4")
   allowedSender String?        @map("allowed_sender")
   status        String         @default("SHADOW") // PENDING | SHADOW | ACTIVE | RETIRED
+  matchMode     String         @default("manual") @map("match_mode") // auto (credit on match) | manual (match then admin approve)
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
   site          Site           @relation(fields: [siteId], references: [id])
@@ -541,30 +543,56 @@ model BankSmsAccount {
 // A parsed SMS deposit-notification event. bodyHash dedupes; status tracks
 // matching outcome. We store only redacted body (PDPA data-minimisation).
 model BankSmsEvent {
-  id               String         @id @default(cuid())
-  siteId           String         @map("site_id")
-  deviceId         String         @map("device_id")
-  bankAccountId    String         @map("bank_account_id")
-  bankCode         String         @map("bank_code")
+  id               String          @id @default(cuid())
+  siteId           String          @map("site_id")
+  source           String          @default("SMS") // SMS (Flow A, HMAC device) | WEBHOOK (Flow B, generic forwarder / LINE)
+  deviceId         String?         @map("device_id")
+  bankAccountId    String?         @map("bank_account_id")
+  webhookId        String?         @map("webhook_id")
+  bankCode         String          @map("bank_code")
   sender           String
-  amountCents      Int?           @map("amount_cents")
-  currency         String         @default("THB")
-  accountLast4     String?        @map("account_last4")
-  bodyHash         String         @map("body_hash")
-  redactedBody     String?        @map("redacted_body")
-  parseConfidence  String         @default("LOW") @map("parse_confidence") // HIGH | LOW
-  status           String         @default("PENDING") // PENDING | MATCHED | NO_MATCH | AMBIGUOUS | SPOOF
-  matchedDepositId String?        @map("matched_deposit_id")
-  receivedAtDevice DateTime?      @map("received_at_device")
-  createdAt        DateTime       @default(now()) @map("created_at")
-  site             Site           @relation(fields: [siteId], references: [id])
-  device           BankSmsDevice  @relation(fields: [deviceId], references: [id])
-  account          BankSmsAccount @relation(fields: [bankAccountId], references: [id])
+  amountCents      Int?            @map("amount_cents")
+  currency         String          @default("THB")
+  accountLast4     String?         @map("account_last4")
+  bodyHash         String          @map("body_hash")
+  redactedBody     String?         @map("redacted_body")
+  rawText          String?         @map("raw_text")
+  parseConfidence  String          @default("LOW") @map("parse_confidence") // HIGH | LOW | MANUAL
+  status           String          @default("PENDING") // PENDING | MATCHED | NO_MATCH | AMBIGUOUS | SPOOF | AWAIT_APPROVAL
+  matchedDepositId String?         @map("matched_deposit_id")
+  receivedAtDevice DateTime?       @map("received_at_device")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  site             Site            @relation(fields: [siteId], references: [id])
+  device           BankSmsDevice?  @relation(fields: [deviceId], references: [id])
+  account          BankSmsAccount? @relation(fields: [bankAccountId], references: [id])
+  webhook          BankSmsWebhook? @relation(fields: [webhookId], references: [id])
 
-  @@unique([deviceId, bodyHash])
+  @@unique([bodyHash])
   @@index([siteId])
   @@index([bankAccountId])
+  @@index([webhookId])
   @@map("bank_sms_events")
+}
+
+// A generic HTTP webhook source (Flow B). Off-the-shelf SMS/notification
+// forwarder apps (or LINE notification capture) POST raw text to
+// /api/bank-sms/hook/:token. No HMAC — the URL token is the auth. Every
+// webhook event is always pending manual approval, never auto-credit.
+model BankSmsWebhook {
+  id        String         @id @default(cuid())
+  siteId    String         @map("site_id")
+  label     String
+  token     String         @unique
+  matchMode String         @default("manual") @map("match_mode") // auto | manual
+  status    String         @default("ACTIVE") // ACTIVE | REVOKED
+  lastSeen  DateTime?      @map("last_seen")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  site      Site           @relation(fields: [siteId], references: [id])
+  events    BankSmsEvent[]
+
+  @@index([siteId])
+  @@map("bank_sms_webhooks")
 }
 
 // Tournament (ทัวร์นาเมนต์). A leaderboard competition over [startAt, endAt].

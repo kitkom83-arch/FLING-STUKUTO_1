@@ -72,4 +72,43 @@ async function postEventsBatch(req, res) {
   return success(res, { results }, 201);
 }
 
-module.exports = { enroll, heartbeat, postEvent, postEventsBatch };
+// Generic webhook (Flow B). No HMAC — the URL token is the auth and resolves the
+// site. Accepts { text } (raw notification), optional { bankCode, sender }.
+// Also tolerates raw text/plain bodies. Always parked for manual approval.
+const hookSchema = z.object({
+  text: z.string().min(1).optional(),
+  message: z.string().min(1).optional(),
+  bankCode: z.string().optional(),
+  sender: z.string().optional(),
+});
+
+function reqOrigin(req) {
+  const proto = req.get("X-Forwarded-Proto") || req.protocol || "https";
+  const host = req.get("X-Forwarded-Host") || req.get("Host") || "";
+  return host ? `${proto}://${host}` : "";
+}
+
+async function postHook(req, res) {
+  const webhook = await bankSms.resolveWebhookByToken(req.params.token);
+  if (!webhook) return fail(res, "Unknown webhook", 404);
+
+  let text; let bankCode; let sender;
+  if (typeof req.body === "string") {
+    text = req.body;
+  } else if (req.body && typeof req.body === "object" && Object.keys(req.body).length) {
+    const result = hookSchema.safeParse(req.body);
+    if (!result.success) throw validationError(result);
+    text = result.data.text || result.data.message;
+    bankCode = result.data.bankCode;
+    sender = result.data.sender;
+  } else {
+    // text/plain (or unparsed) body — use the raw captured string.
+    text = req.rawBody;
+  }
+  if (!text) return fail(res, "Missing text", 422);
+
+  const data = await bankSms.ingestWebhookEvent({ siteId: webhook.siteId, webhook, text, bankCode, sender });
+  return success(res, data, 201);
+}
+
+module.exports = { enroll, heartbeat, postEvent, postEventsBatch, postHook, reqOrigin };

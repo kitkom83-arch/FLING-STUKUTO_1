@@ -342,6 +342,11 @@ router.put("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.up
 router.delete("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.removeAccount));
 router.get("/bank-sms/events", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listEvents));
 router.post("/bank-sms/events/:id/review", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.reviewEvent));
+// Bank SMS generic webhooks (Flow B) - per-site ingest token management.
+router.get("/bank-sms/webhooks", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listWebhooks));
+router.post("/bank-sms/webhooks", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.createWebhook));
+router.put("/bank-sms/webhooks/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.updateWebhook));
+router.delete("/bank-sms/webhooks/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.removeWebhook));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));

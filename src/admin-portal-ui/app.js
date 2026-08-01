@@ -23837,3 +23837,225 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   setTimeout(ensureLoaded, 3200);
 })();
 
+/* =====================================================================
+ * Bank SMS Phase 2 — REAL "สเตทเม้น SMS" (bank-sms-statement) page wiring.
+ * Replaces the mock renderer with live data from /api/admin/bank-sms/*:
+ *   - events (SMS Flow A + generic webhook Flow B) with approve / reject
+ *   - per-account auto/manual toggle (matchMode)
+ *   - generic webhook (Flow B) token management: create / rotate / revoke
+ * ===================================================================== */
+(function wireRealBankSmsStatement(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(x){ return (typeof safeText === "function") ? safeText(x, "-") : String(x == null ? "-" : x); }
+  function money(x){ return (typeof formatMoney === "function") ? formatMoney(x) : String(x); }
+  function toast(m, t){ if (typeof showToast === "function") showToast(m, t); }
+
+  var state = { loaded:false, busy:false, events:[], summary:{}, webhooks:[], accounts:[], filter:"" };
+
+  async function getJson(path){
+    var res = await fetch(path, { headers: headers() });
+    var payload = await res.json().catch(function(){ return {}; });
+    if (!res.ok || (payload && payload.success === false)) throw new Error((payload && payload.message) || ("HTTP " + res.status));
+    return payload.data != null ? payload.data : payload;
+  }
+  async function send(method, path, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(path, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    if (!res.ok || (payload && payload.success === false)) throw new Error((payload && payload.message) || ("HTTP " + res.status));
+    return payload.data != null ? payload.data : payload;
+  }
+
+  async function loadAll(){
+    if (!token()) { state.loaded = false; return; }
+    state.busy = true;
+    try {
+      var ev = await getJson("/api/admin/bank-sms/events?limit=200");
+      state.events = (ev && ev.rows) || [];
+      state.summary = (ev && ev.summary) || {};
+    } catch (_e) { state.events = []; state.summary = {}; }
+    try { var wh = await getJson("/api/admin/bank-sms/webhooks"); state.webhooks = (wh && wh.rows) || []; } catch (_e) { state.webhooks = []; }
+    try { var ac = await getJson("/api/admin/bank-sms/accounts"); state.accounts = (ac && ac.rows) || []; } catch (_e) { state.accounts = []; }
+    state.busy = false; state.loaded = true;
+    if (isPage()) renderPage();
+  }
+
+  function isPage(){ return safeText(appState.currentPage, "") === "bank-sms-statement"; }
+
+  var STATUS_LABEL = {
+    PENDING:"รอตรวจ", MATCHED:"จับคู่แล้ว", NO_MATCH:"ไม่พบคู่", AMBIGUOUS:"หลายรายการ",
+    SPOOF:"น่าสงสัย", AWAIT_APPROVAL:"รออนุมัติ", SHADOW:"ทดสอบ",
+  };
+  function statusChip(s){
+    var cls = (s === "MATCHED") ? "success" : (s === "SPOOF" || s === "NO_MATCH") ? "danger" : (s === "AWAIT_APPROVAL" || s === "AMBIGUOUS") ? "warn" : "muted";
+    return '<span class="status-chip ' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function eventRow(row){
+    var canApprove = row.status === "AWAIT_APPROVAL" || row.status === "AMBIGUOUS" || row.status === "PENDING" || row.status === "NO_MATCH";
+    var actions = "";
+    if (canApprove) {
+      actions = '<div class="action-icon-row">'
+        + '<button class="btn btn-blue btn-small" data-bsms-approve="' + esc(row.id) + '">อนุมัติ</button>'
+        + '<button class="btn btn-ghost btn-small" data-bsms-reject="' + esc(row.id) + '">ปฏิเสธ</button>'
+        + '</div>';
+    } else if (row.matchedDepositId) {
+      actions = '<span class="meta">→ ' + esc(row.matchedDepositId) + '</span>';
+    } else { actions = '<span class="meta">-</span>'; }
+    var text = esc(row.rawText || row.redactedBody || "-");
+    return '<tr>'
+      + '<td>' + esc(row.createdAt) + '</td>'
+      + '<td>' + esc(row.source || "SMS") + '</td>'
+      + '<td>' + esc(row.bankCode) + '</td>'
+      + '<td>' + esc(row.sender) + '</td>'
+      + '<td>' + (row.amount != null ? money(row.amount) : "-") + '</td>'
+      + '<td>' + esc(row.accountLast4 || "-") + '</td>'
+      + '<td>' + statusChip(row.status) + '</td>'
+      + '<td style="max-width:280px;white-space:normal;word-break:break-word">' + text + '</td>'
+      + '<td>' + actions + '</td>'
+      + '</tr>';
+  }
+
+  function webhookRow(w){
+    var active = w.status === "ACTIVE";
+    return '<tr>'
+      + '<td>' + esc(w.label) + '</td>'
+      + '<td><code style="font-size:12px">' + esc(w.url) + '</code></td>'
+      + '<td>' + esc(w.matchMode === "auto" ? "อัตโนมัติ" : "ตรวจเอง") + '</td>'
+      + '<td><span class="status-chip ' + (active ? "success" : "muted") + '">' + (active ? "เปิด" : "ปิด") + '</span></td>'
+      + '<td>' + esc(w.lastSeen || "-") + '</td>'
+      + '<td><div class="action-icon-row">'
+        + '<button class="btn btn-ghost btn-small" data-bsms-wh-copy="' + esc(w.url) + '">คัดลอก URL</button>'
+        + '<button class="btn btn-ghost btn-small" data-bsms-wh-rotate="' + esc(w.id) + '">สร้าง Token ใหม่</button>'
+        + '<button class="btn btn-danger btn-small" data-bsms-wh-del="' + esc(w.id) + '">ลบ</button>'
+      + '</div></td>'
+      + '</tr>';
+  }
+
+  function accountRow(a){
+    var auto = a.matchMode === "auto";
+    return '<tr>'
+      + '<td>' + esc(a.bankCode) + '</td>'
+      + '<td>' + esc(a.accountAlias) + '</td>'
+      + '<td>x' + esc(a.accountLast4) + '</td>'
+      + '<td>' + esc(a.status) + '</td>'
+      + '<td><button class="btn ' + (auto ? "btn-green" : "btn-ghost") + ' btn-small" data-bsms-acc-mode="' + esc(a.id) + ':' + (auto ? "manual" : "auto") + '">'
+        + (auto ? "อัตโนมัติ (auto)" : "ตรวจเอง (manual)") + '</button></td>'
+      + '</tr>';
+  }
+
+  function render(){
+    var summaryChips = Object.keys(state.summary || {}).filter(function(k){ return k !== "total"; })
+      .map(function(k){ return '<span class="badge">' + esc(STATUS_LABEL[k] || k) + ': ' + esc(state.summary[k]) + '</span>'; }).join(" ");
+    var events = state.events || [];
+    var q = String(state.filter || "").trim().toLowerCase();
+    if (q) events = events.filter(function(r){ return JSON.stringify(r).toLowerCase().indexOf(q) >= 0; });
+
+    var eventsTable = events.length
+      ? renderReportTable({ headers:["วันที่","ที่มา","ธนาคาร","ผู้ส่ง","ยอด","เลขบัญชี","สถานะ","ข้อความ","จัดการ"], rows:events, rowRenderer:eventRow })
+      : renderEmptyState("ยังไม่มีข้อมูลสเตทเม้น SMS/Webhook");
+
+    var webhookTable = (state.webhooks && state.webhooks.length)
+      ? renderReportTable({ headers:["ชื่อ","URL รับข้อความ","โหมด","สถานะ","ล่าสุด","จัดการ"], rows:state.webhooks, rowRenderer:webhookRow })
+      : renderEmptyState("ยังไม่มี Webhook (สร้างเพื่อรับข้อความจากแอปธนาคาร/LINE/ตัวส่งต่อ SMS)");
+
+    var accountsTable = (state.accounts && state.accounts.length)
+      ? renderReportTable({ headers:["ธนาคาร","ชื่อบัญชี","เลขบัญชี","สถานะ","โหมดจับคู่"], rows:state.accounts, rowRenderer:accountRow })
+      : renderEmptyState("ยังไม่มีบัญชี SMS");
+
+    return '<div class="page-grid">'
+      + (typeof renderBankHeader === "function" ? renderBankHeader() : "")
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>ข้อมูลสเตทเม้นธนาคารบัญชีฝาก SMS</h3>'
+        + '<div class="meta">ข้อมูลจริงจากอุปกรณ์ SMS (Flow A) และ Webhook ทั่วไป (Flow B) · ทุกรายการ Webhook ต้องอนุมัติด้วยมือ ไม่เติมเครดิตอัตโนมัติ</div></div>'
+        + '<div class="topbar-actions"><button class="btn btn-ghost btn-small" data-bsms-refresh>รีเฟรช</button></div></div>'
+        + (state.busy ? '<div class="info-chip">กำลังโหลด...</div>' : "")
+        + '<div class="toolbar toolbar-wrap">' + summaryChips
+        + '<input class="search-input" data-bsms-search value="' + esc(state.filter) + '" placeholder="ค้นหา" /></div>'
+        + eventsTable
+      + '</section>'
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>โหมดจับคู่ต่อบัญชี (auto / manual)</h3>'
+        + '<div class="meta">auto = จับคู่ยอดตรงแล้วเติมเครดิตทันที · manual = จับคู่แล้วรอแอดมินอนุมัติ</div></div></div>'
+        + accountsTable
+      + '</section>'
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>Webhook รับข้อความ (Flow B)</h3>'
+        + '<div class="meta">ใช้กับแอปธนาคารใดก็ได้ / LINE / แอปส่งต่อ SMS — POST ข้อความดิบมาที่ URL ด้านล่าง (ไม่ต้องมี HMAC, Token คือกุญแจ)</div></div>'
+        + '<div class="topbar-actions"><button class="btn btn-blue btn-small" data-bsms-wh-add>+ สร้าง Webhook</button></div></div>'
+        + webhookTable
+      + '</section>'
+      + '</div>';
+  }
+
+  // Install the real renderer (overrides the mock registered earlier).
+  if (typeof pageRenderers !== "undefined") pageRenderers["bank-sms-statement"] = render;
+
+  async function approve(id){
+    var depositId = window.prompt("กรอกรหัสรายการฝาก (deposit id) ที่จะอนุมัติ\nเว้นว่างเพื่อใช้คู่ที่ระบบจับไว้ให้:", "");
+    if (depositId === null) return;
+    try { await send("POST", "/api/admin/bank-sms/events/" + encodeURIComponent(id) + "/review", { action:"APPROVE", depositId: depositId.trim() || undefined }); toast("อนุมัติและเติมเครดิตแล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function reject(id){
+    try { await send("POST", "/api/admin/bank-sms/events/" + encodeURIComponent(id) + "/review", { action:"REJECT" }); toast("ปฏิเสธรายการแล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function setMode(id, mode){
+    try { await send("PUT", "/api/admin/bank-sms/accounts/" + encodeURIComponent(id), { matchMode: mode }); toast("เปลี่ยนโหมดเป็น " + mode + " แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function addWebhook(){
+    var label = window.prompt("ชื่อ Webhook (เช่น 'LINE แจ้งเตือน KBANK'):", "Webhook");
+    if (label === null) return;
+    try { await send("POST", "/api/admin/bank-sms/webhooks", { label: label || "Webhook", matchMode:"manual" }); toast("สร้าง Webhook แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function rotateWebhook(id){
+    if (!window.confirm("สร้าง Token ใหม่? URL เดิมจะใช้ไม่ได้ทันที")) return;
+    try { await send("PUT", "/api/admin/bank-sms/webhooks/" + encodeURIComponent(id), { rotateToken:true }); toast("สร้าง Token ใหม่แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function delWebhook(id){
+    if (!window.confirm("ลบ Webhook นี้?")) return;
+    try { await send("DELETE", "/api/admin/bank-sms/webhooks/" + encodeURIComponent(id)); toast("ลบ Webhook แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  function copyUrl(url){
+    try { navigator.clipboard.writeText(url); toast("คัดลอก URL แล้ว"); } catch (_e) { window.prompt("คัดลอก URL:", url); }
+  }
+
+  document.addEventListener("click", function(event){
+    if (!event.target.closest) return;
+    var el;
+    if ((el = event.target.closest("[data-bsms-refresh]"))) { loadAll(); return; }
+    if ((el = event.target.closest("[data-bsms-approve]"))) { approve(el.getAttribute("data-bsms-approve")); return; }
+    if ((el = event.target.closest("[data-bsms-reject]"))) { reject(el.getAttribute("data-bsms-reject")); return; }
+    if ((el = event.target.closest("[data-bsms-acc-mode]"))) { var p = el.getAttribute("data-bsms-acc-mode").split(":"); setMode(p[0], p[1]); return; }
+    if ((el = event.target.closest("[data-bsms-wh-add]"))) { addWebhook(); return; }
+    if ((el = event.target.closest("[data-bsms-wh-rotate]"))) { rotateWebhook(el.getAttribute("data-bsms-wh-rotate")); return; }
+    if ((el = event.target.closest("[data-bsms-wh-del]"))) { delWebhook(el.getAttribute("data-bsms-wh-del")); return; }
+    if ((el = event.target.closest("[data-bsms-wh-copy]"))) { copyUrl(el.getAttribute("data-bsms-wh-copy")); return; }
+    var nav = event.target.closest('[data-page="bank-sms-statement"]');
+    if (nav) setTimeout(loadAll, 300);
+  });
+  document.addEventListener("input", function(event){
+    if (!event.target.closest) return;
+    var s = event.target.closest("[data-bsms-search]");
+    if (s) { state.filter = s.value; if (isPage()) { var pos = s.selectionStart; renderPage(); var again = document.querySelector("[data-bsms-search]"); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (_e) {} } } }
+  });
+
+  function boot(){ if (isPage() && token()) loadAll(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function(){ setTimeout(boot, 900); });
+  else setTimeout(boot, 900);
+})();
+
+
