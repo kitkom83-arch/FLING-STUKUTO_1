@@ -2935,7 +2935,14 @@ function maybeShowQuickTakeover() {
   if (hit) state.quickTakeover = hit;
 }
 function dismissQuickTakeover() {
-  if (state.quickTakeover) { markQuickTakeoverSeen("webalert-" + state.quickTakeover.id); state.quickTakeover = null; render(); }
+  if (!state.quickTakeover) return;
+  markQuickTakeoverSeen("webalert-" + state.quickTakeover.id);
+  state.quickTakeover = null;
+  // Remove the node directly (don't rely on the render diff guard, which can be
+  // desynced by background poll re-renders) then force the next render to rewrite.
+  try { const n = document.querySelector(".qtakeover-overlay"); if (n) n.remove(); } catch (_e) {}
+  _lastOverlayHtml = "";
+  render();
 }
 function quickTakeoverHtml() {
   const a = state.quickTakeover;
