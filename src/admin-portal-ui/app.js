@@ -9088,7 +9088,7 @@ function requireAdminLogin(){
     return (Array.isArray(rows)?rows:[]).map((row,index)=>({row,index})).filter((item)=>{
       const row=item.row;
       return raMatchesNeedle(row,['phone','user.phone','member.phone'],filter.phone)
-        && raMatchesNeedle(row,['userIdRaw','userId','user.id','member.id','memberId','username','user.username','member.username','phone','user.phone','member.phone'],filter.user)
+        && raMatchesNeedle(row,['userIdRaw','userId','user.id','member.id','memberId','username','user.username','member.username','phone','user.phone','member.phone','email','telegramId','user.email','user.telegramId'],filter.user)
         && (!withTransaction||raMatchesNeedle(row,['transactionId'],filter.transactionId));
     });
   }
@@ -9099,7 +9099,7 @@ function requireAdminLogin(){
     const transactionInput=withTransaction?`<label>transactionId<input class="search-input full-input" name="transactionId" value="${raText(filter.transactionId,'')}" placeholder="transactionId" /></label>`:'';
     return `<form class="real-quick-search" data-real-filter-form="${pageKey}">
       <label>phone<input class="search-input full-input" name="phone" value="${raText(filter.phone,'')}" placeholder="phone" /></label>
-      <label>username / user id<input class="search-input full-input" name="user" value="${raText(filter.user,'')}" placeholder="username หรือ user id" /></label>
+      <label>username / user id / email / Telegram<input class="search-input full-input" name="user" value="${raText(filter.user,'')}" placeholder="username / user id / อีเมล / Telegram ID" /></label>
       ${transactionInput}
       <div class="real-quick-search-actions"><button class="btn btn-blue btn-small" type="submit">ค้นหา</button><button class="btn btn-ghost btn-small" type="button" data-real-filter-clear="${pageKey}">ล้าง</button></div>
     </form>`;
@@ -20367,13 +20367,17 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     // so we keep the profile card to identity + account info only (less clutter).
     var rows = [
       ["สถานะ", '<span style="color:' + statusColor + ';font-weight:700">' + esc(m ? (m.status || "-") : "-") + '</span>'],
-      ["เบอร์โทร", esc(maskPhone(m && m.phone))],
+      ["เบอร์โทร", esc(maskPhone(m && m.phone))]
+    ];
+    if (m && m.email) rows.push(["อีเมล", esc(m.email)]);
+    if (m && m.telegramId) rows.push(["Telegram ID", esc(m.telegramId)]);
+    rows = rows.concat([
       ["Ranking", esc((m && (m.ranking || (meta && meta.ranking))) || "-")],
       ["ระดับสมาชิก", esc((m && m.rank) || "สมาชิก")],
       ["สมัครมาจาก", esc(referralSourceLabel(m && m.referralSource))],
       ["สมัครเมื่อ", esc(when(m && m.createdAt))],
       ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")]
-    ];
+    ]);
     if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#c2410c;font-weight:700">' + esc(meta.blockReason) + '</span>']);
     var isBlocked = m && m.status === "blocked";
     var groupTitle = function(t){ return '<div style="color:#8a94a6;font-size:11px;font-weight:700;letter-spacing:.3px;margin:12px 0 6px">' + t + '</div>'; };

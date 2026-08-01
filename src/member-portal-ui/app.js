@@ -4392,6 +4392,12 @@ function profileAvatarHtml() {
 
 function profileModalHtml() {
   const phone = state.member.phone || "-";
+  const email = state.member.email || "";
+  const telegramId = state.member.telegramId || "";
+  // Contact lines: phone always; email + Telegram only when linked.
+  const contactRows = `<div class="helper-text">โทรศัพท์: ${text(phone)}</div>`
+    + (email ? `<div class="helper-text">อีเมล: ${text(email)}</div>` : "")
+    + (telegramId ? `<div class="helper-text">Telegram ID: ${text(telegramId)}</div>` : "");
   const loadingBanks = state.loading.member || state.loading.bankAccounts;
   const bankList = loadingBanks ? '<div class="empty-box">กำลังโหลด...</div>' : mock.profileAccounts.length ? mock.profileAccounts.map(bankCardHtml).join("") : '<div class="empty-box">ไม่พบบัญชีธนาคาร</div>';
   const activeCount = activeBankAccountCount();
@@ -4405,7 +4411,7 @@ function profileModalHtml() {
   const changeAvatarBtn = hasGallery
     ? `<button class="link-btn" data-action="open-avatar-picker" style="margin-top:4px">🖼️ เปลี่ยนรูปโปรไฟล์</button>`
     : "";
-  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user">${profileAvatarHtml()}<div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div>${changeAvatarBtn}</div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
+  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user">${profileAvatarHtml()}<div><div class="menu-title">${text(mock.user.username)}</div>${contactRows}${changeAvatarBtn}</div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
 }
 
 // Modal: pick a ready-made avatar from the admin gallery (or remove current).

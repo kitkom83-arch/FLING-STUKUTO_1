@@ -11,6 +11,7 @@ const authPolicyService = require("../services/authPolicy.service");
 const otpService = require("../services/otp.service");
 const authEventLog = require("../services/authEventLog.service");
 const activityConfig = require("../services/activityConfig.service");
+const identityService = require("../services/identity.service");
 const { assertSiteNotSeniorLocked } = require("../middleware/seniorLock");
 
 const bankCodeSchema = z
@@ -251,8 +252,9 @@ async function me(req, res) {
     where: { id: req.user.id },
     include: { bankAccounts: true },
   });
+  const contact = await identityService.getContactIdentities(req.siteId, req.user.id);
   return success(res, {
-    user: publicUser(fullUser || req.user),
+    user: { ...publicUser(fullUser || req.user), email: contact.email, telegramId: contact.telegramId },
     wallet: await getWalletSummary(req.user.id, req.siteId),
   });
 }

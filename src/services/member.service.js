@@ -40,6 +40,9 @@ async function listMembers(query = {}, siteId = null) {
     where.OR = [
       { username: { contains: search, mode: "insensitive" } },
       { phone: { contains: search, mode: "insensitive" } },
+      // also match a linked email (google/line) or Telegram id (providerSubject)
+      { authIdentities: { some: { providerEmail: { contains: search, mode: "insensitive" } } } },
+      { authIdentities: { some: { providerSubject: { contains: search } } } },
     ];
   }
   const members = await prisma.user.findMany({
@@ -50,8 +53,17 @@ async function listMembers(query = {}, siteId = null) {
     include: {
       walletAccount: true,
       bankAccounts: true,
+      authIdentities: { select: { provider: true, providerEmail: true, providerSubject: true } },
     },
   });
+  // Flatten linked identities into per-row email + telegramId (for admin display/search).
+  for (const m of members) {
+    const ids = Array.isArray(m.authIdentities) ? m.authIdentities : [];
+    const tg = ids.find((i) => i.provider === "telegram");
+    const mail = ids.find((i) => i.providerEmail);
+    m.email = mail ? mail.providerEmail : "";
+    m.telegramId = tg ? tg.providerSubject : "";
+  }
 
   // Attach "online 7 วันล่าสุด" activity to each member (demowebs-style). We
   // DON'T track per-day logins in a separate table; instead we derive the days a
@@ -93,6 +105,7 @@ async function getMember(id, siteId = null) {
       bankAccounts: true,
       deposits: { orderBy: { createdAt: "desc" }, take: 20 },
       withdrawals: { orderBy: { createdAt: "desc" }, take: 20 },
+      authIdentities: { select: { provider: true, providerEmail: true, providerSubject: true } },
     },
   });
   if (!member) {
@@ -100,6 +113,12 @@ async function getMember(id, siteId = null) {
     error.statusCode = 404;
     throw error;
   }
+  // Flatten to email + telegramId for the admin detail card.
+  const ids = Array.isArray(member.authIdentities) ? member.authIdentities : [];
+  const tg = ids.find((i) => i.provider === "telegram");
+  const mail = ids.find((i) => i.providerEmail);
+  member.email = mail ? mail.providerEmail : "";
+  member.telegramId = tg ? tg.providerSubject : "";
   return member;
 }
 
