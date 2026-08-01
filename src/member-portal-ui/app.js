@@ -2962,7 +2962,9 @@ function quickTakeoverHtml() {
   // Template (per owner spec): 4:3 image on top -> title -> detail -> CTA button
   // (embeds a link) -> ✕ top-right. Any part is optional: image-only, text-only,
   // or both — the card renders only the parts that have content.
-  const img = a.image ? (/^https?:/.test(a.image) ? a.image : (API_BASE_URL || "") + a.image) : "";
+  // /uploads/... is served at the site root (not under /api), and http(s) URLs
+  // are absolute — use both as-is; only relative paths get the API base.
+  const img = a.image ? (/^(https?:|\/)/.test(a.image) ? a.image : (API_BASE_URL || "") + a.image) : "";
   const title = (a.title || "").trim();
   const detail = (a.detail || "").trim();
   const hasUrl = a.url && /^https?:\/\//i.test(a.url);
@@ -5744,7 +5746,7 @@ function notificationDetailModalHtml() {
   if (!item) return modalShell("รายละเอียดข่าวสาร", `<div class="notification-detail"><div class="empty-box"><div class="empty-icon">🔔</div><div class="menu-title">ไม่พบข่าวนี้</div></div></div>`, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
   // Use a real <img> (with alt = the announcement title) so the image is
   // SEO-indexable, not a background-image. Fall back to the emoji cover.
-  const heroSrc = item.coverImage ? (/^https?:/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
+  const heroSrc = item.coverImage ? (/^(https?:|\/)/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
   const hero = heroSrc
     ? `<div class="notification-hero notification-hero-img"><img src="${text(heroSrc)}" alt="${text(item.title || "ประกาศ")}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.textContent='📢'"></div>`
     : `<div class="notification-hero">${text(item.cover)}</div>`;
