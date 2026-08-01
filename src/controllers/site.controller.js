@@ -264,6 +264,7 @@ async function config(req, res) {
         openTime: String(sys.openTime || ""),
         csNote: String(sys.csNote || ""),
         maintenanceMessage: String(sys.maintenanceMessage || ""),
+        maintenanceImage: safeImg(sys.maintenanceImage) || "",
       };
     })(),
     providers: site.gameProviderConfigs.map(publicProvider),

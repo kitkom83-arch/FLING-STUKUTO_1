@@ -14777,3 +14777,7 @@ body.home-v2-active:has(.home-v2-layout-pg77plus) #app{background:#090627}
     z-index:60; /* same layer as bottom nav so it sits with it, not over cards */
   }
 }
+
+/* Maintenance takeover: freeze the page under the full-screen overlay */
+body.maintenance-locked{overflow:hidden!important}
+body.maintenance-locked #app,body.maintenance-locked .home-v2-shell{filter:blur(2px);pointer-events:none;user-select:none}

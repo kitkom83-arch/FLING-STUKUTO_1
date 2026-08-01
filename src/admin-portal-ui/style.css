@@ -1301,3 +1301,16 @@ body.pg77-login-active{overflow:hidden}
 .pg77-2fa-btn.danger{background:linear-gradient(135deg,#e0596a,#c0303e)}
 
 .env-badge{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.3px;margin-right:8px}.env-badge.env-prod{background:#fde3e6;color:#b91c1c;border:1px solid #f5a3ac}.env-badge.env-staging{background:#fff3d6;color:#a16207;border:1px solid #f0c657}.env-badge.env-local{background:#e2ecf9;color:#1b4e9e;border:1px solid #a9c4ea}
+
+/* ============================================================
+ * Readability overrides (2026-08-01): sidebar menu items were too
+ * faint (low-opacity white on the red gradient) and some panel
+ * labels were near-white on white panels. Boost contrast.
+ * ============================================================ */
+.sidebar .menu-item{color:#ffffff;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.28)}
+.sidebar .submenu-item{color:#ffffff;opacity:1;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sidebar .menu-item:hover,.sidebar .submenu-item:hover{background:rgba(255,255,255,.24);color:#fff}
+.sidebar .menu-item.active{background:rgba(255,255,255,.22);box-shadow:inset 3px 0 0 #9bf0af;color:#fff}
+.sidebar .submenu-item.active{background:#eafff0;color:#1b6b39;font-weight:800}
+.sidebar .brand-copy span{opacity:.95}
+.menu-caret{color:#fff;opacity:.95}

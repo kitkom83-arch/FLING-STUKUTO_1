@@ -3033,20 +3033,32 @@ function applySiteMusic() {
   }
 }
 
-// Show a fixed maintenance banner at the top of the page when the admin has
-// turned on maintenance mode (ตั้งค่าระบบ). Non-blocking (informational).
+// Full-screen maintenance takeover: when the admin turns on maintenance mode
+// (ตั้งค่าระบบ) the WHOLE site is replaced by the maintenance image + message.
 function applyMaintenanceBanner() {
   if (typeof document === "undefined") return;
-  let bar = document.getElementById("site-maintenance-bar");
-  if (!state.maintenanceOn) { if (bar) bar.remove(); return; }
-  const msg = state.maintenanceMessage || "ระบบกำลังปิดปรับปรุงชั่วคราว ขออภัยในความไม่สะดวก";
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "site-maintenance-bar";
-    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:linear-gradient(90deg,#b91c1c,#f59e0b);color:#fff;font-weight:600;text-align:center;padding:8px 40px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)";
-    document.body.appendChild(bar);
+  let overlay = document.getElementById("site-maintenance-overlay");
+  if (!state.maintenanceOn) {
+    if (overlay) overlay.remove();
+    document.body.classList.remove("maintenance-locked");
+    return;
   }
-  bar.innerHTML = '🚧 ' + text(msg);
+  const msg = state.maintenanceMessage || "ขออภัย กำลังดำเนินการปรับปรุงเว็บไซต์ ! ระบบจะกลับมาให้บริการเร็ว ๆ นี้";
+  const img = (state.maintenanceImage && typeof state.maintenanceImage === "string") ? state.maintenanceImage : "";
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "site-maintenance-overlay";
+    document.body.appendChild(overlay);
+  }
+  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#0e1420;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:auto";
+  const imgHtml = img
+    ? '<img src="' + text(img) + '" alt="ปิดปรับปรุง" style="max-width:min(920px,94vw);width:100%;height:auto;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.5);object-fit:contain" />'
+    : '<div style="font-size:64px;line-height:1;margin-bottom:16px">🚧</div>';
+  overlay.innerHTML =
+    imgHtml +
+    '<div style="margin-top:22px;color:#fff;font-weight:800;font-size:clamp(18px,4.5vw,30px);max-width:820px;line-height:1.4">' + text(msg) + '</div>';
+  // Lock the underlying page (no scroll / interaction leak behind the overlay).
+  document.body.classList.add("maintenance-locked");
 }
 
 async function loadSiteConfig() {
@@ -3081,6 +3093,7 @@ async function loadSiteConfig() {
     if (d.system && typeof d.system === "object") state.siteSystem = d.system;
     state.maintenanceOn = Boolean(d.features && d.features.maintenanceMode);
     state.maintenanceMessage = (d.system && d.system.maintenanceMessage) || "";
+    state.maintenanceImage = (d.system && d.system.maintenanceImage) || "";
     applyMaintenanceBanner();
     // Apply theme colors as CSS custom properties on the root. primary drives
     // the brand accent; secondary + background come from Theme Presets (skins).

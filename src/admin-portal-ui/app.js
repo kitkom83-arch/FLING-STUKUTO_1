@@ -18949,7 +18949,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
 
-  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"", awEnabled:false, awMaxAmount:"", awMaxPerDay:"", awRequireNoTurnover:true, awRequireVerifiedBank:true, awAutoMarkPaid:false }, _metadata:{} };
+  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", maintenanceImage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"", awEnabled:false, awMaxAmount:"", awMaxPerDay:"", awRequireNoTurnover:true, awRequireVerifiedBank:true, awAutoMarkPaid:false }, _metadata:{} };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -18968,6 +18968,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       state.form = {
         maintenanceMode: Boolean(setting.maintenanceMode),
         maintenanceMessage: sys.maintenanceMessage || "",
+        maintenanceImage: sys.maintenanceImage || "",
         minDeposit: (sys.minDeposit != null ? String(sys.minDeposit) : ""),
         maxDeposit: (sys.maxDeposit != null ? String(sys.maxDeposit) : ""),
         minWithdraw: (sys.minWithdraw != null ? String(sys.minWithdraw) : ""),
@@ -18996,6 +18997,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var numOrUndef = function(v){ var s = String(v == null ? "" : v).trim(); if (s === "") return 0; var n = Number(s); return (Number.isFinite(n) && n >= 0) ? n : 0; };
       meta.system = {
         maintenanceMessage: String(f.maintenanceMessage || "").trim(),
+        maintenanceImage: String(f.maintenanceImage || "").trim(),
         minDeposit: numOrUndef(f.minDeposit),
         maxDeposit: numOrUndef(f.maxDeposit),
         minWithdraw: numOrUndef(f.minWithdraw),
@@ -19023,26 +19025,26 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
 
   function numField(label, key, hint){
     var v = state.form[key];
-    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#5cc8ff">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+    return '<label><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#2f73dd">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
   }
   function textField(label, key, ph){
     var v = state.form[key];
-    return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    return '<label style="grid-column:1/-1"><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
   }
 
   function awNumField(label, key, hint){
     var v = state.form[key];
-    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#5cc8ff">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+    return '<label><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#2f73dd">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
   }
   function awCheck(label, key, sub){
     var on = Boolean(state.form[key]);
-    return '<label style="display:flex;align-items:flex-start;gap:8px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-sy-f="' + key + '" ' + (on?"checked":"") + ' ' + (state.busy?"disabled":"") + ' style="margin-top:2px" /><span><strong>' + esc(label) + '</strong>' + (sub ? '<br><span style="color:#8a94a6;font-size:11px">' + esc(sub) + '</span>' : '') + '</span></label>';
+    return '<label style="display:flex;align-items:flex-start;gap:8px;color:#1f2937;font-size:13px"><input type="checkbox" data-sy-f="' + key + '" ' + (on?"checked":"") + ' ' + (state.busy?"disabled":"") + ' style="margin-top:2px" /><span><strong>' + esc(label) + '</strong>' + (sub ? '<br><span style="color:#64748b;font-size:11px">' + esc(sub) + '</span>' : '') + '</span></label>';
   }
   function autoWithdrawBlockHtml(){
     var f = state.form;
-    return '<div class="panel panel-soft panel-body" style="margin-top:12px;border:1px solid rgba(92,200,255,.25)">'
-      + '<label style="display:flex;align-items:center;gap:10px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-sy-f="awEnabled" ' + (f.awEnabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>⚡ ถอนอัตโนมัติแบบมีเงื่อนไข (Auto-withdraw)</strong></label>'
-      + '<div style="color:#8a94a6;font-size:12px;margin-top:6px;margin-bottom:10px">เมื่อเปิด รายการถอนที่ผ่าน<u>ทุกเงื่อนไข</u>ด้านล่างจะถูกอนุมัติทันทีโดยไม่ต้องรอแอดมิน (รายการที่ไม่เข้าเงื่อนไขยังเข้าคิวให้ตรวจมือ)</div>'
+    return '<div class="panel panel-soft panel-body" style="margin-top:12px;border:1px solid rgba(47,115,221,.25)">'
+      + '<label style="display:flex;align-items:center;gap:10px;color:#1f2937;font-size:14px"><input type="checkbox" data-sy-f="awEnabled" ' + (f.awEnabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>⚡ ถอนอัตโนมัติแบบมีเงื่อนไข (Auto-withdraw)</strong></label>'
+      + '<div style="color:#64748b;font-size:12px;margin-top:6px;margin-bottom:10px">เมื่อเปิด รายการถอนที่ผ่าน<u>ทุกเงื่อนไข</u>ด้านล่างจะถูกอนุมัติทันทีโดยไม่ต้องรอแอดมิน (รายการที่ไม่เข้าเงื่อนไขยังเข้าคิวให้ตรวจมือ)</div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
       + awNumField("อนุมัติออโต้เฉพาะยอดไม่เกิน", "awMaxAmount", "บาท/รายการ")
       + awNumField("จำกัดออโต้ต่อคน/วัน", "awMaxPerDay", "ครั้ง")
@@ -19055,14 +19057,57 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + '<div style="color:#e0a458;font-size:11px;margin-top:10px">⚠️ ยอดที่ถึงเกณฑ์ต้องอนุมัติ 2 แอดมิน (maker-checker) จะ<u>ไม่</u>ถูกอนุมัติออโต้เสมอ</div>'
       + '</div>';
   }
+  // Maintenance takeover image: uploaded via /admin/uploads/image (kind=maintenance),
+  // shown full-screen on the member site when maintenance mode is ON.
+  function maintenanceImageBlockHtml(){
+    var url = String(state.form.maintenanceImage || "");
+    var preview = url
+      ? '<div style="margin-top:8px"><img src="' + esc(url) + '" alt="ภาพปิดปรับปรุง" style="max-width:320px;width:100%;border-radius:10px;border:1px solid rgba(0,0,0,.12)" /></div>'
+      : '<div style="margin-top:8px;color:#64748b;font-size:12px">ยังไม่ได้ตั้งภาพ — จะแสดงไอคอน 🚧 + ข้อความแทน</div>';
+    return '<div style="margin-top:10px">'
+      + '<span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">ภาพปิดปรับปรุง (เต็มจอ) <span style="color:#2f73dd">(แนะนำ 1280×720)</span></span>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+      + '<button type="button" class="btn btn-ghost btn-small" data-sy-mimg-up ' + (state.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยนรูป":"อัปโหลดรูป") + '</button>'
+      + (url ? '<button type="button" class="btn btn-ghost btn-small" data-sy-mimg-del ' + (state.busy?"disabled":"") + '>ลบรูป</button>' : '')
+      + '</div>'
+      + preview
+      + '</div>';
+  }
+
+  // Upload an image file (base64 data URL) -> /admin/uploads/image (kind=maintenance).
+  function pickMaintenanceImage(){
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        try{
+          state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "maintenance" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          var url = (j && (j.url || (j.data && j.data.url))) || "";
+          state.form.maintenanceImage = url; state.message = "อัปโหลดรูปแล้ว — กด 💾 บันทึกเพื่อใช้งาน";
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        state.busy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var f = state.form;
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จาก Admin API)</h3><div class="meta">โหมดปิดปรับปรุง · ขั้นต่ำ/สูงสุด ฝาก-ถอน · เวลาทำการ (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-sy-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:10px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-sy-f="maintenanceMode" ' + (f.maintenanceMode?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>🚧 เปิดโหมดปิดปรับปรุง (Maintenance)</strong></label><div style="color:#8a94a6;font-size:12px;margin-top:6px">เมื่อเปิด สมาชิกจะเห็นข้อความปิดปรับปรุงแทนหน้าเว็บ</div>'
-      + '<div style="margin-top:8px">' + textField("ข้อความปิดปรับปรุง", "maintenanceMessage", "เช่น ระบบปิดปรับปรุงชั่วคราว กลับมา 06:00 น.") + '</div></div>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:10px;color:#1f2937;font-size:14px"><input type="checkbox" data-sy-f="maintenanceMode" ' + (f.maintenanceMode?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>🚧 เปิดโหมดปิดปรับปรุง (Maintenance)</strong></label><div style="color:#64748b;font-size:12px;margin-top:6px">เมื่อเปิด สมาชิกจะเห็น<u>ภาพปิดปรับปรุงเต็มจอ</u>แทนทั้งหน้าเว็บ (ปิดทั้งเว็บ)</div>'
+      + '<div style="margin-top:8px">' + textField("ข้อความปิดปรับปรุง", "maintenanceMessage", "เช่น ขออภัย กำลังปรับปรุงเว็บไซต์ กลับมา 06:00 น.") + '</div>'
+      + maintenanceImageBlockHtml()
+      + '</div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
       + numField("ฝากขั้นต่ำ", "minDeposit", "บาท")
       + numField("ฝากสูงสุด", "maxDeposit", "บาท")
@@ -19085,6 +19130,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-sy-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-sy-mimg-up]")){ pickMaintenanceImage(); return; }
+    if (t.closest && t.closest("[data-sy-mimg-del]")){ state.form.maintenanceImage = ""; state.message = "ลบรูปแล้ว — กด 💾 บันทึกเพื่อใช้งาน"; render(); return; }
     if (t.closest && t.closest("[data-sy-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var nav = t.closest && t.closest('[data-page="settings-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
@@ -21697,7 +21744,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
     history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
-    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendorLogos:{}, vendors:null, catFilter:"" }
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendorLogos:{}, vendors:null, catFilter:"", fromDb:false, gamesFor:"", games:null, gamesBusy:false }
   };
 
   function ensureMenu(){
@@ -21797,6 +21844,18 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
   }
 
   // ---------- Settings (vendor on/off) ----------
+  // Build the vendor list from the games ACTUALLY on PG77 (our DB), not the full
+  // live OroPlay catalog — so this page only manages the games this site uses.
+  // Returns [{ code, name, category, gameCount }] sorted by game count desc.
+  function vendorsFromDbGames(games){
+    var map = {};
+    (games || []).forEach(function(g){
+      var code = String(g.providerCode || "").trim(); if (!code) return;
+      if (!map[code]) map[code] = { code: code, name: g.providerName || code, category: String(g.category || "").toLowerCase(), gameCount: 0 };
+      map[code].gameCount++;
+    });
+    return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a,b){ return b.gameCount - a.gameCount; });
+  }
   async function loadSettings(){
     var s = st.settings; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
     s.busy = true; render();
@@ -21806,14 +21865,71 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       s.vendorBadges = (cfg && cfg.vendorBadges) || {};
       s.vendorCovers = (cfg && cfg.vendorCovers) || {};
       s.vendorLogos = (cfg && cfg.vendorLogos) || {};
-      // also load the vendor list so we can toggle each one
-      var v = await getJson("/admin/oroplay/vendors");
-      s.vendors = (v && v.vendors) || [];
+      // Vendor list = only vendors that have games synced to PG77 (our DB), so the
+      // page shows the games this site actually uses — not all 42 OroPlay vendors.
+      var dbGames = [];
+      try { var g = await getJson("/admin/games?limit=5000"); dbGames = (g && g.games) || []; } catch(_e){ dbGames = []; }
+      s.vendors = vendorsFromDbGames(dbGames);
+      s.fromDb = s.vendors.length > 0;
+      // Fallback to the live OroPlay catalog only if our DB has no games yet.
+      if (!s.vendors.length){ var v = await getJson("/admin/oroplay/vendors").catch(function(){ return null; }); s.vendors = (v && v.vendors) || []; }
       // agent config (read-only, masked)
       s.agentConfig = await getJson("/admin/oroplay/agent-config").catch(function(){ return null; });
       s.loaded = true; s.msg = "";
     } catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
+  }
+  // Load the games of one vendor into the settings-page accordion (reuses our DB).
+  async function loadSettingsGames(vendorCode){
+    var s = st.settings;
+    if (s.gamesFor === vendorCode){ s.gamesFor = ""; s.games = null; render(); return; }
+    s.gamesFor = vendorCode; s.games = null; s.gamesBusy = true; render();
+    try {
+      var d = await getJson("/admin/games?provider=" + encodeURIComponent(vendorCode) + "&limit=5000");
+      s.games = (d && d.games) || [];
+    } catch(e){ s.msg = "โหลดเกมไม่สำเร็จ: " + String(e && e.message || e); s.games = []; }
+    s.gamesBusy = false; render();
+  }
+  // Per-game cover upload from the settings-page accordion (PUT /admin/games/:id/thumbnail).
+  function uploadSettingsGameThumb(gameId){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.gamesBusy = true; st.settings.msg = "กำลังอัปโหลดรูปเกม..."; render();
+        try {
+          var up = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-thumb" }) });
+          var uj = await up.json().catch(function(){ return null; });
+          if (!up.ok) throw new Error((uj && (uj.message || uj.error)) || ("HTTP " + up.status));
+          var url = (uj && (uj.data && uj.data.url || uj.url)) || "";
+          if (!url) throw new Error("no url");
+          var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: url }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var g = (st.settings.games || []).filter(function(x){ return x.id === gameId; })[0];
+          if (g) g.thumbnail = url;
+          st.settings.msg = "อัปโหลดรูปเกมแล้ว ✓";
+        } catch(e){ st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        st.settings.gamesBusy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  async function clearSettingsGameThumb(gameId){
+    st.settings.gamesBusy = true; render();
+    try {
+      var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: "" }) });
+      if (!res.ok){ var j = await res.json().catch(function(){return null;}); throw new Error((j && (j.message||j.error)) || ("HTTP "+res.status)); }
+      var g = (st.settings.games || []).filter(function(x){ return x.id === gameId; })[0];
+      if (g) g.thumbnail = "";
+      st.settings.msg = "ลบรูปเกมแล้ว ✓";
+    } catch(e){ st.settings.msg = "ลบไม่สำเร็จ: " + String(e && e.message || e); }
+    st.settings.gamesBusy = false; render();
   }
   async function persistSettings(){
     var s = st.settings;
@@ -21956,6 +22072,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var cards = shown.length ? shown.map(function(v){
       var code = v.code || v.vendorCode || v.id || v;
       var name = v.name || v.vendorName || code;
+      var gameCount = (typeof v.gameCount === "number") ? v.gameCount : null;
+      var expanded = s.gamesFor === code;
       var off = s.disabledVendors.indexOf(code) >= 0;
       var badge = s.vendorBadges[code] || "";
       var cover = s.vendorCovers[code] || "";
@@ -21968,13 +22086,15 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var coverBlock = cover
         ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(cover) + '" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนรูป</button><button class="btn btn-danger btn-small" data-oro-cover-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบรูป</button></div></div>'
         : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🖼️ อัปโหลดรูปหน้าปก</button></div>';
-      return '<div style="padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
+      var gamesBtn = '<button class="btn ' + (expanded?"btn-blue":"btn-ghost") + ' btn-small" data-oro-setgames="' + esc(code) + '" style="margin-top:8px;width:100%" ' + (s.busy?"disabled":"") + '>' + (expanded?"▲ ซ่อนเกม":("🎲 ดูเกม/อัปรูป" + (gameCount!=null?(" (" + gameCount + ")"):""))) + '</button>';
+      return '<div style="padding:10px 12px;background:#fff;border:1px solid ' + (expanded?"#2f73dd":"#d8e2f0") + ';border-radius:10px' + (expanded?";box-shadow:0 0 0 2px rgba(47,115,221,.15)":"") + '">'
         + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
-        + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
+        + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + (gameCount!=null?(' · <strong style="color:#2f73dd">'+gameCount+' เกม</strong>'):'') + '</div></div>'
         + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>'
         + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="color:#8a94a6;font-size:11px">ป้ายบนการ์ดเกม:</span>' + badgeSel + '</div>'
         + logoBlock
         + coverBlock
+        + gamesBtn
         + '</div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
     var cfg = s.agentConfig || {};
@@ -21992,28 +22112,81 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var howto = '<div style="margin-bottom:14px;padding:12px 14px;background:#eef6ff;border:1px solid #cfe3fb;border-radius:12px;color:#1e3a5f;font-size:13px;line-height:1.7">'
       + '<strong>📖 วิธีใช้หน้านี้ (ตั้งค่าเกมส์จริง)</strong><br>'
       + '• <strong>เปิดอยู่/ปิดอยู่</strong> = ปิดค่ายไหน สมาชิกจะไม่เห็นเกมของค่ายนั้นในหน้าเล่นเลย<br>'
+      + '• <strong>🎲 ดูเกม/อัปรูป</strong> = กดเพื่อเปิดรายชื่อเกมในค่ายนั้น อัปโหลดรูปหน้าปกได้ทีละเกม<br>'
       + '• <strong>ป้ายบนการ์ดเกม</strong> = ติด 🔥ฮิต / 🆕ใหม่ / 🎉กิจกรรม บนการ์ดเกมของค่ายนั้น (โชว์หน้าสมาชิก)<br>'
-      + '• <strong>🖼️ รูปหน้าปก</strong> = อัปโหลดรูปประจำค่าย ใช้แทนรูปเกมของค่ายที่ไม่มีภาพ/รูปแตก<br>'
-      + '• <strong>แท็บหมวด</strong> ด้านบน = กรองดูค่ายตามหมวด (SLOT/CASINO/ฯลฯ)<br>'
+      + '• <strong>🖼️ รูปหน้าปก (ค่าย)</strong> = รูปประจำค่าย ใช้แทนรูปเกมของค่ายที่ไม่มีภาพ/รูปแตก<br>'
       + '• ทุกอย่าง <strong>บันทึกอัตโนมัติทันที</strong> ที่กด — ไม่ต้องกดปุ่มบันทึกซ้ำ ✅'
       + '</div>';
+    var srcNote = s.fromDb
+      ? '<div style="margin-bottom:10px;padding:8px 12px;background:#eafff2;border:1px solid #bce9cf;border-radius:10px;color:#1b6b39;font-size:12px;font-weight:700">✅ แสดงเฉพาะค่าย/เกมที่ใช้จริงบนเว็บ PG77 (' + vlist.length + ' ค่าย) — ไม่ใช่ทั้งหมดจาก OroPlay</div>'
+      : '<div style="margin-bottom:10px;padding:8px 12px;background:#fff7e6;border:1px solid #f2d69a;border-radius:10px;color:#a16207;font-size:12px;font-weight:700">⚠️ ยังไม่มีเกมใน DB — แสดงรายชื่อค่ายจาก OroPlay ชั่วคราว (sync เกมก่อนเพื่อใช้งานเต็มรูปแบบ)</div>';
     return heroBar("🎮 ตั้งค่าเกมส์ (จริง)", "เปิด/ปิดค่าย · ติดป้าย ฮิต/ใหม่/กิจกรรม · อัปโหลดรูปหน้าปก — บันทึกจริงลงระบบ", "oro-settings-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
       + howto
       + configCard
-      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิด = สมาชิกไม่เห็นค่าย · ป้าย = 🔥ฮิต/🆕ใหม่/🎉กิจกรรม · รูปหน้าปก = ใช้แทนรูปเกมที่ไม่มีภาพ)</div>'
+      + srcNote
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย</div>'
       + allLogoBlock()
       + catTabs
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
+      + settingsGamesPanelHtml()
       + '</section>';
+  }
+
+  // Full-width game grid shown below the vendor cards when a vendor is expanded
+  // (settings-page accordion). Per-game cover upload uses the DB game id.
+  function settingsGamesPanelHtml(){
+    var s = st.settings;
+    if (!s.gamesFor) return "";
+    var vendorName = "";
+    (s.vendors || []).forEach(function(v){ var c = v.code || v.vendorCode || v.id || v; if (c === s.gamesFor) vendorName = v.name || v.vendorName || c; });
+    var inner;
+    if (s.gamesBusy) inner = '<div style="color:#52607a;padding:12px">กำลังโหลดเกม...</div>';
+    else {
+      var g = s.games || [];
+      inner = g.length ? ('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">'
+        + g.map(function(x){
+          var gid = x.id || "";
+          var thumb = x.thumbnail || "";
+          var nm = x.name || x.gameName || "-";
+          var imgCell = thumb
+            ? '<img src="' + esc(thumb) + '" style="width:100%;height:90px;object-fit:cover;border-radius:8px 8px 0 0" onerror="this.style.display=\'none\'" />'
+            : '<div style="height:90px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#1b2230,#41586f);color:#fff;border-radius:8px 8px 0 0;font-size:12px">ไม่มีรูป</div>';
+          var btns = gid
+            ? '<div style="display:flex;gap:4px;margin-top:6px">'
+              + '<button class="btn btn-ghost btn-small" data-oro-setg-up="' + esc(gid) + '" style="flex:1" ' + (s.gamesBusy?"disabled":"") + '>🖼️ ' + (thumb?"เปลี่ยน":"อัปรูป") + '</button>'
+              + (thumb ? '<button class="btn btn-danger btn-small" data-oro-setg-del="' + esc(gid) + '" ' + (s.gamesBusy?"disabled":"") + '>ลบ</button>' : "")
+              + '</div>'
+            : '<div style="margin-top:6px;color:#8a94a6;font-size:11px;text-align:center">ยังไม่ sync ลง DB</div>';
+          return '<div style="border:1px solid #d8e2f0;border-radius:10px;overflow:hidden;background:#fff">'
+            + imgCell
+            + '<div style="padding:8px"><strong style="color:#12203a;font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</strong>'
+            + '<div style="color:#8a94a6;font-size:11px">' + esc(x.code || x.gameCode || "-") + '</div>'
+            + btns + '</div></div>';
+        }).join("") + '</div>') : '<div style="text-align:center;color:#8a94a6;padding:16px">ไม่พบเกมในค่ายนี้</div>';
+    }
+    return '<div style="margin-top:14px;padding:12px;background:#f5f8fc;border:1px solid #cfe0f5;border-radius:12px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+      + '<strong style="color:#12203a">🎲 เกมในค่าย ' + esc(vendorName || s.gamesFor) + ' (' + (s.games?s.games.length:0) + ') — อัปหน้าปกได้ทีละเกม</strong>'
+      + '<button class="btn btn-ghost btn-small" data-oro-setgames="' + esc(s.gamesFor) + '">✕ ปิด</button></div>'
+      + inner
+      + '</div>';
   }
 
   // ---------- Vendors & Games ----------
   async function loadVendors(){
     var s = st.vendors; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
     s.busy = true; render();
-    try { var d = await getJson("/admin/oroplay/vendors"); s.vendors = (d && d.vendors) || []; s.disabled = d && d.enabled === false; s.loaded = true; s.msg = ""; }
+    try {
+      // Vendor chips = only vendors with games on PG77 (our DB), same as settings.
+      var dbGames = [];
+      try { var g = await getJson("/admin/games?limit=5000"); dbGames = (g && g.games) || []; } catch(_e){ dbGames = []; }
+      var dbVendors = vendorsFromDbGames(dbGames);
+      if (dbVendors.length){ s.vendors = dbVendors; s.disabled = false; }
+      else { var d = await getJson("/admin/oroplay/vendors"); s.vendors = (d && d.vendors) || []; s.disabled = d && d.enabled === false; }
+      s.loaded = true; s.msg = "";
+    }
     catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
@@ -22079,8 +22252,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var vendorCards = vlist.length ? vlist.map(function(v){
       var code = v.code || v.vendorCode || v.id || v;
       var name = v.name || v.vendorName || code;
+      var gc = (typeof v.gameCount === "number") ? v.gameCount : null;
       var active = s.selected === code;
-      return '<button class="btn ' + (active?"btn-blue":"btn-ghost") + ' btn-small" data-oro-vendor="' + esc(code) + '" style="margin:0 6px 6px 0">' + esc(name) + '</button>';
+      return '<button class="btn ' + (active?"btn-blue":"btn-ghost") + ' btn-small" data-oro-vendor="' + esc(code) + '" style="margin:0 6px 6px 0">' + esc(name) + (gc!=null?(' <span style="opacity:.75">('+gc+')</span>'):'') + '</button>';
     }).join("") : '<span style="color:#52607a">' + (s.disabled ? "OroPlay live ปิดอยู่" : "ไม่พบค่ายเกม") + '</span>';
     var gamesTable = "";
     if (s.selected){
@@ -22111,10 +22285,10 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
           + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">' + cards + '</div></div>';
       }
     }
-    return heroBar("🎮 OroPlay · ค่ายเกม & เกม", "รายชื่อค่ายเกมจริงจาก OroPlay — คลิกค่ายเพื่อดูเกมในค่าย", "oro-vendors-refresh", s.busy)
+    return heroBar("🎮 ค่ายเกม & เกม (PG77)", "ค่าย/เกมที่ใช้จริงบนเว็บ PG77 — คลิกค่ายเพื่อดูเกม + อัปหน้าปกทีละเกม", "oro-vendors-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
-      + '<div style="margin-bottom:8px;color:#52607a;font-size:13px">ค่ายเกมทั้งหมด (' + vlist.length + ')</div>'
+      + '<div style="margin-bottom:8px;color:#52607a;font-size:13px">ค่ายเกมที่ใช้บน PG77 (' + vlist.length + ') · ตัวเลขในวงเล็บ = จำนวนเกม</div>'
       + '<div>' + vendorCards + '</div>'
       + gamesTable
       + '</section>';
@@ -22297,6 +22471,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     if (t.closest("[data-oro-settings-refresh]")){ event.preventDefault(); st.settings.loaded=false; loadSettings(); return; }
     var vt = t.closest("[data-oro-vtoggle]"); if (vt){ event.preventDefault(); toggleVendor(vt.getAttribute("data-oro-vtoggle")); return; }
     var vc = t.closest("[data-oro-cat]"); if (vc){ event.preventDefault(); st.settings.catFilter = vc.getAttribute("data-oro-cat") || ""; render(); return; }
+    var sg = t.closest("[data-oro-setgames]"); if (sg){ event.preventDefault(); loadSettingsGames(sg.getAttribute("data-oro-setgames")); return; }
+    var sgu = t.closest("[data-oro-setg-up]"); if (sgu){ event.preventDefault(); uploadSettingsGameThumb(sgu.getAttribute("data-oro-setg-up")); return; }
+    var sgd = t.closest("[data-oro-setg-del]"); if (sgd){ event.preventDefault(); clearSettingsGameThumb(sgd.getAttribute("data-oro-setg-del")); return; }
     var cu = t.closest("[data-oro-cover-up]"); if (cu){ event.preventDefault(); uploadCover(cu.getAttribute("data-oro-cover-up")); return; }
     var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
     var lu = t.closest("[data-oro-logo-up]"); if (lu){ event.preventDefault(); uploadLogo(lu.getAttribute("data-oro-logo-up")); return; }
