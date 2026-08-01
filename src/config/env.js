@@ -1,6 +1,9 @@
 const dotenv = require("dotenv");
+const path = require("path");
 
-dotenv.config();
+// Load .env from the project root regardless of the process cwd (pm2 may start
+// with a different working directory, which previously dropped DATABASE_URL).
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 function optionalEnv(name) {
   const value = process.env[name];
