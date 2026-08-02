@@ -665,15 +665,84 @@
       title: "กล่องสุ่ม",
       html: function () {
         return hero({ icon: "ph-fill ph-package", tone: "orange", title: "กล่องสุ่ม", sub: "เปิดกล่องลุ้นรางวัลด้วยพอยต์", stat: "1000", statLabel: "พอยต์" }) +
+          sec("เปิดกล่อง",
+            '<div class="act-openbox" id="actOpenbox">' +
+              '<div class="act-openbox__scene">' +
+                '<span class="act-openbox__ray" aria-hidden="true"></span>' +
+                '<div class="act-openbox__box" id="actBox">' +
+                  '<span class="act-openbox__glow"></span>' +
+                  '<span class="act-openbox__lid"><i class="ph-fill ph-seal"></i></span>' +
+                  '<span class="act-openbox__front"><i class="ph-fill ph-package"></i></span>' +
+                '</div>' +
+                '<div class="act-openbox__burst" id="actBurst" aria-hidden="true">' +
+                  Array.apply(null, Array(12)).map(function (_, i) {
+                    return '<i style="--a:' + (i * 30) + 'deg"></i>';
+                  }).join("") +
+                '</div>' +
+                '<div class="act-openbox__prize" id="actPrize"><span class="act-openbox__coin"><i class="ph-fill ph-coins"></i></span><b id="actPrizeVal">0</b><small>เครดิต</small></div>' +
+              '</div>' +
+              '<button class="btn-primary act-openbox__btn" id="actBoxBtn"><i class="ph-fill ph-hand-tap"></i> เปิดกล่อง (ใช้ 27 พอยต์)</button>' +
+            '</div>') +
           sec("กล่องของคุณ",
             '<div class="act-boxgrid">' +
-            '<button class="act-box act-box--gold"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม 2</b><small>952 พอยต์</small></button>' +
-            '<button class="act-box act-box--blue"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม</b><small>27 พอยต์</small></button></div>') +
-          sec("รางวัลที่เป็นไปได้", chips([{ k: "เครดิต", v: "100.00" }, { k: "เครดิต", v: "500.00" }])) +
-          sec("ประวัติการเปิด", hist([
+            '<button class="act-box act-box--gold" data-open-box="952"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม 2</b><small>952 พอยต์</small></button>' +
+            '<button class="act-box act-box--blue" data-open-box="27"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม</b><small>27 พอยต์</small></button></div>') +
+          sec("รางวัลที่เป็นไปได้", chips([{ k: "เครดิต", v: "20" }, { k: "เครดิต", v: "50" }, { k: "เครดิต", v: "100" }, { k: "เครดิต", v: "300" }, { k: "เครดิต", v: "500" }])) +
+          sec("ประวัติการเปิด", '<div id="actBoxHist">' + hist([
             { t: "01/08 20:14", m: "100.00 เครดิต", s: "สำเร็จ", tone: "ok" },
             { t: "31/07 11:02", m: "500.00 เครดิต", s: "สำเร็จ", tone: "ok" }
-          ]));
+          ]) + '</div>');
+      },
+      after: function () {
+        var box = document.getElementById("actBox");
+        var wrap = document.getElementById("actOpenbox");
+        var btn = document.getElementById("actBoxBtn");
+        var prize = document.getElementById("actPrize");
+        var prizeVal = document.getElementById("actPrizeVal");
+        var burst = document.getElementById("actBurst");
+        var hist = document.getElementById("actBoxHist");
+        if (!box || !btn) return;
+        var pool = [20, 50, 100, 300, 500];
+        var busy = false;
+
+        function open() {
+          if (busy) return;
+          busy = true;
+          btn.disabled = true;
+          wrap.classList.remove("is-won");
+          box.classList.remove("is-open");
+          void box.offsetWidth;               // restart animation
+          box.classList.add("is-shaking");
+          setTimeout(function () {
+            box.classList.remove("is-shaking");
+            box.classList.add("is-open");
+            burst.classList.add("is-on");
+            var win = pool[Math.floor(Math.random() * pool.length)];
+            prizeVal.textContent = win.toFixed(2);
+            wrap.classList.add("is-won");
+            if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} }
+            if (hist) {
+              var now = new Date();
+              var dd = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+              var hh = dd + " " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+              var row = document.createElement("div");
+              row.className = "act-hist__row";
+              row.innerHTML = '<span class="act-hist__t">' + hh + '</span>' +
+                '<span class="act-hist__m">' + win.toFixed(2) + ' เครดิต</span>' +
+                '<span class="act-hist__s act-hist__s--ok">สำเร็จ</span>';
+              hist.insertBefore(row, hist.firstChild);
+            }
+            setTimeout(function () { burst.classList.remove("is-on"); busy = false; btn.disabled = false; }, 900);
+          }, 620);
+        }
+
+        btn.addEventListener("click", open);
+        [].forEach.call(document.querySelectorAll("[data-open-box]"), function (b) {
+          b.addEventListener("click", function () {
+            open();
+            wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        });
       }
     },
     wheel: {

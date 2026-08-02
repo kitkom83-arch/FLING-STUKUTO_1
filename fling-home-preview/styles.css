@@ -1415,3 +1415,136 @@ i[class^="ph"], i[class*=" ph"] { line-height: 1; display: inline-flex; vertical
   .theme-switch__btn { width: 44px; height: 44px; font-size: 19px; }
 }
 
+
+/* =========================================================
+   RANDOM BOX — interactive open animation
+   ========================================================= */
+.act-openbox { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 4px 0 6px; }
+.act-openbox__scene {
+  position: relative;
+  width: 180px;
+  height: 168px;
+  display: grid;
+  place-items: center;
+}
+.act-openbox__ray {
+  position: absolute;
+  inset: -30px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--act-amber, #f5a623) 0%, transparent 72%);
+  opacity: .18;
+  filter: blur(6px);
+  animation: boxray 4s ease-in-out infinite;
+}
+@keyframes boxray { 0%,100% { transform: scale(.9); opacity:.12; } 50% { transform: scale(1.05); opacity:.24; } }
+
+.act-openbox__box {
+  position: relative;
+  width: 118px;
+  height: 104px;
+  transform-origin: 50% 100%;
+}
+.act-openbox__front {
+  position: absolute;
+  inset: 20px 0 0 0;
+  border-radius: 14px;
+  background: linear-gradient(155deg, var(--act-orange, #ff8a3d), var(--act-amber, #f5a623));
+  box-shadow: inset 0 -10px 22px rgba(0,0,0,.28), 0 14px 28px rgba(0,0,0,.4);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.22);
+}
+.act-openbox__front i { font-size: 40px; color: #fff; filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
+.act-openbox__front::after {
+  content: "";
+  position: absolute; left: 50%; top: 0; bottom: 0; width: 20px;
+  transform: translateX(-50%);
+  background: linear-gradient(var(--v2-lime, #ffd76a), color-mix(in srgb, var(--v2-lime, #ffd76a) 70%, #000));
+  box-shadow: 0 0 10px var(--v2-ring, rgba(245,166,35,.4));
+}
+.act-openbox__lid {
+  position: absolute;
+  left: -6px; right: -6px; top: 6px;
+  height: 30px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #ffd17a, var(--act-orange, #ff8a3d));
+  box-shadow: 0 6px 14px rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.35);
+  display: grid; place-items: center;
+  transform-origin: 50% 100%;
+  transition: transform .5s cubic-bezier(.34,1.56,.64,1), opacity .5s ease;
+  z-index: 3;
+}
+.act-openbox__lid i { font-size: 18px; color: #fff; }
+.act-openbox__glow {
+  position: absolute; inset: 18px 6px 4px;
+  border-radius: 12px;
+  background: radial-gradient(closest-side, #fff6cf, transparent 70%);
+  opacity: 0; transform: scale(.6);
+  transition: opacity .4s ease, transform .4s ease;
+  z-index: 2;
+}
+
+/* shaking */
+.act-openbox__box.is-shaking { animation: boxshake .6s cubic-bezier(.36,.07,.19,.97); }
+@keyframes boxshake {
+  10%,90% { transform: translateX(-2px) rotate(-3deg); }
+  20%,80% { transform: translateX(3px) rotate(3deg); }
+  30%,50%,70% { transform: translateX(-5px) rotate(-5deg); }
+  40%,60% { transform: translateX(5px) rotate(5deg); }
+}
+
+/* opened */
+.act-openbox__box.is-open .act-openbox__lid { transform: translateY(-46px) rotate(-16deg); opacity: 0; }
+.act-openbox__box.is-open .act-openbox__glow { opacity: 1; transform: scale(1.15); }
+
+/* burst rays */
+.act-openbox__burst {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  pointer-events: none; z-index: 4;
+}
+.act-openbox__burst i {
+  position: absolute;
+  width: 5px; height: 16px; border-radius: 3px;
+  background: var(--act-gold, #f1c04b);
+  opacity: 0;
+  transform: rotate(var(--a)) translateY(0) scale(.4);
+}
+.act-openbox__burst i:nth-child(even) { background: var(--v2-lime, #ffd76a); }
+.act-openbox__burst i:nth-child(3n) { background: var(--act-pink, #e84bd0); }
+.act-openbox__burst.is-on i { animation: boxburst .8s ease-out forwards; }
+@keyframes boxburst {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(-6px) scale(.3); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-72px) scale(1); }
+}
+
+/* prize reveal */
+.act-openbox__prize {
+  position: absolute;
+  top: -6px;
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--act-gold,#f1c04b) 26%, var(--v2-surface)), var(--v2-surface));
+  border: 1px solid var(--v2-ring, rgba(245,166,35,.4));
+  box-shadow: 0 14px 30px rgba(0,0,0,.45);
+  opacity: 0; transform: scale(.4) translateY(10px);
+  pointer-events: none; z-index: 5;
+}
+.is-won .act-openbox__prize { animation: prizepop .55s .28s cubic-bezier(.34,1.56,.64,1) forwards; }
+@keyframes prizepop {
+  0% { opacity: 0; transform: scale(.4) translateY(14px); }
+  100% { opacity: 1; transform: scale(1) translateY(-8px); }
+}
+.act-openbox__coin { font-size: 22px; color: var(--act-gold, #f1c04b); line-height: 1; }
+.act-openbox__prize b { font-size: 26px; font-weight: 800; color: #fff; line-height: 1.1; }
+.act-openbox__prize small { font-size: 11px; color: var(--v2-muted); letter-spacing: .04em; }
+
+.act-openbox__btn { width: 100%; }
+.act-openbox__btn:disabled { opacity: .6; cursor: default; }
+
+@media (max-width: 760px) {
+  .act-openbox__scene { width: 160px; height: 158px; }
+}
+
