@@ -858,3 +858,113 @@ i[class^="ph"], i[class*=" ph"] { line-height: 1; display: inline-flex; vertical
   .modal-body { max-height: 80vh; overflow-y: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0)); }
 }
 @keyframes msheet { from { transform: translateY(100%); } to { transform: none; } }
+
+/* =========================================================
+   Extended deposit/withdraw + register features
+   QR PromptPay · TrueMoney · Slip upload · Turnover · OTP
+   (theme-driven via --v2-* tokens)
+   ========================================================= */
+
+/* panel show/hide already uses .is-hidden */
+.btn-ghost{
+  width:100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 14px;border-radius:14px;cursor:pointer;font-weight:700;font-size:14px;
+  color:var(--v2-text,#fff);
+  background:color-mix(in srgb,var(--v2-surface-2,#1a1550) 70%,transparent);
+  border:1px solid var(--v2-border,rgba(255,255,255,.12));
+  transition:transform .12s ease,border-color .2s ease,background .2s ease;
+}
+.btn-ghost:hover{transform:translateY(-1px);border-color:var(--v2-accent,#7E49F2);}
+.btn-ghost:active{transform:translateY(0);}
+
+/* ---------- QR PromptPay ---------- */
+.qr-pay{display:flex;flex-direction:column;align-items:center;gap:14px;}
+.qr-pay__frame{
+  width:100%;max-width:280px;border-radius:20px;padding:16px;text-align:center;
+  background:linear-gradient(180deg,#ffffff 0%,#eef1ff 100%);
+  box-shadow:0 12px 30px rgba(0,0,0,.35);
+}
+.qr-pay__brand{
+  font-weight:800;letter-spacing:.5px;color:#0d1b6b;font-size:14px;margin-bottom:12px;
+  border-bottom:2px solid #0d1b6b;padding-bottom:8px;
+}
+.qr-pay__code{
+  width:200px;height:200px;margin:0 auto;border-radius:10px;background-size:contain;
+  background-repeat:no-repeat;background-position:center;background-color:#fff;
+}
+.qr-pay__amount{margin-top:12px;color:#0d1b6b;font-size:15px;}
+.qr-pay__amount b{font-size:20px;}
+.qr-pay__timer{font-size:13px;color:var(--v2-text-dim,#a9a7d1);}
+.qr-pay__timer b{color:var(--v2-gold,#F29F05);font-variant-numeric:tabular-nums;}
+.qr-pay__btns{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;width:100%;}
+.qr-pay__status{font-size:13px;font-weight:700;min-height:18px;text-align:center;}
+.qr-pay__status.ok{color:#2fe08a;}
+.qr-pay__status.wait{color:var(--v2-gold,#F29F05);}
+
+/* ---------- TrueMoney ---------- */
+.tm-card{
+  border-radius:16px;padding:16px;
+  background:color-mix(in srgb,var(--v2-surface-2,#1a1550) 75%,transparent);
+  border:1px solid var(--v2-border,rgba(255,255,255,.12));
+}
+.tm-card__row{display:flex;align-items:center;gap:12px;}
+.tm-card__ico{
+  width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;
+  font-size:22px;color:#fff;background:linear-gradient(135deg,#ff7a00,#ff3b3b);
+}
+.tm-card__label{font-size:12px;color:var(--v2-text-dim,#a9a7d1);}
+.tm-card__no{font-size:18px;font-weight:800;letter-spacing:.5px;color:var(--v2-text,#fff);}
+.tm-card__copy{
+  margin-left:auto;flex:none;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:700;
+  color:var(--v2-on-lime,#020426);background:var(--v2-lime,#F29F05);border:0;
+}
+.tm-card__note{
+  margin:12px 0 0;font-size:12.5px;line-height:1.5;color:var(--v2-text-dim,#a9a7d1);
+  display:flex;gap:8px;
+}
+.tm-card__note i{color:var(--v2-gold,#F29F05);margin-top:2px;}
+
+/* ---------- Slip upload ---------- */
+.slip-drop{
+  display:block;position:relative;width:100%;min-height:180px;border-radius:16px;cursor:pointer;
+  border:2px dashed var(--v2-border,rgba(255,255,255,.2));
+  background:color-mix(in srgb,var(--v2-surface-2,#1a1550) 55%,transparent);
+  transition:border-color .2s ease,background .2s ease;overflow:hidden;
+}
+.slip-drop:hover{border-color:var(--v2-accent,#7E49F2);}
+.slip-drop__inner{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;color:var(--v2-text-dim,#a9a7d1);text-align:center;padding:16px;
+}
+.slip-drop__inner i{font-size:40px;color:var(--v2-accent,#7E49F2);}
+.slip-drop__inner span{font-weight:700;color:var(--v2-text,#fff);}
+.slip-drop__inner small{font-size:11.5px;}
+.slip-drop__preview{width:100%;height:100%;max-height:300px;object-fit:contain;display:block;background:#000;}
+
+/* ---------- Turnover bar ---------- */
+.turnover-bar{
+  margin-top:12px;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;
+  background:color-mix(in srgb,var(--v2-accent,#7E49F2) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--v2-accent,#7E49F2) 45%,transparent);
+}
+.turnover-bar__row{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--v2-text-dim,#cfc9ff);}
+.turnover-bar__row span{display:inline-flex;align-items:center;gap:7px;}
+.turnover-bar__row i{color:var(--v2-accent,#7E49F2);}
+.turnover-bar__row b{color:var(--v2-text,#fff);font-variant-numeric:tabular-nums;}
+.turnover-bar__row b.hot{color:var(--v2-gold,#F29F05);}
+
+/* ---------- OTP ---------- */
+.otp-inputs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;}
+.otp-cell{
+  aspect-ratio:1/1.15;text-align:center;font-size:22px;font-weight:800;border-radius:12px;
+  color:var(--v2-text,#fff);
+  background:color-mix(in srgb,var(--v2-surface-2,#1a1550) 60%,transparent);
+  border:1.5px solid var(--v2-border,rgba(255,255,255,.15));
+  transition:border-color .15s ease,box-shadow .15s ease;
+}
+.otp-cell:focus{
+  outline:none;border-color:var(--v2-accent,#7E49F2);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-accent,#7E49F2) 30%,transparent);
+}
+.otp-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:12.5px;color:var(--v2-text-dim,#a9a7d1);}
+.otp-foot .link-btn[disabled]{opacity:.55;cursor:not-allowed;}
