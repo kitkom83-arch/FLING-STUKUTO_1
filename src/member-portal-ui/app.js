@@ -401,7 +401,8 @@ const mock = {
 const LAYOUT_SKINS = [
   { id: "classic", name: "คลาสสิก", icon: "▦" },
   { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" },
-  { id: "flingneo", name: "FLING Neo ม่วง-ไลม์", icon: "✦" }
+  { id: "flingneo", name: "FLING Neo ม่วง-ไลม์", icon: "✦" },
+  { id: "fling", name: "FLING77 ไลม์-ทอง", icon: "✵" }
 ];
 const LAYOUT_SKIN_KEY = "pg77_layout_skin";
 function loadLayoutSkin() {
