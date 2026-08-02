@@ -400,7 +400,8 @@ const mock = {
 // 2026-07-31 to lock the V1 lineup. Classic is LOCKED — do not restructure.
 const LAYOUT_SKINS = [
   { id: "classic", name: "คลาสสิก", icon: "▦" },
-  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" }
+  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" },
+  { id: "flingneo", name: "FLING Neo ม่วง-ไลม์", icon: "✦" }
 ];
 const LAYOUT_SKIN_KEY = "pg77_layout_skin";
 function loadLayoutSkin() {

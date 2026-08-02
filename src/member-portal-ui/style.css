@@ -14799,3 +14799,66 @@ body.maintenance-locked #app,body.maintenance-locked .home-v2-shell{filter:blur(
 .push-enable-banner .helper-text{margin-top:2px}
 .push-enable-banner.denied{color:#f8c9c9;justify-content:center;text-align:center;font-size:13px;background:rgba(220,60,60,.12);border-color:rgba(220,60,60,.3)}
 .push-enable-banner .primary-btn{white-space:nowrap;flex:0 0 auto}
+
+/* ============================================================
+   SKIN: FLING Neo (violet + indigo + lime) — from the owner's
+   fling-home-preview design. CSS-only, scoped under
+   .home-v2-layout-flingneo. Same mechanism as pg77plus.
+   Palette: violet #704dfc · indigo #241c5d · ink #120e2f ·
+            lime #c8dd82 · sky #8da9db · gold #d8b06a
+   ============================================================ */
+body.home-v2-active:has(.home-v2-layout-flingneo){
+  --v2-bg:#120e2f;
+  --v2-surface:#241c5d;
+  --v2-surface-2:#2f2670;
+  --v2-lime:#c8dd82;
+  --v2-gold:#d8b06a;
+  --v2-muted:#8da9db;
+  --v2-line:rgba(112,77,252,.26);
+  --v2-card-line:rgba(112,77,252,.22);
+  background:
+    radial-gradient(circle at 72% -6%, #3a2c8f 0, transparent 34%),
+    radial-gradient(circle at 4% 106%, #241c5d 0, transparent 36%),
+    linear-gradient(180deg, #1a1442 0%, #120e2f 55%, #0d0a24 100%) !important;
+}
+html:has(body.home-v2-active .home-v2-layout-flingneo),
+body.home-v2-active:has(.home-v2-layout-flingneo) #app{background:#120e2f}
+
+.home-v2-layout-flingneo.home-v2,
+.home-v2-layout-flingneo .home-v2,
+.home-v2-layout-flingneo{
+  --v2-bg:#120e2f;
+  --v2-surface:#241c5d;
+  --v2-surface-2:#2f2670;
+  --v2-lime:#c8dd82;
+  --v2-lime-bright:#d6e896;
+  --v2-lime-soft:rgba(200,221,130,.14);
+  --v2-gold:#d8b06a;
+  --v2-gold-soft:rgba(216,176,106,.16);
+  --v2-muted:#8da9db;
+  --v2-line:rgba(112,77,252,.26);
+  --v2-card-line:rgba(112,77,252,.22);
+  --v2-layer-bg:
+    radial-gradient(circle at 12% 0%, rgba(112,77,252,.20), transparent 32%),
+    radial-gradient(circle at 96% 12%, rgba(141,169,219,.12), transparent 30%),
+    linear-gradient(145deg, rgba(47,38,112,.96), rgba(26,20,66,.95) 58%, rgba(36,28,93,.94));
+  --v2-layer-bg-subtle:
+    radial-gradient(circle at 10% 0%, rgba(112,77,252,.12), transparent 28%),
+    linear-gradient(145deg, rgba(36,28,93,.92), rgba(18,14,47,.92));
+  --v2-layer-border:rgba(112,77,252,.26);
+  --v2-layer-border-hover:rgba(125,105,236,.46);
+  --v2-watermark:linear-gradient(135deg, rgba(112,77,252,.72), rgba(200,221,130,.6));
+  color:#ffffff;
+}
+
+/* Lime primary buttons want dark ink text (from the preview design). */
+.home-v2-layout-flingneo .primary-btn,
+.home-v2-layout-flingneo .home-v2-register-btn,
+.home-v2-layout-flingneo .home-v2-play-btn{color:#17200a}
+/* Active category / vendor chips -> violet gradient like the preview. */
+.home-v2-layout-flingneo .home-v2-category .home-v2-scroll-row button.active,
+.home-v2-layout-flingneo .lobby-vendor-chip.active{
+  background:linear-gradient(135deg,#704dfc,#7d69ec);
+  border-color:rgba(200,221,130,.5);
+  color:#fff;
+}
