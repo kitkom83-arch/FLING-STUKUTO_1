@@ -1,6 +1,8 @@
 const { Prisma } = require("@prisma/client");
 
-const HIDDEN_RESPONSE_KEYS = new Set(["passwordHash", "apiKeyEncrypted", "secretEncrypted"]);
+// tokenVersion is an internal single-session counter (embedded in the JWT as `tv`);
+// no client ever needs it, so strip it from every response like other secrets.
+const HIDDEN_RESPONSE_KEYS = new Set(["passwordHash", "apiKeyEncrypted", "secretEncrypted", "tokenVersion"]);
 
 function cleanData(value) {
   if (value === undefined) return null;
