@@ -530,7 +530,7 @@ async function loadMemberForGame(req) {
 async function checkMemberGameBalance(req, res) {
   const member = await loadMemberForGame(req);
   const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
-  const result = await oroplayLiveGame.checkLiveBalance({ user: member, siteCode });
+  const result = await oroplayLiveGame.checkLiveBalance({ user: member, siteId: member.siteId || req.siteId, siteCode });
   return success(res, result);
 }
 

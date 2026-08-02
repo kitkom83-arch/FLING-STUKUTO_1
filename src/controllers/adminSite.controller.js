@@ -3,6 +3,7 @@ const prisma = require("../config/prisma");
 const { success } = require("../utils/response");
 const { adminCanAccessSite } = require("../middleware/siteAccess");
 const { logAdminAction } = require("../services/adminLog.service");
+const secretStore = require("../security/secretStore.service");
 
 const settingSchema = z.object({
   lineUrl: z.string().optional().nullable(),
@@ -74,6 +75,22 @@ const paymentConfigSchema = z.object({
 
 function maskSecret(value) {
   return value ? "********" : null;
+}
+
+// Encrypt admin-submitted secret fields (apiKeyEncrypted/secretEncrypted) at
+// rest via secretStore (AES-256-GCM). The mask "********" means "unchanged" —
+// we drop it so the stored value is kept. Empty string clears the secret.
+const SECRET_FIELDS = ["apiKeyEncrypted", "secretEncrypted"];
+function encryptSecretFields(data) {
+  const out = { ...data };
+  for (const f of SECRET_FIELDS) {
+    if (!(f in out)) continue;
+    const v = out[f];
+    if (v === "********") { delete out[f]; continue; } // unchanged
+    if (v === null || v === "") { out[f] = null; continue; } // cleared
+    out[f] = JSON.stringify(secretStore.encrypt(String(v)));
+  }
+  return out;
 }
 
 function maskConfig(config) {
@@ -338,7 +355,7 @@ async function listGameProviders(req, res) {
 
 async function createGameProvider(req, res) {
   const site = await requireSite(req, req.params.id);
-  const data = gameProviderSchema.parse(req.body);
+  const data = encryptSecretFields(gameProviderSchema.parse(req.body));
   const after = await prisma.siteGameProviderConfig.create({ data: { siteId: site.id, ...data } });
   await logAdminAction({ admin: req.admin, action: "site.game_provider.create", targetType: "site_game_provider_config", targetId: after.id, after: maskConfig(after), req, siteId: site.id });
   return success(res, maskConfig(after), 201);
@@ -349,7 +366,7 @@ async function updateGameProvider(req, res) {
   const data = gameProviderSchema.partial().parse(req.body);
   const before = await prisma.siteGameProviderConfig.findFirst({ where: { id: req.params.configId, siteId: site.id } });
   if (!before) throwNotFound("Site game provider config not found");
-  const after = await prisma.siteGameProviderConfig.update({ where: { id: before.id }, data });
+  const after = await prisma.siteGameProviderConfig.update({ where: { id: before.id }, data: encryptSecretFields(data) });
   await logAdminAction({ admin: req.admin, action: "site.game_provider.update", targetType: "site_game_provider_config", targetId: after.id, before: maskConfig(before), after: maskConfig(after), req, siteId: site.id });
   return success(res, maskConfig(after));
 }
