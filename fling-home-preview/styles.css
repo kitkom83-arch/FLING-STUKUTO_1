@@ -14,12 +14,58 @@
 
   /* =========================================================
      Layer B: home / lobby theme
-     Default = THEME 2 "Desktop Purple" (dark navy-purple + lime)
+     Default = "Adobe Neon" (violet + deep navy + amber/orange)
+       violet #7E49F2 · navy #161540 · ink #020426
+       amber #F29F05 · burnt #BF4904
      Switch themes on <body data-theme="...">:
-       (none)        -> Desktop Purple (default)
+       (none)        -> Adobe Neon (default)
+       neo-lime      -> desktop purple + lime green
        pino-mobile   -> Mobile Blue (Pino teal-green)
        fling-classic -> original navy + lime + gold
      ========================================================= */
+  --v2-bg: #020426;
+  --v2-bg-2: #0b0937;
+  --v2-surface: #161540;
+  --v2-surface-2: #221f5c;
+  --v2-chip: #1d1a4d;
+  --v2-lime: #F29F05;          /* primary action = amber */
+  --v2-lime-bright: #ffb02e;
+  --v2-lime-soft: rgba(242, 159, 5, 0.14);
+  --v2-gold: #F29F05;
+  --v2-gold-soft: rgba(242, 159, 5, 0.16);
+  --v2-accent: #7E49F2;        /* brand violet */
+  --v2-accent-2: #5a2fc9;
+  --v2-on-accent: #ffffff;
+  --v2-on-lime: #241500;       /* dark text on amber */
+  --v2-text: #ffffff;
+  --v2-muted: #9a97c8;
+  --v2-danger: #BF4904;        /* burnt orange */
+  --v2-line: rgba(126, 73, 242, 0.24);
+  --v2-card-line: rgba(126, 73, 242, 0.20);
+  --v2-glow-1: rgba(126, 73, 242, 0.20);
+  --v2-glow-2: rgba(242, 159, 5, 0.08);
+  /* polish / elevation */
+  --v2-topbar-bg: rgba(2, 4, 38, 0.82);
+  --v2-hero-a: #241d63;
+  --v2-hero-b: #161540;
+  --v2-hero-glow: rgba(126, 73, 242, 0.34);
+  --v2-elev: rgba(0, 0, 0, 0.55);
+  --v2-ring: rgba(242, 159, 5, 0.34);
+  --v2-hi: rgba(255, 255, 255, 0.06);
+
+  /* ---- geometry ---- */
+  --radius: 14px;
+  --radius-sm: 10px;
+  --gap: 16px;
+  --side-w: 248px;
+  --chat-w: 300px;
+  --topbar-h: 64px;
+  --bottomnav-h: 62px;
+  --ease: cubic-bezier(.22, .61, .36, 1);
+}
+
+/* ---- THEME: Desktop Purple + Lime green ---- */
+[data-theme="neo-lime"] {
   --v2-bg: #090627;
   --v2-bg-2: #090529;
   --v2-surface: #130E3D;
@@ -41,7 +87,6 @@
   --v2-card-line: rgba(62, 59, 108, 0.55);
   --v2-glow-1: rgba(104, 70, 255, 0.16);
   --v2-glow-2: rgba(152, 252, 68, 0.08);
-  /* polish / elevation */
   --v2-topbar-bg: rgba(9, 6, 39, 0.82);
   --v2-hero-a: #1c1656;
   --v2-hero-b: #130e3d;
@@ -49,16 +94,6 @@
   --v2-elev: rgba(0, 0, 0, 0.55);
   --v2-ring: rgba(152, 252, 68, 0.35);
   --v2-hi: rgba(255, 255, 255, 0.06);
-
-  /* ---- geometry ---- */
-  --radius: 14px;
-  --radius-sm: 10px;
-  --gap: 16px;
-  --side-w: 248px;
-  --chat-w: 300px;
-  --topbar-h: 64px;
-  --bottomnav-h: 62px;
-  --ease: cubic-bezier(.22, .61, .36, 1);
 }
 
 /* ---- THEME 1: Mobile Blue (Pino teal-green) ---- */
