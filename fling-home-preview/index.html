@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#06111c" />
+  <title>FLING / PG77 — Home Lobby</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="home-v2-active">
+  <div class="home-v2-shell app-shell">
+
+    <!-- ================= LEFT SIDEBAR ================= -->
+    <aside class="side-left" id="sideLeft" aria-label="เมนูหลัก">
+      <div class="side-left__inner">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true">🦏</span>
+          <span class="brand__name">FLING<span class="brand__accent">77</span></span>
+          <button class="side-left__close" id="drawerClose" aria-label="ปิดเมนู"><i class="ph ph-x"></i></button>
+        </div>
+
+        <!-- promo cards -->
+        <div class="promo-cards">
+          <button class="promo-card promo-card--a">
+            <span class="promo-card__ico"><i class="ph-fill ph-gift"></i></span>
+            <span class="promo-card__label">Promotions</span>
+          </button>
+          <button class="promo-card promo-card--b">
+            <span class="promo-card__ico"><i class="ph-fill ph-crown"></i></span>
+            <span class="promo-card__label">VIP Club</span>
+          </button>
+          <button class="promo-card promo-card--c">
+            <span class="promo-card__ico"><i class="ph-fill ph-ticket"></i></span>
+            <span class="promo-card__label">Lottery</span>
+          </button>
+        </div>
+
+        <button class="refer-btn">
+          <span><i class="ph-fill ph-handshake"></i> Refer &amp; Earn</span>
+          <span class="refer-btn__chev"><i class="ph ph-caret-right"></i></span>
+        </button>
+
+        <nav class="side-nav" aria-label="Casino">
+          <button class="nav-item nav-item--active">
+            <span class="nav-item__ico"><i class="ph-fill ph-poker-chip"></i></span> Casino
+            <span class="nav-item__chev"><i class="ph ph-caret-down"></i></span>
+          </button>
+          <button class="nav-item nav-item--sub"><span class="nav-item__ico"><i class="ph-fill ph-compass"></i></span> Explore</button>
+          <button class="nav-item nav-item--sub"><span class="nav-item__ico"><i class="ph-fill ph-fire"></i></span> Popular Games</button>
+          <button class="nav-item nav-item--sub"><span class="nav-item__ico"><i class="ph-fill ph-diamond"></i></span> Originals</button>
+          <button class="nav-item nav-item--sub"><span class="nav-item__ico"><i class="ph-fill ph-cards"></i></span> Slots</button>
+        </nav>
+
+        <div class="side-nav__label">Other</div>
+        <nav class="side-nav" aria-label="อื่นๆ">
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-soccer-ball"></i></span> Sports</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-megaphone"></i></span> Promotions</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-coin"></i></span> FLING Token</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-sparkle"></i></span> Latest releases</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-rocket-launch"></i></span> Crash Games</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-trend-up"></i></span> Trending</button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-star"></i></span> Vip Club <span class="nav-item__badge">New</span></button>
+          <button class="nav-item"><span class="nav-item__ico"><i class="ph-fill ph-question"></i></span> Help</button>
+        </nav>
+
+        <div class="side-nav__label">Community</div>
+        <div class="community">
+          <a class="community__ico" href="#" aria-label="X"><i class="ph-fill ph-x-logo"></i></a>
+          <a class="community__ico" href="#" aria-label="Instagram"><i class="ph-fill ph-instagram-logo"></i></a>
+          <a class="community__ico" href="#" aria-label="YouTube"><i class="ph-fill ph-youtube-logo"></i></a>
+          <a class="community__ico" href="#" aria-label="Telegram"><i class="ph-fill ph-telegram-logo"></i></a>
+          <a class="community__ico" href="#" aria-label="Discord"><i class="ph-fill ph-discord-logo"></i></a>
+        </div>
+      </div>
+    </aside>
+    <div class="drawer-backdrop" id="backdrop"></div>
+
+    <!-- ================= MAIN ================= -->
+    <main class="main">
+      <!-- top bar -->
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" id="drawerOpen" aria-label="เปิดเมนู"><i class="ph ph-list"></i></button>
+        <div class="topbar__pills drag-scroll" id="topPills">
+          <button class="pill pill--blue"><i class="ph-fill ph-trophy"></i> VIP Club</button>
+          <button class="pill pill--gold"><i class="ph-fill ph-gift"></i> Deposit Bonus</button>
+          <button class="pill"><i class="ph-fill ph-calendar-check"></i> Daily Bonus</button>
+          <button class="pill"><i class="ph-fill ph-arrow-u-down-left"></i> Cashback</button>
+          <button class="pill"><i class="ph-fill ph-trophy"></i> Tournament</button>
+          <button class="pill"><i class="ph-fill ph-hand-coins"></i> Affiliate</button>
+        </div>
+        <div class="topbar__right">
+          <div class="balance">
+            <span class="balance__coin"><i class="ph-fill ph-coins"></i></span>
+            <span class="balance__amt">฿0.00</span>
+            <button class="btn-deposit">Deposit</button>
+          </div>
+          <button class="icon-btn" id="searchBtn" aria-label="ค้นหา"><i class="ph ph-magnifying-glass"></i></button>
+          <button class="profile">
+            <span class="profile__avatar">🐯</span>
+            <span class="profile__name">Coi&nbsp;Kittikom</span>
+            <span class="profile__chev"><i class="ph ph-caret-down"></i></span>
+          </button>
+          <button class="icon-btn main__chat-toggle" id="chatToggle" aria-label="เปิดแชท"><i class="ph-fill ph-chat-circle-dots"></i></button>
+        </div>
+      </header>
+
+      <div class="main__scroll">
+        <!-- jackpot rail -->
+        <section class="rail" aria-label="เกมแจ็คพอต">
+          <div class="rail__track drag-scroll" id="jackpotRail"></div>
+        </section>
+
+        <!-- hero -->
+        <section class="hero">
+          <div class="hero__copy">
+            <span class="hero__tag">Welcome Bonus</span>
+            <h1 class="hero__title">รับ 1000FS <span>+</span> ฿50,000</h1>
+            <p class="hero__sub">โบนัสฝากครั้งแรกสำหรับสมาชิกใหม่ FLING77</p>
+            <button class="hero__cta">Pay &amp; play <i class="ph-fill ph-play"></i></button>
+          </div>
+          <div class="hero__art" aria-hidden="true">
+            <div class="hero__coin hero__coin--1">💰</div>
+            <div class="hero__coin hero__coin--2">💎</div>
+            <div class="hero__mascot">🦏</div>
+          </div>
+        </section>
+
+        <!-- category tabs -->
+        <nav class="tabs drag-scroll" aria-label="หมวดเกม">
+          <button class="tab tab--active"><i class="ph-fill ph-compass"></i> Explore</button>
+          <button class="tab"><i class="ph-fill ph-fire"></i> Popular Games</button>
+          <button class="tab"><i class="ph-fill ph-diamond"></i> Originals</button>
+          <button class="tab"><i class="ph-fill ph-cards"></i> Slots</button>
+          <button class="tab"><i class="ph-fill ph-rocket-launch"></i> Crash Games</button>
+          <button class="tab"><i class="ph-fill ph-poker-chip"></i> Live Casino</button>
+          <button class="tab"><i class="ph-fill ph-soccer-ball"></i> Sports</button>
+          <div class="tabs__search">
+            <i class="ph ph-magnifying-glass"></i><input type="search" placeholder="Search" aria-label="ค้นหาเกม" />
+          </div>
+        </nav>
+
+        <!-- big category cards -->
+        <div class="section-head">
+          <h2>Games</h2><button class="link-all">View All <i class="ph ph-caret-right"></i></button>
+        </div>
+        <section class="cat-cards" id="catCards"></section>
+
+        <!-- slots grid -->
+        <div class="section-head">
+          <h2><i class="ph-fill ph-cards"></i> Slots</h2><button class="link-all">View All <i class="ph ph-caret-right"></i></button>
+        </div>
+        <section class="game-grid" id="slotsGrid"></section>
+
+        <!-- new releases -->
+        <div class="section-head">
+          <h2><i class="ph-fill ph-sparkle"></i> New releases</h2><button class="link-all">View All <i class="ph ph-caret-right"></i></button>
+        </div>
+        <section class="game-grid" id="newGrid"></section>
+
+        <!-- sports -->
+        <div class="section-head">
+          <h2><i class="ph-fill ph-soccer-ball"></i> Sports</h2><button class="link-all">View All <i class="ph ph-caret-right"></i></button>
+        </div>
+        <section class="sports" id="sports"></section>
+
+        <footer class="foot">© FLING / PG77 — Home Lobby Preview</footer>
+      </div>
+    </main>
+
+    <!-- ================= RIGHT CHAT ================= -->
+    <aside class="chat" id="chat" aria-label="แชทสด">
+      <div class="chat__head">
+        <button class="chat__tab chat__tab--active">Online Chat</button>
+        <button class="chat__tab">Rules</button>
+        <button class="chat__close" id="chatClose" aria-label="ปิดแชท"><i class="ph ph-x"></i></button>
+      </div>
+      <div class="chat__body" id="chatBody"></div>
+      <form class="chat__input" id="chatForm">
+        <input type="text" placeholder="Message…" aria-label="พิมพ์ข้อความ" />
+        <button type="submit" aria-label="ส่ง"><i class="ph-fill ph-paper-plane-right"></i></button>
+      </form>
+    </aside>
+
+    <!-- ================= MOBILE BOTTOM NAV ================= -->
+    <nav class="bottom-nav" aria-label="เมนูล่าง">
+      <button class="bnav" id="bnavMenu"><i class="ph ph-list"></i>Menu</button>
+      <button class="bnav"><i class="ph ph-compass"></i>Explore</button>
+      <button class="bnav bnav--active"><i class="ph-fill ph-house"></i>Home</button>
+      <button class="bnav"><i class="ph ph-soccer-ball"></i>Sports</button>
+      <button class="bnav" id="bnavChat"><i class="ph ph-chat-circle-dots"></i>Chats</button>
+    </nav>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
