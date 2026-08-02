@@ -412,6 +412,9 @@ function loadLayoutSkin() {
 function saveLayoutSkin(id) {
   try { localStorage.setItem(LAYOUT_SKIN_KEY, id); } catch (_e) { /* ignore */ }
 }
+function hasSavedLayoutSkin() {
+  try { return LAYOUT_SKINS.some((s) => s.id === localStorage.getItem(LAYOUT_SKIN_KEY)); } catch (_e) { return false; }
+}
 
 const state = {
   loggedIn: isLoggedIn(),
@@ -475,7 +478,11 @@ const state = {
   activeBanner: 0,
   // Member-selectable home layout skin (classic|pg77plus). Only re-arranges the
   // layout via CSS; buttons/actions are unchanged. Persisted in localStorage.
+  // siteLayoutMode = admin-locked default per-site; layoutSkinUserSet = the user
+  // tapped the 🎛️ switcher (their choice then wins over the site default).
   layoutSkin: loadLayoutSkin(),
+  siteLayoutMode: "",
+  layoutSkinUserSet: hasSavedLayoutSkin(),
   layoutSwitcherOpen: false,
   quickMenuOpen: false,
   walletPanelOpen: false,
@@ -3112,6 +3119,14 @@ async function loadSiteConfig() {
     // Admin-uploaded site logo (header/footer brand mark).
     const logoUrl = d.theme && d.theme.logoUrl;
     if (logoUrl && typeof logoUrl === "string") state.siteLogo = logoUrl;
+    // Admin-locked home layout skin per-site. When the site sets theme.layoutMode
+    // it OVERRIDES the user's local skin toggle so every member of this site sees
+    // the same layout (the 🎛️ switcher still works after, saved locally as before).
+    const siteSkin = d.theme && d.theme.layoutMode;
+    if (siteSkin && LAYOUT_SKINS.some((s) => s.id === siteSkin)) {
+      state.siteLayoutMode = siteSkin;
+      if (!state.layoutSkinUserSet) state.layoutSkin = siteSkin;
+    }
     // Admin-managed quick menus (home page shortcuts).
     if (Array.isArray(d.menus) && d.menus.length) state.siteMenus = d.menus;
     // Admin-managed background music playlist.
@@ -7110,7 +7125,7 @@ function handleAction(action, element) {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
     "toggle-quick-menu": () => { state.quickMenuOpen = !state.quickMenuOpen; render(); },
     "toggle-layout-switcher": () => { state.layoutSwitcherOpen = !state.layoutSwitcherOpen; render(); },
-    "set-layout-skin": () => { const skin = element && element.getAttribute("data-skin"); if (skin && LAYOUT_SKINS.some((s) => s.id === skin)) { state.layoutSkin = skin; saveLayoutSkin(skin); } state.layoutSwitcherOpen = false; render(); },
+    "set-layout-skin": () => { const skin = element && element.getAttribute("data-skin"); if (skin && LAYOUT_SKINS.some((s) => s.id === skin)) { state.layoutSkin = skin; state.layoutSkinUserSet = true; saveLayoutSkin(skin); } state.layoutSwitcherOpen = false; render(); },
     "toggle-wallet-panel": () => { state.walletPanelOpen = !state.walletPanelOpen; render(); },
     "close-drawer": closeDrawer,
     "close-modal": closeModal,

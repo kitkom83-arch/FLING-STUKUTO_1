@@ -18796,6 +18796,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
         primaryColor: theme.primaryColor || "#ff5aa5",
         secondaryColor: theme.secondaryColor || "",
         backgroundColor: theme.backgroundColor || "",
+        layoutMode: theme.layoutMode || "classic",
         logoUrl: theme.logoUrl || "",
         iosUrl: dl.ios || "",
         androidUrl: dl.android || "",
@@ -18832,7 +18833,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       var j1 = await r1.json().catch(function(){ return null; });
       if (!r1.ok) throw new Error((j1 && (j1.message || j1.error)) || ("HTTP " + r1.status + " (settings)"));
       // 2) theme (colors + logo)
-      var themeBody = { primaryColor: f.primaryColor, secondaryColor: f.secondaryColor, backgroundColor: f.backgroundColor, logoUrl: f.logoUrl };
+      var themeBody = { primaryColor: f.primaryColor, secondaryColor: f.secondaryColor, backgroundColor: f.backgroundColor, layoutMode: f.layoutMode, logoUrl: f.logoUrl };
       var r2 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/theme", { method:"POST", headers: headers(), body: JSON.stringify(themeBody) });
       var j2 = await r2.json().catch(function(){ return null; });
       if (!r2.ok) throw new Error((j2 && (j2.message || j2.error)) || ("HTTP " + r2.status + " (theme)"));
@@ -18928,6 +18929,19 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     render();
   }
 
+  // Locks the member home layout skin per-site (member reads theme.layoutMode).
+  function layoutModeField(){
+    var cur = String(state.form.layoutMode || "classic");
+    var opts = [
+      { id:"classic", name:"▦ คลาสสิก (เขียว-เข้ม)" },
+      { id:"pg77plus", name:"◆ PG77+ ม่วง-ทอง (sidebar)" }
+    ];
+    var sel = opts.map(function(o){ return '<option value="' + o.id + '"' + (o.id===cur?" selected":"") + '>' + esc(o.name) + '</option>'; }).join("");
+    return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🖼️ รูปแบบหน้าจอสมาชิก (Layout)</span>'
+      + '<select class="search-input" style="width:100%" data-ss-f="layoutMode" ' + (state.busy?"disabled":"") + '>' + sel + '</select>'
+      + '<span style="display:block;color:#5cc8ff;font-size:11px;margin-top:3px">เลือกโครงหน้าเว็บสมาชิก — บันทึกแล้วสมาชิกทุกคนของเว็บนี้จะเห็นแบบเดียวกัน</span></label>';
+  }
+
   function themeTabHtml(){
     var f = state.form;
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
@@ -18937,6 +18951,7 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       + colorField("สีหลัก (primary)", "primaryColor")
       + colorField("สีรอง (secondary)", "secondaryColor")
       + colorField("สีพื้นหลัง (background)", "backgroundColor")
+      + layoutModeField()
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก <span style="color:#5cc8ff">(แนะนำ 512×512 px • PNG พื้นโปร่ง)</span></span>'
       + '<div style="display:flex;gap:8px;align-items:center">'
       + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;padding:2px" />' : '')
