@@ -14851,14 +14851,129 @@ body.home-v2-active:has(.home-v2-layout-flingneo) #app{background:#120e2f}
   color:#ffffff;
 }
 
-/* Lime primary buttons want dark ink text (from the preview design). */
+/* ---- FLING Neo full element styling (mirrors pg77plus, own palette) ---- */
+/* palette: violet #704dfc/#7d69ec · lime #c8dd82 · indigo surfaces · sky #8da9db */
+
+/* Announcement marquee */
+.home-v2-layout-flingneo .home-v2-announcement{
+  background:linear-gradient(90deg,rgba(112,77,252,.18),rgba(141,169,219,.10));
+  border:1px solid rgba(112,77,252,.26);border-radius:14px;color:#e7ddff
+}
+
+/* Hero */
+.home-v2-layout-flingneo .home-v2-hero-main{
+  border-radius:24px;border:1px solid rgba(112,77,252,.26);
+  box-shadow:0 26px 70px rgba(0,0,0,.42)
+}
+.home-v2-layout-flingneo .home-v2-slide:not(.home-v2-slide-image){
+  background:
+    radial-gradient(circle at 82% 18%, rgba(141,169,219,.40), transparent 46%),
+    radial-gradient(circle at 60% 120%, rgba(200,221,130,.28), transparent 50%),
+    linear-gradient(120deg, #241c5d 0%, #704dfc 46%, #4a37b0 100%) !important;
+}
+.home-v2-layout-flingneo .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy span{
+  background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28);
+  padding:5px 12px;border-radius:999px;display:inline-block;font-weight:700;letter-spacing:.06em;
+}
+.home-v2-layout-flingneo .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy h1{color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.home-v2-layout-flingneo .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy p{color:rgba(255,255,255,.85)}
+
+/* Category chips */
+.home-v2-layout-flingneo .home-v2-category-strip button,
+.home-v2-layout-flingneo .home-v2-categories button,
+.home-v2-layout-flingneo .home-v2-category .home-v2-scroll-row button{
+  border:1px solid rgba(112,77,252,.26);background:rgba(255,255,255,.04);
+  color:#b9c4e6;border-radius:11px
+}
+.home-v2-layout-flingneo .home-v2-category-strip button.active,
+.home-v2-layout-flingneo .home-v2-categories button.active,
+.home-v2-layout-flingneo .home-v2-category .home-v2-scroll-row button.active{
+  background:linear-gradient(135deg,#704dfc,#7d69ec);
+  color:#fff;border-color:rgba(200,221,130,.5);box-shadow:0 8px 22px rgba(112,77,252,.34)
+}
+
+/* Quick-action tiles — violet/lime glow cards */
+.home-v2-layout-flingneo .home-v2-actions-grid button{
+  border:1px solid rgba(112,77,252,.26);
+  background:linear-gradient(145deg,#2a2160,#1a1442);
+  border-radius:18px;position:relative;overflow:hidden;transition:.2s ease
+}
+.home-v2-layout-flingneo .home-v2-actions-grid button:hover{
+  transform:translateY(-3px);border-color:rgba(125,105,236,.46)
+}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n+1){background:linear-gradient(160deg,#7d69ec,#3f2f9e)}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n+2){background:linear-gradient(160deg,#8da9db,#2f3f78)}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n+3){background:linear-gradient(160deg,#704dfc,#241c5d)}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n+4){background:linear-gradient(160deg,#2f2670,#3a3170);box-shadow:inset 0 0 0 1px rgba(200,221,130,.3)}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n+5){background:linear-gradient(160deg,#8a63d8,#a55870)}
+.home-v2-layout-flingneo .home-v2-actions-grid button:nth-child(6n){background:linear-gradient(160deg,#5a4fd0,#6a3fa8)}
+
+/* Game cards */
+.home-v2-layout-flingneo .home-v2-card{
+  border-radius:16px;border:1px solid rgba(112,77,252,.24);
+  background:linear-gradient(145deg,#241c5d,#161138);
+  box-shadow:0 16px 34px rgba(0,0,0,.34)
+}
+.home-v2-layout-flingneo .home-v2-card:hover{
+  transform:translateY(-4px);border-color:rgba(125,105,236,.46)
+}
+
+/* Section headings */
+.home-v2-layout-flingneo .home-v2-section-head h2{color:#fff}
+.home-v2-layout-flingneo .home-v2-section-head .home-v2-section-sub{color:#8da9db}
+.home-v2-layout-flingneo .home-v2-section-head .home-v2-view-all,
+.home-v2-layout-flingneo .home-v2-section-head a{color:#c8dd82}
+
+/* Wallet / member strip */
+.home-v2-layout-flingneo .home-v2-member-strip,
+.home-v2-layout-flingneo .home-v2-wallet{
+  border:1px solid rgba(112,77,252,.24);
+  background:linear-gradient(160deg,rgba(47,38,112,.9),rgba(26,20,66,.9));border-radius:18px
+}
+
+/* Primary buttons -> lime with dark ink (from the preview design) */
+.home-v2-layout-flingneo .home-v2-hero button.primary,
+.home-v2-layout-flingneo .auth-submit,
 .home-v2-layout-flingneo .primary-btn,
 .home-v2-layout-flingneo .home-v2-register-btn,
-.home-v2-layout-flingneo .home-v2-play-btn{color:#17200a}
-/* Active category / vendor chips -> violet gradient like the preview. */
-.home-v2-layout-flingneo .home-v2-category .home-v2-scroll-row button.active,
-.home-v2-layout-flingneo .lobby-vendor-chip.active{
-  background:linear-gradient(135deg,#704dfc,#7d69ec);
-  border-color:rgba(200,221,130,.5);
-  color:#fff;
+.home-v2-layout-flingneo .home-v2-play-btn{
+  background:linear-gradient(180deg,#d6e896,#c8dd82) !important;
+  color:#17200a !important;box-shadow:0 10px 26px rgba(200,221,130,.28);border:0 !important
 }
+
+/* Bottom nav active -> violet */
+.home-v2-layout-flingneo .home-v2-bottom-nav button.active,
+.home-v2-layout-flingneo .home-v2-bottom-nav .active{color:#a892ff}
+
+/* Search bar */
+.home-v2-layout-flingneo .home-v2-search,
+.home-v2-layout-flingneo .home-v2-topbar input[type="search"],
+.home-v2-layout-flingneo .home-v2-topbar input[type="text"]{
+  border:1px solid rgba(112,77,252,.26);background:rgba(255,255,255,.04)
+}
+.home-v2-layout-flingneo .home-v2-search:focus-within{
+  border-color:rgba(125,105,236,.55);box-shadow:0 0 0 3px rgba(112,77,252,.14)
+}
+
+/* Header / topbar tint */
+.home-v2-layout-flingneo .home-v2-topbar,
+.home-v2-layout-flingneo .home-v2-header{
+  background:linear-gradient(180deg,rgba(18,14,47,.98) 74%,rgba(18,14,47,0))
+}
+
+/* News / promo side cards */
+.home-v2-layout-flingneo .home-v2-news,
+.home-v2-layout-flingneo .home-v2-side-card,
+.home-v2-layout-flingneo .home-v2-promo-side{
+  border:1px solid rgba(112,77,252,.24);
+  background:linear-gradient(160deg,rgba(47,38,112,.85),rgba(26,20,66,.9));border-radius:16px
+}
+
+/* Lobby view (full game list) — keep the violet theme */
+.home-v2-layout-flingneo .lobby-vendor-chip.active{
+  background:linear-gradient(135deg,#704dfc,#7d69ec) !important;
+  border-color:rgba(200,221,130,.5) !important;color:#fff
+}
+.home-v2-layout-flingneo .lobby-rail-arrow{background:rgba(112,77,252,.3);color:#fff}
+.home-v2-layout-flingneo .lobby-back-btn,
+.home-v2-layout-flingneo .lobby-more button{color:#c8dd82}
