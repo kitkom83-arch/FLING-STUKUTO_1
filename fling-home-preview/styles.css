@@ -14,44 +14,48 @@
 
   /* =========================================================
      Layer B: home / lobby theme
-     Default = "Adobe Neon" (violet + deep navy + amber/orange)
-       violet #7E49F2 · navy #161540 · ink #020426
-       amber #F29F05 · burnt #BF4904
+     Default = "FLING Neo" (violet + indigo + lime — from user palette)
+       violet #704dfc · indigo #241c5d · ink #120e2f
+       lime #c8dd82 · red #d61c14 · sky #8da9db
      Switch themes on <body data-theme="...">:
-       (none)        -> Adobe Neon (default)
+       (none)        -> FLING Neo (default, new palette)
+       adobe-neon    -> Adobe Neon (violet + navy + amber) [saved]
        neo-lime      -> desktop purple + lime green
        pino-mobile   -> Mobile Blue (Pino teal-green)
        fling-classic -> original navy + lime + gold
      ========================================================= */
-  --v2-bg: #020426;
-  --v2-bg-2: #0b0937;
-  --v2-surface: #161540;
-  --v2-surface-2: #221f5c;
-  --v2-chip: #1d1a4d;
-  --v2-lime: #F29F05;          /* primary action = amber */
-  --v2-lime-bright: #ffb02e;
-  --v2-lime-soft: rgba(242, 159, 5, 0.14);
-  --v2-gold: #F29F05;
-  --v2-gold-soft: rgba(242, 159, 5, 0.16);
-  --v2-accent: #7E49F2;        /* brand violet */
-  --v2-accent-2: #5a2fc9;
+  --v2-bg: #120e2f;
+  --v2-bg-2: #1a1442;
+  --v2-surface: #241c5d;
+  --v2-surface-2: #2f2670;
+  --v2-chip: #2a2160;
+  --v2-lime: #c8dd82;          /* primary action = lime */
+  --v2-lime-bright: #d6e896;
+  --v2-lime-soft: rgba(200, 221, 130, 0.14);
+  --v2-gold: #d8b06a;
+  --v2-gold-soft: rgba(216, 176, 106, 0.16);
+  --v2-accent: #704dfc;        /* brand violet */
+  --v2-accent-2: #7d69ec;
   --v2-on-accent: #ffffff;
-  --v2-on-lime: #241500;       /* dark text on amber */
+  --v2-on-lime: #17200a;       /* dark text on lime */
   --v2-text: #ffffff;
-  --v2-muted: #9a97c8;
-  --v2-danger: #BF4904;        /* burnt orange */
-  --v2-line: rgba(126, 73, 242, 0.24);
-  --v2-card-line: rgba(126, 73, 242, 0.20);
-  --v2-glow-1: rgba(126, 73, 242, 0.20);
-  --v2-glow-2: rgba(242, 159, 5, 0.08);
+  --v2-muted: #8da9db;         /* sky-blue muted */
+  --v2-danger: #d61c14;        /* red */
+  --v2-line: rgba(112, 77, 252, 0.26);
+  --v2-card-line: rgba(112, 77, 252, 0.22);
+  --v2-glow-1: rgba(112, 77, 252, 0.22);
+  --v2-glow-2: rgba(200, 221, 130, 0.08);
   /* polish / elevation */
-  --v2-topbar-bg: rgba(2, 4, 38, 0.82);
-  --v2-hero-a: #241d63;
-  --v2-hero-b: #161540;
-  --v2-hero-glow: rgba(126, 73, 242, 0.34);
+  --v2-topbar-bg: rgba(18, 14, 47, 0.82);
+  --v2-hero-a: #2c2270;
+  --v2-hero-b: #241c5d;
+  --v2-hero-glow: rgba(112, 77, 252, 0.36);
   --v2-elev: rgba(0, 0, 0, 0.55);
-  --v2-ring: rgba(242, 159, 5, 0.34);
+  --v2-ring: rgba(200, 221, 130, 0.34);
   --v2-hi: rgba(255, 255, 255, 0.06);
+  /* extra palette accents */
+  --v2-mauve: #a55870;
+  --v2-tan: #b3835f;
 
   /* ---- geometry ---- */
   --radius: 14px;
@@ -62,6 +66,40 @@
   --topbar-h: 64px;
   --bottomnav-h: 62px;
   --ease: cubic-bezier(.22, .61, .36, 1);
+}
+
+/* ---- THEME: Adobe Neon (saved previous default — violet + navy + amber) ---- */
+[data-theme="adobe-neon"] {
+  --v2-bg: #020426;
+  --v2-bg-2: #0b0937;
+  --v2-surface: #161540;
+  --v2-surface-2: #221f5c;
+  --v2-chip: #1d1a4d;
+  --v2-lime: #F29F05;
+  --v2-lime-bright: #ffb02e;
+  --v2-lime-soft: rgba(242, 159, 5, 0.14);
+  --v2-gold: #F29F05;
+  --v2-gold-soft: rgba(242, 159, 5, 0.16);
+  --v2-accent: #7E49F2;
+  --v2-accent-2: #5a2fc9;
+  --v2-on-accent: #ffffff;
+  --v2-on-lime: #241500;
+  --v2-text: #ffffff;
+  --v2-muted: #9a97c8;
+  --v2-danger: #BF4904;
+  --v2-line: rgba(126, 73, 242, 0.24);
+  --v2-card-line: rgba(126, 73, 242, 0.20);
+  --v2-glow-1: rgba(126, 73, 242, 0.20);
+  --v2-glow-2: rgba(242, 159, 5, 0.08);
+  --v2-topbar-bg: rgba(2, 4, 38, 0.82);
+  --v2-hero-a: #241d63;
+  --v2-hero-b: #161540;
+  --v2-hero-glow: rgba(126, 73, 242, 0.34);
+  --v2-elev: rgba(0, 0, 0, 0.55);
+  --v2-ring: rgba(242, 159, 5, 0.34);
+  --v2-hi: rgba(255, 255, 255, 0.06);
+  --v2-mauve: #a55870;
+  --v2-tan: #b3835f;
 }
 
 /* ---- THEME: Desktop Purple + Lime green ---- */
@@ -1272,5 +1310,108 @@ i[class^="ph"], i[class*=" ph"] { line-height: 1; display: inline-flex; vertical
   .act-hubgrid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .act-promo__meta { grid-template-columns: 1fr; }
   .act-fab { right: 14px; bottom: 78px; width: 52px; height: 52px; font-size: 23px; }
+}
+
+
+/* =========================================================
+   THEME SWITCHER  (floating palette control)
+   ========================================================= */
+.theme-switch {
+  position: fixed;
+  right: 18px;
+  bottom: 152px;
+  z-index: 61;
+}
+.theme-switch__btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--v2-card-line);
+  background:
+    radial-gradient(120% 120% at 30% 20%, var(--v2-accent) 0%, var(--v2-accent-2) 45%, var(--v2-surface) 100%);
+  color: #fff;
+  font-size: 21px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .5), inset 0 1px 0 var(--v2-hi);
+  transition: transform .2s var(--ease), box-shadow .2s var(--ease);
+}
+.theme-switch__btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0, 0, 0, .55); }
+.theme-switch__btn:active { transform: scale(.94); }
+
+.theme-switch__menu {
+  position: absolute;
+  right: 0;
+  bottom: 58px;
+  width: 218px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--v2-surface);
+  border: 1px solid var(--v2-card-line);
+  box-shadow: 0 20px 50px var(--v2-elev), inset 0 1px 0 var(--v2-hi);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px) scale(.97);
+  transform-origin: bottom right;
+  transition: opacity .2s var(--ease), transform .2s var(--ease), visibility .2s;
+}
+.theme-switch.is-open .theme-switch__menu { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+
+.theme-switch__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--v2-muted);
+  padding: 4px 8px 6px;
+}
+.theme-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--v2-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background .16s var(--ease), border-color .16s var(--ease);
+}
+.theme-opt:hover { background: var(--v2-chip); }
+.theme-opt.is-active { border-color: var(--v2-accent); background: var(--v2-chip); }
+.theme-opt.is-active .theme-opt__check { opacity: 1; }
+.theme-opt__check { margin-left: auto; color: var(--v2-lime); opacity: 0; font-size: 15px; }
+.theme-opt__sw {
+  width: 34px;
+  height: 18px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: linear-gradient(90deg, var(--sw-a) 0 50%, var(--sw-b) 50% 100%);
+  position: relative;
+  overflow: hidden;
+}
+.theme-opt__sw::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  transform: translateX(-50%);
+  background: var(--sw-c);
+}
+
+@media (max-width: 760px) {
+  .theme-switch { right: 14px; bottom: 146px; }
+  .theme-switch__btn { width: 44px; height: 44px; font-size: 19px; }
 }
 

@@ -883,3 +883,56 @@
   document.querySelectorAll(".side-nav .nav-item, .promo-card, .refer-btn").forEach(wire);
 })();
 
+
+/* =========================================================
+   THEME SWITCHER — remembers choice, isolated from app logic
+   ========================================================= */
+(function () {
+  var KEY = 'fling.theme';
+  var root = document.getElementById('themeSwitch');
+  if (!root) return;
+  var btn = document.getElementById('themeSwitchBtn');
+  var menu = document.getElementById('themeMenu');
+  var opts = root.querySelectorAll('[data-theme-set]');
+
+  function applyTheme(name) {
+    if (name) document.body.setAttribute('data-theme', name);
+    else document.body.removeAttribute('data-theme');
+    opts.forEach(function (o) {
+      o.classList.toggle('is-active', (o.getAttribute('data-theme-set') || '') === (name || ''));
+    });
+  }
+
+  function close() {
+    root.classList.remove('is-open');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+
+  // restore saved choice
+  var saved = '';
+  try { saved = localStorage.getItem(KEY) || ''; } catch (e) {}
+  applyTheme(saved);
+
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var open = root.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  opts.forEach(function (o) {
+    o.addEventListener('click', function () {
+      var name = o.getAttribute('data-theme-set') || '';
+      applyTheme(name);
+      try { localStorage.setItem(KEY, name); } catch (e) {}
+      close();
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!root.contains(e.target)) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') close();
+  });
+})();
+

@@ -484,6 +484,31 @@
     <span class="act-fab__ping"></span>
   </button>
 
+  <!-- Theme switcher (isolated; remembers choice in localStorage) -->
+  <div class="theme-switch" id="themeSwitch">
+    <button class="theme-switch__btn" id="themeSwitchBtn" aria-label="สลับธีมสี" aria-haspopup="true" aria-expanded="false">
+      <i class="ph-fill ph-palette"></i>
+    </button>
+    <div class="theme-switch__menu" id="themeMenu" role="menu">
+      <div class="theme-switch__title">เลือกธีมสี</div>
+      <button class="theme-opt" role="menuitemradio" data-theme-set="" style="--sw-a:#704dfc;--sw-b:#c8dd82;--sw-c:#241c5d">
+        <span class="theme-opt__sw" aria-hidden="true"></span> FLING Neo <i class="ph-fill ph-check-circle theme-opt__check"></i>
+      </button>
+      <button class="theme-opt" role="menuitemradio" data-theme-set="adobe-neon" style="--sw-a:#7E49F2;--sw-b:#F29F05;--sw-c:#161540">
+        <span class="theme-opt__sw" aria-hidden="true"></span> Adobe Neon <i class="ph-fill ph-check-circle theme-opt__check"></i>
+      </button>
+      <button class="theme-opt" role="menuitemradio" data-theme-set="neo-lime" style="--sw-a:#6846FF;--sw-b:#98FC44;--sw-c:#130E3D">
+        <span class="theme-opt__sw" aria-hidden="true"></span> Neo Lime <i class="ph-fill ph-check-circle theme-opt__check"></i>
+      </button>
+      <button class="theme-opt" role="menuitemradio" data-theme-set="pino-mobile" style="--sw-a:#1ABD8C;--sw-b:#E89D21;--sw-c:#1F214F">
+        <span class="theme-opt__sw" aria-hidden="true"></span> Pino Blue <i class="ph-fill ph-check-circle theme-opt__check"></i>
+      </button>
+      <button class="theme-opt" role="menuitemradio" data-theme-set="fling-classic" style="--sw-a:#a7d93b;--sw-b:#d8a63a;--sw-c:#0a2231">
+        <span class="theme-opt__sw" aria-hidden="true"></span> FLING Classic <i class="ph-fill ph-check-circle theme-opt__check"></i>
+      </button>
+    </div>
+  </div>
+
   <div class="overlay-root" id="activityOverlay" aria-hidden="true">
     <div class="modal-backdrop" data-close="activity"></div>
     <div class="modal-wrap">
