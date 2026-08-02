@@ -1548,3 +1548,30 @@ i[class^="ph"], i[class*=" ph"] { line-height: 1; display: inline-flex; vertical
   .act-openbox__scene { width: 160px; height: 158px; }
 }
 
+
+/* =========================================================
+   PER-THEME ICON STYLE
+   Phosphor shares codepoints across weights, so swapping the
+   font-family re-renders every icon in that theme's weight.
+   ========================================================= */
+body i[class*="ph-"],
+body i[class*="ph-"]::before {
+  font-family: "Phosphor-Fill" !important;   /* FLING Neo (default) = solid neon */
+}
+[data-theme="adobe-neon"] i[class*="ph-"],
+[data-theme="adobe-neon"] i[class*="ph-"]::before {
+  font-family: "Phosphor-Bold" !important;
+}
+[data-theme="neo-lime"] i[class*="ph-"],
+[data-theme="neo-lime"] i[class*="ph-"]::before {
+  font-family: "Phosphor" !important;
+}
+[data-theme="pino-mobile"] i[class*="ph-"],
+[data-theme="pino-mobile"] i[class*="ph-"]::before {
+  font-family: "Phosphor-Light" !important;
+}
+[data-theme="fling-classic"] i[class*="ph-"],
+[data-theme="fling-classic"] i[class*="ph-"]::before {
+  font-family: "Phosphor-Thin" !important;
+}
+
