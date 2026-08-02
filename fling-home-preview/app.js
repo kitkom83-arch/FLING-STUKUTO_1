@@ -39,10 +39,10 @@
   (function () {
     var wrap = document.getElementById("catCards");
     var cats = [
-      { title: "CRASH", emoji: "🚀", meta: "5,120 playing" },
-      { title: "LIVE CASINO", emoji: "🎥", meta: "3,880 playing" },
-      { title: "ROULETTE", emoji: "🎯", meta: "2,410 playing" },
-      { title: "LIMBO", emoji: "📈", meta: "1,970 playing" }
+      { title: "สล็อต", emoji: "🎰", meta: "5,120 กำลังเล่น" },
+      { title: "คาสิโนสด", emoji: "🎥", meta: "3,880 กำลังเล่น" },
+      { title: "ยิงปลา", emoji: "🐟", meta: "2,410 กำลังเล่น" },
+      { title: "แทงหวย", emoji: "🎫", meta: "1,970 กำลังเล่น" }
     ];
     cats.forEach(function (c, i) {
       wrap.appendChild(el(
@@ -196,4 +196,121 @@
     }, { passive: false });
   }
   document.querySelectorAll(".drag-scroll").forEach(enableDragScroll);
+})();
+
+/* =========================================================
+   Login popup + Deposit sheet — open/close & interactions
+   (mock only; standalone)
+   ========================================================= */
+(function () {
+  "use strict";
+  var body = document.body;
+  function overlay(id) { return document.getElementById(id); }
+
+  function openOverlay(node) {
+    if (!node) return;
+    node.classList.add("is-open");
+    node.setAttribute("aria-hidden", "false");
+    body.style.overflow = "hidden";
+  }
+  function closeOverlay(node) {
+    if (!node) return;
+    node.classList.remove("is-open");
+    node.setAttribute("aria-hidden", "true");
+    body.style.overflow = "";
+  }
+  function closeAll() {
+    document.querySelectorAll(".overlay-root.is-open").forEach(closeOverlay);
+  }
+
+  var authO = overlay("authOverlay");
+  var depO = overlay("depositOverlay");
+
+  /* ---- close handlers (backdrop / close btn) ---- */
+  document.querySelectorAll("[data-close]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      closeOverlay(b.getAttribute("data-close") === "auth" ? authO : depO);
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeAll();
+  });
+
+  /* ---- open triggers ---- */
+  var profile = document.querySelector(".profile");
+  if (profile) profile.addEventListener("click", function () { openOverlay(authO); });
+
+  function openDeposit() { openOverlay(depO); }
+  var depBtn = document.querySelector(".btn-deposit");
+  if (depBtn) depBtn.addEventListener("click", openDeposit);
+  var heroCta = document.querySelector(".hero__cta");
+  if (heroCta) heroCta.addEventListener("click", openDeposit);
+  /* bottom-nav "ฝาก-ถอน" (4th item) */
+  var bnavs = document.querySelectorAll(".bottom-nav .bnav");
+  if (bnavs[3]) bnavs[3].addEventListener("click", openDeposit);
+
+  /* ---- auth tab switching ---- */
+  document.querySelectorAll("[data-auth-tab]").forEach(function (t) {
+    t.addEventListener("click", function () {
+      var name = t.getAttribute("data-auth-tab");
+      document.querySelectorAll("[data-auth-tab]").forEach(function (x) {
+        x.classList.toggle("is-active", x === t);
+      });
+      document.querySelectorAll("[data-auth-view]").forEach(function (v) {
+        v.classList.toggle("is-hidden", v.getAttribute("data-auth-view") !== name);
+      });
+    });
+  });
+
+  /* ---- password show/hide ---- */
+  document.querySelectorAll("[data-toggle-pw]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var inp = document.getElementById(b.getAttribute("data-toggle-pw"));
+      if (!inp) return;
+      var show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      b.textContent = show ? "ซ่อน" : "แสดง";
+    });
+  });
+
+  /* ---- deposit tab switching ---- */
+  document.querySelectorAll("[data-dep-tab]").forEach(function (t) {
+    t.addEventListener("click", function () {
+      var name = t.getAttribute("data-dep-tab");
+      document.querySelectorAll("[data-dep-tab]").forEach(function (x) {
+        x.classList.toggle("is-active", x === t);
+        x.classList.toggle("withdraw", x === t && name === "withdraw");
+      });
+      document.querySelectorAll("[data-dep-view]").forEach(function (v) {
+        v.classList.toggle("is-hidden", v.getAttribute("data-dep-view") !== name);
+      });
+    });
+  });
+
+  /* ---- deposit method selection ---- */
+  var depTitle = document.getElementById("depFormTitle");
+  document.querySelectorAll("#methodCarousel .method-card").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll("#methodCarousel .method-card").forEach(function (x) {
+        x.classList.toggle("is-active", x === c);
+      });
+      if (depTitle) depTitle.textContent = "ฟอร์มฝากเงิน: " + c.getAttribute("data-method");
+    });
+  });
+
+  /* ---- quick amount buttons ---- */
+  var amtInput = document.getElementById("depAmount");
+  document.querySelectorAll("#amountGrid .amount-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll("#amountGrid .amount-btn").forEach(function (x) {
+        x.classList.toggle("is-active", x === b);
+      });
+      if (amtInput) amtInput.value = b.getAttribute("data-amt");
+    });
+  });
+  if (amtInput) amtInput.addEventListener("input", function () {
+    document.querySelectorAll("#amountGrid .amount-btn").forEach(function (x) {
+      x.classList.toggle("is-active", x.getAttribute("data-amt") === amtInput.value);
+    });
+  });
 })();
