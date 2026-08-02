@@ -14977,3 +14977,180 @@ body.home-v2-active:has(.home-v2-layout-flingneo) #app{background:#120e2f}
 .home-v2-layout-flingneo .lobby-rail-arrow{background:rgba(112,77,252,.3);color:#fff}
 .home-v2-layout-flingneo .lobby-back-btn,
 .home-v2-layout-flingneo .lobby-more button{color:#c8dd82}
+
+/* ============================================================
+   FLING77 skin — .home-v2-layout-fling. Same mechanism as
+   flingneo/pg77plus (CSS only, re-arrange none — buttons/actions
+   unchanged). Palette = mockup "fling-classic":
+     navy #06111c/#0a2231 · lime #a7d93b/#4bea15 · gold #d8a63a
+   ============================================================ */
+body.home-v2-active:has(.home-v2-layout-fling){
+  --v2-bg:#06111c;
+  --v2-surface:#0a2231;
+  --v2-surface-2:#10364a;
+  --v2-lime:#a7d93b;
+  --v2-gold:#d8a63a;
+  --v2-muted:#a8bac7;
+  --v2-line:rgba(167,217,59,.16);
+  --v2-card-line:rgba(168,186,199,.14);
+  background:
+    radial-gradient(circle at 72% -6%, #0b2740 0, transparent 34%),
+    radial-gradient(circle at 4% 106%, #081a28 0, transparent 36%),
+    linear-gradient(180deg, #081a28 0%, #06111c 55%, #04101a 100%) !important;
+}
+html:has(body.home-v2-active .home-v2-layout-fling),
+body.home-v2-active:has(.home-v2-layout-fling) #app{background:#06111c}
+
+.home-v2-layout-fling.home-v2,
+.home-v2-layout-fling .home-v2,
+.home-v2-layout-fling{
+  --v2-bg:#06111c;
+  --v2-surface:#0a2231;
+  --v2-surface-2:#10364a;
+  --v2-lime:#a7d93b;
+  --v2-lime-bright:#4bea15;
+  --v2-lime-soft:rgba(167,217,59,.14);
+  --v2-gold:#d8a63a;
+  --v2-gold-soft:rgba(216,166,58,.16);
+  --v2-muted:#a8bac7;
+  --v2-line:rgba(167,217,59,.16);
+  --v2-card-line:rgba(168,186,199,.14);
+  --v2-layer-bg:
+    radial-gradient(circle at 12% 0%, rgba(167,217,59,.16), transparent 32%),
+    radial-gradient(circle at 96% 12%, rgba(216,166,58,.12), transparent 30%),
+    linear-gradient(145deg, rgba(16,54,74,.96), rgba(10,34,49,.95) 58%, rgba(6,17,28,.94));
+  --v2-layer-bg-subtle:
+    radial-gradient(circle at 10% 0%, rgba(167,217,59,.10), transparent 28%),
+    linear-gradient(145deg, rgba(10,34,49,.92), rgba(6,17,28,.92));
+  --v2-layer-border:rgba(167,217,59,.22);
+  --v2-layer-border-hover:rgba(167,217,59,.42);
+  --v2-watermark:linear-gradient(135deg, rgba(167,217,59,.72), rgba(216,166,58,.6));
+  color:#ffffff;
+}
+
+/* ---- FLING77 full element styling (mirrors flingneo, own palette) ---- */
+/* palette: lime #a7d93b/#4bea15 · gold #d8a63a · navy surfaces · muted #a8bac7 */
+
+/* Announcement marquee */
+.home-v2-layout-fling .home-v2-announcement{
+  background:linear-gradient(90deg,rgba(167,217,59,.16),rgba(216,166,58,.08));
+  border:1px solid rgba(167,217,59,.24);border-radius:14px;color:#e8f4cf
+}
+
+/* Hero */
+.home-v2-layout-fling .home-v2-hero-main{
+  border-radius:24px;border:1px solid rgba(167,217,59,.24);
+  box-shadow:0 26px 70px rgba(0,0,0,.42)
+}
+.home-v2-layout-fling .home-v2-slide:not(.home-v2-slide-image){
+  background:
+    radial-gradient(circle at 82% 18%, rgba(216,166,58,.34), transparent 46%),
+    radial-gradient(circle at 60% 120%, rgba(167,217,59,.30), transparent 50%),
+    linear-gradient(120deg, #0a2231 0%, #10364a 48%, #0b2740 100%) !important;
+}
+.home-v2-layout-fling .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy span{
+  background:rgba(167,217,59,.18);color:#eaffc7;border:1px solid rgba(167,217,59,.4);
+  padding:5px 12px;border-radius:999px;display:inline-block;font-weight:700;letter-spacing:.06em;
+}
+.home-v2-layout-fling .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy h1{color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.home-v2-layout-fling .home-v2-slide:not(.home-v2-slide-image) .home-v2-hero-copy p{color:rgba(255,255,255,.85)}
+
+/* Category chips */
+.home-v2-layout-fling .home-v2-category-strip button,
+.home-v2-layout-fling .home-v2-categories button,
+.home-v2-layout-fling .home-v2-category .home-v2-scroll-row button{
+  border:1px solid rgba(167,217,59,.22);background:rgba(255,255,255,.04);
+  color:#c3d1b6;border-radius:11px
+}
+.home-v2-layout-fling .home-v2-category-strip button.active,
+.home-v2-layout-fling .home-v2-categories button.active,
+.home-v2-layout-fling .home-v2-category .home-v2-scroll-row button.active{
+  background:linear-gradient(135deg,#a7d93b,#6fbf2f);
+  color:#06131b;border-color:rgba(216,166,58,.5);box-shadow:0 8px 22px rgba(167,217,59,.30)
+}
+
+/* Quick-action tiles — navy cards with lime/gold glow */
+.home-v2-layout-fling .home-v2-actions-grid button{
+  border:1px solid rgba(167,217,59,.22);
+  background:linear-gradient(145deg,#10364a,#0a2231);
+  border-radius:18px;position:relative;overflow:hidden;transition:.2s ease
+}
+.home-v2-layout-fling .home-v2-actions-grid button:hover{
+  transform:translateY(-3px);border-color:rgba(167,217,59,.42)
+}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n+1){background:linear-gradient(160deg,#12405a,#0a2231)}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n+2){background:linear-gradient(160deg,#0e3346,#0a2231);box-shadow:inset 0 0 0 1px rgba(167,217,59,.28)}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n+3){background:linear-gradient(160deg,#10364a,#06111c)}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n+4){background:linear-gradient(160deg,#123a52,#0b2740);box-shadow:inset 0 0 0 1px rgba(216,166,58,.3)}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n+5){background:linear-gradient(160deg,#0f3a4d,#0a2231)}
+.home-v2-layout-fling .home-v2-actions-grid button:nth-child(6n){background:linear-gradient(160deg,#10364a,#0d2a3c)}
+
+/* Game cards */
+.home-v2-layout-fling .home-v2-card{
+  border-radius:16px;border:1px solid rgba(167,217,59,.2);
+  background:linear-gradient(145deg,#0a2231,#071a26);
+  box-shadow:0 16px 34px rgba(0,0,0,.34)
+}
+.home-v2-layout-fling .home-v2-card:hover{
+  transform:translateY(-4px);border-color:rgba(167,217,59,.42)
+}
+
+/* Section headings */
+.home-v2-layout-fling .home-v2-section-head h2{color:#fff}
+.home-v2-layout-fling .home-v2-section-head .home-v2-section-sub{color:#a8bac7}
+.home-v2-layout-fling .home-v2-section-head .home-v2-view-all,
+.home-v2-layout-fling .home-v2-section-head a{color:#a7d93b}
+
+/* Wallet / member strip */
+.home-v2-layout-fling .home-v2-member-strip,
+.home-v2-layout-fling .home-v2-wallet{
+  border:1px solid rgba(167,217,59,.2);
+  background:linear-gradient(160deg,rgba(16,54,74,.9),rgba(10,34,49,.9));border-radius:18px
+}
+
+/* Primary buttons -> lime with dark ink (from the preview design) */
+.home-v2-layout-fling .home-v2-hero button.primary,
+.home-v2-layout-fling .auth-submit,
+.home-v2-layout-fling .primary-btn,
+.home-v2-layout-fling .home-v2-register-btn,
+.home-v2-layout-fling .home-v2-play-btn{
+  background:linear-gradient(180deg,#b7e84a,#a7d93b) !important;
+  color:#06131b !important;box-shadow:0 10px 26px rgba(167,217,59,.28);border:0 !important
+}
+
+/* Bottom nav active -> lime */
+.home-v2-layout-fling .home-v2-bottom-nav button.active,
+.home-v2-layout-fling .home-v2-bottom-nav .active{color:#a7d93b}
+
+/* Search bar */
+.home-v2-layout-fling .home-v2-search,
+.home-v2-layout-fling .home-v2-topbar input[type="search"],
+.home-v2-layout-fling .home-v2-topbar input[type="text"]{
+  border:1px solid rgba(167,217,59,.22);background:rgba(255,255,255,.04)
+}
+.home-v2-layout-fling .home-v2-search:focus-within{
+  border-color:rgba(167,217,59,.55);box-shadow:0 0 0 3px rgba(167,217,59,.14)
+}
+
+/* Header / topbar tint */
+.home-v2-layout-fling .home-v2-topbar,
+.home-v2-layout-fling .home-v2-header{
+  background:linear-gradient(180deg,rgba(6,17,28,.98) 74%,rgba(6,17,28,0))
+}
+
+/* News / promo side cards */
+.home-v2-layout-fling .home-v2-news,
+.home-v2-layout-fling .home-v2-side-card,
+.home-v2-layout-fling .home-v2-promo-side{
+  border:1px solid rgba(167,217,59,.2);
+  background:linear-gradient(160deg,rgba(16,54,74,.85),rgba(10,34,49,.9));border-radius:16px
+}
+
+/* Lobby view (full game list) — keep the lime theme */
+.home-v2-layout-fling .lobby-vendor-chip.active{
+  background:linear-gradient(135deg,#a7d93b,#6fbf2f) !important;
+  border-color:rgba(216,166,58,.5) !important;color:#06131b
+}
+.home-v2-layout-fling .lobby-rail-arrow{background:rgba(167,217,59,.3);color:#06131b}
+.home-v2-layout-fling .lobby-back-btn,
+.home-v2-layout-fling .lobby-more button{color:#a7d93b}

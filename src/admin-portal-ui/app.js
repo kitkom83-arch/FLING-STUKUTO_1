@@ -18935,7 +18935,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
     var opts = [
       { id:"classic", name:"▦ คลาสสิก (เขียว-เข้ม)" },
       { id:"pg77plus", name:"◆ PG77+ ม่วง-ทอง (sidebar)" },
-      { id:"flingneo", name:"✦ FLING Neo (ม่วง-ไลม์)" }
+      { id:"flingneo", name:"✦ FLING Neo (ม่วง-ไลม์)" },
+      { id:"fling", name:"✵ FLING77 (ไลม์-ทอง navy)" }
     ];
     var sel = opts.map(function(o){ return '<option value="' + o.id + '"' + (o.id===cur?" selected":"") + '>' + esc(o.name) + '</option>'; }).join("");
     return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🖼️ รูปแบบหน้าจอสมาชิก (Layout)</span>'
