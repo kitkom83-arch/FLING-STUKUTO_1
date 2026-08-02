@@ -477,6 +477,27 @@
     </div>
   </div>
 
+  <!-- ================= ACTIVITY HUB (กิจกรรมสมาชิก) ================= -->
+  <button class="act-fab" id="actFab" aria-label="กิจกรรมสมาชิก">
+    <span class="act-fab__glow" aria-hidden="true"></span>
+    <i class="ph-fill ph-confetti"></i>
+    <span class="act-fab__ping"></span>
+  </button>
+
+  <div class="overlay-root" id="activityOverlay" aria-hidden="true">
+    <div class="modal-backdrop" data-close="activity"></div>
+    <div class="modal-wrap">
+      <div class="modal-panel activity-panel" role="dialog" aria-modal="true" aria-label="กิจกรรมสมาชิก">
+        <div class="modal-head act-head">
+          <button class="act-back is-hidden" id="actBack" aria-label="ย้อนกลับ"><i class="ph ph-caret-left"></i></button>
+          <span class="modal-head__title" id="actTitle">กิจกรรมสมาชิก</span>
+          <button class="modal-close" data-close="activity" aria-label="ปิด"><i class="ph ph-x"></i></button>
+        </div>
+        <div class="modal-body act-body" id="activityBody"><!-- rendered by app.js --></div>
+      </div>
+    </div>
+  </div>
+
   <!-- V1 API connector (แยกอิสระ; ต่อไม่ได้ = ใช้ mock) -->
   <script src="api.js"></script>
   <script src="app.js"></script>

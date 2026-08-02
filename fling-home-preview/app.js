@@ -510,3 +510,376 @@
     });
   }
 })();
+
+/* =========================================================
+   Activity Hub — member activity popups (mock, standalone)
+   Data-driven; does NOT modify existing sidebar markup.
+   ========================================================= */
+(function () {
+  "use strict";
+  var overlay = document.getElementById("activityOverlay");
+  if (!overlay) return;
+  var bodyEl = document.getElementById("activityBody");
+  var titleEl = document.getElementById("actTitle");
+  var backBtn = document.getElementById("actBack");
+  var fab = document.getElementById("actFab");
+  var docBody = document.body;
+  var stack = [];
+
+  function openOv() {
+    overlay.classList.add("is-open");
+    overlay.setAttribute("aria-hidden", "false");
+    docBody.style.overflow = "hidden";
+  }
+  function closeOv() {
+    overlay.classList.remove("is-open");
+    overlay.setAttribute("aria-hidden", "true");
+    docBody.style.overflow = "";
+    stack = [];
+  }
+  overlay.querySelectorAll('[data-close="activity"]').forEach(function (b) {
+    b.addEventListener("click", closeOv);
+  });
+
+  /* ---------- reusable components ---------- */
+  function hero(o) {
+    return '<div class="act-hero act-hero--' + (o.tone || "violet") + '">' +
+      '<div class="act-hero__ico"><i class="' + o.icon + '"></i></div>' +
+      '<div class="act-hero__txt"><h3>' + o.title + "</h3><p>" + (o.sub || "") + "</p></div>" +
+      (o.stat ? '<div class="act-hero__stat"><b>' + o.stat + "</b><span>" + (o.statLabel || "") + "</span></div>" : "") +
+      "</div>";
+  }
+  function sec(title, inner) {
+    return '<div class="act-sec"><div class="act-sec__title">' + title + "</div>" + inner + "</div>";
+  }
+  function progress(label, cur, max, unit) {
+    var pct = max ? Math.min(100, Math.round((cur / max) * 100)) : 0;
+    return '<div class="act-prog">' +
+      '<div class="act-prog__top"><span>' + label + "</span><b>" + cur + " / " + max + (unit ? " " + unit : "") + "</b></div>" +
+      '<div class="act-prog__track"><span style="width:' + pct + '%"></span></div></div>';
+  }
+  function reward(o) {
+    return '<div class="act-reward">' +
+      '<div class="act-reward__ico act-reward__ico--' + (o.tone || "gold") + '"><i class="' + (o.icon || "ph-fill ph-coins") + '"></i></div>' +
+      '<div class="act-reward__info"><b>' + o.title + "</b><small><i class=\"ph ph-clock\"></i> " + o.note + "</small></div>" +
+      '<button class="act-reward__btn">' + (o.btn || "รับเลย") + "</button></div>";
+  }
+  function hist(rows) {
+    return '<div class="act-hist">' + rows.map(function (r) {
+      return '<div class="act-hist__row"><span class="act-hist__t">' + r.t + "</span>" +
+        '<span class="act-hist__m">' + r.m + "</span>" +
+        '<span class="act-hist__s act-hist__s--' + (r.tone || "ok") + '">' + r.s + "</span></div>";
+    }).join("") + "</div>";
+  }
+  function chips(list) {
+    return '<div class="act-chips">' + list.map(function (c) {
+      return '<div class="act-chip"><span>' + c.k + "</span><b>" + c.v + "</b></div>";
+    }).join("") + "</div>";
+  }
+
+  /* ---------- activity registry ---------- */
+  var ACT = {
+    freeCredit: {
+      icon: "ph-fill ph-gift", tile: "เครดิตฟรี", tone: "violet", badge: "2",
+      title: "เครดิตฟรี",
+      html: function () {
+        return hero({ icon: "ph-fill ph-gift", tone: "violet", title: "เครดิตฟรี", sub: "รางวัลเครดิตรอกดรับของคุณ", stat: "2", statLabel: "รายการ" }) +
+          sec("รางวัลรอรับ",
+            reward({ title: "รับฟรี! 500.00 เครดิต", note: "ใช้งานก่อน 01/05/2026", icon: "ph-fill ph-coins", tone: "gold" }) +
+            reward({ title: "รับฟรี! 100.00 เครดิต", note: "ใช้งานก่อน 01/05/2026", icon: "ph-fill ph-coins", tone: "gold" })) +
+          sec("สถานะเทิร์นโบนัส", progress("ทำเทิร์นเครดิตฟรี", 0, 20, "เท่า"));
+      }
+    },
+    promotion: {
+      icon: "ph-fill ph-megaphone", tile: "โปรโมชั่น", tone: "amber",
+      title: "โปรโมชั่น",
+      html: function () {
+        function promo(o) {
+          return '<div class="act-promo">' +
+            '<div class="act-promo__badge act-promo__badge--' + o.tone + '">' + o.badge + "</div>" +
+            "<h4>" + o.name + "</h4>" +
+            '<div class="act-promo__meta">' +
+            '<span><i class="ph-fill ph-arrow-down"></i> ฝาก ' + o.dep + "</span>" +
+            '<span><i class="ph-fill ph-gift"></i> โบนัส ' + o.bonus + "</span>" +
+            '<span><i class="ph-fill ph-repeat"></i> เทิร์น ' + o.turn + "</span>" +
+            '<span><i class="ph-fill ph-arrow-up"></i> ถอนสูงสุด ' + o.max + "</span></div>" +
+            '<button class="act-promo__btn">รับโปรนี้</button></div>';
+        }
+        return hero({ icon: "ph-fill ph-megaphone", tone: "amber", title: "โปรโมชั่น", sub: "เลือกโปรที่ใช่สำหรับคุณ", stat: "3", statLabel: "โปร" }) +
+          sec("โปรโมชั่นทั้งหมด",
+            promo({ name: "ฝากครั้งแรกของวัน", badge: "HOT", tone: "hot", dep: "100–1,000", bonus: "20%", turn: "3 เท่า", max: "1,000" }) +
+            promo({ name: "สมาชิกใหม่", badge: "NEW", tone: "new", dep: "10–100", bonus: "100%", turn: "5 เท่า", max: "500" }) +
+            promo({ name: "1 รับ 50", badge: "LIMITED", tone: "lim", dep: "39.00–39.99", bonus: "50 เครดิต", turn: "2 เท่า", max: "300" }));
+      }
+    },
+    freeDiamond: {
+      icon: "ph-fill ph-diamond", tile: "รับเพชรฟรี", tone: "cyan", badge: "2",
+      title: "รับเพชรฟรี",
+      html: function () {
+        return hero({ icon: "ph-fill ph-diamond", tone: "cyan", title: "รับเพชรฟรี", sub: "ยอดเพชรปัจจุบันของคุณ", stat: "47", statLabel: "เพชร" }) +
+          sec("เพชรรอรับ",
+            reward({ title: "รับเพชรฟรี! 20.00 เพชร", note: "ใช้งานก่อน 30/11/2026", icon: "ph-fill ph-diamond", tone: "cyan" }) +
+            reward({ title: "รับเพชรฟรี! 5.00 เพชร", note: "ใช้งานก่อน 30/11/2026", icon: "ph-fill ph-diamond", tone: "cyan" }));
+      }
+    },
+    couponCode: {
+      icon: "ph-fill ph-ticket", tile: "กรอกโค้ด", tone: "pink",
+      title: "กรอกโค้ด / คูปอง",
+      html: function () {
+        return hero({ icon: "ph-fill ph-ticket", tone: "pink", title: "กรอกโค้ดคูปอง", sub: "มีโค้ดโปรโมชั่น? กรอกรับรางวัลได้เลย" }) +
+          sec("กรอกโค้ดของคุณ",
+            '<div class="act-coupon">' +
+            '<input class="field-input" id="actCouponInp" type="text" placeholder="กรอกโค้ด เช่น PG77FREE100" />' +
+            '<button class="btn-primary" id="actCouponBtn">ยืนยันโค้ด</button>' +
+            '<div class="act-coupon__msg" id="actCouponMsg"></div></div>') +
+          sec("โค้ดตัวอย่างที่ใช้ได้",
+            '<div class="act-codepills">' +
+            '<button class="act-codepill" data-code="PG77FREE100">PG77FREE100</button>' +
+            '<button class="act-codepill" data-code="CODE100">CODE100</button>' +
+            '<button class="act-codepill" data-code="DIAMOND20">DIAMOND20</button></div>');
+      },
+      after: function () {
+        var inp = document.getElementById("actCouponInp");
+        var msg = document.getElementById("actCouponMsg");
+        var VALID = ["PG77FREE100", "CODE100", "DIAMOND20"];
+        function submit() {
+          var v = (inp.value || "").trim().toUpperCase();
+          if (!v) return;
+          if (VALID.indexOf(v) >= 0) {
+            msg.className = "act-coupon__msg is-ok";
+            msg.innerHTML = '<i class="ph-fill ph-check-circle"></i> ใช้โค้ด ' + v + " สำเร็จ! รับเครดิตแล้ว";
+          } else {
+            msg.className = "act-coupon__msg is-bad";
+            msg.innerHTML = '<i class="ph-fill ph-x-circle"></i> โค้ดไม่ถูกต้องหรือหมดอายุ';
+          }
+        }
+        var btn = document.getElementById("actCouponBtn");
+        if (btn) btn.addEventListener("click", submit);
+        overlay.querySelectorAll(".act-codepill").forEach(function (p) {
+          p.addEventListener("click", function () { inp.value = p.getAttribute("data-code"); submit(); });
+        });
+      }
+    },
+    randomBox: {
+      icon: "ph-fill ph-package", tile: "กล่องสุ่ม", tone: "orange",
+      title: "กล่องสุ่ม",
+      html: function () {
+        return hero({ icon: "ph-fill ph-package", tone: "orange", title: "กล่องสุ่ม", sub: "เปิดกล่องลุ้นรางวัลด้วยพอยต์", stat: "1000", statLabel: "พอยต์" }) +
+          sec("กล่องของคุณ",
+            '<div class="act-boxgrid">' +
+            '<button class="act-box act-box--gold"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม 2</b><small>952 พอยต์</small></button>' +
+            '<button class="act-box act-box--blue"><i class="ph-fill ph-package"></i><b>กล่องสุ่ม</b><small>27 พอยต์</small></button></div>') +
+          sec("รางวัลที่เป็นไปได้", chips([{ k: "เครดิต", v: "100.00" }, { k: "เครดิต", v: "500.00" }])) +
+          sec("ประวัติการเปิด", hist([
+            { t: "01/08 20:14", m: "100.00 เครดิต", s: "สำเร็จ", tone: "ok" },
+            { t: "31/07 11:02", m: "500.00 เครดิต", s: "สำเร็จ", tone: "ok" }
+          ]));
+      }
+    },
+    wheel: {
+      icon: "ph-fill ph-flying-saucer", tile: "กงล้อ", tone: "violet",
+      title: "กงล้อนำโชค",
+      html: function () {
+        var seg = ["เครดิต 20", "เครดิต 50", "เพชร 5", "คูปอง", "ฟรีสปิน", "Mystery"];
+        return hero({ icon: "ph-fill ph-flying-saucer", tone: "violet", title: "กงล้อนำโชค", sub: "หมุนวงล้อลุ้นรางวัลใหญ่", stat: "47", statLabel: "สิทธิ์หมุน" }) +
+          '<div class="act-wheelwrap">' +
+          '<div class="act-wheel" id="actWheel"><span class="act-wheel__hub"><i class="ph-fill ph-star"></i></span></div>' +
+          '<div class="act-wheel__pin"></div></div>' +
+          '<button class="btn-primary act-wheel__spin" id="actSpin">หมุน (ใช้ 10 สิทธิ์)</button>' +
+          sec("รางวัลบนวงล้อ", '<div class="act-seglist">' + seg.map(function (s) {
+            return '<span class="act-seg">' + s + "</span>";
+          }).join("") + "</div>") +
+          sec("ประวัติการหมุน", hist([
+            { t: "01/08 19:40", m: "เครดิตฟรี 20", s: "สำเร็จ", tone: "ok" },
+            { t: "30/07 09:15", m: "Mystery Gift", s: "สำเร็จ", tone: "ok" }
+          ]));
+      },
+      after: function () {
+        var wheel = document.getElementById("actWheel");
+        var spin = document.getElementById("actSpin");
+        var rot = 0;
+        if (spin && wheel) spin.addEventListener("click", function () {
+          rot += 360 * 4 + Math.floor(Math.random() * 360);
+          wheel.style.transform = "rotate(" + rot + "deg)";
+        });
+      }
+    },
+    ranking: {
+      icon: "ph-fill ph-crown", tile: "Ranking", tone: "gold",
+      title: "Ranking",
+      html: function () {
+        return hero({ icon: "ph-fill ph-crown", tone: "gold", title: "นางเงือกสาว", sub: "เลเวลปัจจุบันของคุณ" }) +
+          sec("เส้นทางเลเวล",
+            '<div class="act-levels">' +
+            '<span class="act-level done">นางเงือกน้อย</span>' +
+            '<span class="act-level cur">นางเงือกสาว</span>' +
+            '<span class="act-level">นางเงือกราชินี</span></div>') +
+          sec("ความคืบหน้า",
+            progress("ฝากสะสมตลอดชีพ", 100, 1000) +
+            progress("ยอดเล่นสะสมตลอดชีพ", 100, 1000) +
+            progress("ฝากสะสม 1 เดือน", 0, 500) +
+            progress("ยอดเล่นสะสม 1 เดือน", 0, 500));
+      }
+    },
+    income: {
+      icon: "ph-fill ph-handshake", tile: "สร้างรายได้", tone: "green",
+      title: "สร้างรายได้ (แนะนำเพื่อน)",
+      html: function () {
+        return hero({ icon: "ph-fill ph-handshake", tone: "green", title: "แนะนำเพื่อน", sub: "ชวนเพื่อนมาเล่น รับรายได้ตลอดชีพ" }) +
+          sec("ลิงก์แนะนำของคุณ",
+            '<div class="act-reflink"><input class="field-input" id="actRef" readonly value="https://demo.example/register?ref=ima00180" />' +
+            '<button class="act-reflink__copy" data-copy="https://demo.example/register?ref=ima00180">คัดลอก</button></div>' +
+            '<div class="act-share">' +
+            '<button class="act-share__b"><i class="ph-fill ph-chat-circle"></i>SMS</button>' +
+            '<button class="act-share__b line"><i class="ph-fill ph-line-logo"></i>LINE</button>' +
+            '<button class="act-share__b fb"><i class="ph-fill ph-facebook-logo"></i>Facebook</button>' +
+            '<button class="act-share__b tw"><i class="ph-fill ph-twitter-logo"></i>Twitter</button>' +
+            '<button class="act-share__b"><i class="ph-fill ph-envelope-simple"></i>Email</button></div>') +
+          sec("สรุปเครือข่ายของคุณ", chips([
+            { k: "ยอดเล่น", v: "0.00" }, { k: "ยอดเสีย", v: "0.00" },
+            { k: "ยอดฝาก", v: "0.00" }, { k: "รับเครดิตฟรี", v: "0.00" },
+            { k: "สมาชิกแนะนำ", v: "0" }
+          ])) +
+          '<p class="act-foot-note"><i class="ph-fill ph-info"></i> ฝากขั้นต่ำ 100 · สูงสุด 5,000 ต่อรายการ</p>';
+      }
+    },
+    cashback: {
+      icon: "ph-fill ph-coins", tile: "คืนยอดเสีย", tone: "teal",
+      title: "รับยอดเสีย / คืนยอดเสีย",
+      html: function () {
+        return hero({ icon: "ph-fill ph-coins", tone: "teal", title: "คืนยอดเสีย & คอมมิชชั่น", sub: "รับเงินคืนทุกการเล่น" }) +
+          sec("คืนยอดเสียตามเกม", chips([
+            { k: "สล็อต", v: "10%" }, { k: "บาคาร่า", v: "0.5%" }, { k: "ยิงปลา", v: "0%" }
+          ])) +
+          sec("คอมมิชชั่น", chips([
+            { k: "รวม", v: "0.00" }, { k: "วันนี้", v: "0.00" }, { k: "เดือนนี้", v: "0.00" }
+          ])) +
+          sec("คอมมิชชั่นตามเกม", chips([
+            { k: "บาคาร่า", v: "0.30%" }, { k: "สล็อต", v: "0.10%" }, { k: "ยิงปลา", v: "0.00%" }
+          ]));
+      }
+    },
+    bonusTracker: {
+      icon: "ph-fill ph-target", tile: "ตัวจับโบนัส", tone: "red",
+      title: "ตัวจับโบนัส",
+      html: function () {
+        return hero({ icon: "ph-fill ph-target", tone: "red", title: "ตัวจับโบนัส", sub: "ติดตามยอดเทิร์นที่กำลังทำอยู่", stat: "0/20", statLabel: "เทิร์น" }) +
+          sec("สถานะเทิร์นปัจจุบัน", progress("ทำเทิร์นโบนัส", 0, 20, "เท่า")) +
+          sec("โบนัสล่าสุด", hist([
+            { t: "รายการ #1", m: "โบนัส 120", s: "สำเร็จ", tone: "ok" },
+            { t: "รายการ #2", m: "โบนัส 50", s: "รอทำเทิร์น", tone: "warn" },
+            { t: "รายการ #3", m: "โบนัส 80", s: "สำเร็จ", tone: "ok" }
+          ]));
+      }
+    },
+    shop: {
+      icon: "ph-fill ph-storefront", tile: "ร้านค้า", tone: "amber",
+      title: "ร้านค้า (แลกพอยต์)",
+      html: function () {
+        var items = [
+          { n: "เครดิตฟรี 10", p: 30, i: "ph-fill ph-coins" },
+          { n: "เครดิตฟรี 100", p: 100, i: "ph-fill ph-coins" },
+          { n: "เครดิตฟรี 500", p: 500, i: "ph-fill ph-coins" },
+          { n: "Coupon Bonus", p: 45, i: "ph-fill ph-ticket" },
+          { n: "Mystery Gift", p: 250, i: "ph-fill ph-gift" },
+          { n: "Trophy Reward", p: 1000, i: "ph-fill ph-trophy" }
+        ];
+        return hero({ icon: "ph-fill ph-storefront", tone: "amber", title: "ร้านค้าแลกพอยต์", sub: "ใช้พอยต์แลกของรางวัล", stat: "47", statLabel: "พอยต์" }) +
+          sec("ของรางวัล", '<div class="act-shopgrid">' + items.map(function (it) {
+            return '<div class="act-shopitem"><div class="act-shopitem__ico"><i class="' + it.i + '"></i></div>' +
+              "<b>" + it.n + '</b><span class="act-shopitem__p"><i class="ph-fill ph-coin"></i> ' + it.p + "</span>" +
+              '<button class="act-shopitem__btn">แลก</button></div>';
+          }).join("") + "</div>") +
+          sec("ประวัติการแลก", hist([
+            { t: "29/07 14:20", m: "เครดิตฟรี 10", s: "สำเร็จ", tone: "ok" }
+          ]));
+      }
+    },
+    checkin: {
+      icon: "ph-fill ph-calendar-check", tile: "เช็คอิน", tone: "green",
+      title: "เช็คอินรับรางวัล",
+      html: function () {
+        var cells = "";
+        for (var d = 1; d <= 30; d++) {
+          var cls = d === 1 ? "done" : (d === 2 ? "today" : "");
+          cells += '<div class="act-day ' + cls + '"><span>' + d + "</span><i class=\"ph-fill ph-coin\"></i></div>";
+        }
+        var legend = [
+          ["wait", "ฝากเพื่อรับรางวัล"], ["bonus", "ฝากของโบนัส"], ["done", "รับแล้ว"],
+          ["fail", "ไม่ผ่านเงื่อนไข"], ["miss", "ไม่ได้รับวันนี้"], ["lock", "ยังไม่ถึงวัน"]
+        ];
+        return hero({ icon: "ph-fill ph-calendar-check", tone: "green", title: "เช็คอินรายวัน", sub: "รางวัลวันนี้: 10 เครดิต", stat: "1/30", statLabel: "วัน" }) +
+          sec("ปฏิทินเช็คอิน", '<div class="act-caldays">' + cells + "</div>") +
+          sec("คำอธิบายสถานะ", '<div class="act-legend">' + legend.map(function (l) {
+            return '<span class="act-legend__i"><i class="act-dot act-dot--' + l[0] + '"></i>' + l[1] + "</span>";
+          }).join("") + "</div>");
+      }
+    }
+  };
+
+  var ORDER = ["freeCredit", "promotion", "freeDiamond", "couponCode", "randomBox", "wheel", "ranking", "income", "cashback", "bonusTracker", "shop", "checkin"];
+
+  /* ---------- copy-to-clipboard (scoped) ---------- */
+  overlay.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-copy]");
+    if (!t) return;
+    var val = t.getAttribute("data-copy");
+    try { navigator.clipboard.writeText(val); } catch (err) {}
+    var old = t.textContent; t.textContent = "คัดลอกแล้ว!";
+    setTimeout(function () { t.textContent = old; }, 1400);
+  });
+
+  /* ---------- render ---------- */
+  function renderHub() {
+    stack = ["hub"];
+    titleEl.textContent = "กิจกรรมสมาชิก";
+    backBtn.classList.add("is-hidden");
+    var html = '<div class="act-hubgrid">' + ORDER.map(function (k) {
+      var a = ACT[k];
+      return '<button class="act-tile act-tile--' + (a.tone || "violet") + '" data-act="' + k + '">' +
+        (a.badge ? '<span class="act-tile__badge">' + a.badge + "</span>" : "") +
+        '<span class="act-tile__ico"><i class="' + a.icon + '"></i></span>' +
+        '<span class="act-tile__label">' + a.tile + "</span></button>";
+    }).join("") + "</div>";
+    bodyEl.innerHTML = html;
+    bodyEl.scrollTop = 0;
+    overlay.querySelectorAll("[data-act]").forEach(function (b) {
+      b.addEventListener("click", function () { renderDetail(b.getAttribute("data-act")); });
+    });
+  }
+
+  function renderDetail(key) {
+    var a = ACT[key];
+    if (!a) return;
+    stack.push(key);
+    titleEl.textContent = a.title;
+    backBtn.classList.remove("is-hidden");
+    bodyEl.innerHTML = a.html();
+    bodyEl.scrollTop = 0;
+    if (typeof a.after === "function") a.after();
+  }
+
+  if (backBtn) backBtn.addEventListener("click", function () { renderHub(); });
+
+  /* ---------- triggers ---------- */
+  if (fab) fab.addEventListener("click", function () { renderHub(); openOv(); });
+
+  /* map existing sidebar / promo buttons by text -> open detail (listeners only) */
+  var TEXTMAP = [
+    ["เครดิตฟรี", "freeCredit"], ["โปรโมชั่น", "promotion"], ["กงล้อ", "wheel"],
+    ["เช็คอิน", "checkin"], ["ranking", "ranking"], ["แนะนำเพื่อน", "income"]
+  ];
+  function wire(el) {
+    var txt = (el.textContent || "").toLowerCase();
+    for (var i = 0; i < TEXTMAP.length; i++) {
+      if (txt.indexOf(TEXTMAP[i][0].toLowerCase()) >= 0) {
+        el.addEventListener("click", function (key) {
+          return function () { renderDetail(key); openOv(); };
+        }(TEXTMAP[i][1]));
+        return;
+      }
+    }
+  }
+  document.querySelectorAll(".side-nav .nav-item, .promo-card, .refer-btn").forEach(wire);
+})();
+
