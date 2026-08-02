@@ -773,6 +773,9 @@ i[class^="ph"], i[class*=" ph"] { line-height: 1; display: inline-flex; vertical
 .auth-social-button:hover { transform: translateY(-1px); border-color: var(--v2-accent); }
 .auth-social-button.line i { color: #06c755; }
 .auth-social-button.tg i { color: #29a9eb; }
+.auth-social-button.google i { color: #ea4335; }
+.auth-social-row { flex-wrap: wrap; }
+.auth-social-button { min-width: 92px; }
 .auth-cs { text-align: center; font-size: 12.5px; color: var(--v2-muted); margin-top: 4px; }
 .auth-method-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .auth-method-card {
