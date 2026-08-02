@@ -500,15 +500,28 @@ function normalizeBalance(payload) {
 
 function normalizeHistory(payload) {
   const rows = normalizeListPayload(payload);
-  return rows.map((row) => ({
-    raw: row,
-    transactionId: String(firstDefined(row && row.transactionId, row && row.transaction_id, row && row.id, row && row.refId, row && row.referenceId) || "").trim(),
-    gameCode: String(firstDefined(row && row.gameCode, row && row.game_code, row && row.code) || "").trim(),
-    amount: Number(firstDefined(row && row.amount, row && row.betAmount, row && row.winAmount, row && row.transactionAmount, row && row.value) || 0),
-    betAmount: Number(firstDefined(row && row.betAmount, row && row.bet_amount, row && row.validBet, row && row.valid_bet, row && row.stake, row && row.turnover, row && row.amount) || 0),
-    createdAt: String(firstDefined(row && row.createdAt, row && row.created_at, row && row.time, row && row.timestamp) || "").trim(),
-    status: String(firstDefined(row && row.status, row && row.result) || "").trim(),
-  }));
+  return rows.map((row) => {
+    // OroPlay /betting/history/by-date-v2 rows carry both betAmount AND winAmount
+    // (confirmed live: e.g. betAmount=1.00, winAmount=1.75, beforeBalance, afterBalance,
+    // status). winAmount was previously dropped here, so the admin Winlose report
+    // always rolled up win=0 / profit=bet. Extract it (with common field variants).
+    const betAmount = Number(firstDefined(row && row.betAmount, row && row.bet_amount, row && row.validBet, row && row.valid_bet, row && row.stake, row && row.turnover, row && row.amount) || 0);
+    const winAmount = Number(firstDefined(row && row.winAmount, row && row.win_amount, row && row.win, row && row.payout, row && row.payoutAmount, row && row.payout_amount, row && row.winLoss, row && row.win_loss) || 0);
+    return {
+      raw: row,
+      transactionId: String(firstDefined(row && row.transactionId, row && row.transaction_id, row && row.id, row && row.refId, row && row.referenceId) || "").trim(),
+      gameCode: String(firstDefined(row && row.gameCode, row && row.game_code, row && row.code) || "").trim(),
+      amount: Number(firstDefined(row && row.amount, row && row.betAmount, row && row.winAmount, row && row.transactionAmount, row && row.value) || 0),
+      betAmount,
+      winAmount,
+      // Player net for the round (positive = player won). House profit = bet - win.
+      profitAmount: winAmount - betAmount,
+      beforeBalance: Number(firstDefined(row && row.beforeBalance, row && row.before_balance) || 0),
+      afterBalance: Number(firstDefined(row && row.afterBalance, row && row.after_balance) || 0),
+      createdAt: String(firstDefined(row && row.createdAt, row && row.created_at, row && row.time, row && row.timestamp) || "").trim(),
+      status: String(firstDefined(row && row.status, row && row.result) || "").trim(),
+    };
+  });
 }
 
 function createOroplayTransferClient(overrides = {}) {
