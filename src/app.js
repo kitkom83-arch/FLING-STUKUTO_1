@@ -27,6 +27,7 @@ const mockGameUiDir = path.join(__dirname, "mock-game-ui");
 const adminGameCatalogUiDir = path.join(__dirname, "admin-game-catalog-ui");
 const adminMoneyUiDir = path.join(__dirname, "admin-money-ui");
 const adminHubUiDir = path.join(__dirname, "admin-hub-ui");
+const adminLoginUiDir = path.join(__dirname, "admin-login-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
@@ -133,6 +134,10 @@ function sendAdminHubUi(_req, res) {
   res.sendFile(path.join(adminHubUiDir, "index.html"));
 }
 
+function sendAdminLoginUi(_req, res) {
+  res.sendFile(path.join(adminLoginUiDir, "index.html"));
+}
+
 function staticGetHead(route, dir, options) {
   const middleware = express.static(dir, options);
   app.use(route, (req, res, next) => {
@@ -178,6 +183,7 @@ app.get(["/member/games", "/member/games/"], sendMemberGameLobbyUi);
 app.get(["/admin-games", "/admin-games/"], sendAdminGameCatalogUi);
 app.get(["/admin-money", "/admin-money/"], sendAdminMoneyUi);
 app.get(["/admin-hub", "/admin-hub/"], sendAdminHubUi);
+app.get(["/admin-login", "/admin-login/"], sendAdminLoginUi);
 staticGetHead("/admin/work-schedules", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/roles", adminUiDir, { index: "index.html" });
 staticGetHead("/admin/audit-security", adminAuditUiDir, { index: "index.html" });
@@ -194,6 +200,7 @@ staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 staticGetHead("/admin-games", adminGameCatalogUiDir, { index: "index.html" });
 staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
+staticGetHead("/admin-login", adminLoginUiDir, { index: "index.html" });
 staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
 staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
 // Bank SMS collector app download. Serves the APK (if present) with the correct

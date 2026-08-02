@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เข้าสู่ระบบผู้ดูแล | FLING STUKUTO</title>
+  <link rel="stylesheet" href="/admin-login/style.css" />
+</head>
+<body>
+  <main class="login-wrap">
+    <form id="login-form" class="login-card" autocomplete="on" novalidate>
+      <div class="brand">
+        <span class="brand-mark">FS</span>
+        <div>
+          <strong>ศูนย์ควบคุมหลังบ้าน</strong>
+          <small>FLING STUKUTO · Admin Control Center</small>
+        </div>
+      </div>
+
+      <h1>เข้าสู่ระบบผู้ดูแล</h1>
+      <p class="muted">กรอกบัญชีแอดมินเพื่อเข้าใช้งานระบบหลังบ้าน</p>
+
+      <label>ชื่อผู้ใช้
+        <input id="login-username" name="username" type="text" autocomplete="username"
+               placeholder="เช่น admin" value="admin" required />
+      </label>
+
+      <label>รหัสผ่าน
+        <div class="pw-field">
+          <input id="login-password" name="password" type="password" autocomplete="current-password"
+                 placeholder="กรอกรหัสผ่าน" required />
+          <button id="pw-toggle" type="button" class="pw-toggle" aria-label="สลับการแสดงรหัสผ่าน">👁</button>
+        </div>
+      </label>
+
+      <p id="login-error" class="error" hidden></p>
+
+      <button id="login-btn" type="submit" class="btn btn-primary">
+        <span class="btn-label">เข้าสู่ระบบ</span>
+        <span class="spinner" hidden></span>
+      </button>
+
+      <p class="foot muted">เฉพาะเจ้าหน้าที่ที่ได้รับอนุญาตเท่านั้น</p>
+    </form>
+  </main>
+
+  <script src="/admin-login/app.js"></script>
+</body>
+</html>

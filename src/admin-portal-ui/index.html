@@ -4,6 +4,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FLING STUKUTO.</title>
+  <!-- Admin auth gate: no one sees the back office without a valid admin token.
+       Missing/invalid token -> bounce to the /admin-login page (and come back). -->
+  <script>
+  (function () {
+    var KEY = "pg77_admin_token";
+    var SITE = "PG77";
+    var here = location.pathname + location.search + location.hash;
+    function toLogin() {
+      try { sessionStorage.removeItem(KEY); } catch (e) {}
+      location.replace("/admin-login?next=" + encodeURIComponent(here || "/admin"));
+    }
+    var token = null;
+    try { token = sessionStorage.getItem(KEY); } catch (e) {}
+    if (!token) { toLogin(); return; }
+    // Hide the shell until the token is confirmed, so an invalid token never
+    // flashes the back office before the redirect.
+    var de = document.documentElement;
+    de.style.visibility = "hidden";
+    fetch("/admin/me", {
+      headers: { Accept: "application/json", "X-Site-Code": SITE, Authorization: "Bearer " + token }
+    }).then(function (res) {
+      if (res.status === 401 || res.status === 403) { toLogin(); return; }
+      de.style.visibility = "";
+    }).catch(function () {
+      // Network/backend error: don't lock the admin out over a blip — show the
+      // panel and let the app's own API error handling take over.
+      de.style.visibility = "";
+    });
+  })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
