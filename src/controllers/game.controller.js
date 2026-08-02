@@ -19,6 +19,19 @@ function usingProductionReadOnlyCatalog() {
   return OroplayProductionReadOnlyCatalogAdapter.isProductionReadOnlyRequested();
 }
 
+// The production read-only catalog is only usable on the whitelisted VPS where the
+// full OroPlay configuration is present. When the mode is requested but not fully
+// configured (e.g. OROPLAY_ENABLED=0 in local/dev), fall back to the DB catalog
+// instead of surfacing a 503 that would break the member lobby.
+function productionReadOnlyCatalogReady() {
+  try {
+    OroplayProductionReadOnlyCatalogAdapter.assertProductionReadOnlyConfiguration();
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
 function memberGameAdapter() {
   if (usingProductionReadOnlyCatalog()) return productionReadOnlyAdapter || (productionReadOnlyAdapter = new OroplayProductionReadOnlyCatalogAdapter());
   return usingOroplayTest() ? new OroplayTestGameProviderAdapter() : adapter;
@@ -119,8 +132,10 @@ async function catalog(req, res) {
   } catch (_e) { disabled = []; }
   const isOff = (g) => disabled.length && disabled.indexOf(g.vendorCode || g.provider) >= 0;
 
-  // Production read-only catalog mode uses its dedicated adapter.
-  if (usingProductionReadOnlyCatalog()) {
+  // Production read-only catalog mode uses its dedicated adapter, but only when the
+  // full production configuration is actually present. Otherwise fall back to the DB
+  // catalog below so the member lobby keeps working instead of returning a 503.
+  if (usingProductionReadOnlyCatalog() && productionReadOnlyCatalogReady()) {
     const games = await memberGameAdapter().listCatalog();
     return success(res, games.filter((g) => !isOff(g)).map(safeCatalogGame));
   }
@@ -204,10 +219,36 @@ async function launch(req, res) {
     throw error;
   }
   const gameAdapter = memberGameAdapter();
-  // In local/mock mode the catalog source of truth is the DB (admin-managed).
-  const catalogSource = usingOroplayTest()
-    ? await gameAdapter.listCatalog()
-    : await listDbCatalog();
+
+  if (!usingOroplayTest()) {
+    // Local/mock mode: the DB is the source of truth (admin-managed). Look the
+    // game up directly so an admin-set "maintenance" status returns 409 instead
+    // of a misleading 404 (listDbCatalog only returns active games).
+    const dbGame = await prisma.game.findUnique({
+      where: { providerCode_code: { providerCode: data.vendorCode, code: data.gameCode } },
+    });
+    if (!dbGame) {
+      const error = new Error("Game is not available");
+      error.statusCode = 404;
+      throw error;
+    }
+    if (dbGame.status === "maintenance") {
+      const error = new Error("Game is temporarily under maintenance");
+      error.statusCode = 409;
+      throw error;
+    }
+    if (dbGame.status !== "active") {
+      const error = new Error("Game is not available");
+      error.statusCode = 404;
+      throw error;
+    }
+    await requireActiveProvider(req.siteId, data.vendorCode);
+    const launched = await gameAdapter.launchGame(req.user, dbGame.code, data.vendorCode, req.siteId);
+    return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
+  }
+
+  // OroPlay sandbox/test: the adapter catalog carries the maintenance flags.
+  const catalogSource = await gameAdapter.listCatalog();
   const game = catalogSource.find(
     (item) =>
       item.vendorCode === data.vendorCode &&
@@ -223,7 +264,6 @@ async function launch(req, res) {
     error.statusCode = 409;
     throw error;
   }
-  if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
   const launched = await gameAdapter.launchGame(req.user, game.gameCode || game.code, data.vendorCode, req.siteId);
   return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
 }

@@ -477,7 +477,7 @@ async function runSmoke(apiBaseUrl, prisma) {
   await apiRequest(apiBaseUrl, `/api/admin/withdrawals/${withdrawal.id}/mark-paid`, {
     method: "POST",
     token: adminToken,
-    body: {},
+    body: { note: "local money-flow smoke mark paid" },
   });
   console.log("Withdrawal mark-paid: PASS");
 
@@ -485,7 +485,7 @@ async function runSmoke(apiBaseUrl, prisma) {
     apiRequest(apiBaseUrl, `/api/admin/withdrawals/${withdrawal.id}/mark-paid`, {
       method: "POST",
       token: adminToken,
-      body: {},
+      body: { note: "local money-flow smoke duplicate mark paid" },
     })
   );
 

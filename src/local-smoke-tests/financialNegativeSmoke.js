@@ -606,14 +606,14 @@ async function runDuplicateMoneyCases(baseUrl, { memberAuth, adminAuth, bankAcco
     method: "POST",
     authValue: adminAuth,
     label: "withdrawal mark paid",
-    body: {},
+    body: { note: "local financial negative smoke mark paid" },
   });
   assertMoney((await getWallet(baseUrl, memberAuth)).balance, "75.00", "Wallet after withdrawal mark-paid");
 
   await expectBlocked(baseUrl, "Duplicate withdrawal mark-paid", `/admin/withdrawals/${withdrawal.id}/mark-paid`, {
     method: "POST",
     authValue: adminAuth,
-    body: {},
+    body: { note: "local financial negative smoke duplicate mark paid" },
   });
   assertMoney((await getWallet(baseUrl, memberAuth)).balance, "75.00", "Wallet after duplicate withdrawal mark-paid");
 

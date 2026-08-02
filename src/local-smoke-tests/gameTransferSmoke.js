@@ -14,8 +14,9 @@ const DEFAULT_BASE_URL = "http://localhost:4000/api";
 const SITE_CODE = process.env.LOCAL_SMOKE_SITE_CODE || "PG77";
 const MOCK_PROVIDER = "PG";
 const MOCK_GAMES = [
-  { code: "fortune_tiger", name: "Fortune Tiger", category: "slot" },
-  { code: "fortune_rabbit", name: "Fortune Rabbit", category: "slot" },
+  { code: "fortune_tiger", name: "Fortune Tiger", category: "slot", status: "active" },
+  // Seeded under maintenance so the launch guard is exercised (expects 409).
+  { code: "fortune_rabbit", name: "Fortune Rabbit", category: "slot", status: "maintenance" },
 ];
 const issuedAuthValues = new Set();
 
@@ -439,7 +440,7 @@ async function ensureLocalFixtures(runId) {
         providerId: gameProvider.id,
         name: game.name,
         category: game.category,
-        status: "active",
+        status: game.status || "active",
       },
       create: {
         providerId: gameProvider.id,
@@ -447,7 +448,7 @@ async function ensureLocalFixtures(runId) {
         code: game.code,
         name: game.name,
         category: game.category,
-        status: "active",
+        status: game.status || "active",
       },
     });
   }
