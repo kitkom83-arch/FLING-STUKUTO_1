@@ -49,7 +49,10 @@
       }],
       providerLogos: {},                 // vendorCode -> dataURL
       featuredProvider: FEATURED_PROVIDER_DEFAULT,
-      pillIcons: {}                      // promo|vip|wheel -> dataURL
+      pillIcons: {},                     // promo|vip|wheel -> dataURL
+      socialLinks: {},                   // telegram|x|tiktok|... -> url
+      promoImages: {},                   // promoId -> dataURL
+      rankingTiers: null                 // [{id,name,power,icon}] override (null = ใช้ของ API)
     };
   }
   function load() {
@@ -60,6 +63,9 @@
       if (!s || !Array.isArray(s.slides) || !s.slides.length) return defaultState();
       if (!s.providerLogos || typeof s.providerLogos !== "object") s.providerLogos = {};
       if (!s.pillIcons || typeof s.pillIcons !== "object") s.pillIcons = {};
+      if (!s.socialLinks || typeof s.socialLinks !== "object") s.socialLinks = {};
+      if (!s.promoImages || typeof s.promoImages !== "object") s.promoImages = {};
+      if (s.rankingTiers != null && !Array.isArray(s.rankingTiers)) s.rankingTiers = null;
       if (!s.featuredProvider) s.featuredProvider = FEATURED_PROVIDER_DEFAULT;
       s.slides = s.slides.slice(0, MAX_SLIDES);
       return s;
@@ -77,6 +83,23 @@
   var editing = false;
   var heroIdx = 0;
   var heroTimer = null;
+
+  /* ---------- edit access gate (ซ่อนจากลูกค้า) ----------
+     ปุ่มแก้ไข 🎨 จะโผล่เฉพาะเมื่อเปิดผ่าน URL ลับ เช่น  ...?edit=1
+     เปิดครั้งเดียวแล้วจำไว้ใน sessionStorage (กันหลุดตอน SPA navigate/รีเฟรช
+     ภายในแท็บเดิม) — ปิดแท็บแล้วหายเอง ลูกค้าทั่วไปจะไม่มีทางเห็นปุ่มเลย */
+  var EDIT_FLAG_KEY = "fling77_edit_access";
+  function editAccessAllowed() {
+    try {
+      var qs = String(window.location.search || "");
+      var hash = String(window.location.hash || "");
+      var on = /[?&]edit=1\b/.test(qs) || /[?&]edit=1\b/.test(hash);
+      var off = /[?&]edit=0\b/.test(qs) || /[?&]edit=0\b/.test(hash);
+      if (off) { try { sessionStorage.removeItem(EDIT_FLAG_KEY); } catch (e) {} return false; }
+      if (on) { try { sessionStorage.setItem(EDIT_FLAG_KEY, "1"); } catch (e) {} return true; }
+      try { return sessionStorage.getItem(EDIT_FLAG_KEY) === "1"; } catch (e) { return false; }
+    } catch (e) { return false; }
+  }
 
   /* ---------- image upload -> resized dataURL (กัน quota เต็ม) ---------- */
   function pickResizedImage(maxW, maxH, quality, cb) {
@@ -432,6 +455,7 @@
      EDIT MODE TOGGLE
      ======================================================= */
   function buildEditToggle() {
+    if (!editAccessAllowed()) return;   // ลูกค้าทั่วไปไม่เห็นปุ่มนี้เลย
     var btn = el('<button type="button" id="fhEditToggle" class="fh-edit-toggle" title="แก้ไขหน้า">🎨</button>');
     document.body.appendChild(btn);
     btn.addEventListener("click", function () {
@@ -441,6 +465,7 @@
       btn.textContent = editing ? "✅" : "🎨";
       renderHero();
       restartHeroTimer();
+      fireEditHooks();
       toast(editing ? "โหมดแก้ไข: เปิด (อัพโหลด/พิมพ์แก้ได้)" : "โหมดแก้ไข: ปิด (บันทึกแล้ว)");
     });
   }
@@ -489,6 +514,76 @@
     }
     renderPillIcons();
   }
+
+  /* =======================================================
+     SOCIALS (ข้อ 4) — ฝังลิงก์ 8 โซเชียล (แก้ได้ในโหมด ?edit=1)
+     ======================================================= */
+  var SOCIAL_LABEL = {
+    telegram: "Telegram", x: "X (Twitter)", tiktok: "TikTok", facebook: "Facebook",
+    line: "LINE", discord: "Discord", instagram: "Instagram", whatsapp: "WhatsApp"
+  };
+  function renderSocials() {
+    var links = document.querySelectorAll(".socials a[data-social]");
+    for (var i = 0; i < links.length; i++) {
+      var key = links[i].getAttribute("data-social");
+      var url = STATE.socialLinks[key];
+      if (url) {
+        links[i].setAttribute("href", url);
+        links[i].setAttribute("target", "_blank");
+        links[i].setAttribute("rel", "noopener noreferrer");
+        links[i].classList.remove("sc-empty");
+      } else {
+        links[i].setAttribute("href", "#");
+        links[i].removeAttribute("target");
+        links[i].classList.add("sc-empty");
+      }
+    }
+  }
+  function wireSocials() {
+    var box = document.querySelector(".socials");
+    if (!box) return;
+    box.addEventListener("click", function (e) {
+      var a = e.target.closest("a[data-social]");
+      if (!a) return;
+      var key = a.getAttribute("data-social");
+      if (editing) {
+        e.preventDefault();
+        var cur = STATE.socialLinks[key] || "";
+        var url = window.prompt("ใส่ลิงก์ " + (SOCIAL_LABEL[key] || key) + " (เว้นว่าง = ลบ):", cur);
+        if (url === null) return;
+        url = String(url).trim();
+        if (url) STATE.socialLinks[key] = url; else delete STATE.socialLinks[key];
+        save(); renderSocials();
+        toast(url ? "บันทึกลิงก์แล้ว" : "ลบลิงก์แล้ว");
+        return;
+      }
+      if (!STATE.socialLinks[key]) { e.preventDefault(); }  // ยังไม่ตั้งลิงก์ = ไม่พาไปไหน
+    });
+    renderSocials();
+  }
+
+  /* =======================================================
+     SHARED CONFIG API — ให้ promotions.js / ranking.js ใช้ร่วม
+     (single source ใน localStorage · สเต็ป 2 ค่อยสลับเป็น backend)
+     ======================================================= */
+  var EDIT_HOOKS = [];
+  function fireEditHooks() {
+    for (var i = 0; i < EDIT_HOOKS.length; i++) {
+      try { EDIT_HOOKS[i](editing); } catch (e) {}
+    }
+  }
+  window.PG77_HOME = {
+    isEditing: function () { return editing; },
+    pickImage: function (maxW, maxH, q, cb) { pickResizedImage(maxW, maxH, q, cb); },
+    getPromoImage: function (id) { return STATE.promoImages[id] || ""; },
+    setPromoImage: function (id, url) {
+      if (url) STATE.promoImages[id] = url; else delete STATE.promoImages[id];
+      save();
+    },
+    getRankingTiers: function () { return STATE.rankingTiers; },
+    setRankingTiers: function (arr) { STATE.rankingTiers = (Array.isArray(arr) && arr.length) ? arr : null; save(); },
+    onEditChange: function (cb) { if (typeof cb === "function") EDIT_HOOKS.push(cb); }
+  };
 
   /* =======================================================
      PROVIDER RAIL — ขยับตามหมวดที่เลือก
@@ -595,6 +690,7 @@
     wireProviders();
     wireRailArrows();
     wirePills();
+    wireSocials();
     wireProviderReorder();
     buildChat();
     buildEditToggle();

@@ -10,6 +10,61 @@
 
 ---
 
+## 2025 — FLING77 สเต็ป 1 (รอบ 18c): แถบหัว/ล่างยาวยึดบน-ล่าง + เก็บ scrollbar
+
+**ทำอะไร (ตามที่เจ้าของสั่ง):**
+- เอา scrollbar ไซด์บาร์/ข่าวที่ขึ้นมารอบก่อนออก (ไม่สวย) — ถอด `position:sticky/overflow-y:auto` ออกจาก `.sidebar,.news`
+- กรอบการ์ดสถานะ: เอาสีส้ม-ทองออก เปลี่ยนเป็นขาวจาง `rgba(255,255,255,.14)` + เงาเบา
+- รวม **ส่วนหัวเป็นแถบเดียวยาวเต็มกว้าง ยึดบน** (`<header class="app-header">` sticky top): โลโก้ FLING77 + ยอดเงิน/ฝาก/ถอน + ค้นหา + โปรไฟล์ + "ข่าวสาร & ประกาศ/ดูทั้งหมด" (ย้าย DOM node เดิมมา คง id/class เดิม)
+- เพิ่ม **แถบล่างยาวเต็มกว้าง ยึดล่าง** (`<footer class="app-footer">` sticky bottom): เฉพาะ 8 ไอคอนแพลตฟอร์ม (ย้าย `#socials` ออกจากไซด์บาร์มาไว้ล่าง ไอคอนใหญ่ขึ้น 34px)
+- ปุ่ม/ห้องแชท คงสูตรอยู่ในกรอบ 1440px เหมือนเดิม
+
+**แตะไฟล์:**
+- `src/fling-home-ui/index.html` — ย้าย brand+wallet+search+profile+news-head → `.app-header`; ย้าย socials → `.app-footer`; ลบ `.topbar` เดิมออกจาก content; ลบ news-head ออกจาก `.news`; bump `style.css?v=8→v9`
+- `src/fling-home-ui/style.css` — แทนบล็อกรอบ 18b ด้วยรอบ 18c: ถอด sticky/scrollbar sidebar, กรอบสถานะขาวจาง, เพิ่มสไตล์ `.app-header/.app-footer` + responsive
+- `src/fling-home-ui/login.js` — แก้ selector `.topbar .wallet` → `.app-header .wallet` (เพราะย้าย wallet ขึ้นหัว)
+
+**ตรวจแล้ว:** `node --check login.js` ผ่าน; preview 4321 เสิร์ฟ index มี app-header/app-footer/v9, topbar เก่าหาย; JS อื่น (status-card หา `.sidebar`, sidebar-menu หา `.socials` แบบ fallback, home-editor `wireSocials` หา `.socials`) ยังทำงานได้เพราะคง class/id เดิม
+
+**เพิ่มเติม (ตามที่สั่งต่อ):** แถบบน-ล่าง "จางพื้นตอนเลื่อน พอหยุดเข้มคืน" — เพิ่ม `.is-scrolling` (`background rgba(14,16,22,.5)` + `transition .3s`) บน `.app-header/.app-footer` + สคริปต์ inline ท้าย index ฟัง `scroll` (debounce 220ms) จางเฉพาะพื้นแถบ ไอคอน/ตัวอักษรคงชัด; bump `style.css?v=9→v10`
+
+**สถานะ:** เจ้าของรีวิว preview ผ่าน สั่ง commit + deploy แล้ว → commit เข้าสาขา main; สเต็ป 2 (ยก config → backend + admin dashboard) เป็นงานต่อไป
+
+## 2025-02 — FLING77 Home รอบ 18b (ปรับตาม feedback: sticky บน-ล่าง / socials แถวเดียว / กรอบสถานะ / แชทในกรอบ)
+
+**ทำอะไร (4 จุด, CSS ล้วน):**
+1. **ปุ่ม/ห้องแชทอยู่ในกรอบ**: เดิม `position:fixed; right:22px` = ติดขอบจอกว้าง หลุดนอกกรอบ layout (max 1440px). แก้เป็น `right:max(22px, calc(50vw - 698px))` → ปุ่ม+panel ยึด 22px ในขอบขวาของกรอบ 1440 เสมอ (จอแคบ fallback 22/14px).
+2. **หัว+ล่างยึดตลอด**: ทำ `.sidebar` และ `.news` เป็น `position:sticky; top:8px; align-self:start; max-height:calc(100vh-24px); overflow-y:auto` → เลื่อน content กลาง แล้ว sidebar (แบรนด์บนสุด + socials ล่างสุด) และ news ค้างเห็นตลอด. (topbar sticky เดิมยังอยู่)
+3. **socials แถวเดียว**: `flex-wrap:nowrap; justify-content:space-between; gap:3px`, ไอคอน 21×21 (svg 12) → 8 ไอคอนพอดี sidebar 220/240px ไม่ตก 2 แถว.
+4. **กรอบการ์ดสถานะเด่นขึ้น**: `border:1px solid rgba(245,179,1,.32)` (ทองจาง) + เงา → โดดกว่าเดิม.
+
+**แตะไฟล์:** `src/fling-home-ui/style.css` (บล็อก "รอบ 18b" ท้ายไฟล์ override ของเดิม), `index.html` (style.css v7→v8).
+
+**ตรวจแล้ว:** preview 4321 เสิร์ฟ css v8 + บล็อกใหม่ครบ · คำนวณ 8 ไอคอน (21px+gap3=189px ≤ content 192px ที่ sidebar 220px) พอดีแถวเดียว.
+
+**ค้าง/ต่อไป:** เหมือนรอบ 18 (สเต็ป 2 = ยก config → backend + admin). ยังไม่ commit รอเจ้าของรีวิว.
+
+---
+
+## 2025-02 — FLING77 Home รอบ 18 (สเต็ป 1: 7 ข้อ config-driven + editor ซ่อน ?edit=1)
+
+**ทำอะไร (ตาม feedback เจ้าของ 7 ข้อ):** วางโครงแบบ **config-driven** ตั้งแต่ต้น — ทุก section อ่าน/เขียน config ผ่าน `window.PG77_HOME` (เก็บ localStorage `fling77_home_v1`) เพื่อสเต็ป 2 แค่สลับที่เก็บค่าไป backend ไม่ต้องรื้อ UI.
+1. **โปรโมชั่นอัพโหลดรูปได้** (โหมดแก้ไข): คลิกกรอบรูปในการ์ดโปร → เลือกไฟล์ → ย่อขนาด → เก็บ `promoImages{id:dataURL}` → render ทันที. (`promotions.js`)
+2. **แรงกิ้งแก้ไอคอน/ชื่อ/ค่าพลัง**: โหมดแก้ไขมีปุ่ม ✏️ ต่อ tier → prompt ชื่อ/ไอคอน/Power → merge override `rankingTiers[]` ทับข้อมูล API. (`ranking.js`)
+3. **ตัวแก้ไขซ่อนจากลูกค้า**: ปุ่ม 🎨 โผล่เฉพาะเปิดด้วย `?edit=1` (เก็บ sessionStorage ต่อแท็บ), `?edit=0` ล้าง. ลูกค้าเข้าปกติไม่เห็นเลย. (`home-editor.js` — `editAccessAllowed()`)
+4. **socials ท้าย 8 ไอคอน** (Telegram/X/TikTok/Facebook/Line/Discord/IG/WhatsApp) + ฝังลิงก์แก้ในโหมดแก้ไข เก็บ `socialLinks{}`. (`index.html` + `home-editor.js` wireSocials/renderSocials)
+5. **topbar sticky**: ยึดแถบบน เลื่อนหน้าแล้วขยับตาม (`position:sticky`). (`style.css`)
+6. **การ์ดสถานะลูกค้า**: เงินสด/แต้ม/เงินหลังหักโบนัส/โปรที่ใช้อยู่/ยอดเทิร์นก่อนถอน — วางใต้ pills ดัน CASINO ลง. member ดึงจริง (`/wallet/turnover` + wallet + `/member/points`), guest = demo. (`status-card.js` ใหม่)
+7. **เมนูขอบปุ่มใสๆ ทันสมัย**, active = แถบเข้ม + ขีดทองซ้าย. (`style.css`)
+
+**แตะไฟล์:** `src/fling-home-ui/` → home-editor.js (edit gate + PG77_HOME API + socials + STATE: socialLinks/promoImages/rankingTiers, v4), status-card.js (**ใหม่**, v1), promotions.js (อัพโหลดรูปโปร, v3), ranking.js (merge/edit tiers, v2), index.html (socials 8, mount status card, bump versions, style v7), style.css (topbar sticky/menu glass/status-card/socials).
+
+**ตรวจแล้ว:** `node --check` ผ่านทุกไฟล์ (ranking/promotions/status-card/home-editor) · preview 4321 เสิร์ฟ index 200 + asset ทุกตัว 200 · `?edit=1` แสดง 🎨, โหลดปกติซ่อน.
+
+**ค้าง/ต่อไป (สเต็ป 2):** ยก config จาก localStorage → backend (ตาราง/API `site-settings` ผูก `X-Site-Code`) + หน้าใน admin dashboard. เพราะ UI เป็น config-driven แล้ว สเต็ป 2 = สลับที่เก็บค่าอย่างเดียว ไม่ซ้ำ/ไม่รื้อ. ยังไม่ commit (รอเจ้าของรีวิว preview).
+
+---
+
 ## 2025-02 — FLING77 Home รอบ 17 (UX: pills/promo/wheel/tournament/chat)
 
 **ทำอะไร (ตาม feedback เจ้าของ):**

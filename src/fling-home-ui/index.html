@@ -7,17 +7,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/fling-home/style.css?v=6" />
+  <link rel="stylesheet" href="/fling-home/style.css?v=10" />
 </head>
 <body>
-  <div class="layout">
-
-    <!-- ========== คอลัมน์ซ้าย: โลโก้ + เมนู ========== -->
-    <aside class="sidebar">
-      <div class="brand">
+  <!-- ===== แถบหัวยาวเต็มกว้าง (ยึดบน): โลโก้ + ยอดเงิน + ค้นหา + โปรไฟล์ + ข่าวสาร ===== -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="ah-brand">
         <span class="brand-logo">F</span>
         <span class="brand-name">FLING<b>77</b></span>
       </div>
+      <div class="ah-main">
+        <div class="wallet">
+          <span class="wallet-amount" id="balance">$ 50.00</span>
+          <button class="btn-deposit">ฝากเงิน</button>
+          <button class="btn-withdraw">ถอนเงิน</button>
+        </div>
+        <div class="topbar-right">
+          <input class="search" type="search" placeholder="ค้นหาเกม / ค่าย..." />
+          <button class="user-pill">
+            <span class="avatar"></span>
+            <span>Coe Ermalov</span>
+            <span class="caret">▾</span>
+          </button>
+        </div>
+      </div>
+      <div class="ah-news">
+        <span>ข่าวสาร &amp; ประกาศ</span>
+        <a href="#" class="news-all">ดูทั้งหมด</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <!-- ========== คอลัมน์ซ้าย: เมนู ========== -->
+    <aside class="sidebar">
 
       <div class="promo-pills">
         <button class="ppill ppill--blue" data-pill="promo"><span class="pill-ic">🎁</span><span>Promotions</span></button>
@@ -34,33 +59,10 @@
         <nav class="menu" id="menuOther"></nav>
       </div>
 
-      <div class="socials">
-        <a href="#" aria-label="twitter">𝕏</a>
-        <a href="#" aria-label="instagram">◎</a>
-        <a href="#" aria-label="telegram">✈</a>
-        <a href="#" aria-label="discord">🎮</a>
-      </div>
     </aside>
 
     <!-- ========== คอลัมน์กลาง ========== -->
     <main class="content">
-      <!-- แถบบน -->
-      <header class="topbar">
-        <div class="wallet">
-          <span class="wallet-amount" id="balance">$ 50.00</span>
-          <button class="btn-deposit">ฝากเงิน</button>
-          <button class="btn-withdraw">ถอนเงิน</button>
-        </div>
-        <div class="topbar-right">
-          <input class="search" type="search" placeholder="ค้นหาเกม / ค่าย..." />
-          <button class="user-pill">
-            <span class="avatar"></span>
-            <span>Coe Ermalov</span>
-            <span class="caret">▾</span>
-          </button>
-        </div>
-      </header>
-
       <!-- ส่วนหัว: สไลด์แบนเนอร์ (รูป + ข้อความ/ปุ่มลอยบนรูป, แก้ไข/อัพโหลดได้) -->
       <section class="hero hero-slider" id="heroSlider">
         <div class="hero-track" id="heroTrack"></div>
@@ -111,14 +113,27 @@
 
     <!-- ========== คอลัมน์ขวา: ข่าวสาร ========== -->
     <aside class="news">
-      <div class="news-head">
-        <span>ข่าวสาร &amp; ประกาศ</span>
-        <a href="#" class="news-all">ดูทั้งหมด</a>
-      </div>
       <div class="news-body" id="newsBody"></div>
     </aside>
 
   </div>
+
+  <!-- ===== แถบล่างยาวเต็มกว้าง (ยึดล่าง): เฉพาะไอคอนแพลตฟอร์ม ===== -->
+  <footer class="app-footer">
+    <div class="app-footer-inner">
+      <!-- ข้อ 4: 8 โซเชียล (ฝังลิงก์แก้ได้ในโหมดแก้ไข ?edit=1) -->
+      <div class="socials" id="socials">
+        <a href="#" data-social="telegram" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.9 4.3 18.6 20c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L5.6 13.6.8 12.1c-1-.3-1-1 .2-1.5L20.6 3c.9-.3 1.6.2 1.3 1.3z"/></svg></a>
+        <a href="#" data-social="x" aria-label="X" title="X (Twitter)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-7.3 8.4L23.3 22h-6.6l-5.2-6.8L5.5 22H2.4l7.8-9L1 2h6.8l4.7 6.2L18.9 2zm-1.2 18h1.8L7.1 3.9H5.2L17.7 20z"/></svg></a>
+        <a href="#" data-social="tiktok" aria-label="TikTok" title="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 3c.3 2.2 1.5 3.9 3.7 4.3v2.7c-1.3.1-2.5-.3-3.7-1v6.3c0 3.5-2.6 6-5.9 5.7-3-.3-5-2.6-5-5.5 0-3.2 2.6-5.6 5.9-5.3v2.8c-.5-.1-1-.2-1.5-.1-1.2.2-2 1.1-1.9 2.4.1 1.2 1 2 2.2 2 1.3 0 2.1-.9 2.1-2.3V3H16z"/></svg></a>
+        <a href="#" data-social="facebook" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7A10 10 0 0 0 22 12z"/></svg></a>
+        <a href="#" data-social="line" aria-label="LINE" title="LINE"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 5.7 2 10.2c0 4 3.5 7.4 8.3 8 .3.1.7.2.8.5.1.3.1.6 0 .9l-.1.8c-.1.3-.3 1 .9.5s6.3-3.7 8.6-6.4c1.6-1.7 2.2-3.5 2.2-5.3C22 5.7 17.5 2 12 2zM8 12.8H6.4c-.2 0-.4-.2-.4-.4V9.2c0-.2.2-.4.4-.4s.4.2.4.4V12H8c.2 0 .4.2.4.4s-.2.4-.4.4zm1.6-.4c0 .2-.2.4-.4.4s-.4-.2-.4-.4V9.2c0-.2.2-.4.4-.4s.4.2.4.4v3.2zm4-.1c0 .2-.1.3-.3.4h-.1c-.1 0-.3 0-.3-.2L11.3 10v2.4c0 .2-.2.4-.4.4s-.4-.2-.4-.4V9.2c0-.2.1-.3.3-.4h.1c.1 0 .3.1.3.2l1.5 2.1V9.2c0-.2.2-.4.4-.4s.4.2.4.4v3.1zm2.6-2c.2 0 .4.2.4.4s-.2.4-.4.4h-1.1v.7h1.1c.2 0 .4.2.4.4s-.2.4-.4.4h-1.5c-.2 0-.4-.2-.4-.4V9.2c0-.2.2-.4.4-.4h1.5c.2 0 .4.2.4.4s-.2.4-.4.4h-1.1v.7h1.1z"/></svg></a>
+        <a href="#" data-social="discord" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4.4A19 19 0 0 0 15.4 3l-.3.5a13 13 0 0 1 3.9 1.9 15 15 0 0 0-12-.9 15 15 0 0 0-2.2.9 13 13 0 0 1 4-1.9L8.6 3A19 19 0 0 0 4 4.4 20 20 0 0 0 .5 18a19 19 0 0 0 5.8 2.9l.5-.9c-.9-.3-1.7-.7-2.5-1.2l.6-.4a13 13 0 0 0 11.2 0l.6.4c-.8.5-1.6.9-2.5 1.2l.5.9A19 19 0 0 0 23.5 18 20 20 0 0 0 20 4.4zM8.4 15c-.9 0-1.7-.9-1.7-1.9s.7-1.9 1.7-1.9 1.7.9 1.7 1.9-.7 1.9-1.7 1.9zm7.2 0c-.9 0-1.7-.9-1.7-1.9s.7-1.9 1.7-1.9 1.7.9 1.7 1.9-.7 1.9-1.7 1.9z"/></svg></a>
+        <a href="#" data-social="instagram" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+        <a href="#" data-social="whatsapp" aria-label="WhatsApp" title="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.5A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.9.9.9-2.8-.2-.3A8 8 0 1 1 12 20zm4.5-5.9c-.2-.1-1.4-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.5 6.5 0 0 1-1.9-1.2 7.2 7.2 0 0 1-1.3-1.7c-.1-.2 0-.4.1-.5l.4-.4.2-.4v-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4 5.3 5.3 0 0 0 3.2.7 2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3z"/></svg></a>
+      </div>
+    </div>
+  </footer>
 
   <script src="/fling-home/core.js?v=1"></script>
   <script src="/fling-home/api.js?v=1"></script>
@@ -136,7 +151,7 @@
   <script src="/fling-home/rebate.js?v=1"></script>
   <script src="/fling-home/commission.js?v=1"></script>
   <script src="/fling-home/freecredit.js?v=1"></script>
-  <script src="/fling-home/ranking.js?v=1"></script>
+  <script src="/fling-home/ranking.js?v=2"></script>
   <script src="/fling-home/rewards.js?v=1"></script>
   <script src="/fling-home/shop.js?v=1"></script>
   <script src="/fling-home/points.js?v=1"></script>
@@ -151,9 +166,25 @@
   <script src="/fling-home/recovery.js?v=2"></script>
   <script src="/fling-home/hub.js?v=1"></script>
   <script src="/fling-home/extras.js?v=2"></script>
-  <script src="/fling-home/promotions.js?v=2"></script>
+  <script src="/fling-home/promotions.js?v=3"></script>
   <script src="/fling-home/sidebar-menu.js?v=1"></script>
-  <script src="/fling-home/home-editor.js?v=3"></script>
+  <script src="/fling-home/status-card.js?v=1"></script>
+  <script src="/fling-home/home-editor.js?v=4"></script>
+  <script>
+    /* แถบบน-ล่าง: จางพื้นตอนเลื่อน พอหยุดเข้มคืน (เฉพาะพื้นแถบ) */
+    (function () {
+      var bars = [document.querySelector(".app-header"), document.querySelector(".app-footer")].filter(Boolean);
+      if (!bars.length) return;
+      var t = null;
+      window.addEventListener("scroll", function () {
+        bars.forEach(function (b) { b.classList.add("is-scrolling"); });
+        if (t) clearTimeout(t);
+        t = setTimeout(function () {
+          bars.forEach(function (b) { b.classList.remove("is-scrolling"); });
+        }, 220);
+      }, { passive: true });
+    })();
+  </script>
 </body>
 </html>
 

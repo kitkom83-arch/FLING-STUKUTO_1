@@ -126,6 +126,26 @@
     return out;
   }
 
+  function homeCfg() { return window.PG77_HOME || null; }
+  function promoImgHtml(p) {
+    var cfg = homeCfg();
+    var url = cfg ? cfg.getPromoImage(p.id) : "";
+    var editing = cfg ? cfg.isEditing() : false;
+    if (!url && !editing) return "";
+    var inner = url
+      ? '<img src="' + esc(url) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block">'
+      : '<div style="width:100%;height:100%;display:grid;place-items:center;color:#8b93a4;font-size:13px">＋ อัพโหลดรูปโปร</div>';
+    var editBtn = editing
+      ? '<button type="button" data-promo-img="' + esc(p.id) + '" style="position:absolute;right:8px;bottom:8px;' +
+        'background:rgba(11,14,21,.85);border:1px solid rgba(245,179,1,.6);color:' + GOLD + ';' +
+        'font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;font-family:inherit">📷 ' +
+        (url ? "เปลี่ยนรูป" : "อัพโหลด") + "</button>"
+      : "";
+    return '<div style="position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;' +
+      'border:1px dashed ' + (url ? "transparent" : "rgba(245,179,1,.5)") + ';background:#0a0d13;margin-bottom:2px">' +
+      inner + editBtn + "</div>";
+  }
+
   function promoCardHtml(p) {
     var head = headline(p);
     var title = p.title || "โปรโมชั่น";
@@ -138,6 +158,7 @@
     return (
       '<div style="background:linear-gradient(180deg,#12161f,#0b0e15);border:1px solid rgba(245,179,1,.22);' +
       'border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px">' +
+        promoImgHtml(p) +
         '<div style="display:flex;align-items:center;gap:8px">' +
           '<span style="font-size:11px;letter-spacing:.5px;color:#0b0e15;font-weight:700;' +
           'background:' + GOLD + ';padding:3px 9px;border-radius:6px">' + esc(typeTag) + "</span>" +
@@ -175,6 +196,20 @@
     bodyEl.appendChild(grid);
 
     grid.addEventListener("click", function (e) {
+      // ข้อ 1: อัพโหลดรูปโปร (โหมดแก้ไข)
+      var imgBtn = e.target.closest("[data-promo-img]");
+      if (imgBtn) {
+        e.preventDefault();
+        var cfg = homeCfg();
+        if (!cfg) return;
+        var pid = imgBtn.getAttribute("data-promo-img");
+        cfg.pickImage(720, 405, 0.82, function (dataUrl) {
+          cfg.setPromoImage(pid, dataUrl);
+          renderList(bodyEl, promos);   // re-render เพื่อโชว์รูปใหม่
+          toast("อัพโหลดรูปโปรแล้ว");
+        });
+        return;
+      }
       var btn = e.target.closest("[data-claim]");
       if (!btn) return;
       var id = btn.getAttribute("data-claim");
