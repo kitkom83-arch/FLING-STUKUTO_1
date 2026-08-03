@@ -90,6 +90,8 @@
           '<button data-submit style="width:100%;padding:13px;border:0;border-radius:12px;cursor:pointer;' +
             'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;' +
             'background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">เข้าสู่ระบบ</button>' +
+          '<div style="text-align:center;margin-top:12px;color:#8b93a4;font-size:13px">ยังไม่มีบัญชี? ' +
+            '<a data-toregister href="#" style="color:' + GOLD + ';text-decoration:none">สมัครสมาชิก</a></div>' +
         '</div>' +
       '</div>'
     );
@@ -123,6 +125,11 @@
 
     overlay.addEventListener("click", function (e) { if (e.target === overlay) closeModal(); });
     panel.querySelector("[data-x]").addEventListener("click", closeModal);
+    var toReg = panel.querySelector("[data-toregister]");
+    if (toReg) toReg.addEventListener("click", function (e) {
+      e.preventDefault(); closeModal();
+      if (window.PG77_REGISTER && window.PG77_REGISTER.open) window.PG77_REGISTER.open();
+    });
     submitEl.addEventListener("click", submit);
     passEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
     phoneEl.addEventListener("keydown", function (e) { if (e.key === "Enter") passEl.focus(); });

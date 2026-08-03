@@ -12,6 +12,21 @@
 
 ## 2026-08-03
 
+### รอบ 10 — /fling-home Stage 3: สมัครสมาชิก + ผูกบัญชีธนาคาร (register.js)
+**ทำอะไр**
+- สร้าง `src/fling-home-ui/register.js` — ฟอร์มสมัครสมาชิก:
+  - ฟิลด์: เบอร์โทร, รหัสผ่าน (≥6), ธนาคาร (select 15 ธนาคารไทย code ตัวใหญ่), เลขบัญชี (10-15 หลัก), ชื่อ-นามสกุลเจ้าของบัญชี, รู้จักเราจาก (referral_source, ไม่บังคับ), โค้ดแนะนำ (referral_code), checkbox รับโบนัส, checkbox ยอมรับเงื่อนไข (จำเป็น)
+  - validate ฝั่ง client ตรงกับ zod ของ backend (เบอร์ 10 หลัก / เลขบัญชี 10-15 / รหัส ≥6 / ต้องยอมรับเงื่อนไข)
+  - `POST /auth/register` → ได้ `{token,user,wallet}` → เก็บ token → reload (เข้าสู่ระบบทันที)
+  - **รองรับ OTP อนาคต**: ถ้า tenant ตั้ง signupOtpMode=REQUIRED → backend ตอบ error เรื่อง OTP → ฟอร์มสลับไปขั้นยืนยัน OTP อัตโนมัติ (`/auth/phone/register/start` → กรอกรหัส → `/auth/phone/register/verify` → สมัครต่อ)
+- แก้ `login.js`: เพิ่มลิงก์ "ยังไม่มีบัญชี? สมัครสมาชิก" ใน modal เข้าสู่ระบบ → เรียก `PG77_REGISTER.open()`; register.js ก็มีลิงก์ย้อนไป login (bump login.js?v=1→v=2)
+- เพิ่ม `<script register.js?v=1>` ใน index.html
+**ทำไม** — Stage 3 ตามแผน: ให้สมัครสมาชิกเองได้จากหน้า /fling-home (สร้างรอไว้แม้ยังไม่บังคับ OTP), และการสมัครสร้างบัญชีธนาคารแรกให้เลย → ปลดล็อกการฝาก (Stage 2 ต้องมีบัญชี approved)
+**แตะไฟล์** — `src/fling-home-ui/register.js` (ใหม่), `src/fling-home-ui/login.js` (ลิงก์ไปสมัคร), `src/fling-home-ui/index.html`
+**ทดสอบ** — local: `POST /auth/register` ด้วย payload ของฟอร์ม → 201 + token (schema ตรง); ไฟล์เสิร์ฟ 200
+**ค้าง/ทำต่อ** — บัญชีที่สมัครใหม่ยัง "รอแอดมินอนุมัติ" ก่อนถึงจะฝากได้ (backend บังคับ approved) → Stage 4 (ถอนเงิน) ต่อ
+**deploy** — Stage 3 จะออกเป็น v1.3.4
+
 ### รอบ 9 — /fling-home Stage 2: ฝากเงินผ่าน PromptPay QR (deposit.js)
 **ทำอะไร**
 - ปิดบั๊ก cold-load ของ Stage 1: หุ้ม init ของ `lobby-filter.js` ด้วย `Promise.all([PG77_API.ready, domReady()])` ให้ mock ของ app.js เรนเดอร์เสร็จก่อนเสมอ → default lock ที่ "ทั้งหมด" (deploy v1.3.2 ยืนยันบน prod แล้ว: heading = "เกมทั้งหมด (3393)")
