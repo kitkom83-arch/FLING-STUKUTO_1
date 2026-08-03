@@ -119,7 +119,7 @@
     reload();
   }
 
-  var feature = { open: open, reload: reload };
+  var feature = { open: open, reload: reload, title: "จัดการบัญชี", icon: "💳", group: "บัญชี", order: 10 };
   window.PG77_BANK = feature;
   if (PG77.features) PG77.features.register("bank", feature);
 })();

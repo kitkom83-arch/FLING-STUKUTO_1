@@ -85,7 +85,7 @@
     reload();
   }
 
-  var feature = { open: openWithdrawals, openWithdrawals: openWithdrawals, reload: reload };
+  var feature = { open: openWithdrawals, openWithdrawals: openWithdrawals, reload: reload, title: "ประวัติถอน", icon: "📜", group: "บัญชี", order: 20 };
   window.PG77_HISTORY = feature;
   if (PG77.features) PG77.features.register("history", feature);
 })();

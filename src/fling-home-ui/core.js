@@ -182,8 +182,24 @@
   /* ---------------- features registry ---------------- */
   var _reg = {};
   var features = {
+    // obj อาจแนบ meta: { title, icon, group, order, open } เพื่อให้ hub โชว์อัตโนมัติ
     register: function (name, obj) { if (name) _reg[name] = obj; return obj; },
     get: function (name) { return _reg[name]; },
+    // คืน array ของฟีเจอร์ที่เปิดได้ เรียงตาม order แล้ว title (ใช้โดย hub.js)
+    list: function () {
+      return Object.keys(_reg).map(function (k) {
+        var f = _reg[k] || {};
+        return {
+          id: k,
+          title: f.title || k,
+          icon: f.icon || "•",
+          group: f.group || "อื่นๆ",
+          order: (f.order != null ? f.order : 100),
+          open: f.open
+        };
+      }).filter(function (x) { return typeof x.open === "function"; })
+        .sort(function (a, b) { return (a.order - b.order) || String(a.title).localeCompare(String(b.title)); });
+    },
     open: function (name) {
       var f = _reg[name];
       if (f && typeof f.open === "function") return f.open();
