@@ -10,6 +10,25 @@
 
 ---
 
+## 2026-08-04 — รอบ 14: PromptPay QR flow ตรงแบบ + ซ่อน wallet ก่อนล็อกอิน + ฟอร์มแจ้งสลิป (deploy VPS)
+**ทำอะไร:** ปรับ UI หน้า /fling-home ให้ตรงแบบที่เจ้าของส่งมา 2 หน้า + งาน UX ค้างก่อนหน้า
+- **หน้าฟอร์มฝาก (deposit.js):** เพิ่ม dropdown "โอนมาจากบัญชีไหน" (บัญชีสมาชิก, โหลด async),
+  label "💰 จำนวนเงินที่ต้องการฝาก (กรอกเศษได้)" + ชิปจำนวนเงิน, ปุ่ม "สร้างยอดฝาก + รับ QR"
+- **หน้า QR (deposit.js):** pill "⏱️ เหลือเวลา MM:SS", ยอดสีชมพู `฿100.00`, "พร้อมเพย์: · PG77" +
+  "สร้างเมื่อ <วันที่ พ.ศ.> น.", ปุ่ม ⬇️ ดาวน์โหลด QR / 🔄 เช็คสถานะ / ยกเลิก·สร้างใหม่,
+  footer "โอนตามยอดนี้เป๊ะ แล้วแจ้งยอด…" + แบนเนอร์พรีวิวเมื่อ provider ปิด
+- **index.html:** ซ่อน wallet ก่อนล็อกอิน + bump cache login.js v8→v9, deposit.js v2→v3
+- **login.js:** ฟอร์มแจ้งสลิปแบบละเอียด
+**ทำไม:** เจ้าของอยากให้หน้าตรงกับ mockup + wallet ไม่ควรโชว์ยอดปลอมก่อนล็อกอิน
+**แตะไฟล์:** `src/fling-home-ui/deposit.js` (+173/-77 รวมทั้ง commit), `index.html`, `login.js`
+**ทดสอบ:** `node --check` ผ่านทั้ง deposit.js + login.js
+**Deploy:** commit `95fea7b` → push `5fbe991..95fea7b origin/main` → VPS `pg77admin@23.100.88.80`
+รัน `git pull origin main` (Fast-forward) + `pm2 restart pg77-api-v2` → online, listening 0.0.0.0:4001
+- หมายเหตุ: error.log ที่ขึ้น `DATABASE_URL not found` เป็น log เก่าจากรอบ restart ก่อน (↺35) —
+  แอปรอบนี้ขึ้น listening ปกติ = env ครบ; one-liner ssh-to-self ล้มเพราะรันตอนอยู่ใน VPS แล้ว (ข้ามได้)
+**ค้าง/ต้องทำต่อ:** PromptPay/Omise บน PG77-live ยัง **ปิดจากหลังบ้าน** → เห็นแบนเนอร์พรีวิว
+จนกว่าแอดมินเปิด `deposit-config`; ให้เจ้าของ hard-refresh (Ctrl+Shift+R) เช็คหน้า /fling-home จริง
+
 ## 2026-08-03 — รอบ 13: auth ครบ 5 แบบ (config-driven) บน /fling-home
 **ทำอะไร:** เพิ่มการเข้าสู่ระบบ/สมัครด้วย Google / LINE / Telegram / เบอร์+OTP ในหน้า /fling-home
 โดยยึดหลัก **อ่าน config จริงจาก `GET /public/auth/config`** (เหมือนหน้า /member) — โชว์เฉพาะวิธีที่เปิดใช้
