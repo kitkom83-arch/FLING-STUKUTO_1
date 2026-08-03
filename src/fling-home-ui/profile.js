@@ -31,6 +31,18 @@
   function num(x) { var n = Number(x); return Number.isFinite(n) ? n : 0; }
   function fmt(n) { return num(n).toLocaleString("en-US"); }
 
+  function fmtDate(v) {
+    if (!v) return "";
+    try {
+      var d = new Date(v);
+      if (isNaN(d.getTime())) return String(v);
+      return d.toLocaleString("th-TH", {
+        day: "2-digit", month: "2-digit", year: "2-digit",
+        hour: "2-digit", minute: "2-digit"
+      });
+    } catch (e) { return String(v); }
+  }
+
   function goldBtn(attr, text, extra) {
     return '<button ' + attr + ' style="width:100%;border:0;border-radius:10px;padding:13px;cursor:pointer;font-weight:700;' +
       'color:#1a1300;font-family:inherit;font-size:14px;background:linear-gradient(180deg,' + ui.gold() + ',' + ui.gold() + 'cc);' +
@@ -132,7 +144,16 @@
       ? '<div style="' + LABEL + ';text-align:center;padding:6px 0">เพิ่มบัญชีครบ ' + MAX_BANKS + ' บัญชีแล้ว</div>'
       : '<div style="margin-top:6px">' + ghostBtn('data-add-bank', '➕ เพิ่มบัญชี') + '</div>';
 
-    m.setBody(head + info + refresh + stats + completeForm(u) + bankHead + bankList + addBtn);
+    var histBtns = '<div style="display:flex;gap:10px;margin-top:14px">' +
+      '<div style="flex:1">' + ghostBtn('data-hist-deposit', '📥 ประวัติฝาก') + '</div>' +
+      '<div style="flex:1">' + ghostBtn('data-hist-withdraw', '📤 ประวัติถอน') + '</div>' +
+    '</div>';
+
+    var logout = '<div style="margin-top:14px;border-top:1px solid #232a3a;padding-top:12px">' +
+      '<button data-logout style="width:100%;border:1px solid #3a2630;border-radius:10px;padding:11px;cursor:pointer;' +
+      'font-weight:600;color:#ff8080;font-family:inherit;font-size:14px;background:#0f131c">ออกจากระบบ</button></div>';
+
+    m.setBody(head + info + refresh + stats + completeForm(u) + bankHead + bankList + addBtn + histBtns + logout);
     wireMain();
   }
 
@@ -147,6 +168,16 @@
     });
     var ab = p.querySelector("[data-add-bank]");
     if (ab) ab.addEventListener("click", openAddBank);
+
+    var hd = p.querySelector("[data-hist-deposit]");
+    if (hd) hd.addEventListener("click", function () { openHistory("deposit"); });
+    var hw = p.querySelector("[data-hist-withdraw]");
+    if (hw) hw.addEventListener("click", function () { openHistory("withdraw"); });
+    var lo = p.querySelector("[data-logout]");
+    if (lo) lo.addEventListener("click", function () {
+      if (window.PG77_LOGIN && window.PG77_LOGIN.logout) window.PG77_LOGIN.logout();
+      else { try { localStorage.removeItem("pg77_token"); } catch (e) {} window.location.reload(); }
+    });
 
     var cpBtn = p.querySelector("[data-cp-save]");
     if (cpBtn) cpBtn.addEventListener("click", function () {
@@ -219,6 +250,56 @@
     btn.addEventListener("click", submit);
     nameEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
     if (back) back.addEventListener("click", renderMain);
+  }
+
+  /* ---------- deposit/withdraw history sub-view ---------- */
+  function histRow(tx) {
+    var txid = tx.transactionId || tx.id || "";
+    var bank = tx.bankAccount || tx.userBankAccount || {};
+    var sub = bank.bankCode
+      ? data.bankLabel(bank.bankCode) + (bank.accountNumberMasked || bank.accountNumber ? ' · ' + ui.esc(bank.accountNumberMasked || bank.accountNumber) : '')
+      : (tx.channel ? ui.esc(String(tx.channel)) : "");
+    return '<div style="background:#0f131c;border:1px solid #232a3a;border-radius:12px;padding:12px 14px;margin-bottom:8px">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+          '<div style="color:#fff;font-weight:700;font-size:16px">' + ui.baht(tx.amount) + '</div>' +
+          data.statusBadge(tx.status) +
+        '</div>' +
+        (sub ? '<div style="' + LABEL + ';margin-top:6px">' + sub + '</div>' : '') +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;color:#5f6a7d;font-size:12px;margin-top:4px">' +
+          '<span>' + ui.esc(fmtDate(tx.createdAt)) + '</span>' +
+          (txid ? '<span>#' + ui.esc(String(txid)) + '</span>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderHistory(title, rows) {
+    var body = ui.head(title);
+    if (!rows || !rows.length) {
+      body += '<div style="text-align:center;color:#8b93a4;padding:22px 0;font-size:14px">ยังไม่มีรายการ</div>';
+    } else {
+      body += rows.map(histRow).join("");
+    }
+    body += '<div style="margin-top:8px">' + ghostBtn('data-hist-back', '← กลับ') + '</div>';
+    m.setBody(body);
+    var back = m.panel.querySelector("[data-hist-back]");
+    if (back) back.addEventListener("click", renderMain);
+  }
+
+  function openHistory(kind) {
+    var title = kind === "deposit" ? "ประวัติการฝาก" : "ประวัติการถอน";
+    var url = kind === "deposit" ? "/deposits" : "/withdrawals";
+    m.setBody(ui.head(title) + '<div style="text-align:center;color:#8b93a4;padding:22px 0">กำลังโหลดข้อมูล…</div>');
+    api.get(url).then(function (rows) {
+      var list = Array.isArray(rows) ? rows : (rows && rows.items) || [];
+      renderHistory(title, list);
+    }).catch(function (err) {
+      m.setBody(ui.head(title) +
+        '<div style="text-align:center;color:#ff8080;padding:18px 0;font-size:14px">' +
+        ui.esc((err && err.message) || "โหลดข้อมูลไม่สำเร็จ") + '</div>' +
+        '<div style="margin-top:8px">' + ghostBtn('data-hist-back', '← กลับ') + '</div>');
+      var back = m.panel.querySelector("[data-hist-back]");
+      if (back) back.addEventListener("click", renderMain);
+    });
   }
 
   /* ---------- avatar picker sub-view ---------- */

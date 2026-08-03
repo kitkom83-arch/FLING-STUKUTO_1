@@ -149,55 +149,10 @@
     setTimeout(function () { phoneEl.focus(); }, 30);
   }
 
-  /* ---------- logged-in menu (logout) ---------- */
-  function openMemberMenu(anchor) {
-    var existing = document.querySelector("[data-pg77-menu]");
-    if (existing) { existing.remove(); return; }
-    var rect = anchor.getBoundingClientRect();
-    var menu = el(
-      '<div data-pg77-menu style="position:fixed;z-index:10000;min-width:170px;' +
-      'top:' + (rect.bottom + 8) + 'px;right:' + Math.max(12, window.innerWidth - rect.right) + 'px;' +
-      'background:#12161f;border:1px solid #2a3240;border-radius:12px;padding:6px;' +
-      'box-shadow:0 16px 44px rgba(0,0,0,.55);font-family:Kanit,sans-serif">' +
-        '<button data-profile style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
-        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">🖼️ โปรไฟล์</button>' +
-        '<button data-bank style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
-        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">💳 จัดการบัญชี</button>' +
-        '<button data-history style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
-        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">📜 ประวัติถอน</button>' +
-        '<button data-hub style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
-        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">⋯ เมนูทั้งหมด</button>' +
-        '<div style="height:1px;background:#2a3240;margin:4px 6px"></div>' +
-        '<button data-logout style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
-        'padding:11px 14px;border-radius:8px;color:#ff8080;font-size:14px;font-family:inherit">ออกจากระบบ</button>' +
-      '</div>'
-    );
-    menu.querySelector("[data-profile]").addEventListener("click", function () {
-      menu.remove();
-      if (window.PG77_PROFILE && window.PG77_PROFILE.open) window.PG77_PROFILE.open();
-      else if (window.PG77 && window.PG77.features) window.PG77.features.open("profile");
-    });
-    menu.querySelector("[data-bank]").addEventListener("click", function () {
-      menu.remove();
-      if (window.PG77_BANK && window.PG77_BANK.open) window.PG77_BANK.open();
-    });
-    menu.querySelector("[data-history]").addEventListener("click", function () {
-      menu.remove();
-      if (window.PG77_HISTORY && window.PG77_HISTORY.openWithdrawals) window.PG77_HISTORY.openWithdrawals();
-    });
-    menu.querySelector("[data-hub]").addEventListener("click", function () {
-      menu.remove();
-      if (window.PG77_HUB && window.PG77_HUB.open) window.PG77_HUB.open();
-    });
-    menu.querySelector("[data-logout]").addEventListener("click", function () {
-      clearToken();
-      window.location.reload();
-    });
-    function off(e) {
-      if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener("click", off, true); }
-    }
-    document.body.appendChild(menu);
-    setTimeout(function () { document.addEventListener("click", off, true); }, 0);
+  /* ---------- open profile (logged-in) ---------- */
+  function openProfile() {
+    if (window.PG77_PROFILE && window.PG77_PROFILE.open) window.PG77_PROFILE.open();
+    else if (window.PG77 && window.PG77.features) window.PG77.features.open("profile");
   }
 
   /* ---------- wire the page ---------- */
@@ -206,7 +161,7 @@
     if (pill) {
       pill.addEventListener("click", function (e) {
         e.preventDefault();
-        if (isMember()) openMemberMenu(pill);
+        if (isMember()) openProfile();
         else openModal();
       });
     }
