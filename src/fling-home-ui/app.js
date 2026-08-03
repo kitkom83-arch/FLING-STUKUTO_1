@@ -17,12 +17,6 @@
     { icon: "🪙", label: "Block Token" },
   ];
 
-  // ---- แถวไอคอนเกมด้านบน (ตัวเลข + สีทอง) ----
-  const QUICK = ["7", "7", "3", "5", "5", "6", "7", "5"];
-  const QUICK_COLORS = [
-    "#e0a52e", "#2f6bff", "#7a3ecf", "#2fb56b", "#e0a52e", "#2f6bff", "#222", "#2fb56b",
-  ];
-
   // ---- การ์ดเกม Latest Releases ----
   const GAMES = [
     { name: "Atlantis", grad: "#2f7bd6, #103a6b" },
@@ -45,9 +39,7 @@
     $("menuCasino").innerHTML = menuHtml(CASINO);
     $("menuOther").innerHTML = menuHtml(OTHER);
 
-    $("quickRail").innerHTML = QUICK.map((n, i) =>
-      `<div class="quick-item" style="background:${QUICK_COLORS[i]}">${n}</div>`
-    ).join("");
+    // #quickRail (เกมแนะนำ) ถูกเรนเดอร์โดย home-editor.js
 
     $("gameGrid").innerHTML = GAMES.map((g) =>
       `<div class="game-card" style="background:linear-gradient(160deg, ${g.grad})">${g.name}</div>`

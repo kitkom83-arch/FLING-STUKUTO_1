@@ -10,6 +10,40 @@
 
 ---
 
+## 2025 — FLING77 Home รอบ 16 (ปรับ UX: search ขึ้น topbar + ปุ่มลูกศรเรืองแสง)
+- **ทำอะไร:** feedback ต่อจากรอบ 15 (hero slider/เกมแนะนำ/โลโก้ค่าย)
+ 1. ย้ายช่องค้นหา `input.search` จาก `.filters` → ขึ้นไปบน `.topbar` `.topbar-right` (placeholder "ค้นหาเกม / ค่าย...")
+ 2. เอาปุ่มแว่นขยาย `button.icon-btn[aria-label="search"]` ออก (lobby-filter.js มี null-guard แล้ว ไม่พัง)
+ 3. เอา scrollbar ของเกมแนะนำ (`.featured-rail`) + โลโก้ค่าย (`.provider-rail`) ออก → ใส่ปุ่มลูกศร ‹ › เรืองแสงใส (glass + gold glow) กดเลื่อนซ้าย/ขวาแทน; ซ่อนปุ่มอัตโนมัติเมื่อสุดทาง
+- **แตะไฟล์:**
+ - `src/fling-home-ui/index.html` — ย้าย search, ลบแว่น, ครอบ 2 rail ด้วย `.rail-wrap` + ปุ่ม `.rail-arrow`, bump style v5 / home-editor v2
+ - `src/fling-home-ui/style.css` — ซ่อน scrollbar (`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`), สไตล์ `.rail-arrow` เรืองแสง, สไตล์ `.search` บน topbar
+ - `src/fling-home-ui/home-editor.js` — เพิ่ม `wireRailArrows/updateArrow/eachRail`, เรียก `updateAllArrows` หลัง render + boot
+- **verify:** `node --check` ผ่านทั้ง home-editor.js + app.js
+- **ค้าง:** ยังไม่ได้ commit (รอเจ้าของสั่ง) — งานรอบ 15+16 ยัง uncommitted. เจ้าของ preview ผ่านเบราว์เซอร์เอง (ต้อง Ctrl+F5 เพราะ bump version)
+
+## 2026-08-04 — รอบ 15: /fling-home ส่วนหัวเป็นสไลด์ + เกมแนะนำ(Popiplay) + แถวโลโก้ค่าย (แก้ไข/อัพโหลดได้ · localStorage)
+**ทำอะไร:** ปรับหน้า /fling-home ตามที่เจ้าของสั่ง 3 ส่วน (เจ้าของเลือกเก็บใน localStorage ก่อน ไม่แตะ backend)
+- **ส่วนหัว (hero):** รวม hero-text+hero-art เดิม 2 ส่วน → เป็นสไลด์แบนเนอร์ 1 เดียว รองรับ 1–4 สไลด์
+  (เพิ่ม/ลบสไลด์, dots/nav, auto-rotate 6s). แต่ละสไลด์ **อัพโหลดรูปพื้นหลังได้** (resize→dataURL),
+  ข้อความ (tags/หัวข้อ/คำอธิบาย/ปุ่ม) ลอยบนรูป **แก้ inline** (contenteditable) + **ปุ่มฝังลิงก์ได้**
+- **เกมแนะนำ (#quickRail):** แปลงแถบไอคอนตัวเลขเดิม → การ์ดเกมแนะนำ (กว้าง 132×92px ใหญ่กว่า
+  quick-item เดิม เล็กกว่าการ์ดเกมด้านล่าง), default = คัดเกมค่าย **Popiplay** จาก catalog จริง
+  (data-vendor/data-game → ปุ่ม launch เดิมใช้ได้), ถ้ายังไม่มี/ออฟไลน์ → โชว์ตัวอย่าง
+- **แถวโลโก้ค่ายเกม (#providerRail):** แทรกก่อน section "เกมทั้งหมด" (ดันลง 1 แถว), ไอคอน 50px
+  (เล็กกว่า quick-item นิดหน่อย) แถวยาว scroll, **อัพโหลดรูปต่อค่ายได้** (เก็บ per vendorCode),
+  คลิกค่าย → กรอง grid ตามชื่อค่าย
+- **โหมดแก้ไข:** ปุ่มลอย 🎨 มุมขวาล่าง เปิด/ปิด (เห็นเครื่องมืออัพโหลด/พิมพ์แก้เฉพาะตอนเปิด)
+**ทำไม:** เจ้าของอยากได้หน้าแบบเว็บต้นแบบ (แบนเนอร์สไลด์แก้เอง + โชว์ค่าย/เกมแนะนำ)
+**แตะไฟล์:** ใหม่ `src/fling-home-ui/home-editor.js`; แก้ `index.html` (โครง hero→slider +
+featured + provider rail, bump style v4/app v5, เสียบ home-editor.js), `style.css` (+~230 บรรทัด),
+`app.js` (เอา mock quickRail ออก ให้ home-editor เป็นเจ้าของ)
+**ทดสอบ:** `node --check` ผ่าน (home-editor.js, app.js); boot smoke ผ่าน DOM shim → hero slide +
+featured + provider render ครบ; static preview เสิร์ฟไฟล์ 200
+**ค้าง/ต้องทำต่อ:** (1) ตอนนี้เซฟ localStorage = เห็นเฉพาะเบราว์เซอร์ที่แก้ (สเต็ปแรกตามที่ตกลง);
+ถ้าจะให้สมาชิกทุกคนเห็นเหมือนกันต้องต่อ backend (banners/menus/upload ที่มีอยู่แล้ว) เป็นสเต็ปถัดไป
+(2) เกมแนะนำกรองด้วยคำว่า "popi" ใน provider/vendorCode — ต้องมีค่าย Popiplay จริงใน catalog จึงจะขึ้น
+
 ## 2026-08-04 — รอบ 14: PromptPay QR flow ตรงแบบ + ซ่อน wallet ก่อนล็อกอิน + ฟอร์มแจ้งสลิป (deploy VPS)
 **ทำอะไร:** ปรับ UI หน้า /fling-home ให้ตรงแบบที่เจ้าของส่งมา 2 หน้า + งาน UX ค้างก่อนหน้า
 - **หน้าฟอร์มฝาก (deposit.js):** เพิ่ม dropdown "โอนมาจากบัญชีไหน" (บัญชีสมาชิก, โหลด async),

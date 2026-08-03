@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/fling-home/style.css?v=3" />
+  <link rel="stylesheet" href="/fling-home/style.css?v=5" />
 </head>
 <body>
   <div class="layout">
@@ -52,7 +52,7 @@
           <button class="btn-withdraw">ถอนเงิน</button>
         </div>
         <div class="topbar-right">
-          <button class="icon-btn" aria-label="search">🔍</button>
+          <input class="search" type="search" placeholder="ค้นหาเกม / ค่าย..." />
           <button class="icon-btn" aria-label="messages">💬</button>
           <button class="user-pill">
             <span class="avatar"></span>
@@ -62,27 +62,42 @@
         </div>
       </header>
 
-      <!-- แถวไอคอนเกมด้านบน -->
-      <div class="quick-rail" id="quickRail"></div>
-
-      <!-- Hero แบนเนอร์ -->
-      <section class="hero">
-        <div class="hero-text">
-          <div class="hero-badges">
-            <span class="tag tag--gold">PRIZES</span>
-            <span class="tag">FLING77</span>
-          </div>
-          <h1>GIVES <span class="gold">1000FS</span> +<br /><span class="gold">$50,000</span></h1>
-          <p>โบนัสต้อนรับสำหรับการฝากครั้งแรก</p>
-          <button class="btn-primary">Pay &amp; play</button>
+      <!-- ส่วนหัว: สไลด์แบนเนอร์ (รูป + ข้อความ/ปุ่มลอยบนรูป, แก้ไข/อัพโหลดได้) -->
+      <section class="hero hero-slider" id="heroSlider">
+        <div class="hero-track" id="heroTrack"></div>
+        <button class="hero-nav hero-prev" id="heroPrev" aria-label="ก่อนหน้า">‹</button>
+        <button class="hero-nav hero-next" id="heroNext" aria-label="ถัดไป">›</button>
+        <div class="hero-dots" id="heroDots"></div>
+        <div class="hero-editbar" id="heroEditbar">
+          <button type="button" data-hero-act="add">＋ เพิ่มสไลด์</button>
+          <button type="button" data-hero-act="del">🗑 ลบสไลด์นี้</button>
+          <span class="hero-slidecount" id="heroSlideCount"></span>
         </div>
-        <div class="hero-art" id="heroArt">🦏</div>
       </section>
 
-      <!-- แท็บกรอง + ค้นหา -->
+      <!-- เกมแนะนำ (คัดมาใส่ · เริ่มด้วยค่าย Popiplay) -->
+      <section class="featured">
+        <div class="section-head">
+          <h2>🔥 เกมแนะนำ</h2>
+          <span class="featured-sub" id="featuredSub"></span>
+        </div>
+        <div class="rail-wrap">
+          <button type="button" class="rail-arrow rail-prev" aria-label="เลื่อนซ้าย">‹</button>
+          <div class="featured-rail" id="quickRail"></div>
+          <button type="button" class="rail-arrow rail-next" aria-label="เลื่อนขวา">›</button>
+        </div>
+      </section>
+
+      <!-- แถวโลโก้ค่ายเกม (อัพโหลดรูปต่อค่ายได้) -->
+      <div class="rail-wrap">
+        <button type="button" class="rail-arrow rail-prev" aria-label="เลื่อนซ้าย">‹</button>
+        <div class="provider-rail" id="providerRail"></div>
+        <button type="button" class="rail-arrow rail-next" aria-label="เลื่อนขวา">›</button>
+      </div>
+
+      <!-- แท็บกรอง -->
       <div class="filters">
         <div class="filter-tabs" id="filterTabs"></div>
-        <input class="search" type="search" placeholder="Search..." />
       </div>
 
       <!-- Latest Releases -->
@@ -108,7 +123,7 @@
 
   <script src="/fling-home/core.js?v=1"></script>
   <script src="/fling-home/api.js?v=1"></script>
-  <script src="/fling-home/app.js?v=4"></script>
+  <script src="/fling-home/app.js?v=5"></script>
   <script src="/fling-home/api-bind.js?v=1"></script>
   <script src="/fling-home/lobby-filter.js?v=2"></script>
   <script src="/fling-home/auth-social.js?v=1"></script>
@@ -139,6 +154,7 @@
   <script src="/fling-home/extras.js?v=1"></script>
   <script src="/fling-home/promotions.js?v=1"></script>
   <script src="/fling-home/sidebar-menu.js?v=1"></script>
+  <script src="/fling-home/home-editor.js?v=2"></script>
 </body>
 </html>
 

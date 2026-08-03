@@ -1,0 +1,472 @@
+/* =========================================================
+   FLING77 Home Lobby — home-editor.js
+   ---------------------------------------------------------
+   ทำ 3 ส่วน (แก้ไข/อัพโหลดได้ · เก็บใน localStorage ต่อเบราว์เซอร์):
+     1) ส่วนหัว (hero) = สไลด์แบนเนอร์ 1–4 สไลด์
+        - อัพโหลดรูปพื้นหลังต่อสไลด์
+        - ข้อความ (tags/หัวข้อ/คำอธิบาย/ปุ่ม) ลอยบนรูป แก้ inline
+        - ปุ่มฝังลิงก์ได้
+     2) เกมแนะนำ (#quickRail) = คัดเกม (เริ่มด้วยค่าย Popiplay)
+        การ์ดใหญ่กว่า quick-item เดิม เล็กกว่าการ์ดเกมด้านล่าง
+     3) แถวโลโก้ค่ายเกม (#providerRail) = อัพโหลดรูปต่อค่ายได้
+   โหมดแก้ไข: ปุ่มลอย 🎨 มุมขวาล่าง (เห็นเฉพาะเจ้าของที่กดเปิด)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  var STORE_KEY = "fling77_home_v1";
+  var MAX_SLIDES = 4;
+  var FEATURED_PROVIDER_DEFAULT = "Popiplay";
+
+  /* ---------- utils ---------- */
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function el(html) { var d = document.createElement("div"); d.innerHTML = String(html).trim(); return d.firstElementChild; }
+
+  function toast(msg) {
+    var t = el('<div class="fh-toast">' + esc(msg) + "</div>");
+    document.body.appendChild(t);
+    setTimeout(function () { t.classList.add("show"); }, 10);
+    setTimeout(function () { t.classList.remove("show"); }, 2400);
+    setTimeout(function () { t.remove(); }, 2800);
+  }
+
+  /* ---------- storage ---------- */
+  function defaultState() {
+    return {
+      slides: [{
+        img: "",
+        tag1: "PRIZES",
+        tag2: "FLING77",
+        title: "GIVES 1000FS + $50,000",
+        sub: "โบนัสต้อนรับสำหรับการฝากครั้งแรก",
+        btn: "Pay & play",
+        link: ""
+      }],
+      providerLogos: {},                 // vendorCode -> dataURL
+      featuredProvider: FEATURED_PROVIDER_DEFAULT
+    };
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return defaultState();
+      var s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.slides) || !s.slides.length) return defaultState();
+      if (!s.providerLogos || typeof s.providerLogos !== "object") s.providerLogos = {};
+      if (!s.featuredProvider) s.featuredProvider = FEATURED_PROVIDER_DEFAULT;
+      s.slides = s.slides.slice(0, MAX_SLIDES);
+      return s;
+    } catch (e) { return defaultState(); }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(STATE));
+    } catch (e) {
+      toast("บันทึกไม่สำเร็จ (พื้นที่เต็ม?) ลองใช้รูปเล็กลง");
+    }
+  }
+
+  var STATE = load();
+  var editing = false;
+  var heroIdx = 0;
+  var heroTimer = null;
+
+  /* ---------- image upload -> resized dataURL (กัน quota เต็ม) ---------- */
+  function pickResizedImage(maxW, maxH, quality, cb) {
+    var input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.onchange = function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () {
+        var w = img.width, h = img.height;
+        var scale = Math.min(1, maxW / w, maxH / h);
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var c = document.createElement("canvas");
+        c.width = cw; c.height = ch;
+        c.getContext("2d").drawImage(img, 0, 0, cw, ch);
+        URL.revokeObjectURL(url);
+        var out;
+        try { out = c.toDataURL("image/webp", quality); }
+        catch (e) { out = c.toDataURL("image/jpeg", quality); }
+        if (!/^data:image\/(webp|jpeg)/.test(out)) out = c.toDataURL("image/jpeg", quality);
+        cb(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); toast("โหลดรูปไม่สำเร็จ"); };
+      img.src = url;
+    };
+    input.click();
+  }
+
+  /* =======================================================
+     1) HERO SLIDER
+     ======================================================= */
+  function slideHtml(s, idx) {
+    var bg = s.img
+      ? "background-image:url('" + esc(s.img) + "')"
+      : "";
+    var href = s.link ? ' href="' + esc(s.link) + '"' : ' href="#"';
+    return '' +
+      '<article class="hero-slide" data-idx="' + idx + '" style="' + bg + '">' +
+        '<div class="hero-overlay">' +
+          '<div class="hero-badges">' +
+            '<span class="tag tag--gold" data-field="tag1">' + esc(s.tag1) + '</span>' +
+            '<span class="tag" data-field="tag2">' + esc(s.tag2) + '</span>' +
+          '</div>' +
+          '<h1 data-field="title">' + esc(s.title) + '</h1>' +
+          '<p data-field="sub">' + esc(s.sub) + '</p>' +
+          '<a class="btn-primary hero-btn"' + href + ' data-field="btn"' +
+            (s.link ? '' : '') + '>' + esc(s.btn) + '</a>' +
+        '</div>' +
+        '<div class="hero-slide-tools">' +
+          '<button type="button" class="hero-tool" data-tool="img">📷 อัพโหลดรูป</button>' +
+          '<button type="button" class="hero-tool" data-tool="link">🔗 ลิงก์ปุ่ม</button>' +
+        '</div>' +
+      '</article>';
+  }
+
+  function renderHero() {
+    var track = $("heroTrack");
+    if (!track) return;
+    track.innerHTML = STATE.slides.map(slideHtml).join("");
+
+    // dots
+    var dots = $("heroDots");
+    if (dots) {
+      dots.innerHTML = STATE.slides.map(function (_s, i) {
+        return '<button type="button" class="hero-dot' + (i === heroIdx ? " active" : "") +
+          '" data-go="' + i + '" aria-label="สไลด์ ' + (i + 1) + '"></button>';
+      }).join("");
+    }
+    // make editable fields contenteditable in edit mode
+    track.querySelectorAll("[data-field]").forEach(function (n) {
+      n.setAttribute("contenteditable", editing ? "true" : "false");
+    });
+    // count
+    var cnt = $("heroSlideCount");
+    if (cnt) cnt.textContent = STATE.slides.length + "/" + MAX_SLIDES + " สไลด์";
+    var showNav = STATE.slides.length > 1;
+    var prev = $("heroPrev"), next = $("heroNext");
+    if (prev) prev.style.display = showNav ? "" : "none";
+    if (next) next.style.display = showNav ? "" : "none";
+    goHero(Math.min(heroIdx, STATE.slides.length - 1), true);
+  }
+
+  function goHero(i, silent) {
+    if (!STATE.slides.length) return;
+    heroIdx = (i + STATE.slides.length) % STATE.slides.length;
+    var track = $("heroTrack");
+    if (track) track.style.transform = "translateX(" + (-heroIdx * 100) + "%)";
+    var dots = $("heroDots");
+    if (dots) dots.querySelectorAll(".hero-dot").forEach(function (d, k) {
+      d.classList.toggle("active", k === heroIdx);
+    });
+    if (!silent) restartHeroTimer();
+  }
+
+  function restartHeroTimer() {
+    if (heroTimer) clearInterval(heroTimer);
+    if (editing || STATE.slides.length < 2) return;
+    heroTimer = setInterval(function () { goHero(heroIdx + 1, true); }, 6000);
+  }
+
+  function currentSlide() { return STATE.slides[heroIdx]; }
+
+  function wireHero() {
+    var slider = $("heroSlider");
+    if (!slider) return;
+
+    // nav
+    var prev = $("heroPrev"), next = $("heroNext");
+    if (prev) prev.addEventListener("click", function () { goHero(heroIdx - 1); });
+    if (next) next.addEventListener("click", function () { goHero(heroIdx + 1); });
+
+    // dots
+    var dots = $("heroDots");
+    if (dots) dots.addEventListener("click", function (e) {
+      var b = e.target.closest(".hero-dot");
+      if (b) goHero(parseInt(b.getAttribute("data-go"), 10) || 0);
+    });
+
+    // editbar: add / del slide
+    var bar = $("heroEditbar");
+    if (bar) bar.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-hero-act]");
+      if (!b) return;
+      var act = b.getAttribute("data-hero-act");
+      if (act === "add") {
+        if (STATE.slides.length >= MAX_SLIDES) { toast("สูงสุด " + MAX_SLIDES + " สไลด์"); return; }
+        STATE.slides.push({ img: "", tag1: "NEW", tag2: "FLING77", title: "หัวข้อสไลด์ใหม่", sub: "คำอธิบาย", btn: "เล่นเลย", link: "" });
+        heroIdx = STATE.slides.length - 1;
+        save(); renderHero();
+      } else if (act === "del") {
+        if (STATE.slides.length <= 1) { toast("ต้องมีอย่างน้อย 1 สไลด์"); return; }
+        STATE.slides.splice(heroIdx, 1);
+        if (heroIdx >= STATE.slides.length) heroIdx = STATE.slides.length - 1;
+        save(); renderHero();
+      }
+    });
+
+    // per-slide tools + editing text
+    var track = $("heroTrack");
+    if (!track) return;
+
+    track.addEventListener("click", function (e) {
+      // in view mode, let the button navigate via its href (link embed)
+      var tool = e.target.closest(".hero-tool");
+      if (tool) {
+        e.preventDefault();
+        var idx = parseInt(tool.closest(".hero-slide").getAttribute("data-idx"), 10) || 0;
+        var s = STATE.slides[idx];
+        if (tool.getAttribute("data-tool") === "img") {
+          pickResizedImage(1280, 720, 0.82, function (dataUrl) {
+            s.img = dataUrl; save(); renderHero();
+            toast("อัพโหลดรูปสไลด์แล้ว");
+          });
+        } else if (tool.getAttribute("data-tool") === "link") {
+          var url = window.prompt("ใส่ลิงก์ปลายทางของปุ่ม (เว้นว่าง = ไม่มีลิงก์):", s.link || "");
+          if (url === null) return;
+          s.link = url.trim();
+          save(); renderHero();
+          toast(s.link ? "ตั้งลิงก์ปุ่มแล้ว" : "ลบลิงก์ปุ่มแล้ว");
+        }
+        return;
+      }
+      // ปุ่ม hero: โหมดแก้ไข = แค่แก้ข้อความ (อย่าเด้งไปลิงก์)
+      //           โหมดปกติ = ตามลิงก์ที่ฝังไว้ (ถ้าไม่มีลิงก์ = ไม่ทำอะไร)
+      var btn = e.target.closest(".hero-btn");
+      if (btn) {
+        var slideEl = btn.closest(".hero-slide");
+        var s2 = STATE.slides[parseInt(slideEl.getAttribute("data-idx"), 10) || 0];
+        if (editing || !s2 || !s2.link) e.preventDefault();
+      }
+    });
+
+    // save contenteditable text on blur
+    track.addEventListener("blur", function (e) {
+      var f = e.target.closest("[data-field]");
+      if (!f || !editing) return;
+      var slideEl = f.closest(".hero-slide");
+      var idx = parseInt(slideEl.getAttribute("data-idx"), 10) || 0;
+      var field = f.getAttribute("data-field");
+      var val = f.textContent.replace(/\s+/g, " ").trim();
+      if (STATE.slides[idx]) { STATE.slides[idx][field] = val; save(); }
+    }, true);
+
+    // pause auto-rotate on hover
+    slider.addEventListener("mouseenter", function () { if (heroTimer) clearInterval(heroTimer); });
+    slider.addEventListener("mouseleave", restartHeroTimer);
+  }
+
+  /* =======================================================
+     2) FEATURED RAIL (เกมแนะนำ — ค่าย Popiplay)
+     ======================================================= */
+  var GRADS = [
+    "#2f7bd6,#103a6b", "#c98a2e,#6e3a12", "#3fb56b,#176b3a",
+    "#e05fb0,#7a1f6b", "#4aa0d6,#163a6b", "#7a3ecf,#2a1550"
+  ];
+  function grad(i) { return "linear-gradient(160deg," + GRADS[i % GRADS.length] + ")"; }
+
+  function featuredCard(g, i) {
+    var bg = g.thumbnail
+      ? "background-image:url('" + esc(g.thumbnail) + "');background-size:cover;background-position:center"
+      : "background:" + grad(i);
+    return '<div class="featured-card" style="' + bg + '" ' +
+      'data-vendor="' + esc(g.vendorCode) + '" data-game="' + esc(g.gameCode) + '">' +
+      '<span class="featured-name">' + esc(g.name) + '</span></div>';
+  }
+
+  function providerMatch(g, name) {
+    var n = String(name || "").toLowerCase().replace(/\s+/g, "");
+    var p = String(g.provider || "").toLowerCase().replace(/\s+/g, "");
+    var v = String(g.vendorCode || "").toLowerCase().replace(/\s+/g, "");
+    return (p && p.indexOf(n) !== -1) || (v && v.indexOf(n) !== -1);
+  }
+
+  function renderFeatured(api) {
+    var rail = $("quickRail");
+    if (!rail) return;
+    var sub = $("featuredSub");
+    var games = (api && api.games) || [];
+    var want = STATE.featuredProvider || FEATURED_PROVIDER_DEFAULT;
+    var picked = games.filter(function (g) { return providerMatch(g, want); });
+
+    if (picked.length) {
+      rail.innerHTML = picked.map(featuredCard).join("");
+      if (sub) sub.textContent = "ค่าย " + want + " · " + picked.length + " เกม";
+    } else if (games.length) {
+      // ยังไม่มีเกมค่ายนี้ในระบบ -> ข้อความบอกสถานะ
+      rail.innerHTML = '<div class="featured-empty">ยังไม่มีเกมค่าย ' + esc(want) +
+        ' ในแคตตาล็อก · เพิ่มค่าย/เกมในหลังบ้านแล้วจะขึ้นเอง</div>';
+      if (sub) sub.textContent = "";
+    } else {
+      // โหมด mock/ออฟไลน์ -> ตัวอย่างการ์ดให้เห็นเลย์เอาต์
+      var demo = ["Popi Fortune", "Popi Gold", "Popi Dragon", "Popi Lucky 7", "Popi Panda", "Popi Zeus"];
+      rail.innerHTML = demo.map(function (nm, i) {
+        return featuredCard({ name: nm, vendorCode: "", gameCode: "" }, i);
+      }).join("");
+      if (sub) sub.textContent = "ตัวอย่าง (ยังไม่ได้ต่อข้อมูลจริง)";
+    }
+    setTimeout(updateAllArrows, 0);
+  }
+
+  /* =======================================================
+     3) PROVIDER RAIL (โลโก้ค่ายเกม — อัพโหลดรูปได้)
+     ======================================================= */
+  function providerLogoHtml(p, i) {
+    var stored = STATE.providerLogos[p.key];
+    var inner = stored
+      ? '<img src="' + esc(stored) + '" alt="' + esc(p.name) + '">'
+      : (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '">'
+        : '<span class="prov-initial" style="background:' + grad(i) + '">' + esc((p.name || "?").charAt(0).toUpperCase()) + '</span>');
+    return '<div class="prov-item" data-prov="' + esc(p.key) + '" data-name="' + esc(p.name) + '" title="' + esc(p.name) + '">' +
+      '<div class="prov-badge">' + inner + '</div>' +
+      '<div class="prov-name">' + esc(p.name) + '</div>' +
+      '<button type="button" class="prov-upload" data-prov-up="' + esc(p.key) + '">📷</button>' +
+      '</div>';
+  }
+
+  function collectProviders(api) {
+    var games = (api && api.games) || [];
+    var map = {};
+    games.forEach(function (g) {
+      var key = (g.vendorCode || g.provider || "").toLowerCase().replace(/\s+/g, "");
+      if (!key) return;
+      if (!map[key]) map[key] = { key: key, name: g.provider || g.vendorCode || key, thumb: "", count: 0 };
+      map[key].count++;
+      if (!map[key].thumb && g.thumbnail) map[key].thumb = g.thumbnail;
+    });
+    var list = Object.keys(map).map(function (k) { return map[k]; });
+    list.sort(function (a, b) { return b.count - a.count; });
+    return list;
+  }
+
+  function renderProviders(api) {
+    var rail = $("providerRail");
+    if (!rail) return;
+    var list = collectProviders(api);
+    if (!list.length) {
+      // demo providers ให้เห็นเลย์เอาต์เมื่อยังไม่ต่อข้อมูลจริง
+      list = ["Popiplay", "PG Soft", "Pragmatic", "JILI", "Joker", "Habanero", "Spadegaming", "CQ9"]
+        .map(function (nm) { return { key: nm.toLowerCase().replace(/\s+/g, ""), name: nm, thumb: "", count: 0 }; });
+    }
+    rail.innerHTML = list.map(providerLogoHtml).join("");
+    setTimeout(updateAllArrows, 0);
+  }
+
+  function wireProviders() {
+    var rail = $("providerRail");
+    if (!rail) return;
+    rail.addEventListener("click", function (e) {
+      var up = e.target.closest(".prov-upload");
+      if (up) {
+        e.preventDefault(); e.stopPropagation();
+        var key = up.getAttribute("data-prov-up");
+        pickResizedImage(240, 240, 0.85, function (dataUrl) {
+          STATE.providerLogos[key] = dataUrl;
+          save();
+          if (window.PG77_API) window.PG77_API.ready.then(renderProviders);
+          else renderProviders(null);
+          toast("อัพโหลดโลโก้ค่ายแล้ว");
+        });
+        return;
+      }
+      var item = e.target.closest(".prov-item");
+      if (item && !editing) {
+        var name = item.getAttribute("data-name") || "";
+        var search = document.querySelector(".search");
+        if (search) {
+          search.value = name;
+          search.dispatchEvent(new Event("input", { bubbles: true }));
+          rail.querySelectorAll(".prov-item").forEach(function (n) { n.classList.remove("active"); });
+          item.classList.add("active");
+          var rel = document.querySelector(".releases");
+          if (rel) rel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    });
+  }
+
+  /* =======================================================
+     RAIL ARROWS (ปุ่มลูกศรเรืองแสง แทน scrollbar)
+     ======================================================= */
+  function eachRail(fn) {
+    var wraps = document.querySelectorAll(".rail-wrap");
+    for (var i = 0; i < wraps.length; i++) {
+      var w = wraps[i];
+      var scroller = w.querySelector(".featured-rail, .provider-rail");
+      if (scroller) fn(scroller, w.querySelector(".rail-prev"), w.querySelector(".rail-next"));
+    }
+  }
+  function updateArrow(scroller, prev, next) {
+    var max = scroller.scrollWidth - scroller.clientWidth;
+    var noScroll = max <= 2;
+    if (prev) prev.classList.toggle("hide", noScroll || scroller.scrollLeft <= 2);
+    if (next) next.classList.toggle("hide", noScroll || scroller.scrollLeft >= max - 2);
+  }
+  function updateAllArrows() { eachRail(updateArrow); }
+  function wireRailArrows() {
+    eachRail(function (scroller, prev, next) {
+      function step() { return Math.max(160, Math.round(scroller.clientWidth * 0.7)); }
+      if (prev) prev.addEventListener("click", function () { scroller.scrollBy({ left: -step(), behavior: "smooth" }); });
+      if (next) next.addEventListener("click", function () { scroller.scrollBy({ left: step(), behavior: "smooth" }); });
+      scroller.addEventListener("scroll", function () { updateArrow(scroller, prev, next); });
+      updateArrow(scroller, prev, next);
+    });
+    window.addEventListener("resize", updateAllArrows);
+  }
+
+  /* =======================================================
+     EDIT MODE TOGGLE
+     ======================================================= */
+  function buildEditToggle() {
+    var btn = el('<button type="button" id="fhEditToggle" class="fh-edit-toggle" title="แก้ไขหน้า">🎨</button>');
+    document.body.appendChild(btn);
+    btn.addEventListener("click", function () {
+      editing = !editing;
+      document.body.classList.toggle("fh-editing", editing);
+      btn.classList.toggle("on", editing);
+      btn.textContent = editing ? "✅" : "🎨";
+      renderHero();
+      restartHeroTimer();
+      toast(editing ? "โหมดแก้ไข: เปิด (อัพโหลด/พิมพ์แก้ได้)" : "โหมดแก้ไข: ปิด (บันทึกแล้ว)");
+    });
+  }
+
+  /* =======================================================
+     BOOT
+     ======================================================= */
+  function boot() {
+    renderHero();
+    wireHero();
+    wireProviders();
+    wireRailArrows();
+    buildEditToggle();
+
+    // ข้อมูลจริง (เกมแนะนำ + โลโก้ค่าย) เมื่อ API พร้อม; ถ้าไม่มี -> demo
+    if (window.PG77_API && window.PG77_API.ready) {
+      window.PG77_API.ready.then(function (api) {
+        renderFeatured(api);
+        renderProviders(api);
+      });
+    } else {
+      renderFeatured(null);
+      renderProviders(null);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  } else {
+    boot();
+  }
+})();
