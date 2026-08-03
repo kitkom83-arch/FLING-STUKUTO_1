@@ -12,6 +12,22 @@
 
 ## 2026-08-03
 
+### รอบ 3 — ผูก V1 API เข้ากับหน้า /fling-home จริง + push
+**ทำอะไร**
+- สร้าง `src/fling-home-ui/api.js` (V1 connector: health/catalog/promotions/wallet/me + launchGame, fallback mock) และ `src/fling-home-ui/api-bind.js` (bind ตรงกับ id ของหน้าจริง: `#gameGrid`, `#balance`, `.user-pill span`, `.brand-name`)
+- เสียบ `<script>` ใน `src/fling-home-ui/index.html`: api.js (ก่อน app.js) + api-bind.js (หลัง app.js)
+- แก้ปัญหา id ไม่ตรงจากรอบก่อน (bind เดิมเขียนให้ preview `#slotsGrid` ใช้ไม่ได้กับหน้าจริง) → เขียน bind ใหม่ให้ตรงหน้า `/fling-home`
+- ทดสอบ: start server (PORT 4123) → `/fling-home` + api.js/app.js/api-bind.js/style.css เสิร์ฟ 200 ทั้งหมด, `/api/health` 200, `/api/games/catalog` คืน 23 เกมจริง → หน้าจริงดึงเกมจาก backend แทน mock ได้
+- push commit ทั้งหมดขึ้น origin
+
+**แตะไฟล์:** `src/fling-home-ui/api.js` (ใหม่), `src/fling-home-ui/api-bind.js` (ใหม่), `src/fling-home-ui/index.html`
+
+**หมายเหตุ:** balance + ชื่อสมาชิกจะ bind เฉพาะเมื่อมี token (`pg77_member_token`); guest เห็น catalog/mock ตามปกติ. thumbnail ที่เป็น placeholder (`game-art.svg`) ถูก strip → card ใช้พื้นไล่สี + ชื่อเกมจริง
+
+**ค้าง / ทำต่อ:** เพิ่มหน้า login เพื่อ set token, bind โปรโมชั่นเข้า hero/pills, รวมแบรนด์, จัดการ git diverge (นำ origin 21 / ตาม 286)
+
+---
+
 ### รอบ 2 — สร้างเอกสารแกน + commit งานค้าง
 **ทำอะไร**
 - สร้างเอกสารแกนหลัก: `AGENTS.md` (คู่มือ AI/นักพัฒนา + กติกาการสื่อสาร), `GLOSSARY.md` (อภิธานชื่อ PG77/FLING77/FLING STUKUTO), `docs/README.md` (สารบัญ docs)
