@@ -12,6 +12,20 @@
 
 ## 2026-08-03
 
+### รอบ 12 — /fling-home Stage 5: ข่าวจริง + เช็คอิน + กงล้อ (extras.js)
+**ทำอะไร**
+- สร้าง `src/fling-home-ui/extras.js` รวม 3 ฟีเจอร์:
+  1. **ข่าวจริง** คอลัมน์ขวา `#newsBody` ← `GET /site/web-alerts` (title/detail/url) เขียนทับ mock; ถ้าว่าง/error คงข่าว mock เดิม
+  2. **เช็คอินประจำวัน** ← `GET /member/checkin/status` โชว์ progress streak (currentDay/everyDays เป็นจุดไล่สี) + `POST /member/checkin`; จัดการเงื่อนไข (ต้องฝากก่อน/เช็คอินแล้ว) จาก error backend
+  3. **กงล้อนำโชค** ← `GET /member/wheel/config` โชว์ช่องรางวัล (label/displayValue/สี) + เหลือกี่ครั้งวันนี้ + `POST /member/wheel/spin` → อนิเมชั่นไฟวิ่งแล้วหยุดที่ prizeIndex จริงจาก server → แสดงรางวัล + refresh ยอด (ไม่ส่ง field ผลลัพธ์ไป backend ตามข้อกำหนดความปลอดภัย)
+- แก้ `login.js`: เพิ่มเมนู "📅 เช็คอิน" + "🎡 กงล้อนำโชค" ใน dropdown .user-pill → `PG77_CHECKIN.open()` / `PG77_WHEEL.open()` (bump login.js v3→v4)
+- เสียบ `<script extras.js?v=1>` ใน index.html
+**ทำไม** — Stage 5 (สุดท้ายตามแผน): เติมข่าวจริง + กิจกรรมสมาชิก (เช็คอิน/กงล้อ) ให้หน้า /fling-home ครบเป็นเว็บสมาชิกจริง
+**แตะไฟล์** — `src/fling-home-ui/extras.js` (ใหม่), `src/fling-home-ui/login.js` (เมนูเช็คอิน/กงล้อ), `src/fling-home-ui/index.html`
+**ทดสอบ** — local: extras.js เสิร์ฟ 200, HTML มี tag, web-alerts 200, checkin/wheel ตอบ 401 (auth-gated ไม่ใช่ 404 = mount ถูก)
+**ค้าง/ทำต่อ** — ครบ 5 stage แล้ว; เหลือทดสอบ flow สมาชิกจริง (deposit QR / checkin ที่ต้องฝากก่อน / กงล้อ) ด้วยบัญชีสมาชิกที่แอดมินอนุมัติ
+**deploy** — Stage 5 จะออกเป็น v1.3.6
+
 ### รอบ 11 — /fling-home Stage 4: ถอนเงิน (withdraw.js)
 **ทำอะไร**
 - สร้าง `src/fling-home-ui/withdraw.js` — แผงถอนเงิน:

@@ -153,6 +153,10 @@
         'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">💰 ฝากเงิน</button>' +
         '<button data-withdraw style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
         'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">🏦 ถอนเงิน</button>' +
+        '<button data-checkin style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">📅 เช็คอิน</button>' +
+        '<button data-wheel style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">🎡 กงล้อนำโชค</button>' +
         '<div style="height:1px;background:#2a3240;margin:4px 6px"></div>' +
         '<button data-logout style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
         'padding:11px 14px;border-radius:8px;color:#ff8080;font-size:14px;font-family:inherit">ออกจากระบบ</button>' +
@@ -165,6 +169,14 @@
     menu.querySelector("[data-withdraw]").addEventListener("click", function () {
       menu.remove();
       if (window.PG77_WITHDRAW && window.PG77_WITHDRAW.open) window.PG77_WITHDRAW.open();
+    });
+    menu.querySelector("[data-checkin]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_CHECKIN && window.PG77_CHECKIN.open) window.PG77_CHECKIN.open();
+    });
+    menu.querySelector("[data-wheel]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_WHEEL && window.PG77_WHEEL.open) window.PG77_WHEEL.open();
     });
     menu.querySelector("[data-logout]").addEventListener("click", function () {
       clearToken();
