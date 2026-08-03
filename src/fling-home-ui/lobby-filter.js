@@ -187,7 +187,17 @@
     if (sbtn && search) sbtn.addEventListener("click", function () { search.focus(); });
   }
 
-  window.PG77_API.ready.then(function (api) {
+  // รอ DOM พร้อม เพื่อบังคับลำดับ: app.js (mock, บน DOMContentLoaded) เรนเดอร์เสร็จก่อน
+  // แล้ว lobby-filter ค่อยยึดกริด/แท็บ/เมนู (กัน race ตอนโหลดเย็นที่ catalog ถูกแคช)
+  function domReady() {
+    return new Promise(function (resolve) {
+      if (document.readyState === "interactive" || document.readyState === "complete") return resolve();
+      document.addEventListener("DOMContentLoaded", function () { resolve(); }, { once: true });
+    });
+  }
+
+  Promise.all([window.PG77_API.ready, domReady()]).then(function (r) {
+    var api = r[0];
     if (!api.isLive || !api.games || !api.games.length) return; // mock -> ปล่อยไว้
 
     ALL = api.games.map(function (g) {
