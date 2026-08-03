@@ -114,7 +114,7 @@
     stepStart();
   }
 
-  var feature = { open: open, title: "ลืมรหัสผ่าน", icon: "🔑", group: "อื่นๆ", order: 40 };
-  window.PG77_RECOVERY = feature;
-  if (PG77.features) PG77.features.register("recovery", feature);
+  // ไม่ register เป็น feature — "ลืมรหัสผ่าน" ใช้กับคนที่ยังล็อกอินไม่ได้
+  // จึงเข้าถึงผ่านลิงก์ในหน้า login เท่านั้น (ไม่โผล่ในเมนูสมาชิก/hub)
+  window.PG77_RECOVERY = { open: open };
 })();
