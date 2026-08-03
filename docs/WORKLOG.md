@@ -12,6 +12,29 @@
 
 ## 2026-08-03
 
+### รอบ 4 — merge origin/main (ตาม 286 commits) + push สำเร็จ
+**ทำอะไร**
+- push รอบ 3 ถูก reject (non-fast-forward, local ตาม origin 286 commits) → เลือกวิธี merge (`git pull origin main --no-rebase`)
+- merge เกิด conflict 6 ไฟล์ แก้ครบทุกไฟล์:
+  - `src/app.js` — เก็บทั้งสองฝั่ง (ฟังก์ชัน admin-login/fling-home ของเรา + spaAssetCache/PWA ของ origin)
+  - `package.json` — รวม script ทั้งสองฝั่ง (`test:safety:oroplay-betting-history` + `test:safety:two-wallet`, และรวมทั้งคู่เข้า `test:safety:all`)
+  - `src/controllers/game.controller.js` — เก็บของ origin (บล็อก free-credit game lock + requireActiveProvider)
+  - `src/game-provider-oroplay/oroplayProductionTransferClient.js` — เก็บคอมเมนต์ของ origin (แค่ข้อความตัวอย่างต่างกัน)
+  - `src/member-portal-ui/app.js` — เก็บของ origin ทั้ง 3 จุด (เพิ่ม field slipDate/slipBaht/slipSatang, checkin channel)
+  - `src/member-portal-ui/style.css` — เก็บของ origin (บล็อก Mystery Box + deposit styles + home-v2 fling)
+- ตรวจ: ไม่เหลือ conflict marker, `node --check` ผ่านทุกไฟล์ JS, package.json parse ผ่าน
+- merge ดึงโค้ดใหม่ที่ต้องใช้ dependency `otplib` (admin two-factor) → รัน `npm install` (เพิ่ม 52 packages)
+- smoke-test: start server (PORT 4123) → `/api/health` 200, `/fling-home` 200, `/api/games/catalog` คืน 23 เกม → หน้า fling-home ยังทำงานหลัง merge
+- merge commit `fe4940c` แล้ว push ขึ้น origin สำเร็จ (`17b4360..fe4940c`)
+
+**แตะไฟล์:** `src/app.js`, `package.json`, `src/controllers/game.controller.js`, `src/game-provider-oroplay/oroplayProductionTransferClient.js`, `src/member-portal-ui/app.js`, `src/member-portal-ui/style.css`, `package-lock.json` (จาก npm install)
+
+**หมายเหตุ:** origin เป็นสายพัฒนาที่มี PWA (sw.js/manifest), spaAssetCache, admin two-factor (otplib) ซึ่ง local ไม่มี — ตอนนี้รวมกันแล้ว ทั้ง feature ของเรา (fling-home, admin-login) และของ origin อยู่ครบ. ถ้าเครื่องไหน pull ต่อ ต้อง `npm install` เพราะมี dependency ใหม่
+
+**ค้าง / ทำต่อ:** เพิ่มหน้า login เพื่อ set `pg77_member_token`, bind โปรโมชั่นเข้า hero/pills หน้า fling-home, พิจารณา `npm audit fix` (2 vulnerabilities: 1 low/1 high), รวมแบรนด์ให้สอดคล้อง
+
+---
+
 ### รอบ 3 — ผูก V1 API เข้ากับหน้า /fling-home จริง + push
 **ทำอะไร**
 - สร้าง `src/fling-home-ui/api.js` (V1 connector: health/catalog/promotions/wallet/me + launchGame, fallback mock) และ `src/fling-home-ui/api-bind.js` (bind ตรงกับ id ของหน้าจริง: `#gameGrid`, `#balance`, `.user-pill span`, `.brand-name`)
