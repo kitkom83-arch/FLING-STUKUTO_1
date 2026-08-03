@@ -153,6 +153,8 @@
       if (!p.bank_code) return "กรุณาเลือกธนาคาร";
       if (!/^[0-9]{10,15}$/.test(p.bank_account_number.replace(/[\s-]/g, ""))) return "เลขบัญชีต้องเป็นตัวเลข 10-15 หลัก";
       if (!p.bank_account_name) return "กรุณากรอกชื่อ-นามสกุลเจ้าของบัญชี";
+      if (!/^[\u0E00-\u0E7Fa-zA-Z]+(?:\s[\u0E00-\u0E7Fa-zA-Z]+)+$/.test(p.bank_account_name) || /[0-9]/.test(p.bank_account_name))
+        return "กรุณากรอกชื่อ-นามสกุลจริง (ตัวอักษรเท่านั้น เว้นวรรคระหว่างชื่อกับนามสกุล)";
       if (!p.accept_terms) return "กรุณายอมรับเงื่อนไขการใช้งานก่อนสมัคร";
       return null;
     }
