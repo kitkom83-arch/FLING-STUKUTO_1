@@ -8,6 +8,7 @@ const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayCon
 const oroplayLiveGame = require("../services/oroplayLiveGame.service");
 const oroplayAdmin = require("../services/oroplayAdmin.service");
 const codeCenter = require("../services/codeCenter.service");
+const { deriveCategory } = require("../utils/gameCategory");
 
 const adapter = new MockGameProviderAdapter();
 let productionReadOnlyAdapter = null;
@@ -128,7 +129,7 @@ async function listDbCatalog() {
     gameName: game.name,
     provider: (game.provider && game.provider.name) || game.providerCode,
     thumbnail: game.thumbnail || DEFAULT_GAME_THUMBNAIL,
-    category: game.category || "other",
+    category: deriveCategory(game.providerCode, game.category, game.name),
     isNew: false,
     underMaintenance: game.status === "maintenance",
     catalogMode: "mock-local-test",

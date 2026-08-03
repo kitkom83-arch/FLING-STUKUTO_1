@@ -6,6 +6,72 @@ const activityConfig = require("../services/activityConfig.service");
 const authProviderService = require("../services/authProvider.service");
 const articleService = require("../services/article.service");
 const promptpayService = require("../services/promptpayDeposit.service");
+const { deriveCategory, providerPrefixesForCategory } = require("../utils/gameCategory");
+
+// How many games each featured section aims to show. Matches the member home
+// grid (.slice(0, 12)). Sections the admin has not fully curated are topped up
+// automatically from their lobbyCategory so the lobby never shows "0 เกม".
+const FEATURED_SECTION_TARGET = 12;
+
+// Pull active games whose providerCode matches a lobbyCategory's vendor prefixes,
+// skipping any (providerCode::code) already present, and shape them like the
+// curated picks. Used to auto-fill sparse/empty featured sections.
+async function autoFillCategoryGames(lobbyCategory, excludeKeys, limit) {
+  const target = String(lobbyCategory || "").trim().toLowerCase();
+  if (!target || limit <= 0) return [];
+
+  const seen = new Set(excludeKeys);
+  const out = [];
+  const pushGame = (g) => {
+    const key = `${g.providerCode}::${g.code}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      vendorCode: g.providerCode,
+      gameCode: g.code,
+      gameName: g.name,
+      provider: (g.provider && g.provider.name) || g.providerCode,
+      category: deriveCategory(g.providerCode, g.category, g.name),
+      thumbnail: g.thumbnail || "",
+    });
+  };
+
+  // Fast path: production vendorCodes are clean prefixes (slot-*, casino-*, ...)
+  // so an indexed startsWith query pulls the right games cheaply.
+  const prefixes = providerPrefixesForCategory(target);
+  if (prefixes.length) {
+    const games = await prisma.game.findMany({
+      where: {
+        status: "active",
+        OR: prefixes.map((p) => ({ providerCode: { startsWith: p } })),
+      },
+      include: { provider: true },
+      orderBy: [{ providerCode: "asc" }, { name: "asc" }],
+      take: Math.max(limit * 4, limit),
+    });
+    for (const g of games) {
+      if (out.length >= limit) break;
+      pushGame(g);
+    }
+  }
+
+  // Fallback: for data whose providerCodes are not prefixed, classify via
+  // deriveCategory over a bounded pool of active games. Rarely needed in prod.
+  if (out.length < limit) {
+    const games = await prisma.game.findMany({
+      where: { status: "active" },
+      include: { provider: true },
+      orderBy: [{ providerCode: "asc" }, { name: "asc" }],
+      take: 500,
+    });
+    for (const g of games) {
+      if (out.length >= limit) break;
+      if (deriveCategory(g.providerCode, g.category, g.name) === target) pushGame(g);
+    }
+  }
+
+  return out;
+}
 
 // Only allow http/https URLs to prevent javascript: and data: injection.
 function safeUrl(value) {
@@ -104,39 +170,57 @@ async function featuredSections(req, res) {
     : [];
   const byKey = new Map(games.map((g) => [`${g.providerCode}::${g.code}`, g]));
 
-  const out = sections
+  const enabledSections = sections
     .filter((s) => s.enabled !== false)
-    .sort((a, b) => (a.order || 0) - (b.order || 0))
-    .map((s) => {
-      const resolved = (Array.isArray(s.games) ? s.games : [])
-        .map((g) => {
-          const vc = String(g.vendorCode || g.providerCode || "").trim();
-          const gc = String(g.gameCode || g.code || "").trim();
-          const dbGame = byKey.get(`${vc}::${gc}`);
-          if (!dbGame || dbGame.status !== "active") return null;
-          return {
-            vendorCode: dbGame.providerCode,
-            gameCode: dbGame.code,
-            gameName: dbGame.name,
-            provider: (dbGame.provider && dbGame.provider.name) || dbGame.providerCode,
-            category: dbGame.category,
-            thumbnail: dbGame.thumbnail || "",
-          };
-        })
-        .filter(Boolean);
-      return {
-        id: s.id,
-        name: s.name,
-        icon: s.icon || "🎮",
-        lobbyCategory: String(s.lobbyCategory || "").trim(),
-        games: resolved,
-      };
-    })
-    // Keep a section if it has games to show OR it has a lobby target so the
-    // member home can still render its "NEXT »" card into the full lobby.
-    .filter((s) => s.games.length > 0 || s.lobbyCategory);
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  return success(res, { enabled: cfg.enabled !== false, sections: out });
+  const out = [];
+  for (const s of enabledSections) {
+    const resolved = (Array.isArray(s.games) ? s.games : [])
+      .map((g) => {
+        const vc = String(g.vendorCode || g.providerCode || "").trim();
+        const gc = String(g.gameCode || g.code || "").trim();
+        const dbGame = byKey.get(`${vc}::${gc}`);
+        if (!dbGame || dbGame.status !== "active") return null;
+        return {
+          vendorCode: dbGame.providerCode,
+          gameCode: dbGame.code,
+          gameName: dbGame.name,
+          provider: (dbGame.provider && dbGame.provider.name) || dbGame.providerCode,
+          category: deriveCategory(dbGame.providerCode, dbGame.category, dbGame.name),
+          thumbnail: dbGame.thumbnail || "",
+        };
+      })
+      .filter(Boolean);
+
+    const lobbyCategory = String(s.lobbyCategory || "").trim();
+
+    // Auto-fill sparse sections from their lobbyCategory so the member home
+    // never shows "0 เกม" for a category that actually has games in the DB.
+    if (lobbyCategory && resolved.length < FEATURED_SECTION_TARGET) {
+      const excludeKeys = new Set(resolved.map((g) => `${g.vendorCode}::${g.gameCode}`));
+      const filler = await autoFillCategoryGames(
+        lobbyCategory,
+        excludeKeys,
+        FEATURED_SECTION_TARGET - resolved.length
+      );
+      resolved.push(...filler);
+    }
+
+    out.push({
+      id: s.id,
+      name: s.name,
+      icon: s.icon || "🎮",
+      lobbyCategory,
+      games: resolved,
+    });
+  }
+
+  // Keep a section if it has games to show OR it has a lobby target so the
+  // member home can still render its "NEXT »" card into the full lobby.
+  const filtered = out.filter((s) => s.games.length > 0 || s.lobbyCategory);
+
+  return success(res, { enabled: cfg.enabled !== false, sections: filtered });
 }
 
 function publicProvider(config) {

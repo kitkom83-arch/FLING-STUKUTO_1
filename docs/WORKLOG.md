@@ -12,6 +12,22 @@
 
 ## 2026-08-03
 
+### รอบ 7 — แก้ /member ขึ้น "0 เกม" (หมวดเกมให้โชว์เกมจริง)
+**ทำอะไร**
+- ต้นเหตุ 2 ชั้น: (1) ตาราง `game` ในดาต้าเบสเก็บเกม ~3,381/3,393 เป็น category = "other" (proxy OroPlay ไม่จัดหมวดให้); (2) หมวดหน้าโฮม (`/api/site/featured-sections`) เป็น section ที่แอดมินเลือกเกมเอง — live config มี 3 sections แต่ `games: []` ว่างหมด (แม้ตั้ง `lobbyCategory` ไว้) → ไม่มี auto-fill เลยขึ้น 0 เกม
+- สร้าง `src/utils/gameCategory.js` — `deriveCategory(providerCode, storedCategory, gameName)` เดาหมวดจาก prefix ของ vendorCode (slot-*/mini-*→slot, casino-*/live→live, fishing-*→fishing, board-*/card→card, sport-*→sport, lotto→lotto) จะ override เฉพาะตอน category เดิมว่าง/"other"; และ `providerPrefixesForCategory(lobbyCategory)` map หมวด→prefix สำหรับ query
+- `src/controllers/game.controller.js` `listDbCatalog()`: เปลี่ยน `category: game.category || "other"` → `deriveCategory(...)` ทำให้ `/api/games/catalog` คืนหมวดถูกต้อง
+- `src/controllers/site.controller.js` `featuredSections()`: เพิ่ม auto-fill — ถ้า section มี `lobbyCategory` และเกมที่แอดมินเลือก < 12 ให้เติมเกม active จาก DB ตาม prefix (fast path, indexed startsWith) + fallback classify ด้วย deriveCategory (กันกรณี providerCode ไม่มี prefix); dedupe กับเกมที่เลือกไว้แล้ว
+- ทดสอบ (PORT 4123): `/api/games/catalog` เดิม category=other → ตอนนี้ slot/live/fishing/card/lotto ถูกต้อง; `/api/site/featured-sections` section "สล็อตยอดฮิต"/"เกมแตก" เติมเป็น 12 เกม, "คาสิโน" เติมตามที่มีจริง (local มี live 4 ตัว) — โปรดสังเกต prod มี slot 3227/live 156 จะเติมครบ 12 ทุก section
+
+**แตะไฟล์:** `src/utils/gameCategory.js` (ใหม่), `src/controllers/game.controller.js`, `src/controllers/site.controller.js`
+
+**หมายเหตุ:** local seed data ใช้ providerCode แบบไม่มี prefix (JILI/PG/EVO/LOTTO) ต่างจาก prod (slot-pgsoft/casino-sexy) จึงใส่ fallback classify ด้วย deriveCategory ให้ทำงานได้ทั้งสองแบบ. ไม่แตะ frontend/DB. รูปเกม (thumbnail) ยังว่างเพราะ mock-local-test ไม่มี art จริง — เป็นงานแยกในอนาคต. smoke test `memberGameLobbySmoke.js` fail อยู่ก่อนแล้ว (เช็ค CSP img-src เก่า ไม่มี "blob:") ไม่เกี่ยวกับรอบนี้
+
+**ค้าง / ทำต่อ:** commit → push → cut release (`scripts/release.ps1 -Bump minor`) → user รัน SSH deploy บน VPS (checkout tag + `pm2 restart pg77-api-v2`); ตรวจ prod `/member` ว่าหมวดเกมโชว์จริง; แก้ thumbnail เกม (ดึง art จริงจาก OroPlay production)
+
+---
+
 ### รอบ 6 — ทำหน้า Promotions จริง (ปุ่ม Promotions มีปลายทาง + รับโปรได้)
 **ทำอะไร**
 - สร้าง `src/fling-home-ui/promotions.js` — คลิกปุ่ม `.ppill--blue` (Promotions แถบซ้าย) เปิดแผงเต็มจอแสดงโปรโมชั่นทั้งหมดจาก V1 API (`GET /promotions`); ถ้า `api.js` โหลด `PG77_API.promotions` ไว้แล้วใช้เลย ไม่งั้น fetch สด
