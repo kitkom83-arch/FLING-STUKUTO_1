@@ -78,6 +78,18 @@ npm run check                   # ตรวจ readiness gate
 - ต้องมี PostgreSQL + env (database, auth, CORS, provider)
 - provider mode บน staging ต้องเป็น mock/sandbox/disabled
 
+### ⚠️ Git remote — ต้อง push 2 ที่ (GitHub + GitLab)
+- **Render ดึงโค้ด deploy จาก GitLab** (`studiokuto-group/fling-stukuto_1`) ไม่ใช่ GitHub
+  - เหตุผล: บัญชี GitHub `kitkom83-arch` เคยโดน flag แบบเป็นๆหายๆ → Render clone ไม่ผ่าน เลยย้าย source มา GitLab
+- **GitHub** (`kitkom83-arch/FLING-STUKUTO_1`) = remote `origin` เก็บเป็น backup/ประวัติหลัก
+- **จบงานทุกรอบให้ push ทั้ง 2 ที่** ไม่งั้น Render จะ deploy โค้ดเก่า:
+  ```bash
+  git push origin main   # GitHub (backup)
+  git push gitlab main   # GitLab → trigger Render auto-deploy
+  ```
+  (ถ้ายังไม่มี remote gitlab: `git remote add gitlab https://gitlab.com/studiokuto-group/fling-stukuto_1.git`)
+- Live staging URL: `https://fling-stukuto-1-zp3o.onrender.com` (health: `/api/health`)
+
 ## 7) ก่อนจบงานทุกรอบ
 1. รัน test ที่เกี่ยวข้อง
 2. เขียนต่อท้าย `docs/WORKLOG.md`: ทำอะไร / แตะไฟล์ไหน / ค้างอะไร

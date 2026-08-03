@@ -10,6 +10,34 @@
 
 ---
 
+## 2026-08-04 — Deploy FLING77 ขึ้น Render staging สำเร็จ (ผ่าน GitLab)
+
+**ทำอะไร (ตามที่เจ้าของสั่ง):**
+- ยก config-driven FLING77 (commit `bcae03d`) ขึ้น **Render staging** เป็น Web Service (Node, Free, region Singapore)
+- ตั้งค่า: Build `npm ci && npx prisma generate`, Start `npm start`, Health `/api/health`, Auto-Deploy On Commit
+- Env บน Render: `NODE_ENV=staging`, `APP_ENV=staging`, provider modes = mock/mock/mock/disabled/disabled (ยังไม่ต่อ DB)
+
+**ทำไม / ปัญหาที่เจอ:**
+- deploy รอบแรกผูก GitHub → **clone ไม่ผ่าน** (`could not read Username` / `Unable to clone`)
+- ต้นเหตุ: บัญชี GitHub `kitkom83-arch` โดน GitHub **flag แบบเป็นๆหายๆ** ("This account is flagged, cannot authorize a third party application") → Render เข้า repo ไม่ได้ + repo ถูกซ่อนจากคนนอก
+- แก้: **ย้าย source ไป GitLab** — push local main (fast-forward, ไม่ force) ขึ้น `studiokuto-group/fling-stukuto_1` แล้วสร้าง Web Service ใหม่ดึงจาก GitLab แทน
+
+**ผลลัพธ์:**
+- ✅ Service LIVE: `https://fling-stukuto-1-zp3o.onrender.com`
+- ✅ `/api/health` = HTTP 200, `nodeEnv/appEnv=staging`, provider mock/disabled ครบ
+- ⏳ `databaseConnected: false` — ยังไม่ได้สร้าง Postgres (งานต่อไป)
+
+**แตะไฟล์:**
+- `AGENTS.md` §6 — เพิ่มโน้ต "ต้อง push 2 ที่ (GitHub origin + GitLab gitlab)" เพราะ Render deploy จาก GitLab
+- เพิ่ม git remote `gitlab` ในเครื่อง (local config เท่านั้น)
+
+**ค้าง/ต้องทำต่อ:**
+- สร้าง Render **PostgreSQL** → ใส่ `DATABASE_URL` (Render env) → รัน migration แบบ guarded → `databaseConnected` เป็น true
+- ลบ Render service เก่า (ตัวผูก GitHub ที่ deploy fail) กันสับสน
+- สเต็ป 2: ยก editor config → backend + admin dashboard
+
+---
+
 ## 2025 — FLING77 สเต็ป 1 (รอบ 18c): แถบหัว/ล่างยาวยึดบน-ล่าง + เก็บ scrollbar
 
 **ทำอะไร (ตามที่เจ้าของสั่ง):**
