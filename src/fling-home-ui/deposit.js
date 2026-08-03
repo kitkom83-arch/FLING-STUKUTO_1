@@ -171,6 +171,13 @@
     if (on) return "";
     return '<div style="margin-bottom:14px;padding:10px 12px;border-radius:11px;background:rgba(245,179,1,.08);border:1px solid rgba(245,179,1,.25);color:#e7edf6;font-size:12px;line-height:1.5">👁️ พรีวิวฟอร์ม — ช่องทางนี้ยังไม่เปิดบนเว็บ (เปิดได้จากหลังบ้าน)</div>';
   }
+  function reportLink() {
+    return '<button data-report style="width:100%;margin-top:10px;padding:11px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:13px;border:1px solid #2a3240;background:#0a0d13;color:#c6cfdd">โอนแล้วเครดิตไม่เข้า? แจ้งสลิปที่นี่</button>';
+  }
+  function bindReport(panel) {
+    var r = panel.querySelector("[data-report]");
+    if (r) r.addEventListener("click", function () { formSlip(); });
+  }
   function promoBlock() {
     var promos = (window.PG77_API && window.PG77_API.promotions) || [];
     var opts = '<option value="">— ไม่รับโบนัส —</option>';
@@ -201,7 +208,7 @@
     return [
       { id: "promptpay-qr", icon: "📱", title: "PromptPay QR", sub: "สแกนจ่าย รอยืนยันอัตโนมัติ", on: !!c.promptpayQr },
       { id: "omise", icon: "⚡", title: "พร้อมเพย์อัตโนมัติ (Omise)", sub: "สแกนจ่าย เข้าเครดิตทันที", on: !!c.omise },
-      { id: "slip", icon: "🧾", title: "โอนเงิน + แจ้งสลิป", sub: "โอนเข้าบัญชี แล้วแนบสลิป", on: !!(c.slipAuto || banks) },
+      { id: "slip", icon: "🧾", title: "ฝากแนบสลิป", sub: "ฝากแล้วเครดิตไม่เข้าเกิน 3 นาที", on: !!(c.slipAuto || banks) },
       { id: "truemoney", icon: "👛", title: "ทรูมันนี่ วอลเล็ท", sub: "โอนจากแอป TrueMoney", on: !!(c.truemoney || c.truemoneyWebhook) },
       { id: "truemoney-gift", icon: "🎁", title: "ซองของขวัญทรูมันนี่", sub: "วางลิงก์ซองของขวัญ", on: !!c.truemoneyWebhook }
     ];
@@ -238,10 +245,29 @@
   }
 
   /* ---- PromptPay QR (local) ---- */
+  function ppFormHtml(mine) {
+    var srcOpts = (mine || []).map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(srcLabel(a)) + '</option>'; }).join("");
+    var srcSel = (mine && mine.length)
+      ? '<label style="' + LB + '">โอนมาจากบัญชีไหน</label><select data-src style="' + IN + '">' + srcOpts + '</select>'
+      : "";
+    return disabledNote(channelOn("promptpay-qr")) + srcSel +
+      '<label style="' + LB + '">💰 จำนวนเงินที่ต้องการฝาก (กรอกเศษได้)</label>' +
+      '<input data-amt type="number" inputmode="decimal" min="1" step="1" placeholder="0.00" style="' + AMTIN + '" />' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">' +
+      QUICK.map(function (v) { return '<button data-chip="' + v + '" style="flex:1;min-width:58px;padding:10px 0;border-radius:10px;cursor:pointer;border:1px solid #2a3240;background:#0a0d13;color:#e7edf6;font-size:13px;font-family:inherit;font-weight:600">+' + v.toLocaleString() + '</button>'; }).join("") +
+      '</div>' +
+      promoBlock() + errBlock() + primaryBtn("สร้างยอดฝาก + รับ QR") + reportLink();
+  }
   function formPromptpay() {
-    var panel = frame("deposit", disabledNote(channelOn("promptpay-qr")) + amountBlock() + promoBlock() + errBlock() + primaryBtn("รับ QR พร้อมเพย์"),
-      { title: "PromptPay QR", back: true });
-    bindCommon(panel);
+    var panel = frame("deposit", '<div style="text-align:center;color:#8b93a4;padding:20px 0">กำลังโหลด…</div>', { title: "PromptPay QR", back: true });
+    var body = panel.querySelector("[data-body]");
+    apiGet("/bank-accounts").catch(function () { return []; }).then(function (mine) {
+      body.innerHTML = ppFormHtml(mine || []);
+      bindPromptpay(panel);
+    });
+  }
+  function bindPromptpay(panel) {
+    bindCommon(panel); bindReport(panel);
     var amtEl = panel.querySelector("[data-amt]"), errEl = panel.querySelector("[data-err]"), submitEl = panel.querySelector("[data-submit]");
     function submit() {
       var amt = Number(amtEl.value || 0);
@@ -249,7 +275,7 @@
       errEl.textContent = ""; submitEl.disabled = true; submitEl.textContent = "กำลังสร้าง QR…";
       apiPost("/deposits/promptpay-qr", { amount: amt })
         .then(function (d) { openQr(d); })
-        .catch(function (e) { errEl.textContent = (e && e.message) || "ทำรายการไม่สำเร็จ"; submitEl.disabled = false; submitEl.textContent = "รับ QR พร้อมเพย์"; });
+        .catch(function (e) { errEl.textContent = (e && e.message) || "ทำรายการไม่สำเร็จ"; submitEl.disabled = false; submitEl.textContent = "สร้างยอดฝาก + รับ QR"; });
     }
     submitEl.addEventListener("click", submit);
     amtEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
@@ -258,9 +284,9 @@
 
   /* ---- Omise PromptPay ---- */
   function formOmise() {
-    var panel = frame("deposit", disabledNote(channelOn("omise")) + amountBlock() + errBlock() + primaryBtn("สร้าง QR พร้อมเพย์"),
+    var panel = frame("deposit", disabledNote(channelOn("omise")) + amountBlock() + errBlock() + primaryBtn("สร้าง QR พร้อมเพย์") + reportLink(),
       { title: "พร้อมเพย์ (Omise)", back: true });
-    bindCommon(panel);
+    bindCommon(panel); bindReport(panel);
     var amtEl = panel.querySelector("[data-amt]"), errEl = panel.querySelector("[data-err]"), submitEl = panel.querySelector("[data-submit]");
     function submit() {
       var amt = Number(amtEl.value || 0);
@@ -315,51 +341,94 @@
 
   /* ---- Slip (โอน + แจ้งสลิป) ---- */
   function copyText(t) { try { navigator.clipboard.writeText(t); toast("คัดลอกแล้ว"); } catch (e) { toast(t); } }
-  function bankCardHtml(a) {
-    var name = a.bankName || a.accountName || "บัญชีธนาคาร";
-    return '<div style="display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:8px;border-radius:12px;border:1px solid #2a3240;background:#0a0d13">' +
-      '<span style="font-size:20px">🏦</span>' +
-      '<span style="flex:1;min-width:0">' +
-        '<span style="display:block;color:#fff;font-size:14px;font-weight:600">' + esc(name) + '</span>' +
-        '<span style="display:block;color:#c6cfdd;font-size:13px">' + esc(a.accountNumber || "") + (a.accountName ? ' · ' + esc(a.accountName) : "") + '</span>' +
-      '</span>' +
-      '<button data-copy="' + esc(a.accountNumber || "") + '" style="padding:7px 12px;border-radius:9px;cursor:pointer;border:1px solid #2a3240;background:#161b25;color:' + GOLD + ';font-size:12px;font-weight:600;font-family:inherit">คัดลอก</button>' +
-    '</div>';
+  function slipDestOptions() {
+    var banks = (cfg && cfg.bankAccounts) || [];
+    return banks.map(function (a) {
+      var lbl = (a.bankName || a.accountName || "บัญชี") + " / " + (a.accountName || "-") + " / " + (a.accountNumber || "");
+      return '<option value="' + esc(lbl) + '">' + esc(lbl) + '</option>';
+    }).join("");
+  }
+  function srcLabel(a) {
+    return ((a.bankName || "") + " " + (a.accountNumberMasked || a.accountNumber || "") + (a.accountName ? (" · " + a.accountName) : "")).trim() || "บัญชีของฉัน";
+  }
+  function slipFormHtml(mine) {
+    var BOX = "padding:12px;border-radius:11px;background:#0a0d13;border:1px solid #2a3240;color:#8b93a4;font-size:13px;margin-bottom:12px";
+    var srcOpts = (mine || []).map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(srcLabel(a)) + '</option>'; }).join("");
+    var srcSel = (mine && mine.length)
+      ? '<select data-src style="' + IN + '">' + srcOpts + '</select>'
+      : '<div style="' + BOX + '">ยังไม่มีบัญชีของคุณ (เพิ่มบัญชีก่อนแจ้งฝาก)</div>';
+    var dstOpts = slipDestOptions();
+    var dstSel = dstOpts
+      ? '<select data-dest style="' + IN + '"><option value="">— เลือกบัญชีปลายทาง —</option>' + dstOpts + '</select>'
+      : '<div style="' + BOX + '">ยังไม่มีบัญชีรับเงินที่เปิดใช้งาน</div>';
+    return disabledNote(channelOn("slip")) +
+      '<div style="margin-bottom:14px;padding:10px 12px;border-radius:11px;background:rgba(245,179,1,.10);border:1px solid rgba(245,179,1,.3);color:#ffd98a;font-size:12.5px;line-height:1.5">แบบสลิปใช้เพียงกรณีฝากเงินเกิน 5 นาที แล้วเครดิตไม่เข้าเท่านั้น</div>' +
+      '<label style="' + LB + '">บัญชีธนาคารของท่าน (ต้นทาง)</label>' + srcSel +
+      '<label style="' + LB + '">บัญชีที่โอนเข้า (ปลายทาง)</label>' + dstSel +
+      amountBlock() +
+      '<div style="display:flex;gap:10px">' +
+        '<div style="flex:1"><label style="' + LB + '">วันที่ตามสลิป</label><input data-date type="date" style="' + IN + '" /></div>' +
+        '<div style="flex:1"><label style="' + LB + '">เวลาตามสลิป</label><input data-time type="time" style="' + IN + '" /></div>' +
+      '</div>' +
+      '<label style="' + LB + '">อัปโหลดสลิป</label>' +
+      '<div data-drop style="text-align:center;padding:22px 14px;margin-bottom:10px;border-radius:12px;border:1px dashed #3a4356;background:#0a0d13;color:#8b93a4;font-size:13px;cursor:pointer">แตะปุ่ม “เลือกรูปสลิป” ด้านล่างเพื่อแนบ</div>' +
+      '<input data-file type="file" accept="image/*" style="display:none" />' +
+      '<div data-prev style="margin-bottom:10px"></div>' +
+      errBlock() +
+      '<div style="display:flex;gap:10px">' +
+        '<button data-pick style="flex:1;padding:14px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px;font-family:inherit;color:#e7edf6;background:#161b25;border:1px solid #2a3240">เลือกรูปสลิป</button>' +
+        '<button data-submit style="flex:1.4;padding:14px;border:0;border-radius:12px;cursor:pointer;font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">ยืนยันยอดฝาก</button>' +
+      '</div>';
   }
   function formSlip() {
-    var banks = (cfg && cfg.bankAccounts) || [];
-    var cards = banks.length ? banks.map(bankCardHtml).join("") : '<div style="padding:12px;border-radius:11px;background:#0a0d13;border:1px solid #2a3240;color:#8b93a4;font-size:13px;margin-bottom:8px">ยังไม่มีบัญชีรับเงินที่เปิดใช้งาน</div>';
-    var destOpts = banks.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.bankName || a.accountName || "บัญชี") + ' • ' + esc(a.accountNumber || "") + '</option>'; }).join("");
-    var destSel = banks.length ? '<label style="' + LB + '">บัญชีปลายทางที่โอนเข้า</label><select data-dest style="' + IN + '">' + destOpts + '</select>' : "";
-    var panel = frame("deposit",
-      disabledNote(channelOn("slip")) +
-      '<div style="color:#c6cfdd;font-size:13px;font-weight:600;margin-bottom:8px">บัญชีสำหรับโอนเงินเข้า</div>' + cards +
-      '<div style="height:6px"></div>' + destSel + amountBlock() +
-      '<label style="' + LB + '">แนบสลิปการโอน</label>' +
-      '<input data-file type="file" accept="image/*" style="' + IN + '" />' +
-      '<div data-prev style="margin-bottom:10px"></div>' +
-      errBlock() + primaryBtn("ยืนยันการฝาก (แจ้งสลิป)"),
-      { title: "โอน + แจ้งสลิป", back: true });
+    var panel = frame("deposit", '<div style="text-align:center;color:#8b93a4;padding:20px 0">กำลังโหลด…</div>', { title: "ฝากแนบสลิป", back: true });
+    var body = panel.querySelector("[data-body]");
+    apiGet("/bank-accounts").catch(function () { return []; }).then(function (mine) {
+      body.innerHTML = slipFormHtml(mine || []);
+      bindSlip(panel);
+    });
+  }
+  function bindSlip(panel) {
     bindCommon(panel);
-    var fileEl = panel.querySelector("[data-file]"), prevEl = panel.querySelector("[data-prev]");
+    var fileEl = panel.querySelector("[data-file]"), prevEl = panel.querySelector("[data-prev]"), dropEl = panel.querySelector("[data-drop]");
     var errEl = panel.querySelector("[data-err]"), submitEl = panel.querySelector("[data-submit]"), amtEl = panel.querySelector("[data-amt]");
+    var pickEl = panel.querySelector("[data-pick]");
     var slipData = "";
-    panel.querySelectorAll("[data-copy]").forEach(function (b) { b.addEventListener("click", function () { copyText(b.getAttribute("data-copy")); }); });
+    function openFile() { fileEl.click(); }
+    if (pickEl) pickEl.addEventListener("click", openFile);
+    if (dropEl) dropEl.addEventListener("click", openFile);
     fileEl.addEventListener("change", function () {
       var f = fileEl.files && fileEl.files[0]; if (!f) { slipData = ""; prevEl.innerHTML = ""; return; }
       var r = new FileReader();
-      r.onload = function () { slipData = r.result; prevEl.innerHTML = '<img src="' + esc(slipData) + '" style="max-width:140px;border-radius:10px;border:1px solid #2a3240" />'; };
+      r.onload = function () {
+        slipData = r.result;
+        prevEl.innerHTML = '<img src="' + esc(slipData) + '" style="max-width:150px;border-radius:10px;border:1px solid #2a3240" />';
+        if (dropEl) dropEl.textContent = "แนบสลิปแล้ว — แตะเพื่อเปลี่ยนรูป";
+      };
       r.readAsDataURL(f);
     });
     function submit() {
       var amt = Number(amtEl.value || 0);
+      var srcEl = panel.querySelector("[data-src]"), destEl = panel.querySelector("[data-dest]");
+      var dateEl = panel.querySelector("[data-date]"), timeEl = panel.querySelector("[data-time]");
+      if (srcEl && !srcEl.value) { errEl.textContent = "กรุณาเลือกบัญชีต้นทางของท่าน"; return; }
+      if (destEl && !destEl.value) { errEl.textContent = "กรุณาเลือกบัญชีปลายทาง"; return; }
       if (!(amt > 0)) { errEl.textContent = "กรุณากรอกจำนวนเงินตามสลิป"; return; }
       if (!slipData) { errEl.textContent = "กรุณาแนบรูปสลิป"; return; }
-      var destEl = panel.querySelector("[data-dest]");
+      var noteParts = [];
+      if (destEl && destEl.value) noteParts.push("ปลายทาง: " + destEl.value);
+      var when = (((dateEl && dateEl.value) || "") + " " + ((timeEl && timeEl.value) || "")).trim();
+      if (when) noteParts.push("เวลาสลิป: " + when);
       errEl.textContent = ""; submitEl.disabled = true; submitEl.textContent = "กำลังส่ง…";
-      apiPost("/deposits/slip", { amount: amt, bank_account_id: destEl ? destEl.value : undefined, slip: { image: slipData } })
-        .then(function (d) { if (d && d.credited) onApproved(amt); else pendingScreen("ส่งสลิปแล้ว", "ระบบกำลังตรวจสอบสลิปของคุณ"); })
-        .catch(function (e) { errEl.textContent = (e && e.message) || "ทำรายการไม่สำเร็จ"; submitEl.disabled = false; submitEl.textContent = "ยืนยันการฝาก (แจ้งสลิป)"; });
+      apiPost("/deposits", {
+        amount: amt,
+        channel: "แจ้งสลิป (เครดิตไม่เข้า)",
+        bank_account_id: (srcEl && srcEl.value) || undefined,
+        slip_file_url: slipData,
+        note: noteParts.join(" | ") || undefined
+      })
+        .then(function () { pendingScreen("แจ้งฝากแล้ว", "รอแอดมินตรวจสอบและเติมเครดิตให้คุณ"); })
+        .catch(function (e) { errEl.textContent = (e && e.message) || "ทำรายการไม่สำเร็จ"; submitEl.disabled = false; submitEl.textContent = "ยืนยันยอดฝาก"; });
     }
     submitEl.addEventListener("click", submit);
   }
@@ -428,79 +497,102 @@
   }
 
   /* ---------- step 2: QR + poll ---------- */
+  function thaiDateTime(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    function p(n) { return String(n).padStart(2, "0"); }
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + (d.getFullYear() + 543) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + " น.";
+  }
   function openQr(data) {
     var qr = (data && data.qr) || {};
     var dep = (data && data.deposit) || {};
+    var amount = qr.amount || dep.amount;
     var expiresAt = qr.expiresAt ? new Date(qr.expiresAt).getTime() : 0;
+    var createdText = thaiDateTime(dep.createdAt || qr.createdAt);
+    var ppId = qr.promptPayId || "";
+    var merchant = qr.merchantName || "PG77";
 
     var qrImg = qr.qrDataUrl
       ? '<img src="' + esc(qr.qrDataUrl) + '" alt="PromptPay QR" style="width:230px;height:230px;border-radius:12px;background:#fff;padding:8px" />'
       : '<div style="width:230px;padding:16px;border-radius:12px;background:#0a0d13;border:1px solid #2a3240;' +
         'color:#c6cfdd;font-size:11px;word-break:break-all;line-height:1.5">' + esc(qr.payload || "") + '</div>';
 
+    var btn = "width:100%;padding:13px;border-radius:12px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;margin-top:10px";
+
     var panel = shell(
       headerHtml("สแกนเพื่อฝาก") +
       '<div style="text-align:center">' +
-        '<div style="font-size:13px;color:#8b93a4;margin-bottom:4px">ยอดที่ต้องโอน</div>' +
-        '<div style="font-size:28px;font-weight:800;color:' + GOLD + ';margin-bottom:14px">' + baht(qr.amount || dep.amount) + '</div>' +
-        '<div style="display:inline-block">' + qrImg + '</div>' +
-        (qr.merchantName ? '<div style="margin-top:10px;color:#e7edf6;font-size:14px;font-weight:600">' + esc(qr.merchantName) + '</div>' : '') +
-        (qr.promptPayId ? '<div style="color:#8b93a4;font-size:12px;margin-top:2px">พร้อมเพย์: ' + esc(qr.promptPayId) + '</div>' : '') +
-        '<div style="margin-top:14px;padding:10px 12px;border-radius:11px;background:rgba(245,179,1,.08);' +
-          'border:1px solid rgba(245,179,1,.25);color:#e7edf6;font-size:13px" data-status>' +
-          '⏳ รอสแกนและโอน — เหลือเวลา <b data-clock>--:--</b></div>' +
-        '<div style="color:#8b93a4;font-size:12px;margin-top:10px;line-height:1.5">' + esc(qr.note || "สแกน QR ด้วยแอปธนาคาร โอนตามยอด แล้วรอระบบยืนยันอัตโนมัติ") + '</div>' +
+        '<div data-status style="display:inline-flex;align-items:center;gap:6px;margin-bottom:14px;padding:7px 16px;border-radius:999px;' +
+          'background:rgba(245,179,1,.10);border:1px solid rgba(245,179,1,.3);color:#ffd98a;font-size:13px;font-weight:600">' +
+          '⏱️ เหลือเวลา <b data-clock>--:--</b></div>' +
+        '<div style="display:block">' + qrImg + '</div>' +
+        '<div style="font-size:30px;font-weight:800;color:#ff3d8b;margin-top:14px">' + baht(amount) + '</div>' +
+        (ppId ? '<div style="color:#c6cfdd;font-size:13px;margin-top:4px">พร้อมเพย์: ' + esc(ppId) + ' · ' + esc(merchant) + '</div>' : '') +
+        '<div style="color:#8b93a4;font-size:12px;margin-top:2px">สร้างเมื่อ ' + esc(createdText) + '</div>' +
+        '<div style="color:#8b93a4;font-size:12.5px;margin-top:12px;line-height:1.5">' + esc(qr.note || "สแกน QR เพื่อโอนผ่านแอปธนาคาร แล้วรอระบบยืนยัน") + '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:10px;margin-top:18px">' +
-        '<button data-cancel style="flex:1;padding:12px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:14px;' +
-          'border:1px solid #3a2530;background:#160f13;color:#ff8080">ยกเลิก</button>' +
-        '<button data-done style="flex:1;padding:12px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;' +
-          'border:1px solid #2a3240;background:#0a0d13;color:#c6cfdd">โอนแล้ว รอตรวจสอบ</button>' +
-      '</div>'
+      '<button data-dl style="' + btn + ';color:#e7edf6;background:#161b25;border:1px solid #2a3240">⬇️ ดาวน์โหลด QR</button>' +
+      '<button data-check style="' + btn + ';color:#1a1204;background:linear-gradient(180deg,#ffd45e,' + GOLD + ');border:0">🔄 เช็คสถานะ</button>' +
+      '<button data-cancel style="' + btn + ';color:#8b93a4;background:transparent;border:1px solid #2a3240">ยกเลิก / สร้างใหม่</button>' +
+      '<div style="text-align:center;color:#6b7385;font-size:11.5px;margin-top:14px;line-height:1.5">โอนตามยอดนี้เป๊ะ แล้วแจ้งยอดจะเข้าหลังบ้านให้แอดมินยืนยันทันที</div>'
     );
 
     var statusEl = panel.querySelector("[data-status]");
     var clockEl = panel.querySelector("[data-clock]");
     panel.querySelector("[data-x]").addEventListener("click", close);
-    panel.querySelector("[data-done]").addEventListener("click", close);
+
+    /* download QR */
+    panel.querySelector("[data-dl]").addEventListener("click", function () {
+      if (!qr.qrDataUrl) { toast("ไม่มีรูป QR ให้บันทึก"); return; }
+      var a = document.createElement("a");
+      a.href = qr.qrDataUrl; a.download = "promptpay-qr.png";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+
+    /* cancel / new */
     panel.querySelector("[data-cancel]").addEventListener("click", function () {
       stopTimers();
       apiPost("/deposits/promptpay-qr/cancel", {}).catch(function () {});
       toast("ยกเลิกรายการฝากแล้ว");
-      close();
+      formPromptpay();
+    });
+
+    /* poll status */
+    function poll() {
+      return apiGet("/deposits/promptpay-qr/status").then(function (d) {
+        var s = (d && d.deposit && d.deposit.status) || "";
+        if (s === "approved") { stopTimers(); onApproved(amount); return true; }
+        if (s === "auto_rejected" || s === "rejected" || s === "cancelled") {
+          stopTimers();
+          statusEl.innerHTML = "⌛ รายการหมดอายุหรือถูกยกเลิก กรุณาสร้างใหม่";
+          statusEl.style.background = "rgba(255,107,107,.10)";
+          statusEl.style.borderColor = "rgba(255,107,107,.35)";
+          statusEl.style.color = "#ff8080";
+          return true;
+        }
+        return false;
+      }).catch(function () { return false; });
+    }
+    panel.querySelector("[data-check]").addEventListener("click", function () {
+      var b = panel.querySelector("[data-check]"); b.disabled = true; b.textContent = "กำลังเช็ค…";
+      poll().then(function (done) { if (!done) { toast("ยังไม่พบยอด — รอสักครู่แล้วลองใหม่"); b.disabled = false; b.textContent = "🔄 เช็คสถานะ"; } });
     });
 
     /* countdown */
     function tick() {
       if (!expiresAt) { clockEl.textContent = "--:--"; return; }
       var left = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
-      var mm = String(Math.floor(left / 60)).padStart(2, "0");
-      var ss = String(left % 60).padStart(2, "0");
-      clockEl.textContent = mm + ":" + ss;
+      clockEl.textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
       if (left <= 0) {
         stopTimers();
-        statusEl.innerHTML = "⌛ QR หมดเวลาแล้ว กรุณาสร้างรายการใหม่";
-        statusEl.style.borderColor = "#3a2530";
-        statusEl.style.background = "rgba(255,107,107,.08)";
+        statusEl.innerHTML = "⌛ QR หมดเวลา — กด “ยกเลิก / สร้างใหม่”";
+        statusEl.style.background = "rgba(255,107,107,.10)";
+        statusEl.style.borderColor = "rgba(255,107,107,.35)";
+        statusEl.style.color = "#ff8080";
       }
     }
     tick();
     countdownTimer = setInterval(tick, 1000);
-
-    /* poll status */
-    function poll() {
-      apiGet("/deposits/promptpay-qr/status").then(function (d) {
-        var s = (d && d.deposit && d.deposit.status) || "";
-        if (s === "approved") {
-          stopTimers();
-          onApproved(qr.amount || dep.amount);
-        } else if (s === "auto_rejected" || s === "rejected" || s === "cancelled") {
-          stopTimers();
-          statusEl.innerHTML = "⌛ รายการหมดอายุหรือถูกยกเลิก กรุณาสร้างใหม่";
-          statusEl.style.background = "rgba(255,107,107,.08)";
-        }
-      }).catch(function () {});
-    }
     pollTimer = setInterval(poll, POLL_MS);
   }
 

@@ -157,6 +157,10 @@
 
   /* ---------- wire the page ---------- */
   function wire() {
+    // ก่อนล็อกอิน: ซ่อนยอดเงิน + ปุ่มฝาก/ถอน (แสดงเฉพาะสมาชิกที่ล็อกอินแล้ว)
+    var walletBox = document.querySelector(".topbar .wallet");
+    if (walletBox) walletBox.style.display = isMember() ? "" : "none";
+
     var pill = document.querySelector(".user-pill");
     if (pill) {
       pill.addEventListener("click", function (e) {
