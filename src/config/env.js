@@ -1,6 +1,9 @@
 const dotenv = require("dotenv");
+const path = require("path");
 
-dotenv.config();
+// Load .env from the project root regardless of the process cwd (pm2 may start
+// with a different working directory, which previously dropped DATABASE_URL).
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 function optionalEnv(name) {
   const value = process.env[name];
@@ -18,7 +21,7 @@ const defaultDevCorsOrigins = [
   "http://127.0.0.1:3000",
   "http://127.0.0.1:4000",
   "http://127.0.0.1:5173",
-  "https://your-netlify-site.netlify.app",
+  "https://maha1.duckdns.org",
 ];
 
 const env = {
@@ -28,7 +31,7 @@ const env = {
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET || "development-only-change-me",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
-  publicApiBaseUrl: optionalEnv("PUBLIC_API_BASE_URL") || "http://localhost:4000",
+  publicApiBaseUrl: optionalEnv("PUBLIC_API_BASE_URL") || "https://maha1.duckdns.org",
   corsOrigins: (process.env.CORS_ORIGIN || defaultDevCorsOrigins.join(","))
     .split(",")
     .map((origin) => origin.trim())
@@ -70,6 +73,23 @@ const env = {
   omise: {
     // mock (default) | live. Live hits api.omise.co with the per-tenant secret key.
     mode: modeEnv("OMISE_MODE"),
+  },
+  senior: {
+    // The senior/network-owner control layer (ซีเนีย): multi-system overview,
+    // central dashboard, billing, lock, central wallet. Enabled ONLY on the
+    // senior instance. A child "betting-only" site sets SENIOR_ENABLED=false so
+    // it can be handed to customers WITHOUT any senior surface (menu + API).
+    // Default ON so the primary instance keeps working; children opt OUT.
+    enabled: !/^(0|false|no|off|disabled)$/i.test(optionalEnv("SENIOR_ENABLED") || "1"),
+  },
+  webPush: {
+    // VAPID keys for Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ). publicKey is safe to
+    // expose (embedded in client); privateKey MUST stay in env. Sending is a
+    // no-op until privateKey is set. Public key has a built-in default so the
+    // subscribe flow works even before the VPS env is configured.
+    publicKey: optionalEnv("VAPID_PUBLIC_KEY") || "BMmYkStQ_lVl3UxqC-77eWRZN5D2gpVn6090tndI4d-ocEH5fz37i4sAPwV6eEbyxQh7R87WNddPG3NTdiQ37TI",
+    privateKey: optionalEnv("VAPID_PRIVATE_KEY"),
+    subject: optionalEnv("VAPID_SUBJECT") || "mailto:admin@maha1.duckdns.org",
   },
 };
 

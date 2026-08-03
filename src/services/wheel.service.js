@@ -6,6 +6,7 @@ const { toDecimal } = require("../utils/money");
 const { pagination } = require("../utils/query");
 const { logAdminAction, maskIp, sanitizeAdminLogData } = require("./adminLog.service");
 const memberRewardWallet = require("./memberRewardWallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 const DEFAULT_CAMPAIGN_ID = "wheel_main";
 const DEMO_TICKET_BALANCE = 5;
@@ -278,7 +279,7 @@ function stagingMockAdminConfig(siteId) {
   const campaign = {
     id: DEFAULT_CAMPAIGN_ID,
     siteId,
-    name: "Staging Mock Lucky Wheel",
+    name: "กงล้อนำโชค",
     status: "active",
     costType: "point",
     costAmount: toDecimal("0.00"),
@@ -286,7 +287,7 @@ function stagingMockAdminConfig(siteId) {
     monthlySpinLimit: null,
     startAt: null,
     endAt: null,
-    rulesText: "Staging demo rewards only. No real payout.",
+    rulesText: "กรุณาตั้งค่ารางวัลและกติกากงล้อในหลังบ้านก่อนเปิดใช้งานจริง",
     showHistory: true,
     maxWheelCredit: null,
     minDepositRequired: null,
@@ -547,6 +548,12 @@ async function getMemberConfig({ siteId, userId, campaignId = DEFAULT_CAMPAIGN_I
 
 async function spin({ siteId, userId, body, req }) {
   assertWheelSafeRuntime();
+  // Site-level feature flag: operator can disable the lucky wheel per-site.
+  if (!(await require("./activityConfig.service").isFeatureEnabled(siteId, "wheel"))) {
+    const error = new Error("กงล้อนำโชคปิดใช้งานอยู่");
+    error.statusCode = 403;
+    throw error;
+  }
   for (const key of FORBIDDEN_SPIN_INPUTS) {
     if (Object.prototype.hasOwnProperty.call(body || {}, key)) {
       const error = new Error("Frontend must not submit reward result fields");
@@ -557,7 +564,7 @@ async function spin({ siteId, userId, body, req }) {
 
   const campaignId = body && body.campaignId ? String(body.campaignId) : DEFAULT_CAMPAIGN_ID;
 
-  return prisma.$transaction(async (tx) => {
+  const spinResult = await prisma.$transaction(async (tx) => {
     const campaign = await activeCampaign(siteId, campaignId, tx);
     if (campaign.status !== "active" || !nowInRange(campaign)) {
       const error = new Error("Campaign not active");
@@ -589,13 +596,30 @@ async function spin({ siteId, userId, body, req }) {
       }
     }
 
-    const snapshot = resultSnapshot(reward);
+    // Daily budget cap: maxWheelCredit limits total CREDIT paid out per day.
+    // When today's payouts + this reward would exceed it, downgrade to no_reward
+    // so the wheel can never blow past the configured budget.
+    let effectiveReward = reward;
+    const dailyBudget = campaign.maxWheelCredit != null ? Number(campaign.maxWheelCredit) : 0;
+    if (dailyBudget > 0 && reward.rewardType === "credit" && Number(reward.rewardValue) > 0) {
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+      const paidToday = await tx.memberReward.aggregate({
+        where: { siteId, source: "wheel", rewardType: "credit", createdAt: { gte: dayStart } },
+        _sum: { rewardValue: true },
+      }).catch(() => ({ _sum: { rewardValue: 0 } }));
+      const already = Number((paidToday && paidToday._sum && paidToday._sum.rewardValue) || 0);
+      if (already + Number(reward.rewardValue) > dailyBudget) {
+        effectiveReward = activeRewards.find((r) => r.rewardType === "no_reward") || { ...reward, rewardType: "no_reward", rewardValue: 0, label: "ไม่ได้รางวัล (งบวันนี้เต็ม)" };
+      }
+    }
+
+    const snapshot = resultSnapshot(effectiveReward);
     const spinRow = await tx.wheelSpin.create({
       data: {
         siteId,
         memberId: user.id,
         campaignId: campaign.id,
-        rewardId: reward.id,
+        rewardId: effectiveReward.id || reward.id,
         prizeIndex,
         spinCostType: campaign.costType,
         spinCostAmount: campaign.costAmount,
@@ -607,31 +631,40 @@ async function spin({ siteId, userId, body, req }) {
 
     await applySpinCost({ tx, user, campaign, spinId: spinRow.id });
 
-    if (reward.rewardType !== "no_reward") {
+    if (effectiveReward.rewardType !== "no_reward") {
       const memberReward = await tx.memberReward.create({
         data: {
           siteId,
           memberId: user.id,
           source: "wheel",
           sourceId: spinRow.id,
-          rewardType: reward.rewardType === "item" ? "physical" : reward.rewardType,
-          rewardValue: reward.rewardValue,
-          label: reward.label,
+          rewardType: effectiveReward.rewardType === "item" ? "physical" : effectiveReward.rewardType,
+          rewardValue: effectiveReward.rewardValue,
+          label: effectiveReward.label,
           status: "pending",
         },
       });
-      await createWheelRewardWalletEntry({ tx, siteId, memberId: user.id, campaign, reward, spinRow, prizeIndex, memberReward });
+      await createWheelRewardWalletEntry({ tx, siteId, memberId: user.id, campaign, reward: effectiveReward, spinRow, prizeIndex, memberReward });
     }
 
     return {
       spinId: spinRow.id,
-      rewardId: reward.id,
+      rewardId: effectiveReward.id || reward.id,
       prizeIndex,
-      reward: spinReward(reward),
+      reward: spinReward(effectiveReward),
       remainingSpinsToday: await remainingSpinsToday(user.id, campaign, tx),
       balanceAfter: await memberBalance(user.id, siteId, tx),
     };
   });
+
+  // Ranking activity power: each spin grants points (best-effort).
+  await rankingActivity.award(siteId, userId, "wheel", {
+    refType: "wheel",
+    refId: spinResult.spinId,
+    note: "หมุนกงล้อเสี่ยงโชค",
+  });
+
+  return spinResult;
 }
 
 async function history({ siteId, userId, query = {} }) {
@@ -736,6 +769,8 @@ function campaignUpdateData(body) {
   if (body.showHistory !== undefined) data.showHistory = Boolean(body.showHistory);
   if (body.minDepositRequired !== undefined) data.minDepositRequired = parseNullableDecimal(body.minDepositRequired, "minDepositRequired");
   if (body.minTurnoverRequired !== undefined) data.minTurnoverRequired = parseNullableDecimal(body.minTurnoverRequired, "minTurnoverRequired");
+  // Daily credit budget cap (0/empty = no cap). Enforced in spin().
+  if (body.maxWheelCredit !== undefined) data.maxWheelCredit = parseNullableDecimal(body.maxWheelCredit, "maxWheelCredit");
   if (data.startAt && data.endAt && data.startAt >= data.endAt) {
     const error = new Error("startAt must be before endAt");
     error.statusCode = 400;

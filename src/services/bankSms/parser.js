@@ -11,6 +11,8 @@ const PROFILES = {
     patterns: [
       // Thai: "01/08/58 08:00 บชX292955X เงินเข้า 500.00 คงเหลือ 5500.00บ"
       { id: "kbk-th-deposit", regex: /บช\s*X?(\d+)X?\s*เงินเข้า\s*([\d,]+\.\d{2})/u, fields: { accountLast4: 1, amount: 2 } },
+      // Thai (spaced/dashed acct, optional decimals): "02/08/69 03:46 บช X-2073 เงินเข้า 5.00 คงเหลือ 5.06 บ."
+      { id: "kbk-th-deposit-spaced", regex: /บช\s*[Xx]?[-\s]*(\d{4})\s*เงินเข้า\s*([\d,]+(?:\.\d{1,2})?)/u, fields: { accountLast4: 1, amount: 2 } },
       // English: "A/C X292955X Deposit 500.00 ..."
       { id: "kbk-en-deposit", regex: /A\/C\s*X?(\d+)X?\s*Deposit\s*([\d,]+\.\d{2})/iu, fields: { accountLast4: 1, amount: 2 } },
     ],
@@ -82,4 +84,30 @@ function senderAllowed(bankCode, sender, account) {
   return list.some((s) => norm === String(s).trim().toUpperCase());
 }
 
-module.exports = { PROFILES, DEFAULT_SENDERS, getProfile, redact, amountToCents, parse, senderAllowed };
+// Best-effort amount extraction for generic webhook text (Flow B). Any bank /
+// LINE / forwarder. We look for a credit keyword followed by a Thai-baht amount,
+// falling back to the largest plausible number. Result is ALWAYS confidence
+// "MANUAL" — webhook events never auto-credit; an admin approves them.
+const CREDIT_KEYWORDS = /(?:เงินเข้า|รับเงิน|ได้รับเงิน|โอนเข้า|ยอดเงินเข้า|credited|received|deposit)/iu;
+
+function parseWebhookAmount(text) {
+  const body = String(text || "");
+  const last4Match = body.match(/[xX*]\s*[-\s]?(\d{4})\b/);
+  const accountLast4 = last4Match ? last4Match[1] : null;
+
+  // Prefer the amount that appears right after a credit keyword (allow a few
+  // non-amount chars in between, e.g. "เงินเข้า" then a space).
+  const kw = body.match(new RegExp(CREDIT_KEYWORDS.source + "[^\\d]{0,12}([\\d,]+(?:\\.\\d{1,2})?)", "iu"));
+  let amountCents = kw ? amountToCents(kw[1]) : null;
+
+  // Fallback: the largest currency-looking number (prefer 2-decimal amounts;
+  // else any bare integer amount).
+  if (!amountCents) {
+    let candidates = (body.match(/[\d,]+\.\d{2}/g) || []).map(amountToCents).filter(Boolean);
+    if (!candidates.length) candidates = (body.match(/\b[\d,]{1,12}\b/g) || []).map(amountToCents).filter(Boolean);
+    if (candidates.length) amountCents = Math.max(...candidates);
+  }
+  return { amountCents: amountCents || null, accountLast4, redactedBody: redact(body), parseConfidence: "MANUAL" };
+}
+
+module.exports = { PROFILES, DEFAULT_SENDERS, getProfile, redact, amountToCents, parse, senderAllowed, parseWebhookAmount };

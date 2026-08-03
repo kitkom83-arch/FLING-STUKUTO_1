@@ -8,6 +8,7 @@ const menuConfig=[
 {id:'report-online-members',label:'สมาชิกออนไลน์'},
 {id:'report-referrals',label:'แนะนำเพื่อน'},
 {id:'report-vip-members',label:'สมาชิก VIP'},
+{id:'report-retention',label:'รักษาลูกค้า'},
 {id:'report-wheel',label:'กงล้อ'}]},
 {id:'members',label:'จัดการสมาชิก',children:[
 {id:'members-info',label:'ข้อมูลสมาชิก'},
@@ -33,7 +34,7 @@ const menuConfig=[
 {id:'settings',label:'ตั้งค่า',children:[
 {id:'settings-line',label:'จัดการไลน์'},
 {id:'settings-line-alert',label:'ไลน์แจ้งเตือน'},
-{id:'settings-web-alert',label:'แจ้งเตือนหน้าเว็บ'},
+{id:'settings-web-alert',label:'ประกาศหน้าเว็บ'},
 {id:'settings-system',label:'ตั้งค่าระบบ'},
 {id:'settings-games',label:'ตั้งค่าเกมส์'},
 {id:'settings-promo',label:'ตั้งค่าโปรโมชั่น'},
@@ -136,7 +137,7 @@ function hydrateBrandLogos(){document.querySelectorAll('img').forEach((img)=>{if
 function getPageMeta(pageId){const match=findPageById(pageId);return {title:match?match.label:BRAND_NAME,description:match&&getParentMenu(pageId)==='reports'?'หน้าเดโม่หมวดรายงานด้วย mock data':'หน้าเดโม่ static สำหรับไม่ให้เมนูอื่นว่าง'};}
 function findPageById(pageId){for(const item of menuConfig){if(item.id===pageId)return item;if(Array.isArray(item.children)){const found=item.children.find((child)=>child.id===pageId);if(found)return found;}}return null;}
 function getParentMenu(pageId){for(const item of menuConfig){if(Array.isArray(item.children)&&item.children.some((child)=>child.id===pageId))return item.id;}return '';}
-function renderSidebar(){dom.sidebar.innerHTML=`<div class="sidebar-brand"><div class="brand-mark"><img class="sidebar-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /></div><div class="brand-copy"><strong>${BRAND_NAME}</strong><span>Static mock system</span></div></div><div class="menu-group">${menuConfig.map(renderMenuItem).join('')}</div>`;}
+function renderSidebar(){dom.sidebar.innerHTML=`<div class="sidebar-brand"><div class="brand-mark"><img class="sidebar-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /></div><div class="brand-copy"><strong>${BRAND_NAME}</strong><span>ระบบจัดการหลังบ้าน</span></div></div><div class="menu-group">${menuConfig.map(renderMenuItem).join('')}</div>`;}
 function renderMenuItem(item){const children=Array.isArray(item&&item.children)?item.children:[];if(!children.length){return `<button class="menu-item ${appState.currentPage===item.id?'active':''}" data-page="${item.id}"><span>${item.label}</span></button>`;}const open=item.id===getParentMenu(appState.currentPage);const defaultChild=item.id==='settings'?'settings-web-alert':item.id==='bank'?'bank':safeText((children[0]&&children[0].id)||item.id,item.id);return `<div class="menu-block"><button class="menu-item ${open?'active':''}" data-page="${defaultChild}"><span>${item.label}</span><span class="menu-caret">${open?'−':'+'}</span></button><div class="submenu ${open?'open':''}">${children.map((child)=>`<button class="submenu-item ${appState.currentPage===child.id?'active':''}" data-page="${child.id}">${child.label}</button>`).join('')}</div></div>`;}
 function renderTopbar(){const meta=getPageMeta(appState.currentPage);dom.topbar.innerHTML=`<div><h1>${meta.title}</h1><p>${meta.description}</p></div><div class="topbar-actions"><div class="topbar-brand"><img class="system-logo" src="${BRAND_LOGO}" alt="${BRAND_NAME}" /><span>${BRAND_NAME}</span></div></div>`;}
 appState.pageRenderState={isRendering:false,currentKey:''};
@@ -163,9 +164,40 @@ function closeDateRangePopup(){appState.dateRange.open=false;appState.dateRange.
 function closeModal(options={}){popModal(options);}
 function closeOverlay(){if(appState.monthPicker.open)closeMonthPicker();else if(appState.dateRange.open)closeDateRangePopup();else if(appState.modal.open)closeModal();}
 function showToast(message,type='info'){appState.toastQueue.push({id:Date.now(),message:safeText(message,'บันทึกข้อมูลสำเร็จ'),type});renderToasts();window.setTimeout(()=>{appState.toastQueue.shift();renderToasts();},2200);}
+// Global reusable "ยืนยันบันทึก" dialog (ตกลง/ยกเลิก) for any save button across
+// the backoffice. Builds a lightweight overlay so it works from every IIFE panel
+// without touching the app's modal state. Resolves onConfirm() only when the
+// admin presses ตกลง. Keeps a consistent confirm-then-toast flow everywhere.
+window.pg77ConfirmSave = function(message, onConfirm, opts){
+  opts = opts || {};
+  var prev = document.getElementById("pg77-confirm-save");
+  if (prev) prev.remove();
+  var esc = function(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c];}); };
+  var wrap = document.createElement("div");
+  wrap.id = "pg77-confirm-save";
+  wrap.className = "pg77-confirm-overlay";
+  wrap.innerHTML =
+    '<div class="pg77-confirm-card" role="dialog" aria-modal="true">'
+    + '<div class="pg77-confirm-title">' + esc(opts.title || "ยืนยันการบันทึก") + '</div>'
+    + '<div class="pg77-confirm-msg">' + esc(message || "ต้องการบันทึกการเปลี่ยนแปลงนี้หรือไม่?") + '</div>'
+    + '<div class="pg77-confirm-actions"><button class="btn btn-ghost" data-confirm-cancel>ยกเลิก</button>'
+    + '<button class="btn btn-green" data-confirm-ok>' + esc(opts.okLabel || "ตกลง บันทึก") + '</button></div>'
+    + '</div>';
+  document.body.appendChild(wrap);
+  var close = function(){ wrap.remove(); document.removeEventListener("keydown", onKey); };
+  var onKey = function(e){ if (e.key === "Escape") close(); else if (e.key === "Enter"){ runOk(); } };
+  var runOk = function(){ close(); try { onConfirm && onConfirm(); } catch(_e){} try { if (typeof showToast === "function" && opts.toast !== false) showToast(opts.toast || "บันทึกแล้ว ✓", "success"); } catch(_e){} };
+  wrap.addEventListener("click", function(e){
+    var t = e.target;
+    if (t === wrap || (t.closest && t.closest("[data-confirm-cancel]"))){ close(); return; }
+    if (t.closest && t.closest("[data-confirm-ok]")){ runOk(); }
+  });
+  document.addEventListener("keydown", onKey);
+  var ok = wrap.querySelector("[data-confirm-ok]"); if (ok) ok.focus();
+};
  function bindEvents(){document.addEventListener('click',(event)=>{const pageTarget=event.target.closest('[data-page]');if(pageTarget){appState.currentPage=pageTarget.dataset.page;renderLayout();return;}const tabTarget=event.target.closest('[data-tab-group]');if(tabTarget){appState.activeTabs[tabTarget.dataset.tabGroup]=tabTarget.dataset.tabId;renderPage();return;}const periodTarget=event.target.closest('[data-period-group]');if(periodTarget){const value=periodTarget.dataset.periodValue;const group=periodTarget.dataset.periodGroup;appState.periodFilters[group]=value;if(value==='กำหนดเอง'){openDateRangePopup(group);return;}renderLayout();return;}const accordionTarget=event.target.closest('[data-accordion]');if(accordionTarget){const key=accordionTarget.dataset.accordion;if(appState.openAccordions.has(key))appState.openAccordions.delete(key);else appState.openAccordions.add(key);renderLayout();return;}const monthOpenTarget=event.target.closest('[data-month-open]');if(monthOpenTarget){openMonthPicker(monthOpenTarget.dataset.monthOpen);return;}const monthValue=event.target.closest('[data-month-value]');if(monthValue){appState.monthPicker.draft.month=safeNumber(monthValue.dataset.monthValue);renderModalLayer();return;}if(event.target.closest('[data-month-close]')){closeMonthPicker();return;}if(event.target.closest('[data-month-confirm]')){appState.monthPicker.value={...appState.monthPicker.draft};closeMonthPicker();renderLayout();return;}const dateRangeOpen=event.target.closest('[data-date-range-open]');if(dateRangeOpen){openDateRangePopup(dateRangeOpen.dataset.dateRangeOpen);return;}const datePreset=event.target.closest('[data-date-preset]');if(datePreset){appState.dateRange.preset=datePreset.dataset.datePreset;renderModalLayer();return;}if(event.target.closest('[data-date-range-close]')){closeDateRangePopup();return;}if(event.target.closest('[data-date-range-clear]')){appState.dateRange.range={startDate:'31-03-2026',startTime:'00:00:00',endDate:'29-04-2026',endTime:'23:59:59'};appState.dateRange.preset='กำหนดเอง';renderModalLayer();return;}if(event.target.closest('[data-date-range-confirm]')){if(appState.dateRange.target&&appState.dateRange.target.startsWith('report-'))appState.periodFilters[appState.dateRange.target]='กำหนดเอง';closeDateRangePopup();renderLayout();return;}if(event.target.closest('[data-modal-confirm-stay]')){appState.modalCloseConfirm=null;renderModalLayer();return;}if(event.target.closest('[data-modal-confirm-exit]')){appState.modalCloseConfirm=null;closeModal({force:true});return;}const modalOpen=event.target.closest('[data-modal-open]');if(modalOpen){openModal(modalOpen.dataset.modalOpen);return;}if(event.target.closest('[data-modal-close]')){closeModal();return;}if(event.target.closest('[data-customer-group-add]')){appState.customerGroups.push({name:'ชื่อกลุ่ม',min:0,max:0});renderModalLayer();return;}const removeGroup=event.target.closest('[data-customer-group-remove]');if(removeGroup){const index=safeNumber(removeGroup.dataset.customerGroupRemove);appState.customerGroups=appState.customerGroups.filter((_,itemIndex)=>itemIndex!==index);renderModalLayer();return;}if(event.target.closest('[data-customer-group-save]')){closeModal();showToast('บันทึกข้อมูลสำเร็จ');return;}if(event.target===dom.modalLayer){closeOverlay();}});document.addEventListener('change',(event)=>{const ranking=event.target.closest('[data-ranking-select]');if(ranking){appState.activeTabs.reportPromoRanking=ranking.value||'rank-all';renderPage();}});document.addEventListener('keydown',(event)=>{if(event.key==='Escape')closeOverlay();});}
 function init(){dom.sidebar=document.getElementById('sidebar');dom.topbar=document.getElementById('topbar');dom.content=document.getElementById('content');dom.modalLayer=document.getElementById('modal-layer');dom.toastStack=document.getElementById('toast-stack');bindEvents();renderLayout();}
-const pageRenderers={dashboard:renderDashboard,'report-system':renderReportSystem,'report-new-members':renderReportNewMembers,'report-profit-loss':renderReportProfitLoss,'report-promo-bonus':renderReportPromoBonus,'report-online-members':renderReportOnlineMembers,'report-referrals':renderReportReferrals,'report-vip-members':renderReportVipMembers,'report-wheel':renderReportWheel};
+const pageRenderers={dashboard:renderDashboard,'report-system':renderReportSystem,'report-new-members':renderReportNewMembers,'report-profit-loss':renderReportProfitLoss,'report-promo-bonus':renderReportPromoBonus,'report-online-members':renderReportOnlineMembers,'report-referrals':renderReportReferrals,'report-vip-members':renderReportVipMembers,'report-retention':function(){return '<div class="page-grid"></div>';},'report-wheel':renderReportWheel};
 init();
 appState.memberState={screen:'list',selectedUser:'uf5csama01l4o003',mainTab:'info',historyTab:'deposit',activityTab:'overview',lootboxTab:'list',referralTab:'share',creditTab:'add',pointTab:'add',outstandingTab:'add',accountModalSection:'menu'};
 appState.activeTabs.memberCreditTab='add';
@@ -2815,7 +2847,7 @@ const rankingBaseRows=()=>[
 function createRankingCondition(enabled,bonus,amount){return {enabled:Boolean(enabled),bonus:safeText(bonus,'ไม่รับโบนัส'),amount:safeText(amount,'0')};}
 function createRankingReward(){return {id:Date.now()+Math.floor(Math.random()*1000),hold:'1',turn:'1',turnMethod:'ทำเทิร์นเครดิต'};}
 function createRankingFormState(row){const source=row||{};const label=safeText(source.name,'');return {mode:row?'edit':'create',editingId:row?safeNumber(row.id):0,touched:false,name:label,depositLifetime:createRankingCondition(row&&row.deposit?row.deposit.enabled:true,row&&row.deposit?row.deposit.bonus:'ไม่รับโบนัส',row&&row.deposit?row.deposit.amount:'300'),depositMonthly:createRankingCondition(false,'ไม่รับโบนัส','0'),playLifetime:createRankingCondition(row&&row.play?row.play.enabled:true,row&&row.play?row.play.bonus:'ไม่รับโบนัส',row&&row.play?row.play.amount:'1000'),playMonthly:createRankingCondition(false,'ไม่รับโบนัส','0'),lossLifetime:createRankingCondition(false,'ไม่รับโบนัส','0'),lossMonthly:createRankingCondition(row&&row.loss?row.loss.enabled:false,row&&row.loss?row.loss.bonus:'ไม่รับโบนัส',row&&row.loss?row.loss.amount:'0'),multiRewards:true,giveReward:true,manualReward:false,rewards:[createRankingReward()],games:['SLOT','CASINO','FISHING'],provider:safeText(source.provider,'155.io'),rankingImage:'',bannerPc:'',bannerMobile:'',rules:''};}
-appState.serviceRanking={mainTab:'ranking-settings',rows:rankingBaseRows(),form:createRankingFormState(),calcDate:'1970-01-01',calcRule:'',datePicker:{day:1},bannerDeleteTarget:'',deletedBanners:{pc:false,mobile:false}};
+appState.serviceRanking={mainTab:'ranking-settings',rows:rankingBaseRows(),form:createRankingFormState(),calcDate:'1970-01-01',calcRule:'',datePicker:{day:1},bannerDeleteTarget:'',deletedBanners:{pc:false,mobile:false},power:{mode:'power',weights:{deposit:1,play:0.2,activity:5},activityPoints:{checkin:50,wheel:20,code:15,box:25,referral:100}},grant:{userId:'',points:'',note:''}};
 Object.assign(appState.activeTabs,{serviceRankingMainTab:'ranking-settings'});
 function getRankingState(){return appState.serviceRanking;}
 function getRankingRow(rowId){return getRankingState().rows.find((item)=>safeNumber(item.id)===safeNumber(rowId));}
@@ -2826,7 +2858,8 @@ function renderRankingSettingsTab(){const rows=getRankingState().rows||[];return
 function renderRankingBannerCard(kind,title,sizeText,vertical){const deleted=Boolean(getRankingState().deletedBanners[kind]);const content=deleted?renderEmptyState('ไม่พบข้อมูล'):`<div class="ranking-banner-preview ${vertical?'mobile':''}"><div class="ranking-banner-label">รูปที่ 1</div><div class="ranking-drag-handle">↕</div></div>`;return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>${title}</h3><div class="error-text">${sizeText}</div></div></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-banner-upload="${kind}">อัพโหลดรูป</button><button class="btn btn-green" data-ranking-banner-save="${kind}">บันทึก</button><button class="btn btn-red" data-ranking-banner-delete="${kind}">ลบรูป</button></div>${content}</section>`;}
 function renderRankingBannerTab(){return `<div class="dual-grid"><div>${renderRankingBannerCard('pc','Ranking Banner PC','ขนาดแนะนำ 1920x400 px',false)}</div><div>${renderRankingBannerCard('mobile','Ranking Banner Mobile','ขนาดแนะนำ 1080 x 1920 px',true)}</div></div>`;}
 function renderRankingRuleEditor(fieldKey,value){return `<div class="ranking-editor"><div class="ranking-editor-toolbar">${['Normal','B','I','underline','list','quote','link'].map((item)=>`<button class="btn btn-ghost btn-small" data-ranking-editor-tool="${fieldKey}:${item}">${item}</button>`).join('')}</div><textarea class="textarea-input ranking-editor-area" data-ranking-field="${fieldKey}">${safeText(value,'')}</textarea></div>`;}
-function renderRankingCalcTab(){const state=getRankingState();return `<div class="stack-block"><section class="panel panel-body stack-block"><div class="section-head"><div><h3>Ranking</h3></div><button class="btn btn-green" data-ranking-calc-save>บันทึก</button></div><div class="form-grid"><label>วันที่เริ่มคำนวณแรงกิ้ง<button class="date-trigger" data-modal-open="service-ranking-date">${safeText(state.calcDate,'').trim()||'ไม่พบข้อมูล'}</button></label></div><div class="stack-block"><div class="section-head"><div><h3>กฎของกิจกรรม</h3></div></div>${renderRankingRuleEditor('calcRule',state.calcRule)}</div></section></div>`;}
+function renderRankingPowerPanel(){const p=getRankingState().power||{};const w=p.weights||{};const ap=p.activityPoints||{};const modePower=(p.mode||'power')==='power';const g=getRankingState().grant||{};return `<section class="panel panel-body stack-block"><div class="section-head"><div><h3>⚡ สูตรพลังแรงกิ้ง (3 ค่า)</h3><div class="meta">พลังรวม = ยอดฝาก×น้ำหนัก + ยอดเล่น×น้ำหนัก + ยอดกิจกรรม×น้ำหนัก · เลื่อนชั้นตามพลัง</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-cfg-history="ranking" data-cfg-history-label="แรงกิ้ง">🕘 ประวัติ</button><button class="btn btn-green" data-ranking-power-save>บันทึกสูตรพลัง</button></div></div><div class="form-grid"><label>โหมดคำนวณระดับ${renderLedgerStatefulSelect('ranking-power-mode',['power','deposit'],modePower?'power':'deposit')}<div class="cell-note">power = ผสม 3 ค่า (สายกิจกรรม) · deposit = แบบเดิม (ยอดฝาก)</div></label></div><div class="section-head"><div><h4>น้ำหนักแต่ละค่า (weight)</h4></div></div><div class="form-grid"><label>น้ำหนักยอดฝาก<input class="search-input full-input" data-ranking-power-weight="deposit" value="${safeText(w.deposit,'1')}" /></label><label>น้ำหนักยอดเล่น<input class="search-input full-input" data-ranking-power-weight="play" value="${safeText(w.play,'0.2')}" /></label><label>น้ำหนักยอดกิจกรรม<input class="search-input full-input" data-ranking-power-weight="activity" value="${safeText(w.activity,'5')}" /></label></div><div class="section-head"><div><h4>แต้มต่อกิจกรรม (activity points)</h4><div class="meta">ลูกค้าทำกิจกรรม 1 ครั้ง ได้กี่แต้ม</div></div></div><div class="form-grid"><label>เช็คอิน<input class="search-input full-input" data-ranking-power-ap="checkin" value="${safeText(ap.checkin,'50')}" /></label><label>หมุนกงล้อ<input class="search-input full-input" data-ranking-power-ap="wheel" value="${safeText(ap.wheel,'20')}" /></label><label>แลกโค้ดฟรี<input class="search-input full-input" data-ranking-power-ap="code" value="${safeText(ap.code,'15')}" /></label><label>เปิดกล่องสุ่ม<input class="search-input full-input" data-ranking-power-ap="box" value="${safeText(ap.box,'25')}" /></label><label>แนะนำเพื่อน<input class="search-input full-input" data-ranking-power-ap="referral" value="${safeText(ap.referral,'100')}" /></label></div></section><section class="panel panel-body stack-block"><div class="section-head"><div><h3>🎁 แจกแต้มแรงกิ้งเอง</h3><div class="meta">เพิ่มแต้มกิจกรรมให้สมาชิกโดยตรง (เช่น รางวัลกิจกรรมพิเศษ)</div></div></div><div class="form-grid"><label>รหัสสมาชิก (userId)<input class="search-input full-input" data-ranking-grant-field="userId" value="${safeText(g.userId,'')}" placeholder="user id" /></label><label>จำนวนแต้ม<input class="search-input full-input" data-ranking-grant-field="points" value="${safeText(g.points,'')}" placeholder="0" /></label><label>หมายเหตุ<input class="search-input full-input" data-ranking-grant-field="note" value="${safeText(g.note,'')}" placeholder="เช่น รางวัลกิจกรรม" /></label></div><div class="action-icon-row"><button class="btn btn-blue" data-ranking-grant-submit>แจกแต้ม</button></div></section>`;}
+function renderRankingCalcTab(){const state=getRankingState();return `<div class="stack-block">${renderRankingPowerPanel()}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Ranking</h3></div><button class="btn btn-green" data-ranking-calc-save>บันทึก</button></div><div class="form-grid"><label>วันที่เริ่มคำนวณแรงกิ้ง<button class="date-trigger" data-modal-open="service-ranking-date">${safeText(state.calcDate,'').trim()||'ไม่พบข้อมูล'}</button></label></div><div class="stack-block"><div class="section-head"><div><h3>กฎของกิจกรรม</h3></div></div>${renderRankingRuleEditor('calcRule',state.calcRule)}</div></section></div>`;}
 function renderServiceRankingPage(){const active=getRankingState().mainTab||'ranking-settings';return `<div class="page-grid">${renderRankingHeader()}<section class="panel panel-body stack-block">${renderLineTabs('serviceRankingMainTab',[{id:'ranking-settings',label:'ตั้งค่าแรงกิ้ง'},{id:'banner-settings',label:'ตั้งค่าแบนเนอร์'},{id:'calculation-settings',label:'ตั้งค่าคำนวณแรงกิ้ง'}])}<div class="tab-pane-space">${active==='banner-settings'?renderRankingBannerTab():active==='calculation-settings'?renderRankingCalcTab():renderRankingSettingsTab()}</div></section></div>`;}
 pageRenderers['service-ranking']=renderServiceRankingPage;
 function renderRankingConditionForm(title,keyLifetime,keyMonthly){const form=getRankingState().form;const lifetime=form[keyLifetime];const monthly=form[keyMonthly];const renderBlock=(label,key,config)=>`<div class="ranking-mode-card"><div class="section-head"><div><h4>${label}</h4></div><div>${renderServiceSwitch(config.enabled,`data-ranking-toggle="${key}:enabled"`)} </div></div><div class="form-grid"><label>รูปแบบการรับโบนัส${renderLedgerStatefulSelect(`ranking-${key}-bonus`,['ไม่รับโบนัส','รับโบนัส','รับโบนัสและไม่รับโบนัส'],config.bonus)}</label><label>จำนวน<input class="search-input full-input" data-ranking-field="${key}:amount" value="${safeText(config.amount,'0')}" /></label></div></div>`;return `<section class="panel panel-soft panel-body stack-block"><div class="section-head"><div><h3>${title}</h3></div></div><div class="dual-grid ranking-mode-grid"><div>${renderBlock('แบบตลอดชีพ',keyLifetime,lifetime)}</div><div>${renderBlock('แบบรายเดือน',keyMonthly,monthly)}</div></div></section>`;}
@@ -3001,7 +3034,7 @@ document.addEventListener('click',(event)=>{if(appState.currentPage!=='settings-
 document.addEventListener('input',(event)=>{const search=event.target.closest('[data-line-alert-search]');if(search){ensureSettingsLineAlertMockState().lineAlertFilters.search=safeText(search.value,'');return;}const field=event.target.closest('[data-line-alert-field]');if(field){ensureSettingsLineAlertMockState().lineAlertForm[field.dataset.lineAlertField]=safeText(field.value,'');return;}});
 document.addEventListener('change',(event)=>{const search=event.target.closest('[data-line-alert-search]');if(search){ensureSettingsLineAlertMockState().lineAlertFilters.search=safeText(search.value,'');renderPage();return;}const field=event.target.closest('[data-line-alert-field]');if(field){ensureSettingsLineAlertMockState().lineAlertForm[field.dataset.lineAlertField]=safeText(field.value,'');return;}});
 const previousSettingsWebAlertGetPageMeta=getPageMeta;
-getPageMeta=function(pageId){if(pageId==='settings-web-alert')return {title:'ตั้งค่า',description:'แจ้งเตือนหน้าเว็บ'};return previousSettingsWebAlertGetPageMeta?previousSettingsWebAlertGetPageMeta(pageId):{title:BRAND_NAME,description:'Static mock system'};};
+getPageMeta=function(pageId){if(pageId==='settings-web-alert')return {title:'ตั้งค่า',description:'ประกาศหน้าเว็บ'};return previousSettingsWebAlertGetPageMeta?previousSettingsWebAlertGetPageMeta(pageId):{title:BRAND_NAME,description:'Static mock system'};};
 const previousSettingsWebAlertRenderGenericModal=renderGenericModal;
 renderGenericModal=function(){if(appState.modal.open&&appState.modal.type==='settings-web-alert-form')return renderWebAlertFormModal();if(appState.modal.open&&appState.modal.type==='settings-web-alert-detail')return renderWebAlertDetailModal();if(appState.modal.open&&appState.modal.type==='settings-web-alert-delete')return renderWebAlertDeleteModal();return previousSettingsWebAlertRenderGenericModal();};
 document.addEventListener('click',(event)=>{const state=getWebAlertState();if(event.target.closest('[data-web-alert-sort]')){showToast('เรียงลำดับ mock แล้ว');return;}if(event.target.closest('[data-web-alert-add]')){state.modalMode='add';state.form=createWebAlertForm(getWebAlertCurrentTab());appState.modal={open:true,type:'settings-web-alert-form'};renderModalLayer();return;}const view=event.target.closest('[data-web-alert-view]');if(view){state.selectedId=safeText(view.dataset.webAlertView,'');appState.modal={open:true,type:'settings-web-alert-detail'};renderModalLayer();return;}const edit=event.target.closest('[data-web-alert-edit]');if(edit){state.selectedId=safeText(edit.dataset.webAlertEdit,'');state.modalMode='edit';state.form=createWebAlertForm(getWebAlertCurrentTab(),getWebAlertRowById(state.selectedId));appState.modal={open:true,type:'settings-web-alert-form'};renderModalLayer();return;}const del=event.target.closest('[data-web-alert-delete]');if(del){state.selectedId=safeText(del.dataset.webAlertDelete,'');appState.modal={open:true,type:'settings-web-alert-delete'};renderModalLayer();return;}if(event.target.closest('[data-web-alert-delete-confirm]')){const tab=getWebAlertCurrentTab();state.rows[tab]=(state.rows[tab]||[]).filter((row)=>row.id!==state.selectedId).map((row,index)=>({...row,order:index+1}));closeModal();renderPage();showToast('ลบข้อมูลสำเร็จ');return;}const rowToggle=event.target.closest('[data-web-alert-row-toggle]');if(rowToggle){const row=getWebAlertRowById(safeText(rowToggle.dataset.webAlertRowToggle,''));const key=safeText(rowToggle.dataset.webAlertRowKey,'enabled');if(row&&Object.prototype.hasOwnProperty.call(row,key)){row[key]=!Boolean(row[key]);renderPage();}return;}if(event.target.closest('[data-web-alert-upload]')){state.form.cover='cover-mock.png';showToast('อัปโหลดรูป mock แล้ว');renderModalLayer();return;}const editor=event.target.closest('[data-web-alert-editor]');if(editor){state.form.editorTool=safeText(editor.dataset.webAlertEditor,'Normal');showToast('Editor mock');renderModalLayer();return;}const toggle=event.target.closest('[data-web-alert-toggle]');if(toggle){const key=safeText(toggle.dataset.webAlertToggle,'enabled');state.form[key]=!state.form[key];renderModalLayer();return;}if(event.target.closest('[data-web-alert-username-add]')){const username=safeText(state.form.usernameInput,'').trim();state.form.usernameTouched=true;state.form.usernameError=username?'':'กรุณากรอก Username';if(state.form.usernameError){renderModalLayer();return;}state.form.usernameRows.push({id:`username-${Date.now()}`,username});state.form.usernameInput='';state.form.usernameError='';renderModalLayer();return;}const removeUsername=event.target.closest('[data-web-alert-username-remove]');if(removeUsername){const id=safeText(removeUsername.dataset.webAlertUsernameRemove,'');state.form.usernameRows=state.form.usernameRows.filter((row)=>row.id!==id);renderModalLayer();return;}if(event.target.closest('[data-web-alert-user-add]')){const tab=getWebAlertCurrentTab();const value=safeText((state.userSettings[tab]||{}).input,'').trim();state.userSettings[tab].touched=true;state.userSettings[tab].error=value?'':'กรุณากรอก Username';if(!value){renderPage();return;}state.userSettings[tab].rows.push({id:`web-alert-user-${Date.now()}`,username:value});state.userSettings[tab].input='';state.userSettings[tab].error='';renderPage();showToast('เพิ่ม Username แล้ว');return;}const removeUser=event.target.closest('[data-web-alert-user-remove]');if(removeUser){const tab=getWebAlertCurrentTab();const id=safeText(removeUser.dataset.webAlertUserRemove,'');state.userSettings[tab].rows=state.userSettings[tab].rows.filter((row)=>row.id!==id);renderPage();return;}const save=event.target.closest('[data-web-alert-save]');if(save){const editorArea=document.querySelector('[data-web-alert-editor-area]');state.form.detail=safeText(editorArea&&editorArea.innerText&&editorArea.innerText.trim()?editorArea.innerText:'','');state.form.touched=true;if(!safeText(state.form.title,'').trim()){renderModalLayer();return;}saveWebAlertForm();closeModal();renderPage();showToast('บันทึกข้อมูลสำเร็จ');return;}});
@@ -8209,6 +8242,14 @@ async function apiRequest(path,options={}){
     networkError.status=0;
     throw networkError;
   }
+  // Step-up 2FA: a sensitive action rejected for lack of a fresh 2FA code.
+  // Ask the operator for their current code and retry once with it.
+  const stepUpCode=payload&&payload.errors&&payload.errors.code;
+  if(response.status===401&&(stepUpCode==='STEP_UP_REQUIRED'||stepUpCode==='STEP_UP_INVALID')&&!options.__stepUpRetried&&typeof window.pg77AskStepUp==='function'){
+    const code=await window.pg77AskStepUp(stepUpCode==='STEP_UP_INVALID');
+    if(code==null){const cancelled=new Error('ยกเลิกการยืนยัน 2FA');cancelled.status=401;throw cancelled;}
+    return apiRequest(path,{...options,__stepUpRetried:true,headers:{...(options.headers||{}),'X-2FA-Code':code}});
+  }
   lastApiMessage=safeText(payload&&payload.message,'สำเร็จ');
   const hasSuccessFlag=payload&&Object.prototype.hasOwnProperty.call(payload,'success');
   if(!response.ok||!payload||(hasSuccessFlag&&payload.success!==true)){
@@ -8216,7 +8257,7 @@ async function apiRequest(path,options={}){
     apiError.status=response.status;
     apiError.errors=payload&&payload.errors;
     const authMessage=safeText(payload&&payload.message,'').toLowerCase();
-    if(response.status===401||authMessage.includes('admin authentication required')||authMessage.includes('token expired')){
+    if(response.status===401&&stepUpCode!=='STEP_UP_REQUIRED'&&stepUpCode!=='STEP_UP_INVALID'&&(authMessage.includes('admin authentication required')||authMessage.includes('token expired'))){
       clearAdminSession();
       showToast('กรุณาเข้าสู่ระบบแอดมินใหม่','error');
     }
@@ -8382,12 +8423,23 @@ function requireAdminLogin(){
     previousRenderLayoutCore();
   };
 
+  // Derive the runtime environment from the hostname so operators always know
+  // whether the actions on screen affect real money.
+  function pg77EnvBadge(){
+    let host='';
+    try{ host=String(window.location.hostname||'').toLowerCase(); }catch(_e){ host=''; }
+    let env='PRODUCTION', cls='env-prod', title='มีผลต่อเงินจริง';
+    if(host==='localhost'||host==='127.0.0.1'||host===''){ env='LOCAL'; cls='env-local'; title='เครื่องทดสอบ'; }
+    else if(host.indexOf('staging')>-1||host.indexOf('test')>-1||host.indexOf('dev')>-1){ env='STAGING'; cls='env-staging'; title='ทดสอบ'; }
+    return `<span class="env-badge ${cls}" title="${title}">${env} · ${title}</span>`;
+  }
   const previousRenderTopbarCore=renderTopbar;
   renderTopbar=function(){
     previousRenderTopbarCore();
     const admin=appState.coreAdmin.admin||{};
     const actions=dom.topbar&&dom.topbar.querySelector('.topbar-actions');
     if(actions){
+      actions.insertAdjacentHTML('afterbegin',pg77EnvBadge());
       actions.insertAdjacentHTML('beforeend',`<div class="core-admin-chip"><span class="user-chip">${coreText(admin.username,'admin')}</span><button class="btn btn-ghost btn-small" data-core-logout>Logout</button></div>`);
     }
   };
@@ -8908,6 +8960,15 @@ function requireAdminLogin(){
     return raText(raRawValue(row,keys,fallback),fallback);
   }
 
+  // PII masking for real-data tables. Masked by default; the operator can reveal
+  // full values via the "แสดงข้อมูลเต็ม" toggle (appState.realAdmin.revealPII).
+  function raRevealPII(){ return !!(appState.realAdmin&&appState.realAdmin.revealPII); }
+  function raMaskPhoneValue(v){ const s=safeText(v,'').replace(/\s+/g,''); if(!s||s==='-')return '-'; if(raRevealPII())return s; if(s.length<7)return s; return s.slice(0,3)+'-***-'+s.slice(-4); }
+  function raMaskAccountValue(v){ const s=safeText(v,'').replace(/\s+/g,''); if(!s||s==='-')return '-'; if(raRevealPII())return s; if(s.length<=4)return s; return 'xxxx-xx'+s.slice(-4); }
+  function raPhone(row,keys){ return raText(raMaskPhoneValue(raRawValue(row,keys,'-')),'-'); }
+  function raAccount(row,keys){ return raText(raMaskAccountValue(raRawValue(row,keys,'-')),'-'); }
+  function raRevealToggle(){ return '<button class="btn btn-ghost btn-small" data-real-reveal-pii title="แสดง/ซ่อนเบอร์และเลขบัญชีเต็ม">'+(raRevealPII()?'🙈 ซ่อนข้อมูล':'👁️ แสดงข้อมูลเต็ม')+'</button>'; }
+
   function raNumberValue(row,keys){
     return safeNumber(raRawValue(row,keys,0));
   }
@@ -9027,7 +9088,7 @@ function requireAdminLogin(){
     return (Array.isArray(rows)?rows:[]).map((row,index)=>({row,index})).filter((item)=>{
       const row=item.row;
       return raMatchesNeedle(row,['phone','user.phone','member.phone'],filter.phone)
-        && raMatchesNeedle(row,['userIdRaw','userId','user.id','member.id','memberId','username','user.username','member.username','phone','user.phone','member.phone'],filter.user)
+        && raMatchesNeedle(row,['userIdRaw','userId','user.id','member.id','memberId','username','user.username','member.username','phone','user.phone','member.phone','email','telegramId','user.email','user.telegramId'],filter.user)
         && (!withTransaction||raMatchesNeedle(row,['transactionId'],filter.transactionId));
     });
   }
@@ -9038,7 +9099,7 @@ function requireAdminLogin(){
     const transactionInput=withTransaction?`<label>transactionId<input class="search-input full-input" name="transactionId" value="${raText(filter.transactionId,'')}" placeholder="transactionId" /></label>`:'';
     return `<form class="real-quick-search" data-real-filter-form="${pageKey}">
       <label>phone<input class="search-input full-input" name="phone" value="${raText(filter.phone,'')}" placeholder="phone" /></label>
-      <label>username / user id<input class="search-input full-input" name="user" value="${raText(filter.user,'')}" placeholder="username หรือ user id" /></label>
+      <label>username / user id / email / Telegram<input class="search-input full-input" name="user" value="${raText(filter.user,'')}" placeholder="username / user id / อีเมล / Telegram ID" /></label>
       ${transactionInput}
       <div class="real-quick-search-actions"><button class="btn btn-blue btn-small" type="submit">ค้นหา</button><button class="btn btn-ghost btn-small" type="button" data-real-filter-clear="${pageKey}">ล้าง</button></div>
     </form>`;
@@ -9120,7 +9181,7 @@ function requireAdminLogin(){
   function raAdminBadge(){
     const admin=appState.realAdmin.admin;
     if(admin){
-      return `<span class="api-status-badge api-admin-online">Admin: ${raValue(admin,['username','name','email'],'admin')}</span><button class="btn btn-ghost btn-small" data-real-logout>Logout</button>`;
+      return `<span class="api-status-badge api-admin-online">Admin: ${raValue(admin,['username','name','email'],'admin')}</span><button class="btn btn-ghost btn-small" data-pg77-2fa-open title="ความปลอดภัย 2 ชั้น">🔐 2FA</button><button class="btn btn-ghost btn-small" data-real-logout>Logout</button>`;
     }
     return '<span class="api-status-badge api-admin-offline">Admin logged out</span><button class="btn btn-blue btn-small" data-real-open-login>Login</button>';
   }
@@ -9260,22 +9321,44 @@ function requireAdminLogin(){
   function renderRealDashboardPage(){
     const summary=appState.realAdmin.data.summary;
     const fallback=!summary||appState.realAdmin.data.summaryMockFallback;
-    const cards=fallback?mockData.system.summaryCards.slice(0,5):raSummaryCardsFromApi(summary);
-    return `<div class="page-grid">${renderQuickTestChecklist()}<section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">Reports summary จาก local Admin API ${fallback?'พร้อม mock fallback':''}</div></div><div class="action-icon-row">${fallback?raMockFallbackNote():''}<button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div>${raCountBadges(['pendingBank','pendingDeposits','pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${raLoading('dashboard')}<div class="card-grid">${renderSummaryCards(cards)}</div></section></div>`;
+    // Never show fabricated mock numbers as if they were real business figures.
+    // On API failure, show an explicit "load failed" state instead of mock data.
+    if(fallback){
+      return `<div class="page-grid"><section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">สรุปยอดจาก Admin API</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div><div class="core-api-error">โหลดข้อมูลไม่สำเร็จ กรุณากด Reload หรือตรวจสอบการเชื่อมต่อ Backend (ไม่แสดงข้อมูลจำลองในหน้าจริง)</div></section></div>`;
+    }
+    const cards=raSummaryCardsFromApi(summary);
+    return `<div class="page-grid"><section class="panel panel-body stack-block"><div class="section-head"><div><h2>Dashboard</h2><div class="meta">สรุปยอดจาก Admin API</div></div><div class="action-icon-row"><button class="btn btn-ghost btn-small" data-real-refresh="dashboard">Reload Dashboard</button></div></div>${raCountBadges(['pendingBank','pendingDeposits','pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${raLoading('dashboard')}<div class="card-grid">${renderSummaryCards(cards)}</div></section></div>`;
   }
 
   function renderRealMembersPage(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิก')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.members||[];
     const rows=raQuickFilterRows('members-info',allRows);
-    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raValue(row,'phone','-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลสมาชิกจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>ข้อมูลสมาชิก</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="members-info">Reload Members</button></div></div>${renderRealQuickSearch('members-info')}${raLoading('members-info')}${rows.length?renderReportTable({headers:['username','phone','status','points','createdAt','ออนไลน์ 7 วัน','wallet','detail'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raValue(row,'username','-')}</td><td>${raPhone(row,'phone')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td>${formatMoney(raNumberValue(row,'points'))}</td><td>${raDate(raRawValue(row,'createdAt',''))}</td><td>${raOnline7(row)}</td><td>${formatMoney(raNumberValue(row,['wallet.balance','walletAccount.balance','balance']))}</td><td><button class="btn btn-ghost btn-small" data-real-detail="members:${item.index}">Detail</button></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+  }
+
+  // "ออนไลน์ 7 วันล่าสุด" cell (demowebs-style): a 7-day strip; each day the
+  // member had activity (from row.activeDays7 = ["YYYY-MM-DD",...] set by the
+  // backend from wallet-ledger movements) is highlighted. Shows the day-of-month.
+  function raOnline7(row){
+    const active=new Set(Array.isArray(row&&row.activeDays7)?row.activeDays7:[]);
+    if(!active.size&&(!row||!row.activeDays7))return '<span style="color:#9aa;font-size:12px">ไม่มีข้อมูล</span>';
+    let cells='';
+    for(let i=6;i>=0;i--){
+      const d=new Date(Date.now()-i*24*60*60*1000);
+      const key=d.toISOString().slice(0,10);
+      const dom=d.getDate();
+      const on=active.has(key);
+      cells+=`<span title="${key}${on?' · ออนไลน์':''}" style="display:inline-block;min-width:18px;text-align:center;font-size:11px;line-height:18px;border-radius:4px;margin:0 1px;${on?'background:#1b4d9b;color:#fff;font-weight:700':'background:#eef2f7;color:#9aa'}">${dom}</span>`;
+    }
+    return `<div style="white-space:nowrap">${cells}</div>`;
   }
 
   function renderRealBankPendingPage(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบ')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.bankPending||[];
     const rows=raQuickFilterRows('members-pending',allRows);
-    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Pending bank accounts</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="members-pending">Reload Pending Bank</button></div>${raCountBadges(['pendingBank'])}${renderRealQuickSearch('members-pending')}${raLoading('members-pending')}${rows.length?renderReportTable({headers:['วันที่สมัคร/สร้าง','username / userId','ธนาคาร','ชื่อบัญชี','เลขที่บัญชี','สถานะ','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raDate(raRawValue(row,['createdAt','registeredAt'],''))}</td><td>${raUser(row)}</td><td>${raValue(row,['bankCode','bankName','bank'],'-')}</td><td>${raValue(row,['accountName','name'],'-')}</td><td>${raValue(row,['accountNumber','number'],'-')}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td><div class="core-row-actions">${raActionButton(row,'bank','approve','Approve','btn-green')}${raActionButton(row,'bank','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="bankPending:${item.index}">View detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderMembersHeader('จัดการสมาชิก','ข้อมูลบัญชีที่รอตรวจสอบจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>Pending bank accounts</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="members-pending">Reload Pending Bank</button></div></div>${raCountBadges(['pendingBank'])}${renderRealQuickSearch('members-pending')}${raLoading('members-pending')}${rows.length?renderReportTable({headers:['วันที่สมัคร/สร้าง','username / userId','ธนาคาร','ชื่อบัญชี','เลขที่บัญชี','สถานะ','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;return `<tr><td>${raDate(raRawValue(row,['createdAt','registeredAt'],''))}</td><td>${raUser(row)}</td><td>${raValue(row,['bankCode','bankName','bank'],'-')}</td><td>${raValue(row,['accountName','name'],'-')}</td><td>${raAccount(row,['accountNumber','number'])}</td><td>${raStatusChip(raRawValue(row,'status','-'))}</td><td><div class="core-row-actions">${raActionButton(row,'bank','approve','Approve','btn-green')}${raActionButton(row,'bank','reject','Reject','btn-red')}<button class="btn btn-ghost btn-small" data-real-detail="bankPending:${item.index}">View detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   function renderDepositStatusTabs(){
@@ -9336,7 +9419,7 @@ function requireAdminLogin(){
     if(!appState.realAdmin.admin)return `<div class="page-grid">${renderLedgerHeader('รายการถอน')}<section class="panel panel-body stack-block">${raLoginRequired()}</section></div>`;
     const allRows=appState.realAdmin.data.withdrawals||[];
     const rows=raQuickFilterRows('ledger-withdraw',allRows);
-    return `<div class="page-grid">${renderLedgerHeader('รายการถอนจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการถอน</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ · คอลัมน์ "เทิร์น" ช่วยตรวจก่อนอนุมัติ</div></div><button class="btn btn-ghost btn-small" data-real-refresh="ledger-withdraw">Reload Withdrawals</button></div>${raCountBadges(['pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${renderWithdrawalStatusTabs()}${renderRealQuickSearch('ledger-withdraw')}${raLoading('ledger-withdraw')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ธนาคารปลายทาง','ยอดถอน','เทิร์น','status','approvedBy','paidBy','approvedAt','paidAt','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${raValue(row,['userBankAccount.bankCode','bankAccount.bankCode','bankCode','bankName'],'-')} ${raValue(row,['userBankAccount.accountNumber','bankAccount.accountNumber','accountNumber'],'-')}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raTurnoverChip(row)}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td>${raValue(row,['paidBy.username','paidBy','paidByAdmin.username'],'-')}</td><td>${raDate(raRawValue(row,'approvedAt',''))}</td><td>${raDate(raRawValue(row,'paidAt',''))}</td><td><div class="core-row-actions">${raActionButton(row,'withdrawal','approve','Approve','btn-green')}${raActionButton(row,'withdrawal','reject','Reject','btn-red')}${raActionButton(row,'withdrawal','mark-paid','Mark paid','btn-blue')}<button class="btn btn-ghost btn-small" data-real-detail="withdrawals:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
+    return `<div class="page-grid">${renderLedgerHeader('รายการถอนจาก Admin API')}<section class="panel panel-body stack-block"><div class="section-head"><div><h3>รายการถอน</h3><div class="meta">แสดง ${formatInteger(rows.length)} จาก ${formatInteger(allRows.length)} รายการ · คอลัมน์ "เทิร์น" ช่วยตรวจก่อนอนุมัติ</div></div><div class="action-icon-row">${raRevealToggle()}<button class="btn btn-ghost btn-small" data-real-refresh="ledger-withdraw">Reload Withdrawals</button></div></div>${raCountBadges(['pendingWithdrawals','approvedWithdrawals','paidWithdrawals'])}${renderWithdrawalStatusTabs()}${renderRealQuickSearch('ledger-withdraw')}${raLoading('ledger-withdraw')}${rows.length?renderReportTable({headers:['วันที่','transactionId','username/userId','ธนาคารปลายทาง','ยอดถอน','เทิร์น','status','approvedBy','paidBy','approvedAt','paidAt','จัดการ'],rows,rowRenderer:(item)=>{const row=item.row;const status=raStatus(row);return `<tr><td>${raDate(raRawValue(row,['createdAt','date'],''))}</td><td>${raValue(row,['transactionId','id'],'-')}</td><td>${raUser(row)}</td><td>${raValue(row,['userBankAccount.bankCode','bankAccount.bankCode','bankCode','bankName'],'-')} ${raAccount(row,['userBankAccount.accountNumber','bankAccount.accountNumber','accountNumber'])}</td><td>${formatMoney(raNumberValue(row,'amount'))}</td><td>${raTurnoverChip(row)}</td><td>${raStatusChip(status||'-')}</td><td>${raValue(row,['approvedBy.username','approvedBy','approvedByAdmin.username'],'-')}</td><td>${raValue(row,['paidBy.username','paidBy','paidByAdmin.username'],'-')}</td><td>${raDate(raRawValue(row,'approvedAt',''))}</td><td>${raDate(raRawValue(row,'paidAt',''))}</td><td><div class="core-row-actions">${raActionButton(row,'withdrawal','approve','Approve','btn-green')}${raActionButton(row,'withdrawal','reject','Reject','btn-red')}${raActionButton(row,'withdrawal','mark-paid','Mark paid','btn-blue')}<button class="btn btn-ghost btn-small" data-real-detail="withdrawals:${item.index}">Detail</button></div></td></tr>`;}}):renderEmptyState('ไม่พบข้อมูล')}</section></div>`;
   }
 
   function renderRealAdminLogsPage(){
@@ -9608,6 +9691,14 @@ function requireAdminLogin(){
       if(ok)showToast('โหลดข้อมูลล่าสุดแล้ว');
       return;
     }
+    const revealPII=event.target.closest('[data-real-reveal-pii]');
+    if(revealPII){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      appState.realAdmin.revealPII=!appState.realAdmin.revealPII;
+      renderPage();
+      return;
+    }
     const quickReload=event.target.closest('[data-real-quick-reload]');
     if(quickReload){
       event.preventDefault();
@@ -9804,7 +9895,14 @@ function requireAdminLogin(){
       var payload = await res.json();
       if (payload && payload.success && payload.data && payload.data.value && Array.isArray(payload.data.value.tiers)) {
         if (typeof getRankingState === "function") {
-          getRankingState().rows = tiersToRows(payload.data.value.tiers);
+          var v = payload.data.value;
+          getRankingState().rows = tiersToRows(v.tiers);
+          // Load the power formula (mode / weights / activity points) too.
+          var p = getRankingState().power || {};
+          if (v.mode) p.mode = v.mode === "deposit" ? "deposit" : "power";
+          if (v.weights && typeof v.weights === "object") p.weights = { deposit: num(v.weights.deposit, 1), play: num(v.weights.play, 0.2), activity: num(v.weights.activity, 5) };
+          if (v.activityPoints && typeof v.activityPoints === "object") p.activityPoints = { checkin: num(v.activityPoints.checkin, 50), wheel: num(v.activityPoints.wheel, 20), code: num(v.activityPoints.code, 15), box: num(v.activityPoints.box, 25), referral: num(v.activityPoints.referral, 100) };
+          getRankingState().power = p;
           getRankingState().liveLoaded = true;
           if (typeof appState !== "undefined" && appState.currentPage === "service-ranking" && typeof renderPage === "function") renderPage();
         }
@@ -9829,14 +9927,81 @@ function requireAdminLogin(){
     } catch (_e) { /* ignore */ }
   }
 
+  // Save the power formula (mode / weights / activity points). Merges into the
+  // same "ranking" config; the backend keeps existing tiers intact.
+  async function savePowerConfig(){
+    if (typeof getRankingState !== "function") return;
+    var p = getRankingState().power || {};
+    var w = p.weights || {};
+    var ap = p.activityPoints || {};
+    var value = {
+      mode: p.mode === "deposit" ? "deposit" : "power",
+      weights: { deposit: num(w.deposit, 1), play: num(w.play, 0.2), activity: num(w.activity, 5) },
+      activityPoints: { checkin: num(ap.checkin, 50), wheel: num(ap.wheel, 20), code: num(ap.code, 15), box: num(ap.box, 25), referral: num(ap.referral, 100) },
+    };
+    try {
+      var res = await fetch("/admin/activity-configs/ranking", {
+        method: "PUT", headers: headers(),
+        body: JSON.stringify({ value: value, reason: "save ranking power formula" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success && typeof showToast === "function") showToast("บันทึกสูตรพลังแรงกิ้งแล้ว");
+    } catch (_e) { /* ignore */ }
+  }
+
+  // Admin grants ranking activity points to a member by hand.
+  async function grantPoints(){
+    if (typeof getRankingState !== "function") return;
+    var g = getRankingState().grant || {};
+    var userId = String(g.userId || "").trim();
+    var points = num(g.points, 0);
+    if (!userId) { if (typeof showToast === "function") showToast("กรุณาระบุรหัสสมาชิก", "error"); return; }
+    if (!(points > 0)) { if (typeof showToast === "function") showToast("จำนวนแต้มต้องมากกว่า 0", "error"); return; }
+    try {
+      var res = await fetch("/admin/ranking/grant-points", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ userId: userId, points: points, note: g.note || "" }),
+      });
+      var payload = await res.json();
+      if (res.ok && payload.success) {
+        if (typeof showToast === "function") showToast("แจกแต้มสำเร็จ · แต้มรวม " + (payload.data && payload.data.total != null ? payload.data.total : points));
+        getRankingState().grant = { userId: "", points: "", note: "" };
+        if (typeof renderPage === "function") renderPage();
+      } else if (typeof showToast === "function") {
+        showToast((payload && payload.message) || "แจกแต้มไม่สำเร็จ", "error");
+      }
+    } catch (_e) { if (typeof showToast === "function") showToast("แจกแต้มไม่สำเร็จ", "error"); }
+  }
+
   document.addEventListener("click", function(event){
     if (!event.target.closest) return;
     // Persist after the blueprint updates its rows (save / delete / reset).
     if (event.target.closest("[data-ranking-form-save]") || event.target.closest("[data-ranking-confirm]")) {
       setTimeout(saveRankingConfig, 80);
     }
+    if (event.target.closest("[data-ranking-power-save]")) { savePowerConfig(); return; }
+    if (event.target.closest("[data-ranking-grant-submit]")) { grantPoints(); return; }
     var nav = event.target.closest('[data-page="service-ranking"]');
     if (nav) setTimeout(loadRankingConfig, 400);
+  });
+
+  // Track edits to the power-formula + grant inputs.
+  document.addEventListener("input", function(event){
+    if (!event.target.closest || typeof getRankingState !== "function") return;
+    var wEl = event.target.closest("[data-ranking-power-weight]");
+    if (wEl) { var k = wEl.getAttribute("data-ranking-power-weight"); getRankingState().power.weights[k] = wEl.value; return; }
+    var apEl = event.target.closest("[data-ranking-power-ap]");
+    if (apEl) { var k2 = apEl.getAttribute("data-ranking-power-ap"); getRankingState().power.activityPoints[k2] = apEl.value; return; }
+    var gEl = event.target.closest("[data-ranking-grant-field]");
+    if (gEl) { var k3 = gEl.getAttribute("data-ranking-grant-field"); getRankingState().grant[k3] = gEl.value; return; }
+  });
+  // Mode select uses the ledger stateful select (change event).
+  document.addEventListener("change", function(event){
+    if (!event.target.closest || typeof getRankingState !== "function") return;
+    var sel = event.target.closest("[data-ledger-select]");
+    if (sel && sel.getAttribute("data-ledger-select") === "ranking-power-mode") {
+      getRankingState().power.mode = sel.value === "deposit" ? "deposit" : "power";
+    }
   });
   function schedule(){ setTimeout(loadRankingConfig, 950); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule);
@@ -10292,7 +10457,7 @@ function requireAdminLogin(){
     // popup close / done
     if (t.closest && (t.closest("[data-ft-picker-close]") || t.closest("[data-ft-picker-done]"))){ state.pickerOpen = false; renderPanel(); return; }
     // save
-    if (t.closest && t.closest("[data-ft-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ft-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     // navigate to games page -> mount panel
     var nav = t.closest && t.closest('[data-page="settings-games"]');
     if (nav) setTimeout(ensureLoaded, 500);
@@ -11587,7 +11752,7 @@ function requireAdminLogin(){
   }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
 
-  var state = { rows:[], editing:null, msg:"", busy:false };
+  var state = { rows:[], editing:null, msg:"", busy:false, preview:null };
 
   async function load(){
     try {
@@ -11598,13 +11763,252 @@ function requireAdminLogin(){
   }
   async function refresh(){ await load(); render(); }
 
-  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", maxWithdraw:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"" }; }
+  function blankForm(){ return { id:null, title:"", type:"deposit", bonusType:"percent", bonusValue:"", minDeposit:"", maxDeposit:"", turnoverMultiplier:"", turnoverMethod:"credit", maxWithdraw:"", maxWithdrawMultiplier:"", status:"active", startAt:"", endAt:"", description:"", image:"", maxBonus:"", tags:"", days:"", games:"", brands:"", customerGroup:"any", requireDepositBeforeWithdraw:false, calcDeposit:"" }; }
+
+  // Customer-group dropdown — mirrors codeEligibility.CUSTOMER_GROUP_LABEL.
+  // "any" = ทุกคน (ไม่กรอง). Others map to a measurable rule enforced server-side.
+  var CUSTOMER_GROUP_OPTS = [
+    ["any","ทุกคน (ไม่จำกัดกลุ่ม)"],
+    ["new_member","เฉพาะสมาชิกใหม่ (สมัคร ≤ 7 วัน)"],
+    ["deposit_today","ต้องฝากภายในวันนี้"],
+    ["no_deposit","เฉพาะสมาชิกที่ยังไม่เคยฝาก"],
+    ["has_deposit","เฉพาะสมาชิกที่เคยฝากแล้ว"],
+    ["line_member","เฉพาะลูกค้าที่เชื่อม LINE"],
+  ];
+
+  // Promotion Calculator — pure preview mirroring the REAL backend
+  // (promotion.service.js calculateDepositBonus + resolveWithdrawCap):
+  //   bonus       = fixed ? bonusValue : deposit × bonusValue / 100
+  //   creditBase  = deposit + bonus
+  //   turnover    = creditBase × turnoverMultiplier
+  //   withdrawCap = maxWithdraw>0 ? maxWithdraw : (maxWithdrawMultiplier>0 ? creditBase×mult : ไม่อั้น)
+  function calcNum(v){ var n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; }
+  function computePromoPreview(f){
+    var deposit = calcNum(f.calcDeposit) || calcNum(f.minDeposit) || 100;
+    var bonusValue = calcNum(f.bonusValue);
+    var rawBonus = f.bonusType === "fixed" ? bonusValue : deposit * bonusValue / 100;
+    var maxBonus = calcNum(f.maxBonus);
+    var bonusCapped = maxBonus > 0 && rawBonus > maxBonus;
+    // backend บังคับเพดานแล้ว: โบนัสจริง = min(rawBonus, maxBonus)
+    var effectiveBonus = bonusCapped ? maxBonus : rawBonus;
+    var bonus = Math.round(effectiveBonus * 100) / 100;
+    var rawBonusRounded = Math.round(rawBonus * 100) / 100;
+    var creditBase = Math.round((deposit + bonus) * 100) / 100;
+    var mult = calcNum(f.turnoverMultiplier);
+    // ฐานทำเทิร์น: overturn = ยอดฝาก · credit = ยอดเครดิตที่ได้รับ (ฝาก+โบนัส)
+    var turnBase = f.turnoverMethod === "overturn" ? deposit : creditBase;
+    var turnover = Math.round(turnBase * mult * 100) / 100;
+    var flatCap = calcNum(f.maxWithdraw);
+    var capMult = calcNum(f.maxWithdrawMultiplier);
+    var cap = flatCap > 0 ? flatCap : (capMult > 0 ? Math.round(creditBase * capMult * 100) / 100 : null);
+    return { deposit:deposit, bonus:bonus, rawBonus:rawBonusRounded, creditBase:creditBase, turnover:turnover, turnBase:turnBase, cap:cap, mult:mult, maxBonus:maxBonus, bonusCapped:bonusCapped };
+  }
+  function money(n){ return "฿" + Number(n).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+  function calcOutputHtml(){
+    var f = state.editing; if (!f) return "";
+    var p = computePromoPreview(f);
+    var methodLabel = f.turnoverMethod === "overturn" ? "ยอดฝาก" : "ยอดเครดิตที่ได้รับ";
+    var cell = function(label, value, color){ return '<div style="background:#12161d;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#9fb0c9;margin-bottom:2px">' + esc(label) + '</div><strong style="font-size:16px;color:' + (color||"#fff") + '">' + value + '</strong></div>'; };
+    var capText = p.cap == null ? "ไม่อั้น" : money(p.cap);
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
+      + cell("เงินฝากตัวอย่าง", money(p.deposit), "#5cc8ff")
+      + cell("โบนัสที่ได้", money(p.bonus), "#7CFC9E")
+      + cell("เครดิตรวม (ฝาก+โบนัส)", money(p.creditBase), "#fff")
+      + cell("ยอดต้องทำเทิร์น (" + esc(methodLabel) + " ×" + p.mult + ")", money(p.turnover), "#ffd166")
+      + cell("เพดานถอน", capText, p.cap==null?"#9fb0c9":"#ff9e7a")
+      + '</div>'
+      + (p.bonusCapped ? '<div style="margin-top:6px;font-size:11px;color:#7CFC9E">✅ โบนัสดิบ ' + money(p.rawBonus) + ' เกินเพดาน maxBonus ' + money(p.maxBonus) + ' — ถูกตัดเหลือ ' + money(p.bonus) + ' (backend บังคับเพดานแล้ว)</div>' : '');
+  }
+  function renderCalc(){
+    var out = document.getElementById("promo-calc-output");
+    if (out) out.innerHTML = calcOutputHtml();
+    var card = document.getElementById("promo-card-preview");
+    if (card && state.editing) card.innerHTML = promoCardPreviewHtml(state.editing);
+  }
+
+  // Visual card preview — a compact mock of the member-facing promo card so the
+  // operator sees the image + title + key terms + a "รับโปร" button as customers
+  // will. Mirrors member-portal promotionCardHtml styling loosely.
+  function promoCardPreviewHtml(f){
+    var groupLabel = "";
+    var gl = { new_member:"สมาชิกใหม่", deposit_today:"ต้องฝากวันนี้", no_deposit:"ยังไม่เคยฝาก", has_deposit:"เคยฝากแล้ว", line_member:"เชื่อม LINE" };
+    if (f.customerGroup && f.customerGroup !== "any" && gl[f.customerGroup]) groupLabel = gl[f.customerGroup];
+    var bonusText = f.bonusType === "fixed" ? ("โบนัส ฿" + (f.bonusValue||0)) : ("โบนัส " + (f.bonusValue||0) + "%");
+    var minText = f.minDeposit ? ("ฝากขั้นต่ำ ฿" + f.minDeposit) : "ไม่กำหนดขั้นต่ำ";
+    var turnText = f.turnoverMultiplier ? ("เทิร์น " + f.turnoverMultiplier + "x") : "ไม่มีเทิร์น";
+    var img = f.image
+      ? '<img src="' + esc(f.image) + '" alt="promo" style="width:100%;height:120px;object-fit:cover;display:block" onerror="this.style.display=\'none\'"/>'
+      : '<div style="width:100%;height:120px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0b64d1,#7CFC9E);color:#fff;font-weight:700;font-size:15px">' + esc(f.title || "โปรโมชั่น") + '</div>';
+    var chip = function(t){ return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#eef4ff;color:#0b64d1;margin:0 4px 4px 0">' + esc(t) + '</span>'; };
+    var id = f.id ? esc(f.id) : "";
+    return '<div id="promo-card-preview" style="width:280px;border-radius:12px;overflow:hidden;background:#fff;color:#1a2233;box-shadow:0 4px 14px rgba(0,0,0,.25)">'
+      + '<div style="position:relative">' + img
+      + (groupLabel ? '<span style="position:absolute;top:8px;left:8px;padding:2px 9px;border-radius:999px;font-size:11px;background:#ff6b6b;color:#fff;font-weight:600">👥 ' + esc(groupLabel) + '</span>' : '')
+      + '</div>'
+      + '<div style="padding:11px 13px">'
+      + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">' + esc(f.title || "ชื่อโปรโมชั่น") + '</div>'
+      + '<div style="margin-bottom:8px">' + chip(bonusText) + chip(minText) + chip(turnText) + (f.requireDepositBeforeWithdraw ? chip("ต้องฝากก่อนถอน") : "") + '</div>'
+      + '<button data-promo-preview-claim="' + id + '" style="width:100%;padding:8px 0;border:none;border-radius:8px;background:linear-gradient(90deg,#0b64d1,#3a8bff);color:#fff;font-weight:700;font-size:14px;cursor:pointer">รับโปรโมชั่น</button>'
+      + '</div></div>';
+  }
+
+  // ===== "ดูตัวอย่าง" preview modal (full calculator like the reference) =====
+  // Flatten a DB promo row (metadata separate) into the flat shape the preview
+  // helpers use, so we can run computePromoPreview / promoCardPreviewHtml on it.
+  function rowToForm(r){
+    var m = (r.metadata && typeof r.metadata === "object") ? r.metadata : {};
+    var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; };
+    return {
+      id: r.id, title: r.title || "", type: r.type || "deposit", bonusType: r.bonusType || "percent",
+      bonusValue: r.bonusValue == null ? "" : String(r.bonusValue),
+      minDeposit: r.minDeposit == null ? "" : String(r.minDeposit),
+      maxDeposit: r.maxDeposit == null ? "" : String(r.maxDeposit),
+      turnoverMultiplier: r.turnoverMultiplier == null ? "" : String(r.turnoverMultiplier),
+      turnoverMethod: r.turnoverMethod || "credit",
+      maxWithdraw: r.maxWithdraw == null ? "" : String(r.maxWithdraw),
+      maxWithdrawMultiplier: r.maxWithdrawMultiplier == null ? "" : String(r.maxWithdrawMultiplier),
+      status: r.status || "active", startAt: r.startAt || "", endAt: r.endAt || "",
+      description: m.description || "", image: m.image || "", maxBonus: m.maxBonus == null ? "" : String(m.maxBonus),
+      tags: joinL(m.tags), days: joinL(m.days), games: joinL(m.games), brands: joinL(m.brands),
+      customerGroup: m.customerGroup || (m.conditions && m.conditions.customerGroup) || "any",
+      requireDepositBeforeWithdraw: m.requireDepositBeforeWithdraw === true,
+      calcDeposit: ""
+    };
+  }
+  function openPreview(id){
+    var r = state.rows.filter(function(x){ return x.id === id; })[0];
+    if (!r) return;
+    state.preview = { form: rowToForm(r), calcDeposit: "" };
+    render();
+  }
+  function closePreview(){ state.preview = null; render(); }
+
+  var GROUP_LABEL_TH = { any:"ทุกคน", new_member:"สมาชิกใหม่", deposit_today:"ต้องฝากวันนี้", no_deposit:"ยังไม่เคยฝาก", has_deposit:"เคยฝากแล้ว", line_member:"เชื่อม LINE" };
+
+  // The multi-amount scenario table (min deposit / typical / max deposit).
+  function previewScenarioRows(f){
+    var mn = calcNum(f.minDeposit) || 100;
+    var mx = calcNum(f.maxDeposit);
+    var amounts = [mn];
+    var mid = mn * 5; if (mid > mn && (!mx || mid < mx)) amounts.push(mid);
+    if (mx && mx > mn) amounts.push(mx);
+    // de-dup
+    var seen = {}; amounts = amounts.filter(function(a){ if (seen[a]) return false; seen[a]=1; return true; });
+    return amounts.map(function(a){
+      var ff = Object.assign({}, f, { calcDeposit: String(a) });
+      var p = computePromoPreview(ff);
+      return { deposit:a, bonus:p.bonus, creditBase:p.creditBase, turnover:p.turnover, cap:p.cap };
+    });
+  }
+
+  // Risk checks (mirrors what would confuse an operator / hide the promo).
+  function previewRisks(f){
+    var risks = [];
+    if (!calcNum(f.bonusValue)) risks.push("ยังไม่ได้ตั้งมูลค่าโบนัส (สมาชิกจะได้ 0)");
+    if (!calcNum(f.minDeposit)) risks.push("ไม่ได้ตั้งฝากขั้นต่ำ (ใช้ค่าเริ่มต้น 100)");
+    var multN = calcNum(f.turnoverMultiplier);
+    if (multN > 0 && multN <= 1) risks.push("⛔ ตัวคูณเทิร์น x" + multN + " ใช้ไม่ได้ — ต้องมากกว่า 1 เท่า (ลูกค้าถอนโบนัสได้ทันที)");
+    var nowT = Date.now();
+    if (f.endAt && new Date(f.endAt).getTime() < nowT) risks.push("⛔ วันสิ้นสุดเป็นอดีต — สมาชิกจะไม่เห็นโปรนี้");
+    if (f.startAt && new Date(f.startAt).getTime() > nowT) risks.push("⏳ วันเริ่มยังไม่ถึง — โปรยังไม่แสดง");
+    if (f.status !== "active") risks.push("สถานะปิดอยู่ — สมาชิกจะไม่เห็น");
+    return risks;
+  }
+
+  function previewModalHtml(){
+    if (!state.preview) return "";
+    var f = state.preview.form;
+    f.calcDeposit = state.preview.calcDeposit || "";
+    var p = computePromoPreview(f);
+    var methodLabel = f.turnoverMethod === "overturn" ? "เทิร์นยอดฝาก" : "เทิร์นเครดิต";
+    var capText = p.cap == null ? "ไม่อั้น" : money(p.cap);
+    var scenarios = previewScenarioRows(f);
+    var risks = previewRisks(f);
+    var quick = [50,100,300,500,1000];
+
+    // dark card helper
+    var stat = function(label, value, sub, color){
+      return '<div style="background:#fff;border:1px solid #e5eaf2;border-radius:12px;padding:13px 15px">'
+        + '<div style="font-size:12px;color:#64748b;margin-bottom:3px">' + esc(label) + '</div>'
+        + '<div style="font-size:26px;font-weight:800;color:' + (color||"#0b3a82") + ';line-height:1.1">' + value + '</div>'
+        + (sub ? '<div style="border-top:1px dashed #e5eaf2;margin-top:8px;padding-top:6px;display:flex;justify-content:space-between;font-size:12px;color:#64748b">' + sub + '</div>' : '')
+        + '</div>';
+    };
+
+    var calcRow = function(label, value, color){ return '<div style="font-size:15px;margin:5px 0;color:#dbe4f0">' + esc(label) + ' <strong style="color:' + (color||"#5cc8ff") + '">' + value + '</strong></div>'; };
+
+    var custMsg = esc(f.title || "โปรโมชั่น") + " ฝาก " + (calcNum(f.minDeposit)||100) + " รับ " + money(computePromoPreview(Object.assign({},f,{calcDeposit:String(calcNum(f.minDeposit)||100)})).creditBase).replace("฿","").replace(".00","") + " ทำยอด " + money(computePromoPreview(Object.assign({},f,{calcDeposit:String(calcNum(f.minDeposit)||100)})).turnover).replace("฿","").replace(".00","") + (p.cap!=null?(" ถอนได้ " + money(p.cap).replace("฿","").replace(".00","")):"");
+
+    return '<div style="position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto" data-promo-prev-overlay>'
+      + '<div style="width:min(920px,96vw);background:#f4f7fb;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)" data-promo-prev-dialog>'
+      // head
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:16px 20px;background:#fff;border-bottom:1px solid #e5eaf2">'
+      + '<div><h3 style="margin:0;color:#0b3a82;font-size:18px">🧮 คำนวณโปรก่อนใช้งาน (พรีวิว)</h3>'
+      + '<div style="font-size:13px;color:#64748b;margin-top:2px">' + esc(f.title || "โปรโมชั่น") + ' • ' + esc(GROUP_LABEL_TH[f.customerGroup] || "ทุกคน") + '</div></div>'
+      + '<button data-promo-prev-close style="background:#eef2f7;border:none;border-radius:8px;width:32px;height:32px;font-size:18px;color:#334155;cursor:pointer">×</button></div>'
+      + '<div style="padding:18px 20px;display:grid;grid-template-columns:1fr;gap:14px">'
+      // calculator (dark)
+      + '<div style="background:#0d1b34;border-radius:14px;padding:16px 18px;color:#fff">'
+      + '<div style="font-size:12px;color:#8fa3c0;margin-bottom:8px">ยอดเงินที่ลูกค้าฝาก</div>'
+      + '<input data-promo-prev-deposit type="number" value="' + esc(f.calcDeposit || String(calcNum(f.minDeposit)||50)) + '" placeholder="' + (calcNum(f.minDeposit)||50) + '" style="width:100%;padding:10px 12px;border-radius:8px;border:none;font-size:16px;font-weight:700;color:#0b3a82"/>'
+      + '<div style="display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 14px">' + quick.map(function(q){ return '<button data-promo-prev-quick="' + q + '" style="padding:5px 14px;border-radius:8px;border:none;background:' + ((calcNum(f.calcDeposit)||0)===q?"#2563eb":"#1e3a63") + ';color:#fff;font-weight:600;cursor:pointer">' + q + '</button>'; }).join("") + '</div>'
+      + calcRow("ลูกค้าฝาก", money(p.deposit).replace(".00","") + " บาท", "#5cc8ff")
+      + calcRow("ได้รับโบนัส", money(p.bonus).replace(".00","") + " บาท", "#7CFC9E")
+      + calcRow("เครดิตรวมหลังรับโปร", money(p.creditBase).replace(".00","") + " บาท", "#ffd166")
+      + calcRow("ต้องทำยอดเล่น (" + esc(methodLabel) + " ×" + p.mult + ")", money(p.turnover).replace(".00","") + " บาท", "#ff9e7a")
+      + calcRow("ถอนได้สูงสุด", (p.cap==null?"ไม่อั้น":money(p.cap).replace(".00","") + " บาท"), "#fff")
+      + '<div style="margin-top:12px;padding:10px 14px;background:#fff;border-radius:10px;color:#0b3a82;font-weight:600;font-size:13px">สรุป: ลูกค้าฝาก ' + (money(p.deposit).replace("฿","").replace(".00","")) + ' ได้เครดิตรวม ' + (money(p.creditBase).replace("฿","").replace(".00","")) + ' ต้องเล่นครบ ' + (money(p.turnover).replace("฿","").replace(".00","")) + (p.cap!=null?(' แล้วถอนได้สูงสุด ' + money(p.cap).replace("฿","").replace(".00","")):'') + '</div>'
+      + '</div>'
+      // stat cards
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + stat("โบนัสที่ได้", money(p.bonus).replace("฿","").replace(".00",""), '<span>ยอดฝาก</span><strong>' + money(p.deposit).replace(".00","") + ' บาท</strong>', "#0b3a82")
+      + stat("ทำยอด", money(p.turnover).replace("฿","").replace(".00",""), '<span>สูตร</span><strong>' + (f.turnoverMethod==="overturn"?money(p.deposit).replace(".00",""):money(p.creditBase).replace(".00","")) + ' x ' + p.mult + '</strong>', "#0b3a82")
+      + stat("อั้นถอน", (p.cap==null?"ไม่อั้น":money(p.cap).replace("฿","").replace(".00","")), '<span>รูปแบบ</span><strong>' + (f.maxWithdraw?"บาท":(f.maxWithdrawMultiplier?"เท่าเครดิต":"-")) + '</strong>', "#0b3a82")
+      + stat("สถานะ", '<span style="font-size:14px;padding:3px 12px;border-radius:999px;background:' + (risks.length?"#fff4e5;color:#b45309":"#e7f8ee;color:#0f7b3d") + '">' + (risks.length?"มีจุดต้องดู":"พร้อมใช้งาน") + '</span>', 'ตรวจแล้วตามสูตร backend จริง', "#0b3a82")
+      + '</div>'
+      // customer message
+      + '<div style="background:#0d1b34;border-radius:14px;padding:14px 16px">'
+      + '<div style="font-size:13px;color:#8fa3c0;margin-bottom:6px">ข้อความตัวอย่างที่ลูกค้าจะเห็น</div>'
+      + '<div style="background:#152a4e;border-radius:10px;padding:11px 14px;color:#dbe4f0;font-size:14px">' + esc(custMsg) + '</div></div>'
+      // scenario table
+      + '<div style="background:#fff;border:1px solid #e5eaf2;border-radius:14px;padding:14px 16px">'
+      + '<div style="font-weight:700;color:#0b3a82;margin-bottom:2px">ตัวอย่างหลายยอด</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-bottom:10px">ยอดฝากขั้นต่ำ, ยอดกลาง, และยอดฝากสูงสุด</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
+      + '<thead><tr>' + ["ยอดฝาก","โบนัส","เครดิตรวม","ต้องทำยอด","ถอนได้"].map(function(h){ return '<th style="text-align:left;padding:7px 10px;color:#64748b;font-weight:600;border-bottom:2px solid #eef2f7">' + h + '</th>'; }).join("") + '</tr></thead>'
+      + '<tbody>' + scenarios.map(function(s){ return '<tr>'
+        + '<td style="padding:7px 10px;border-bottom:1px solid #f1f5f9;font-weight:700;color:#0b3a82">' + money(s.deposit).replace(".00","") + '</td>'
+        + '<td style="padding:7px 10px;border-bottom:1px solid #f1f5f9;color:#0f7b3d">' + money(s.bonus).replace(".00","") + '</td>'
+        + '<td style="padding:7px 10px;border-bottom:1px solid #f1f5f9;color:#0b3a82">' + money(s.creditBase).replace(".00","") + '</td>'
+        + '<td style="padding:7px 10px;border-bottom:1px solid #f1f5f9;color:#b45309">' + money(s.turnover).replace(".00","") + '</td>'
+        + '<td style="padding:7px 10px;border-bottom:1px solid #f1f5f9;color:#334155">' + (s.cap==null?"ไม่อั้น":money(s.cap).replace(".00","")) + '</td>'
+        + '</tr>'; }).join("") + '</tbody></table></div></div>'
+      // risk check
+      + '<div style="background:' + (risks.length?"#fff8ec":"#eafaf0") + ';border:1px solid ' + (risks.length?"#f5c98a":"#a5e0bd") + ';border-radius:14px;padding:14px 16px">'
+      + '<div style="font-weight:700;color:' + (risks.length?"#b45309":"#0f7b3d") + ';margin-bottom:6px">เช็คความเสี่ยง</div>'
+      + (risks.length
+          ? '<ul style="margin:0;padding-left:18px;color:#7a4a12;font-size:13px;line-height:1.7">' + risks.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join("") + '</ul>'
+          : '<div style="color:#0f7b3d;font-size:14px">✅ ไม่พบจุดต้องแก้หรือจุดควรระวัง</div>')
+      + '</div>'
+      // card preview + close
+      + '<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">'
+      + '<div><div style="font-size:12px;color:#64748b;margin-bottom:6px">การ์ดที่สมาชิกเห็น</div>' + promoCardPreviewHtml(f) + '</div>'
+      + '</div>'
+      + '<div style="display:flex;justify-content:flex-end"><button data-promo-prev-close style="padding:9px 22px;border-radius:9px;border:none;background:#0b64d1;color:#fff;font-weight:600;cursor:pointer">ปิด</button></div>'
+      + '</div></div></div>';
+  }
 
   function toDatetimeLocal(v){ if(!v) return ""; try{ var d=new Date(v); if(isNaN(d.getTime()))return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }catch(_e){ return ""; } }
 
   async function save(){
     if (state.busy) return;
     var f = state.editing; if (!f || !f.title.trim()) { state.msg = "กรุณากรอกชื่อโปรโมชั่น"; render(); return; }
+    // Turnover x1 (or any 0<mult<=1) is invalid — matches backend guard.
+    var multN = Number(f.turnoverMultiplier);
+    if (Number.isFinite(multN) && multN > 0 && multN <= 1) { state.msg = "⛔ ตัวคูณเทิร์นต้องมากกว่า 1 เท่า (x1 หรือน้อยกว่าใช้ไม่ได้ — ลูกค้าจะถอนโบนัสได้ทันที)"; render(); return; }
+    // Capture the rich-text editor's current HTML into the form state before save.
+    var rtEl = document.querySelector('[data-promo-rt-editor="description"]');
+    if (rtEl) f.description = rtEl.innerHTML || "";
     state.busy = true; render();
     var splitList = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
     var body = {
@@ -11613,7 +12017,9 @@ function requireAdminLogin(){
       minDeposit: f.minDeposit === "" ? null : f.minDeposit,
       maxDeposit: f.maxDeposit === "" ? null : f.maxDeposit,
       turnoverMultiplier: f.turnoverMultiplier === "" ? null : f.turnoverMultiplier,
+      turnoverMethod: f.turnoverMethod || "credit",
       maxWithdraw: f.maxWithdraw === "" ? null : f.maxWithdraw,
+      maxWithdrawMultiplier: f.maxWithdrawMultiplier === "" ? null : f.maxWithdrawMultiplier,
       status: f.status,
       startAt: f.startAt ? new Date(f.startAt).toISOString() : null,
       endAt: f.endAt ? new Date(f.endAt).toISOString() : null,
@@ -11625,6 +12031,8 @@ function requireAdminLogin(){
         days: splitList(f.days),
         games: splitList(f.games),
         brands: splitList(f.brands),
+        customerGroup: f.customerGroup || "any",
+        requireDepositBeforeWithdraw: f.requireDepositBeforeWithdraw === true,
       },
     };
     try {
@@ -11662,34 +12070,89 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
+  // อ่านง่าย: ชื่อฟิลด์ (label) สีเข้มเพราะพื้น panel เป็นสีขาว; ช่องกรอกพื้นเข้ม ตัวหนังสือขาว (คนละเลเยอร์)
+  var LBL = 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#1a2b45';
+  var FLD = 'padding:7px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px';
   function inp(label, key, type){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="' + FLD + '"/></label>';
   }
   function sel(label, key, opts){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<select data-promo-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<select data-promo-field="' + key + '" style="' + FLD + '">'
       + opts.map(function(o){ return '<option value="' + o[0] + '"' + (f[key]===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
       + '</select></label>';
   }
 
   function txtarea(label, key, ph){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">' + esc(label)
-      + '<textarea data-promo-field="' + key + '" rows="3" placeholder="' + esc(ph||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff;resize:vertical">' + esc(f[key]||"") + '</textarea></label>';
+    return '<label style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<textarea data-promo-field="' + key + '" rows="3" placeholder="' + esc(ph||"") + '" style="' + FLD + ';resize:vertical">' + esc(f[key]||"") + '</textarea></label>';
   }
   function inpFull(label, key, ph){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="text" value="' + esc(f[key]||"") + '" placeholder="' + esc(ph||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="text" value="' + esc(f[key]||"") + '" placeholder="' + esc(ph||"") + '" style="' + FLD + '"/></label>';
   }
   function inpDate(label, key){
     var f = state.editing;
-    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
-      + '<input data-promo-field="' + key + '" type="datetime-local" value="' + esc(f[key]||"") + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>';
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<input data-promo-field="' + key + '" type="datetime-local" value="' + esc(f[key]||"") + '" style="' + FLD + '"/>'
+      + '<span style="font-size:10px;font-weight:400;color:#5a6b85">📅 ปีเป็น ค.ศ. (Christian year) — พ.ศ. = ค.ศ. + 543</span></label>';
   }
+
+  // ===== ติ๊กเลือก (checkbox) แทนการพิมพ์ =====
+  var DAY_OPTS = ["จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์","อาทิตย์"];
+  var BRAND_OPTS = ["PG","JILI","JOKER","PRAGMATIC","HABANERO","SPADEGAMING","MICROGAMING","CQ9","ADVANTPLAY","NEXTSPIN","FACHAI","AMB","SEXY","DREAM","SA GAMING"];
+  var GAME_OPTS = ["สล็อต (SLOT)","คาสิโนสด (CASINO)","ยิงปลา (FISHING)","หวย (LOTTO)","กีฬา (SPORT)","เกมโต๊ะ (TABLE)","กราฟ (GRAPH)","คีโน (KENO)"];
+  function csvList(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }
+  // Call sites pass (label, key, hint, OPTS). Be tolerant of arg order: whichever
+  // of the last two args is the array is the options list, the other is the hint.
+  function chkGroup(label, key, a, b){
+    var f = state.editing;
+    var opts = Array.isArray(a) ? a : (Array.isArray(b) ? b : []);
+    var hint = Array.isArray(a) ? b : a;
+    var picked = csvList(f[key]);
+    var chips = opts.map(function(o){
+      var on = picked.indexOf(o) >= 0;
+      return '<label style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:12px;cursor:pointer;user-select:none;'
+        + 'border:1px solid ' + (on?"#7CFC9E":"rgba(255,255,255,.2)") + ';background:' + (on?"rgba(124,252,158,.16)":"#161b23") + ';color:' + (on?"#d7ffe4":"#cdd6e6") + '">'
+        + '<input type="checkbox" data-promo-check="' + key + '" value="' + esc(o) + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0"/>' + esc(o) + '</label>';
+    }).join("");
+    return '<div style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#5a6b85">' + esc(hint) + '</span>' : '')
+      + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:2px">' + chips + '</div></div>';
+  }
+  // A single toggle field (checkbox styled as a switch-ish chip).
+  function chkField(label, key, hint){
+    var f = state.editing;
+    var on = f[key] === true;
+    return '<label style="' + LBL + '">' + esc(label)
+      + '<label style="display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:8px;cursor:pointer;user-select:none;'
+      + 'border:1px solid ' + (on?"#7CFC9E":"rgba(255,255,255,.22)") + ';background:' + (on?"rgba(124,252,158,.12)":"#1b1f27") + ';color:' + (on?"#d7ffe4":"#cdd6e6") + '">'
+      + '<input type="checkbox" data-promo-toggle-field="' + key + '"' + (on?" checked":"") + ' style="accent-color:#7CFC9E;margin:0;width:16px;height:16px"/>' + (on?"เปิดใช้":"ปิดอยู่") + '</label>'
+      + (hint ? '<span style="font-size:10px;font-weight:400;color:#5a6b85">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+
+  // Rich-text description — a contenteditable box with a small toolbar
+  // (bold/italic/underline/list/link). Value is captured as sanitized HTML on
+  // save. The backend also sanitizes, so this is convenience only.
+  function richText(label, key, ph){
+    var f = state.editing;
+    var val = f[key] || "";
+    var btn = function(cmd, txt, arg){ return '<button type="button" data-promo-rt="' + cmd + '"' + (arg?' data-promo-rt-arg="'+esc(arg)+'"':'') + ' style="padding:3px 9px;border-radius:5px;border:1px solid rgba(255,255,255,.2);background:#161b23;color:#cdd6e6;cursor:pointer;font-size:12px">' + txt + '</button>'; };
+    return '<div style="' + LBL + ';grid-column:1/-1">' + esc(label)
+      + '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px">'
+      + btn("bold","<b>B</b>") + btn("italic","<i>I</i>") + btn("underline","<u>U</u>")
+      + btn("insertUnorderedList","• รายการ") + btn("insertOrderedList","1. ลำดับ")
+      + btn("formatBlock","หัวข้อ","H3") + btn("createLink","🔗 ลิงก์") + btn("removeFormat","ล้างรูปแบบ")
+      + '</div>'
+      + '<div data-promo-rt-editor="' + key + '" contenteditable="true" data-ph="' + esc(ph||"") + '" style="min-height:90px;padding:9px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px;line-height:1.6;overflow:auto">' + val + '</div>'
+      + '<span style="font-size:10px;font-weight:400;color:#5a6b85">รองรับ ตัวหนา/เอียง/ขีดเส้น/รายการ/ลิงก์ · โค้ดอันตราย (script) จะถูกตัดออกอัตโนมัติ</span></div>';
+  }
+
   // Upload a promotion image via the shared /admin/uploads/image endpoint.
   function pickPromoImage(){
     if (!state.editing) return;
@@ -11715,30 +12178,59 @@ function requireAdminLogin(){
     input.click();
   }
 
+  // Warn (in-form) when the promo's date window means members won't see it —
+  // the #1 cause of "ตั้งโปรแล้วไม่ขึ้น": endAt set to a past date/time.
+  function promoDateWarnHtml(f){
+    var nowT = Date.now();
+    var warns = [];
+    if (f.endAt){ var e = new Date(f.endAt).getTime(); if (!isNaN(e) && e < nowT) warns.push("⛔ วันสิ้นสุดเป็นอดีต — โปรนี้หมดอายุแล้ว สมาชิกจะไม่เห็น (แก้วันสิ้นสุดให้เป็นอนาคต)"); }
+    if (f.startAt){ var s = new Date(f.startAt).getTime(); if (!isNaN(s) && s > nowT) warns.push("⏳ วันเริ่มเป็นอนาคต — โปรนี้ยังไม่แสดงจนกว่าจะถึงวันเริ่ม"); }
+    if (f.startAt && f.endAt){ var s2 = new Date(f.startAt).getTime(), e2 = new Date(f.endAt).getTime(); if (!isNaN(s2)&&!isNaN(e2)&&e2<s2) warns.push("⚠️ วันสิ้นสุดมาก่อนวันเริ่ม — ตรวจสอบวันที่"); }
+    if (!warns.length) return '';
+    return '<div style="grid-column:1/-1;padding:8px 11px;border-radius:8px;background:rgba(180,83,9,.15);border:1px solid rgba(180,83,9,.5);color:#ffcf99;font-size:12px;line-height:1.6">' + warns.map(esc).join("<br>") + '</div>';
+  }
+
   function formHtml(){
     if (!state.editing) return '';
     var f = state.editing;
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
-      + '<h4 style="margin:0 0 10px">' + (f.id ? "แก้ไขโปรโมชั่น" : "สร้างโปรโมชั่นใหม่") + '</h4>'
+      + '<h4 style="margin:0 0 10px;color:#1a2b45">' + (f.id ? "แก้ไขโปรโมชั่น" : "สร้างโปรโมชั่นใหม่") + '</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อโปรโมชั่น","title") + sel("ประเภทโบนัส","bonusType",[["percent","เปอร์เซ็นต์ (%)"],["fixed","จำนวนคงที่ (บาท)"]]) + inp("มูลค่าโบนัส","bonusValue","number")
       + inp("โบนัสสูงสุด (เพดาน)","maxBonus","number") + inp("ฝากขั้นต่ำ","minDeposit","number") + inp("ฝากสูงสุด","maxDeposit","number")
-      + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number") + inp("ถอนสูงสุด","maxWithdraw","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]])
-      + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
+      + inp("ตัวคูณเทิร์น (เท่า)","turnoverMultiplier","number") + sel("วิธีคิดเทิร์น","turnoverMethod",[["credit","× ยอดเครดิตที่ได้รับ (ฝาก+โบนัส)"],["overturn","× ยอดฝาก"]]) + inp("ถอนสูงสุด (บาท)","maxWithdraw","number")
+      + inp("อั้นถอน (เท่าของเครดิต)","maxWithdrawMultiplier","number") + sel("สถานะ","status",[["active","เปิดใช้งาน"],["inactive","ปิด"]]) + '<div></div>'
+      + sel("👥 ประเภทลูกค้าที่ใช้ได้","customerGroup",CUSTOMER_GROUP_OPTS)
+      + chkField("💳 ต้องฝากก่อนถึงจะถอนได้","requireDepositBeforeWithdraw","สมาชิกต้องมีการฝากอย่างน้อย 1 ครั้งก่อนถอนโปรนี้")
       + '<div></div>'
-      + txtarea("รายละเอียด / เงื่อนไข","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
+      + inpDate("วันที่เริ่ม","startAt") + inpDate("วันที่สิ้นสุด","endAt")
+      + promoDateWarnHtml(f)
+      + '<div></div>'
+      + richText("รายละเอียด / เงื่อนไข (จัดรูปแบบได้)","description","อธิบายโปรโมชั่น เงื่อนไขการรับ ฯลฯ")
       + inpFull("แท็ก / ป้ายกำกับ (คั่นด้วย ,)","tags","เช่น ใหม่, ฮิต, แนะนำ")
-      + inpFull("วันในสัปดาห์ที่ร่วม (คั่นด้วย ,)","days","เช่น จันทร์, อังคาร (เว้นว่าง = ทุกวัน)")
-      + inpFull("เกมที่เล่นได้ (คั่นด้วย ,)","games","เว้นว่าง = ทุกเกม")
-      + inpFull("ค่ายที่ร่วม (คั่นด้วย ,)","brands","เช่น PG, JILI (เว้นว่าง = ทุกค่าย)")
-      + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab;grid-column:1/-1">รูปโปรโมชั่น <span style="color:#5cc8ff">(แนะนำ 800×450 px)</span>'
+      + chkGroup("📆 วันที่แสดงโปร (ติ๊กเลือกวัน)","days","ไม่ติ๊กเลย = แสดงทุกวัน",DAY_OPTS)
+      + chkGroup("🎮 เกมที่เล่นได้ (ติ๊กเลือกประเภท)","games","ไม่ติ๊กเลย = เล่นได้ทุกเกม",GAME_OPTS)
+      + chkGroup("🏷️ ค่ายเกมที่ร่วม (ติ๊กเลือกค่าย)","brands","ไม่ติ๊กเลย = ร่วมทุกค่าย",BRAND_OPTS)
+      + '<label style="' + LBL + ';grid-column:1/-1">รูปโปรโมชั่น <span style="color:#5cc8ff;font-weight:400">(แนะนำ 800×450 px)</span>'
       + '<div style="display:flex;gap:8px;align-items:center">'
       + (f.image ? '<img src="' + esc(f.image) + '" alt="promo" style="width:80px;height:45px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
       + '<input data-promo-field="image" type="text" value="' + esc(f.image||"") + '" placeholder="URL หรือกดอัปโหลด" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/>'
       + '<button data-promo-upload style="padding:6px 12px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
       + '</div>'
-      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
-      + '<button data-promo-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
+      + '<div style="margin-top:12px;border:1px dashed rgba(124,252,158,.35);border-radius:10px;padding:12px;background:rgba(124,252,158,.05)">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap">'
+      + '<strong style="font-size:14px;color:#7CFC9E">🧮 ตัวอย่างการคำนวณโปร (พรีวิว)</strong>'
+      + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1a2b45">ทดลองยอดฝาก '
+      + '<input data-promo-field="calcDeposit" type="number" value="' + esc(f.calcDeposit||"") + '" placeholder="' + esc(f.minDeposit||"100") + '" style="width:110px;padding:6px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:#1b1f27;color:#fff;font-size:13px"/></label>'
+      + '</div>'
+      + '<div id="promo-calc-output">' + calcOutputHtml() + '</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#5a6b85;line-height:1.6">คิดตามสูตร backend จริง: โบนัส = ' + (f.bonusType==="fixed"?"ค่าคงที่":"ยอดฝาก × %") + ' · เครดิตรวม = ฝาก + โบนัส · เทิร์น = ' + (f.turnoverMethod==="overturn"?"ยอดฝาก":"เครดิตรวม") + ' × ตัวคูณ · เพดานถอน = ถอนสูงสุด(บาท) หรือ เครดิตรวม × อั้นถอน(เท่า)</div>'
+      + '</div>'
+      + '<div style="margin-top:12px;border:1px dashed rgba(92,200,255,.35);border-radius:10px;padding:12px;background:rgba(92,200,255,.05)">'
+      + '<strong style="font-size:14px;color:#5cc8ff">🖼️ ตัวอย่างการ์ดโปร (ที่สมาชิกเห็น)</strong>'
+      + '<div style="margin-top:8px">' + promoCardPreviewHtml(f) + '</div></div>'
+      + '<div style="margin-top:12px;display:flex;gap:8px"><button data-promo-save style="padding:8px 18px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-weight:600"' + (state.busy?" disabled":"") + '>บันทึก</button>'
+      + '<button data-promo-cancel style="padding:8px 18px;border-radius:6px;border:1px solid rgba(0,0,0,.25);background:transparent;color:#1a2b45;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
   }
 
@@ -11750,14 +12242,22 @@ function requireAdminLogin(){
       + state.rows.map(function(r){
         var on = r.status === "active";
         var bonusLabel = r.bonusType === "percent" ? (r.bonusValue + "%") : ("฿" + r.bonusValue);
+        // Show WHY a promo won't appear to members: expired / not-started, not just active/off.
+        // Members only see active promos within [startAt, endAt].
+        var nowT = Date.now();
+        var expired = on && r.endAt && new Date(r.endAt).getTime() < nowT;
+        var notStarted = on && r.startAt && new Date(r.startAt).getTime() > nowT;
+        var stLabel = !on ? "ปิด" : expired ? "หมดอายุ" : notStarted ? "ยังไม่เริ่ม" : "แสดงอยู่";
+        var stColor = !on ? "#666" : expired ? "#b45309" : notStarted ? "#8a5cf6" : "#0f7b3d";
         return '<tr>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.title) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.bonusType === "percent" ? "เปอร์เซ็นต์" : "คงที่") + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(bonusLabel) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + (r.minDeposit != null ? "฿"+esc(r.minDeposit) : "-") + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.turnoverMultiplier || "0") + 'x</td>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + (on?"เปิด":"ปิด") + '</span></td>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-promo-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span title="' + (expired?"เลยวันสิ้นสุดแล้ว สมาชิกจะไม่เห็น":notStarted?"ยังไม่ถึงวันเริ่ม":"") + '" style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + stColor + '">' + stLabel + '</span></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-promo-preview="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #0b64d1;background:transparent;color:#5cc8ff;cursor:pointer;font-size:12px;margin-right:4px">👁️ ดูตัวอย่าง</button>'
+          + '<button data-promo-edit="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">แก้ไข</button>'
           + '<button data-promo-toggle="' + esc(r.id) + '" data-promo-cur="' + esc(r.status) + '" style="padding:2px 8px;border-radius:6px;border:none;background:' + (on?"#b3261e":"#0f7b3d") + ';color:#fff;cursor:pointer;font-size:12px;margin-right:4px">' + (on?"ปิด":"เปิด") + '</button>'
           + '<button data-promo-del="' + esc(r.id) + '" style="padding:2px 8px;border-radius:6px;border:1px solid #b3261e;background:transparent;color:#ff6b6b;cursor:pointer;font-size:12px">ลบ</button></td>'
           + '</tr>';
@@ -11772,7 +12272,8 @@ function requireAdminLogin(){
       + (state.msg ? '<div style="margin:8px 0;padding:8px 12px;background:rgba(11,100,209,.12);border-radius:8px;font-size:13px">' + esc(state.msg) + '</div>' : "")
       + formHtml()
       + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
-      + '</section>';
+      + '</section>'
+      + previewModalHtml();
   }
 
   function isPromoPage(){
@@ -11795,14 +12296,97 @@ function requireAdminLogin(){
 
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-promo-field]");
-    if (el && state.editing){ state.editing[el.getAttribute("data-promo-field")] = el.value; }
+    if (el && state.editing){
+      var k = el.getAttribute("data-promo-field");
+      state.editing[k] = el.value;
+      // Date fields drive the "will members see it?" warning -> re-render form.
+      // (datetime-local doesn't have a caret-jump issue like free-text.)
+      if (k === "startAt" || k === "endAt") render();
+      else renderCalc();
+    }
+  });
+  // customerGroup / status changes -> re-render so preview + warnings refresh.
+  document.addEventListener("change", function(event){
+    var sel = event.target.closest && event.target.closest('[data-promo-field="customerGroup"], [data-promo-field="startAt"], [data-promo-field="endAt"]');
+    if (sel && state.editing){ state.editing[sel.getAttribute("data-promo-field")] = sel.value; render(); }
+  });
+  // ติ๊กเลือก วัน/เกม/ค่าย → sync เข้า CSV field + อัปเดตหน้าตา chip
+  document.addEventListener("change", function(event){
+    var cb = event.target.closest && event.target.closest("[data-promo-check]");
+    if (!cb || !state.editing) return;
+    var key = cb.getAttribute("data-promo-check");
+    var val = cb.value;
+    var list = csvList(state.editing[key]);
+    var idx = list.indexOf(val);
+    if (cb.checked && idx < 0) list.push(val);
+    else if (!cb.checked && idx >= 0) list.splice(idx, 1);
+    state.editing[key] = list.join(", ");
+    // อัปเดตสไตล์ chip (label ที่ครอบ checkbox) โดยไม่ re-render ทั้ง form
+    var chip = cb.closest("label");
+    if (chip){
+      var on = cb.checked;
+      chip.style.border = "1px solid " + (on?"#7CFC9E":"rgba(255,255,255,.2)");
+      chip.style.background = on?"rgba(124,252,158,.16)":"#161b23";
+      chip.style.color = on?"#d7ffe4":"#cdd6e6";
+    }
+  });
+  // Rich-text toolbar buttons + single toggle fields.
+  document.addEventListener("click", function(event){
+    var rt = event.target.closest && event.target.closest("[data-promo-rt]");
+    if (rt && state.editing){
+      event.preventDefault();
+      var cmd = rt.getAttribute("data-promo-rt");
+      var arg = rt.getAttribute("data-promo-rt-arg") || null;
+      var ed = document.querySelector('[data-promo-rt-editor="description"]');
+      if (ed){
+        ed.focus();
+        if (cmd === "createLink"){ var url = window.prompt("ใส่ลิงก์ (URL):", "https://"); if (url){ try{ document.execCommand("createLink", false, url); }catch(_e){} } }
+        else if (cmd === "formatBlock"){ try{ document.execCommand("formatBlock", false, arg || "H3"); }catch(_e){} }
+        else { try{ document.execCommand(cmd, false, null); }catch(_e){} }
+        state.editing.description = ed.innerHTML || "";
+        var card = document.getElementById("promo-card-preview"); if (card) card.innerHTML = promoCardPreviewHtml(state.editing);
+      }
+      return;
+    }
+    var tf = event.target.closest && event.target.closest("[data-promo-toggle-field]");
+    if (tf && state.editing){
+      var key = tf.getAttribute("data-promo-toggle-field");
+      state.editing[key] = tf.checked;
+      render();
+      return;
+    }
+  });
+  // Keep the form state in sync when the rich-text editor content changes.
+  document.addEventListener("input", function(event){
+    var ed = event.target.closest && event.target.closest("[data-promo-rt-editor]");
+    if (ed && state.editing){
+      state.editing[ed.getAttribute("data-promo-rt-editor")] = ed.innerHTML || "";
+      var card = document.getElementById("promo-card-preview"); if (card) card.innerHTML = promoCardPreviewHtml(state.editing);
+    }
+    // Preview modal deposit input -> recompute all numbers (re-render + refocus).
+    var pd = event.target.closest && event.target.closest("[data-promo-prev-deposit]");
+    if (pd && state.preview){
+      state.preview.calcDeposit = pd.value;
+      state.preview.form.calcDeposit = pd.value;
+      var caret = pd.selectionStart;
+      render();
+      var again = document.querySelector("[data-promo-prev-deposit]");
+      if (again){ again.focus(); try { again.setSelectionRange(caret, caret); } catch(_e){} }
+    }
   });
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-promo-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
+    // ---- "ดูตัวอย่าง" preview modal ----
+    var pv = t.closest && t.closest("[data-promo-preview]");
+    if (pv){ openPreview(pv.getAttribute("data-promo-preview")); return; }
+    if (t.closest && t.closest("[data-promo-prev-close]")){ closePreview(); return; }
+    if (state.preview && t.closest && t.closest("[data-promo-prev-overlay]") && !(t.closest && t.closest("[data-promo-prev-dialog]"))){ closePreview(); return; }
+    var pq = t.closest && t.closest("[data-promo-prev-quick]");
+    if (pq && state.preview){ state.preview.calcDeposit = pq.getAttribute("data-promo-prev-quick"); state.preview.form.calcDeposit = state.preview.calcDeposit; render(); return; }
     var ed = t.closest && t.closest("[data-promo-edit]");
-    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands) }; render(); } return; }
-    if (t.closest && t.closest("[data-promo-save]")){ save(); return; }
+    if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-promo-edit"); }); if (r) { var meta = (r.metadata && typeof r.metadata === "object") ? r.metadata : {}; var joinL = function(a){ return Array.isArray(a) ? a.join(", ") : ""; }; state.editing = { id:r.id, title:r.title||"", type:r.type||"deposit", bonusType:r.bonusType||"percent", bonusValue:r.bonusValue==null?"":String(r.bonusValue), minDeposit:r.minDeposit==null?"":String(r.minDeposit), maxDeposit:r.maxDeposit==null?"":String(r.maxDeposit), turnoverMultiplier:r.turnoverMultiplier==null?"":String(r.turnoverMultiplier), turnoverMethod:r.turnoverMethod||"credit", maxWithdraw:r.maxWithdraw==null?"":String(r.maxWithdraw), maxWithdrawMultiplier:r.maxWithdrawMultiplier==null?"":String(r.maxWithdrawMultiplier), calcDeposit:"", status:r.status||"active", startAt:toDatetimeLocal(r.startAt), endAt:toDatetimeLocal(r.endAt), description:meta.description||"", image:meta.image||"", maxBonus:meta.maxBonus==null?"":String(meta.maxBonus), tags:joinL(meta.tags), days:joinL(meta.days), games:joinL(meta.games), brands:joinL(meta.brands), customerGroup:(meta.customerGroup||(meta.conditions&&meta.conditions.customerGroup)||"any"), requireDepositBeforeWithdraw:meta.requireDepositBeforeWithdraw===true }; render(); } return; }
+    if (t.closest && t.closest("[data-promo-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-promo-upload]")){ pickPromoImage(); return; }
     if (t.closest && t.closest("[data-promo-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-promo-toggle]");
@@ -11978,7 +12562,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-shop-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
     var ed = t.closest && t.closest("[data-shop-edit]");
     if (ed){ var r = state.rows.find(function(x){ return x.id === ed.getAttribute("data-shop-edit"); }); if (r) { state.editing = { id:r.id, name:r.name||"", description:r.description||"", pricePoints:r.pricePoints==null?"":String(r.pricePoints), rewardType:r.rewardType||"credit", rewardValue:r.rewardValue==null?"":String(r.rewardValue), stock:r.stock==null?"":String(r.stock), status:r.status||"active", sortOrder:r.sortOrder==null?"":String(r.sortOrder) }; render(); } return; }
-    if (t.closest && t.closest("[data-shop-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-shop-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-shop-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-shop-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-shop-toggle"), tg.getAttribute("data-shop-cur")); return; }
@@ -12075,6 +12659,31 @@ function requireAdminLogin(){
     }).join("");
   }
 
+  // Probability + expected-value preview from the current prize weights. Warns
+  // when the expected payout exceeds the box price (house loses on average).
+  function boxPreviewHtml(){
+    var f = state.editing;
+    var prizes = (f.prizes || []).filter(function(p){ return String(p.label||"").trim(); });
+    var total = prizes.reduce(function(a,p){ return a + Math.max(0, Number(p.weight)||0); }, 0);
+    if (!prizes.length || total <= 0) return '';
+    var ev = 0;
+    var rows = prizes.map(function(p){
+      var w = Math.max(0, Number(p.weight)||0);
+      var pct = total>0 ? (w/total*100) : 0;
+      var val = Number(p.rewardValue)||0;
+      ev += (pct/100) * val;
+      return '<tr><td style="padding:3px 8px">'+esc(p.label)+'</td><td style="padding:3px 8px">'+esc(p.rewardType)+'</td><td style="padding:3px 8px;text-align:right">'+pct.toFixed(2)+'%</td><td style="padding:3px 8px;text-align:right">'+val.toLocaleString("th-TH")+'</td></tr>';
+    }).join("");
+    var price = Number(f.pricePoints)||0;
+    var warn = price>0 && ev>price
+      ? '<div style="margin-top:6px;color:#f87171;font-size:12px">⚠️ มูลค่าเฉลี่ยที่แจก ('+ev.toFixed(2)+') สูงกว่าราคากล่อง ('+price+') — เฉลี่ยแล้วขาดทุน</div>'
+      : (price>0 ? '<div style="margin-top:6px;color:#4ade80;font-size:12px">✅ มูลค่าเฉลี่ยที่แจก '+ev.toFixed(2)+' ต่อการเปิด (ราคากล่อง '+price+')</div>' : '<div style="margin-top:6px;color:#fbbf24;font-size:12px">⚠️ ยังไม่ตั้งราคากล่อง</div>');
+    return '<div style="background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.25);border-radius:10px;padding:10px;margin-top:10px">'
+      + '<div style="font-weight:700;color:#c4b5fd;margin-bottom:6px;font-size:13px">🔮 พรีวิวโอกาส + มูลค่าเฉลี่ย (EV)</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:3px 8px;color:#8a94a6">รางวัล</th><th style="text-align:left;padding:3px 8px;color:#8a94a6">ประเภท</th><th style="text-align:right;padding:3px 8px;color:#8a94a6">โอกาส</th><th style="text-align:right;padding:3px 8px;color:#8a94a6">มูลค่า</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      + warn + '</div>';
+  }
+
   function formHtml(){
     if (!state.editing) return '';
     var f = state.editing;
@@ -12089,6 +12698,7 @@ function requireAdminLogin(){
       + '<div style="font-size:12px;color:#aab;margin-bottom:6px">รางวัลในกล่อง (น้ำหนัก = โอกาสสัมพัทธ์)</div>'
       + prizeRowsHtml()
       + '<button data-box-prize-add style="padding:4px 12px;border-radius:6px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:#aab;cursor:pointer;font-size:12px;margin-top:4px">＋ เพิ่มรางวัล</button>'
+      + boxPreviewHtml()
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-box-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-box-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
@@ -12158,7 +12768,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-box-prize-add]")){ if (state.editing){ state.editing.prizes.push({ label:"", rewardType:"point", rewardValue:"", weight:"1" }); render(); } return; }
     var pd = t.closest && t.closest("[data-box-prize-del]");
     if (pd && state.editing){ state.editing.prizes.splice(Number(pd.getAttribute("data-box-prize-del")), 1); if (!state.editing.prizes.length) state.editing.prizes=[{ label:"", rewardType:"point", rewardValue:"", weight:"1" }]; render(); return; }
-    if (t.closest && t.closest("[data-box-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-box-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-box-cancel]")){ state.editing = null; render(); return; }
     var tg = t.closest && t.closest("[data-box-toggle]");
     if (tg){ toggleStatus(tg.getAttribute("data-box-toggle"), tg.getAttribute("data-box-cur")); return; }
@@ -12187,8 +12797,10 @@ function requireAdminLogin(){
   }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
 
-  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null };
-  var RT = { coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
+  // state.games = live catalog rows (id/name/category/providerCode/providerName)
+  // used by the free-credit game picker (หมวด → provider → เกม).
+  var state = { rows:[], editing:null, msg:"", busy:false, generatedCodes:null, games:[], gamesLoaded:false, picker:null, detail:null, gen:null };
+  var RT = { credit:"เครดิตฟรี", coupon:"คูปอง", box:"กล่องสุ่ม", diamond:"เพชร", pending_reward:"รางวัลรอรับ" };
 
   async function load(){
     try {
@@ -12198,17 +12810,137 @@ function requireAdminLogin(){
       state.rows = Array.isArray(d) ? d : (d && d.campaigns) ? d.campaigns : (d && d.rows) ? d.rows : [];
     } catch (_e) { state.rows = []; }
   }
+
+  // Load the real game catalog once (for the free-credit game picker).
+  async function loadGames(){
+    if (state.gamesLoaded) return;
+    try {
+      var res = await fetch("/admin/games?limit=5000", { headers: headers() });
+      var payload = await res.json();
+      var d = payload && payload.data;
+      var rows = Array.isArray(d) ? d : (d && d.games) ? d.games : (d && d.rows) ? d.rows : [];
+      state.games = rows.map(function(g){
+        return {
+          id: g.id,
+          code: g.code || g.gameCode || g.id,
+          name: g.name || g.title || g.code || "เกม",
+          category: String(g.category || "other").toUpperCase(),
+          providerCode: g.providerCode || (g.provider && g.provider.code) || "",
+          providerName: (g.provider && g.provider.name) || g.providerName || g.providerCode || "Provider",
+        };
+      });
+      state.gamesLoaded = true;
+    } catch (_e) { state.games = []; }
+  }
+
   async function refresh(){ await load(); render(); }
 
-  function blankForm(){ return { name:"", rewardType:"coupon", amount:"", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active" }; }
+  function blankForm(){
+    return {
+      name:"", rewardType:"credit", amount:"100", label:"", maxRedemptions:"", perMemberLimit:"1", status:"active",
+      // free-credit (credit) specific config
+      turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawMode:"all_in", withdrawCap:"",
+      requireDepositBeforeWithdraw:false, // ต้องฝากก่อนถึงถอนได้ (ต่อคูปอง)
+      // game selection (allowed games for the free credit)
+      selCategories:[], selProviders:[], selGameIds:[],
+      // code validity window (empty = always valid)
+      startAt:"", endAt:"",
+      // ---- BLOCK 1: เงื่อนไขการรับคูปอง (กลุ่มลูกค้า) ----
+      condEnabled:false,
+      customerGroup:"any",
+      registeredWithinDays:"",            // สมัครภายใน N วัน (เมื่อเลือกสมาชิกใหม่)
+      registeredAfter:"", registeredBefore:"", // ช่วงวันสมัคร (เก็บไว้ back-compat)
+      // ---- BLOCK 2: เงื่อนไขยอดขั้นต่ำ ----
+      minCondEnabled:false,
+      minDeposit:"", minDepositCount:"", depositPeriod:"thisMonth", // ยอดฝาก
+      minTurnover:"", turnoverPeriod:"lifetime", // ยอดเล่น
+    };
+  }
+
+  // Resolve the games matching the current selection (category + provider + explicit ids).
+  function resolveSelectedGames(f){
+    if (!f) return [];
+    var cats = f.selCategories || [], provs = f.selProviders || [], ids = f.selGameIds || [];
+    var byCat = state.games.filter(function(g){ return cats.indexOf(g.category) >= 0; });
+    var byProv = state.games.filter(function(g){ return provs.indexOf(g.providerCode) >= 0; });
+    var byId = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
+    var map = {};
+    byCat.concat(byProv, byId).forEach(function(g){ map[g.id] = g; });
+    return Object.keys(map).map(function(k){ return map[k]; });
+  }
+
+  // Short Thai summary of a campaign's eligibility conditions (for the list).
+  var COND_PERIOD_LABEL = { today:"วันนี้", "7d":"7 วัน", "30d":"30 วัน", thisMonth:"เดือนนี้", lifetime:"" };
+  var COND_GROUP_LABEL = {
+    deposit_today:"ฝากวันนี้", new_member:"สมาชิกใหม่", no_deposit:"ยังไม่เคยฝาก",
+    has_deposit:"เคยฝากแล้ว", line_member:"เชื่อม LINE",
+  };
+  function describeCampaignConditions(r){
+    var c = (r && r.conditions) || (r && r.reward && r.reward.metadata && r.reward.metadata.conditions) || null;
+    if (!c || typeof c !== "object") return "";
+    var parts = [];
+    if (c.customerGroup && COND_GROUP_LABEL[c.customerGroup]) parts.push(COND_GROUP_LABEL[c.customerGroup]);
+    if (c.registeredWithinDays) parts.push("สมัครภายใน " + c.registeredWithinDays + " วัน");
+    if (c.minDeposit) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDeposit + "฿");
+    if (c.minDepositCount) parts.push("ฝาก" + (COND_PERIOD_LABEL[c.depositPeriod]||"") + " ≥ " + c.minDepositCount + " ครั้ง");
+    if (c.minTurnover) parts.push("ยอดเล่น" + (COND_PERIOD_LABEL[c.turnoverPeriod]||"") + " ≥ " + c.minTurnover + "฿");
+    return parts.join(" · ");
+  }
 
   async function save(){
     if (state.busy) return;
     var f = state.editing; if (!f || !f.name.trim()) { state.msg = "กรุณากรอกชื่อแคมเปญ"; render(); return; }
     state.busy = true; render();
+    var reward = { type: f.rewardType, amount: f.amount === "" ? 0 : Number(f.amount), label: f.label || RT[f.rewardType] };
+    // For the "credit" (เครดิตฟรี) reward type, attach the turnover + withdraw
+    // settings and the allowed game selection into reward.metadata. The backend
+    // (codeCenter.normalizeReward) reads these to configure the turnover
+    // requirement + the withdraw mode (all-in / capped).
+    if (f.rewardType === "credit") {
+      var selectedGames = resolveSelectedGames(f);
+      reward.metadata = {
+        turnoverMultiplier: f.turnoverMultiplier === "" ? 0 : Number(f.turnoverMultiplier),
+        turnoverMethod: f.turnoverMethod === "credit" ? "credit" : "turnover",
+        withdrawMode: f.withdrawMode === "capped" ? "capped" : "all_in",
+        withdrawCap: f.withdrawMode === "capped" ? (f.withdrawCap === "" ? 0 : Number(f.withdrawCap)) : 0,
+        requireDepositBeforeWithdraw: (f.requireDepositBeforeWithdraw === true || f.requireDepositBeforeWithdraw === "true"),
+        allowedGames: {
+          categories: f.selCategories || [],
+          providers: f.selProviders || [],
+          gameIds: f.selGameIds || [],
+          count: selectedGames.length,
+        },
+      };
+    }
+    // Eligibility conditions. Merge BLOCK 1 (customer group) + BLOCK 2 (min
+    // amounts). Each block only contributes when its own toggle is on. The
+    // backend (codeEligibility.normalizeConditions) drops any blank/zero field.
+    var conditions = null;
+    var condOn = f.condEnabled === true || f.condEnabled === "true";
+    var minOn = f.minCondEnabled === true || f.minCondEnabled === "true";
+    if (condOn || minOn) {
+      conditions = {};
+      if (condOn) {
+        conditions.customerGroup = f.customerGroup || "any";
+        // "สมาชิกใหม่" is enforced via registeredWithinDays.
+        if (f.customerGroup === "new_member") {
+          conditions.registeredWithinDays = f.registeredWithinDays === "" ? 0 : Number(f.registeredWithinDays);
+        }
+      }
+      if (minOn) {
+        conditions.minDeposit = f.minDeposit === "" ? 0 : Number(f.minDeposit);
+        conditions.minDepositCount = f.minDepositCount === "" ? 0 : Number(f.minDepositCount);
+        conditions.depositPeriod = f.depositPeriod || "thisMonth";
+        conditions.minTurnover = f.minTurnover === "" ? 0 : Number(f.minTurnover);
+        conditions.turnoverPeriod = f.turnoverPeriod || "lifetime";
+      }
+    }
     var body = {
       name: f.name.trim(), status: f.status,
-      reward: { type: f.rewardType, amount: f.amount === "" ? 0 : Number(f.amount), label: f.label || RT[f.rewardType] },
+      reward: reward,
+      conditions: conditions,
+      startAt: f.startAt || null,
+      endAt: f.endAt || null,
       maxRedemptions: f.maxRedemptions === "" ? 0 : Number(f.maxRedemptions),
       perMemberLimit: f.perMemberLimit === "" ? 1 : Number(f.perMemberLimit),
     };
@@ -12220,47 +12952,374 @@ function requireAdminLogin(){
     state.busy = false; await refresh();
   }
 
-  async function generateCodes(campaignId){
-    if (state.busy) return;
-    var count = window.prompt("จำนวนโค้ดที่ต้องการสร้าง (1-100):", "10");
-    if (count === null) return;
-    var n = Math.min(Math.max(Number(count) || 1, 1), 100);
+  // Open the "generate codes" modal — asks for a batch name (ชื่อชุด) + count so
+  // codes made together can be handed out per channel and traced separately.
+  function openGenerate(campaignId){
+    var camp = state.rows.filter(function(r){ return r.id === campaignId; })[0] || null;
+    state.gen = { campaignId: campaignId, campaign: camp, batch: "", count: "10" };
+    render();
+  }
+  function closeGenerate(){ state.gen = null; render(); }
+
+  async function doGenerate(){
+    if (state.busy || !state.gen) return;
+    var g = state.gen;
+    var n = Math.min(Math.max(Number(g.count) || 1, 1), 100);
+    var batch = String(g.batch || "").trim();
+    // Close the form + gen modal so the generated codes are clearly visible.
+    state.editing = null; state.gen = null;
     state.busy = true; render();
     try {
-      var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n }) });
+      var res = await fetch("/admin/code-center/campaigns/" + encodeURIComponent(g.campaignId) + "/codes", { method:"POST", headers: headers(), body: JSON.stringify({ count: n, batch: batch }) });
       var payload = await res.json();
       if (!res.ok) throw new Error((payload && payload.message) || ("HTTP " + res.status));
       var codes = (payload.data && payload.data.codes) ? payload.data.codes : [];
       state.generatedCodes = codes.map(function(c){ return c.code || c; });
-      state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว ✓";
+      state.lastBatch = batch || "";
+      state.msg = "สร้างโค้ด " + state.generatedCodes.length + " รายการแล้ว" + (batch ? " (ชุด: " + batch + ")" : "") + " ✓";
     } catch (err) { state.msg = "สร้างโค้ดไม่สำเร็จ: " + err.message; }
     state.busy = false; await refresh();
+  }
+
+  // Download an array of code strings as a .txt file (one per line).
+  function downloadCodes(codeList, filename){
+    var text = (codeList || []).join("\r\n");
+    var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename || "codes.txt";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+  }
+
+  function genModalHtml(){
+    if (!state.gen) return '';
+    var g = state.gen;
+    var campName = (g.campaign && g.campaign.name) || "";
+    return '<div style="position:fixed;inset:0;z-index:9997;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-gen-overlay>'
+      + '<div style="width:min(440px,96vw);background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:20px" data-cc-gen-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0;color:#fff">＋ สร้างโค้ดชุดใหม่</h3>'
+      + '<button data-cc-gen-close style="background:none;border:none;color:#aab;font-size:22px;cursor:pointer">×</button></div>'
+      + (campName ? '<div style="font-size:13px;color:#93c5fd;margin-bottom:14px">แคมเปญ: ' + esc(campName) + '</div>' : '')
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#aab;margin-bottom:12px">ชื่อชุด (สำหรับแยกช่องทางแจก เช่น โพสหน้าเพจ / ไลน์กลุ่ม)'
+      + '<input data-cc-gen-batch type="text" value="' + esc(g.batch) + '" placeholder="เช่น โพสหน้าเพจ รอบ 1" style="padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#aab;margin-bottom:16px">จำนวนโค้ด (1-100)'
+      + '<input data-cc-gen-count type="number" min="1" max="100" value="' + esc(g.count) + '" style="padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'
+      + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+      + '<button data-cc-gen-close style="padding:7px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button>'
+      + '<button data-cc-gen-submit style="padding:7px 18px;border-radius:8px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>สร้างโค้ด</button>'
+      + '</div></div></div>';
+  }
+
+  // ---- Campaign detail room: codes list (used/remaining) + redeem history ----
+  async function openDetail(campaignId){
+    var camp = state.rows.filter(function(r){ return r.id === campaignId; })[0] || null;
+    state.detail = { campaignId: campaignId, campaign: camp, codes: [], logs: [], loading: true, tab: "codes", batchFilter: "" };
+    render();
+    try {
+      var cid = encodeURIComponent(campaignId);
+      var results = await Promise.all([
+        fetch("/admin/code-center/campaigns/" + cid + "/codes", { headers: headers() }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+        fetch("/admin/code-center/redeem-logs?campaignId=" + cid, { headers: headers() }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+      ]);
+      var cd = results[0] && results[0].data;
+      var ld = results[1] && results[1].data;
+      state.detail.codes = (cd && cd.codes) ? cd.codes : (Array.isArray(cd) ? cd : []);
+      state.detail.logs = (ld && ld.redeemLogs) ? ld.redeemLogs : (Array.isArray(ld) ? ld : []);
+    } catch (_e) { /* ignore */ }
+    if (state.detail) state.detail.loading = false;
+    render();
+  }
+  function closeDetail(){ state.detail = null; render(); }
+
+  function fmtDateTime(v){
+    if (!v) return "-";
+    try { return new Date(v).toLocaleString("th-TH", { year:"numeric", month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }); }
+    catch (_e) { return String(v); }
+  }
+
+  function detailHtml(){
+    if (!state.detail) return '';
+    var d = state.detail;
+    var camp = d.campaign || {};
+    var codes = d.codes || [];
+    var logs = d.logs || [];
+    var total = codes.length;
+    var used = codes.filter(function(c){ return c.status === "redeemed"; }).length;
+    var remain = total - used;
+    var condSummary = describeCampaignConditions(camp);
+
+    function statCard(label, value, color){
+      return '<div style="flex:1;min-width:120px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">'
+        + '<div style="font-size:12px;color:#8a94a6">' + esc(label) + '</div>'
+        + '<div style="font-size:22px;font-weight:700;color:' + color + '">' + esc(value) + '</div></div>';
+    }
+
+    // Distinct batch names present in this campaign's codes.
+    var batchSet = {};
+    codes.forEach(function(c){ if (c.batch) batchSet[c.batch] = 1; });
+    var batchNames = Object.keys(batchSet).sort();
+    var bf = d.batchFilter || "";
+    var visibleCodes = bf ? codes.filter(function(c){ return (c.batch || "") === bf; }) : codes;
+
+    var codesTab = '';
+    if (d.tab === "codes") {
+      var batchBar = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">';
+      if (batchNames.length) {
+        batchBar += '<span style="font-size:12px;color:#8a94a6">ชุด:</span>';
+        batchBar += '<button data-cc-batch="" style="padding:3px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (bf===""?"#0b64d1":"rgba(255,255,255,.2)") + ';background:' + (bf===""?"#0b64d1":"transparent") + ';color:#fff">ทั้งหมด (' + codes.length + ')</button>';
+        batchNames.forEach(function(bn){
+          var cnt = codes.filter(function(c){ return (c.batch||"")===bn; }).length;
+          batchBar += '<button data-cc-batch="' + esc(bn) + '" style="padding:3px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (bf===bn?"#0b64d1":"rgba(255,255,255,.2)") + ';background:' + (bf===bn?"#0b64d1":"transparent") + ';color:#fff">' + esc(bn) + ' (' + cnt + ')</button>';
+        });
+      }
+      batchBar += '<button data-cc-download-detail style="margin-left:auto;padding:4px 12px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer;font-size:12px">⬇️ ดาวน์โหลด' + (bf?" (ชุดนี้)":" ทั้งหมด") + '</button>';
+      batchBar += '</div>';
+
+      codesTab = batchBar + '<div style="max-height:44vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + ['โค้ด','ชุด','สถานะ','ผู้ใช้','เวลาที่ใช้'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
+        + '</tr></thead><tbody>'
+        + (visibleCodes.length ? visibleCodes.map(function(c){
+            var isUsed = c.status === "redeemed";
+            return '<tr>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><code style="background:#0d1117;color:#4ade80;padding:2px 8px;border-radius:5px;font-size:12px;letter-spacing:.5px">' + esc(c.code) + '</code></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#93c5fd;font-size:12px">' + esc(c.batch || "-") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (isUsed?"#b45309":"#0f7b3d") + '">' + (isUsed?"ใช้แล้ว":"ว่าง") + '</span></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#cbd">' + esc(c.redeemedBy || "-") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(fmtDateTime(c.redeemedAt)) + '</td>'
+              + '</tr>';
+          }).join("") : '<tr><td colspan="5" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีโค้ด กด "＋ สร้างโค้ด" ก่อน</td></tr>')
+        + '</tbody></table></div>';
+    }
+
+    var logsTab = '';
+    if (d.tab === "logs") {
+      logsTab = '<div style="max-height:48vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+        + ['เวลา','ผู้ใช้','โค้ด','รางวัล','ผล'].map(function(h){ return '<th style="text-align:left;padding:7px 8px;color:#8a94a6;font-weight:500;position:sticky;top:0;background:#141821;border-bottom:1px solid rgba(255,255,255,.1)">' + h + '</th>'; }).join("")
+        + '</tr></thead><tbody>'
+        + (logs.length ? logs.map(function(l){
+            return '<tr>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(fmtDateTime(l.createdAt)) + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#cbd">' + esc(l.memberId || "-") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><code style="color:#4ade80;font-size:12px">' + esc(l.code || "-") + '</code></td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc((RT[l.rewardType]||l.rewardType||"-")) + ' ' + esc(l.rewardAmount != null ? l.rewardAmount : "") + '</td>'
+              + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);color:#8a94a6">' + esc(l.result || l.status || "-") + '</td>'
+              + '</tr>';
+          }).join("") : '<tr><td colspan="5" style="padding:16px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการใช้</td></tr>')
+        + '</tbody></table></div>';
+    }
+
+    function tabBtn(key, label){
+      var on = d.tab === key;
+      return '<button data-cc-detail-tab="' + key + '" style="padding:6px 16px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-size:13px;background:' + (on?"#1b1f27":"transparent") + ';color:' + (on?"#fff":"#8a94a6") + ';border-bottom:2px solid ' + (on?"#0b64d1":"transparent") + '">' + esc(label) + '</button>';
+    }
+
+    return '<div style="position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-detail-overlay>'
+      + '<div style="width:min(920px,96vw);max-height:92vh;overflow:auto;background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px" data-cc-detail-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">'
+      + '<div><h3 style="margin:0;color:#fff">📋 รายละเอียดแคมเปญ</h3>'
+      + '<div style="font-size:15px;color:#e5e7eb;margin-top:4px;font-weight:600">' + esc(camp.name || "-") + '</div>'
+      + (condSummary ? '<div style="font-size:12px;color:#93c5fd;margin-top:2px">🎯 ' + esc(condSummary) + '</div>' : '')
+      + '</div>'
+      + '<button data-cc-detail-close style="background:none;border:none;color:#aab;font-size:24px;cursor:pointer">×</button></div>'
+      + (d.loading ? '<div style="padding:24px;text-align:center;color:#8a94a6">กำลังโหลด...</div>' : (
+          '<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">'
+          + statCard("โค้ดทั้งหมด", total, "#e5e7eb")
+          + statCard("ใช้ไปแล้ว", used, "#f59e0b")
+          + statCard("เหลือ", remain, "#4ade80")
+          + statCard("รางวัล", (RT[camp.reward && camp.reward.type] || (camp.reward && camp.reward.type) || "-") + " " + ((camp.reward && camp.reward.amount != null) ? camp.reward.amount : ""), "#93c5fd")
+          + '</div>'
+          + '<div style="display:flex;gap:4px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:2px">'
+          + tabBtn("codes", "รายการโค้ด (" + total + ")")
+          + tabBtn("logs", "ประวัติการใช้ (" + logs.length + ")")
+          + '</div>'
+          + '<div style="padding-top:10px">' + codesTab + logsTab + '</div>'
+        ))
+      + '</div></div>';
   }
 
   function formHtml(){
     if (!state.editing) return '';
     var f = state.editing;
     function inp(label, key, type){ return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label) + '<input data-cc-field="' + key + '" type="' + (type||"text") + '" value="' + esc(f[key]) + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff"/></label>'; }
+    function selField(label, key, opts){
+      return '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">' + esc(label)
+        + '<select data-cc-field="' + key + '" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
+        + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(f[key])===o[0]?" selected":"") + '>' + esc(o[1]) + '</option>'; }).join("")
+        + '</select></label>';
+    }
+    var isCredit = f.rewardType === "credit";
+    var creditBlock = "";
+    if (isCredit) {
+      var selectedGames = resolveSelectedGames(f);
+      var gameCount = selectedGames.length;
+      creditBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px dashed rgba(74,222,128,.4);border-radius:10px;background:rgba(74,222,128,.05)">'
+        + '<div style="font-size:12px;color:#4ade80;margin-bottom:8px;font-weight:600">⚙️ ตั้งค่าเครดิตฟรี</div>'
+        + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+        + inp("จำนวนเครดิตที่แจก (บาท)","amount","number")
+        + inp("ตัวคูณเทิร์น (x)","turnoverMultiplier","number")
+        + selField("วิธีคิดเทิร์น","turnoverMethod",[["turnover","เทิร์นโอเวอร์ (ยอดเดิมพัน)"],["credit","เทิร์นเครดิต (ยอดเครดิต)"]])
+        + selField("วิธีถอน","withdrawMode",[["all_in","ตัดหมด (ถอนทั้งหมดครั้งเดียว)"],["capped","ยอดกำหนด (ถอนได้เท่าที่กำหนด)"]])
+        + (f.withdrawMode === "capped" ? inp("ยอดถอนกำหนด (บาท)","withdrawCap","number") : '<div></div>')
+        + '<div></div>'
+        + '</div>'
+        + '<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+        + '<button data-cc-pickgames style="padding:6px 14px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer">🎮 เลือกเกมที่เล่นได้</button>'
+        + '<span style="font-size:12px;color:#aab">เลือกแล้ว <strong style="color:#4ade80">' + gameCount + '</strong> เกม'
+        + (f.selCategories && f.selCategories.length ? ' · หมวด: ' + esc(f.selCategories.join(", ")) : '')
+        + (f.selProviders && f.selProviders.length ? ' · ค่าย: ' + esc(f.selProviders.join(", ")) : '')
+        + '</span>'
+        + (state.gamesLoaded ? '' : '<span style="font-size:11px;color:#f59e0b">(กำลังโหลดรายชื่อเกม...)</span>')
+        + '</div>'
+        + '<label style="margin-top:10px;display:flex;align-items:center;gap:8px;font-size:12px;color:#e5e7eb;cursor:pointer">'
+        + '<input type="checkbox" data-cc-field="requireDepositBeforeWithdraw"' + ((f.requireDepositBeforeWithdraw===true||f.requireDepositBeforeWithdraw==="true")?" checked":"") + '/>'
+        + '🔒 ต้องฝากก่อนถึงถอนได้ (สมาชิกต้องมีการฝากอย่างน้อย 1 ครั้ง ก่อนถอนเครดิตจากโค้ดนี้)'
+        + '</label>'
+        + '</div>';
+    }
+
+    // ---- eligibility conditions block (who may redeem) ----
+    var periodOpts = [["today","วันนี้"],["7d","ภายใน 7 วัน"],["30d","ภายใน 30 วัน"],["thisMonth","เดือนนี้"],["lifetime","ตลอดชีพ"]];
+    var condOn = f.condEnabled === true || f.condEnabled === "true";
+    var condBody = "";
+    // ---- BLOCK 1: เงื่อนไขการรับคูปอง (customer group) ----
+    var groupOpts = [
+      ["any","— ทุกคน (ไม่จำกัด) —"],
+      ["deposit_today","ต้องฝากภายในวันนี้"],
+      ["new_member","สมาชิกใหม่ (สมัครภายใน X วัน)"],
+      ["no_deposit","สมาชิกที่ยังไม่เคยฝาก"],
+      ["has_deposit","สมาชิกที่เคยฝากแล้ว"],
+      ["line_member","เฉพาะลูกค้าที่เชื่อม LINE"],
+    ];
+    var isNewMember = f.customerGroup === "new_member";
+    var groupBody = "";
+    if (condOn) {
+      groupBody = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px">'
+        + selField("กลุ่มลูกค้า","customerGroup",groupOpts)
+        + (isNewMember ? inp("สมัครภายในกี่วัน","registeredWithinDays","number") : '<div></div>')
+        + '</div>';
+    }
+    var groupBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px solid rgba(147,197,253,.35);border-radius:12px;background:linear-gradient(180deg,rgba(59,130,246,.08),rgba(59,130,246,.02))">'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#93c5fd;font-weight:700;cursor:pointer">'
+      + '<input type="checkbox" data-cc-field="condEnabled"' + (condOn ? " checked" : "") + '/> 🎯 เงื่อนไขการรับคูปอง (ใครมีสิทธิ์กดรับ)'
+      + '</label>'
+      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">ตรวจตอนกดรับ ครั้งเดียว · ไม่เปิด = ทุกคนใช้ได้</div>'
+      + groupBody
+      + '</div>';
+
+    // ---- BLOCK 2: เงื่อนไขยอดขั้นต่ำ (deposit / turnover amounts) ----
+    var minOn = f.minCondEnabled === true || f.minCondEnabled === "true";
+    var minBody = "";
+    if (minOn) {
+      minBody = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px">'
+        + selField("รูปแบบการนับเวลา","depositPeriod",periodOpts)
+        + inp("ยอดฝากขั้นต่ำ (บาท)","minDeposit","number")
+        + inp("จำนวนครั้งฝากขั้นต่ำ","minDepositCount","number")
+        + inp("ยอดเล่นขั้นต่ำ (บาท)","minTurnover","number")
+        + selField("รูปแบบเวลานับยอดเล่น","turnoverPeriod",periodOpts)
+        + '<div></div>'
+        + '</div>';
+    }
+    var minBlock = '<div style="grid-column:1/-1;margin-top:6px;padding:12px;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:linear-gradient(180deg,rgba(251,191,36,.08),rgba(251,191,36,.02))">'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#fbbf24;font-weight:700;cursor:pointer">'
+      + '<input type="checkbox" data-cc-field="minCondEnabled"' + (minOn ? " checked" : "") + '/> 💰 เงื่อนไขยอดขั้นต่ำ (ฝาก/เล่น)'
+      + '</label>'
+      + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">ยอดฝาก = เงินจริงที่โอนเข้า อนุมัติแล้ว · 0 = ไม่ใช้เงื่อนไขนั้น</div>'
+      + minBody
+      + '</div>';
+    var condBlock = groupBlock + minBlock;
+
     return '<div style="border:1px solid rgba(11,100,209,.4);border-radius:10px;padding:14px;margin:12px 0;background:rgba(11,100,209,.06)">'
       + '<h4 style="margin:0 0 10px">สร้างแคมเปญโค้ดใหม่</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
       + inp("ชื่อแคมเปญ","name")
       + '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#aab">ประเภทรางวัล<select data-cc-field="rewardType" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#1b1f27;color:#fff">'
-      + [["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
-      + inp("มูลค่ารางวัล","amount","number")
+      + [["credit","เครดิตฟรี"],["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]].map(function(o){ return '<option value="' + o[0] + '"' + (f.rewardType===o[0]?" selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select></label>'
+      + (isCredit ? '<div></div>' : inp("มูลค่ารางวัล","amount","number"))
       + inp("จำกัดใช้รวม (0=ไม่จำกัด)","maxRedemptions","number") + inp("จำกัดต่อคน","perMemberLimit","number") + inp("ป้ายกำกับ","label")
+      + inp("โค้ดเริ่มใช้ได้ (ไม่บังคับ)","startAt","datetime-local") + inp("โค้ดหมดอายุ (ไม่บังคับ)","endAt","datetime-local") + '<div></div>'
+      + creditBlock
+      + condBlock
       + '</div>'
       + '<div style="margin-top:12px;display:flex;gap:8px"><button data-cc-save style="padding:6px 16px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer"' + (state.busy?" disabled":"") + '>บันทึก</button>'
       + '<button data-cc-cancel style="padding:6px 16px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button></div>'
       + '</div>';
   }
 
+  // ---- Game picker modal (หมวดหลัก → Provider → รายชื่อเกม) ----
+  function categories(){
+    var set = {};
+    state.games.forEach(function(g){ set[g.category] = true; });
+    return Object.keys(set).sort();
+  }
+  function providersFor(cats){
+    var set = {};
+    state.games.forEach(function(g){ if (cats.indexOf(g.category) >= 0 && g.providerCode) set[g.providerCode] = g.providerName; });
+    return Object.keys(set).map(function(code){ return { code: code, name: set[code] }; })
+      .sort(function(a,b){ return a.name.localeCompare(b.name); });
+  }
+  function gamesFor(cats, provs){
+    return state.games.filter(function(g){
+      return cats.indexOf(g.category) >= 0 && (!provs.length || provs.indexOf(g.providerCode) >= 0);
+    });
+  }
+  function pickerHtml(){
+    if (!state.picker) return '';
+    var p = state.picker;
+    var cats = categories();
+    var provs = providersFor(p.selCategories);
+    var visible = p.selCategories.length ? gamesFor(p.selCategories, p.selProviders) : [];
+    function chip(active, attr, val, label){
+      return '<button type="button" ' + attr + '="' + esc(val) + '" style="padding:5px 11px;border-radius:999px;font-size:12px;cursor:pointer;border:1px solid ' + (active?'#0f7b3d':'rgba(255,255,255,.2)') + ';background:' + (active?'#0f7b3d':'transparent') + ';color:' + (active?'#fff':'#cbd') + '">' + esc(label) + '</button>';
+    }
+    return '<div style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px" data-cc-picker-overlay>'
+      + '<div style="width:min(1000px,96vw);max-height:90vh;overflow:auto;background:#141821;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px" data-cc-picker-dialog>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3 style="margin:0;color:#fff">🎮 เกมที่เครดิตฟรีใช้ได้</h3>'
+      + '<button data-cc-picker-close style="background:none;border:none;color:#aab;font-size:22px;cursor:pointer">×</button></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">'
+      // LEFT: category + provider
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px">'
+      + '<div style="font-size:13px;color:#fff;margin-bottom:6px;font-weight:600">หัวข้อเกม (หมวดหลัก)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'
+      + (cats.length ? cats.map(function(c){ return chip(p.selCategories.indexOf(c)>=0, "data-cc-pick-cat", c, c); }).join("") : '<span style="color:#8a94a6;font-size:12px">ไม่มีข้อมูลเกม</span>')
+      + '</div>'
+      + '<div style="font-size:13px;color:#fff;margin-bottom:6px;font-weight:600">ค่ายเกม (Provider)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px">'
+      + (provs.length ? provs.map(function(pr){ return chip(p.selProviders.indexOf(pr.code)>=0, "data-cc-pick-prov", pr.code, pr.name); }).join("") : '<span style="color:#8a94a6;font-size:12px">เลือกหมวดหลักก่อน</span>')
+      + '</div></div>'
+      // RIGHT: game list
+      + '<div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:13px;color:#fff;font-weight:600">รายชื่อเกม ' + (p.selCategories.length ? '(พบ ' + visible.length + ' เกม)' : '') + '</div>'
+      + '<div style="display:flex;gap:6px">'
+      + '<button data-cc-pick-all style="padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#cbd;cursor:pointer;font-size:11px"' + (p.selCategories.length?"":" disabled") + '>เลือกทั้งหมด</button>'
+      + '<button data-cc-pick-none style="padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#cbd;cursor:pointer;font-size:11px"' + (p.selCategories.length?"":" disabled") + '>ล้าง</button>'
+      + '</div></div>'
+      + '<div style="max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:4px">'
+      + (p.selCategories.length ? (visible.length ? visible.map(function(g){
+          var on = p.selGameIds.indexOf(g.id) >= 0;
+          return '<label style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:' + (on?'rgba(15,123,61,.15)':'rgba(255,255,255,.03)') + ';cursor:pointer;font-size:12px;color:#dde">'
+            + '<input type="checkbox" data-cc-pick-game="' + esc(g.id) + '"' + (on?" checked":"") + '/> ' + esc(g.name)
+            + ' <span style="color:#8a94a6;margin-left:auto;font-size:11px">' + esc(g.providerName) + '</span></label>';
+        }).join("") : '<span style="color:#8a94a6;font-size:12px;padding:10px">ไม่พบเกมในหมวด/ค่ายที่เลือก</span>') : '<span style="color:#8a94a6;font-size:12px;padding:10px">กรุณาเลือกหมวดหลักก่อน</span>')
+      + '</div></div>'
+      + '</div>'
+      + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">'
+      + '<button data-cc-picker-close style="padding:7px 18px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer">ยกเลิก</button>'
+      + '<button data-cc-picker-save style="padding:7px 18px;border-radius:8px;border:none;background:#0f7b3d;color:#fff;cursor:pointer">ยืนยันการเลือกเกม</button>'
+      + '</div>'
+      + '</div></div>';
+  }
+
   function codesHtml(){
     if (!state.generatedCodes || !state.generatedCodes.length) return '';
+    var batchTxt = state.lastBatch ? ' (ชุด: ' + esc(state.lastBatch) + ')' : '';
     return '<div style="border:1px solid rgba(15,123,61,.4);border-radius:10px;padding:12px;margin:10px 0;background:rgba(15,123,61,.06)">'
-      + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด (คัดลอกไปแจกสมาชิกได้):</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#1b1f27;padding:3px 8px;border-radius:6px;font-size:12px">' + esc(c) + '</code>'; }).join("") + '</div>'
-      + '<button data-cc-clearcodes style="margin-top:8px;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button></div>';
+      + '<div style="font-size:12px;color:#4ade80;margin-bottom:6px">โค้ดที่สร้างล่าสุด' + batchTxt + ' (คัดลอกหรือดาวน์โหลดไปแจกได้):</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + state.generatedCodes.map(function(c){ return '<code style="background:#0d1117;color:#4ade80;border:1px solid rgba(74,222,128,.35);padding:4px 10px;border-radius:6px;font-size:13px;font-weight:600;letter-spacing:.5px">' + esc(c) + '</code>'; }).join("") + '</div>'
+      + '<div style="margin-top:8px;display:flex;gap:8px">'
+      + '<button data-cc-download-last style="padding:4px 12px;border-radius:6px;border:none;background:#0f7b3d;color:#fff;cursor:pointer;font-size:12px">⬇️ ดาวน์โหลด (.txt)</button>'
+      + '<button data-cc-clearcodes style="padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#aab;cursor:pointer;font-size:12px">ปิด</button>'
+      + '</div></div>';
   }
 
   function rowsHtml(){
@@ -12272,13 +13331,19 @@ function requireAdminLogin(){
         var on = r.status === "active";
         var rt = r.reward && r.reward.type ? (RT[r.reward.type]||r.reward.type) : "-";
         var amt = r.reward && r.reward.amount != null ? r.reward.amount : "";
+        var condSummary = describeCampaignConditions(r);
         return '<tr>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.name)
+          + (condSummary ? '<div style="font-size:11px;color:#93c5fd;margin-top:2px">🎯 ' + esc(condSummary) + '</div>' : '')
+          + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(rt) + ' ' + esc(amt) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.codeCount != null ? r.codeCount : 0) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)">' + esc(r.redeemedCount != null ? r.redeemedCount : 0) + '</td>'
           + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><span style="padding:1px 8px;border-radius:999px;font-size:11px;color:#fff;background:' + (on?"#0f7b3d":"#666") + '">' + esc(r.status||"-") + '</span></td>'
-          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)"><button data-cc-gen="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px">＋ สร้างโค้ด</button></td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap">'
+          + '<button data-cc-gen="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:none;background:#0b64d1;color:#fff;cursor:pointer;font-size:12px;margin-right:4px">＋ สร้างโค้ด</button>'
+          + '<button data-cc-detail="' + esc(r.id) + '" style="padding:2px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#cbd;cursor:pointer;font-size:12px">📋 รายละเอียด</button>'
+          + '</td>'
           + '</tr>';
       }).join("")
       + '</tbody></table>';
@@ -12292,7 +13357,10 @@ function requireAdminLogin(){
       + formHtml()
       + codesHtml()
       + '<div style="overflow-x:auto;margin-top:8px">' + rowsHtml() + '</div>'
-      + '</section>';
+      + '</section>'
+      + pickerHtml()
+      + detailHtml()
+      + genModalHtml();
   }
 
   function isCodePage(){
@@ -12310,23 +13378,131 @@ function requireAdminLogin(){
   async function ensureLoaded(){
     if (!isCodePage()) { render(); return; }
     if (!token()) return;
+    await loadGames();
     await refresh();
   }
 
+  // Fields that change which inputs are visible -> re-render the form on change.
+  var RERENDER_FIELDS = { rewardType:1, withdrawMode:1, condEnabled:1, minCondEnabled:1, customerGroup:1 };
+
+  function readCcField(el){
+    // Checkboxes (e.g. condEnabled) use .checked; everything else uses .value.
+    return el.type === "checkbox" ? el.checked : el.value;
+  }
   document.addEventListener("input", function(event){
     var el = event.target.closest && event.target.closest("[data-cc-field]");
-    if (el && state.editing){ state.editing[el.getAttribute("data-cc-field")] = el.value; }
+    if (el && state.editing){
+      var key = el.getAttribute("data-cc-field");
+      state.editing[key] = readCcField(el);
+      if (RERENDER_FIELDS[key]) render();
+    }
+    // Generate-codes modal fields — update silently (no re-render) so the
+    // caret doesn't jump while typing the batch name / count.
+    if (state.gen){
+      var gb = event.target.closest && event.target.closest("[data-cc-gen-batch]");
+      if (gb){ state.gen.batch = gb.value; return; }
+      var gc = event.target.closest && event.target.closest("[data-cc-gen-count]");
+      if (gc){ state.gen.count = gc.value; return; }
+    }
+  });
+  document.addEventListener("change", function(event){
+    var el = event.target.closest && event.target.closest("[data-cc-field]");
+    if (el && state.editing){
+      var key = el.getAttribute("data-cc-field");
+      state.editing[key] = readCcField(el);
+      if (RERENDER_FIELDS[key]) render();
+    }
   });
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-cc-new]")){ state.editing = blankForm(); state.msg = ""; render(); return; }
-    if (t.closest && t.closest("[data-cc-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-cc-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-cc-cancel]")){ state.editing = null; render(); return; }
     if (t.closest && t.closest("[data-cc-clearcodes]")){ state.generatedCodes = null; render(); return; }
+    if (t.closest && t.closest("[data-cc-download-last]")){
+      var stamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+      var fnLast = "codes-" + (state.lastBatch ? String(state.lastBatch).replace(/[^\w\u0E00-\u0E7F-]+/g,"_") + "-" : "") + stamp + ".txt";
+      downloadCodes(state.generatedCodes || [], fnLast); return;
+    }
     var g = t.closest && t.closest("[data-cc-gen]");
-    if (g){ generateCodes(g.getAttribute("data-cc-gen")); return; }
+    if (g){ openGenerate(g.getAttribute("data-cc-gen")); return; }
+
+    // ---- generate-codes modal (batch name + count) ----
+    if (t.closest && t.closest("[data-cc-gen-close]")){ closeGenerate(); return; }
+    if (t.closest && t.closest("[data-cc-gen-submit]")){ doGenerate(); return; }
+    if (state.gen && t.closest && t.closest("[data-cc-gen-overlay]") && !(t.closest && t.closest("[data-cc-gen-dialog]"))){ closeGenerate(); return; }
+
+    // ---- campaign detail room ----
+    var bfBtn = t.closest && t.closest("[data-cc-batch]");
+    if (bfBtn && state.detail){ state.detail.batchFilter = bfBtn.getAttribute("data-cc-batch") || ""; render(); return; }
+    if (t.closest && t.closest("[data-cc-download-detail]") && state.detail){
+      var d2 = state.detail; var bf2 = d2.batchFilter || "";
+      var list = (d2.codes || []).filter(function(c){ return bf2 ? (c.batch || "") === bf2 : true; }).map(function(c){ return c.code; });
+      var campNm = ((d2.campaign && d2.campaign.name) || "campaign").replace(/[^\w\u0E00-\u0E7F-]+/g,"_");
+      var stamp2 = new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+      var fnDet = "codes-" + campNm + (bf2 ? "-" + bf2.replace(/[^\w\u0E00-\u0E7F-]+/g,"_") : "") + "-" + stamp2 + ".txt";
+      downloadCodes(list, fnDet); return;
+    }
+
+    var dt = t.closest && t.closest("[data-cc-detail]");
+    if (dt){ openDetail(dt.getAttribute("data-cc-detail")); return; }
+    if (t.closest && t.closest("[data-cc-detail-close]")){ closeDetail(); return; }
+    if (state.detail && t.closest && t.closest("[data-cc-detail-overlay]") && !(t.closest && t.closest("[data-cc-detail-dialog]"))){ closeDetail(); return; }
+    var dtab = t.closest && t.closest("[data-cc-detail-tab]");
+    if (dtab && state.detail){ state.detail.tab = dtab.getAttribute("data-cc-detail-tab"); render(); return; }
+
+    // ---- game picker ----
+    if (t.closest && t.closest("[data-cc-pickgames]")){
+      var f = state.editing; if (!f) return;
+      state.picker = { selCategories:(f.selCategories||[]).slice(), selProviders:(f.selProviders||[]).slice(), selGameIds:(f.selGameIds||[]).slice() };
+      render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-picker-close]")){ state.picker = null; render(); return; }
+    // Click on the dark overlay but OUTSIDE the dialog closes the picker.
+    if (state.picker && t.closest && t.closest("[data-cc-picker-overlay]") && !(t.closest && t.closest("[data-cc-picker-dialog]"))){ state.picker = null; render(); return; }
+    var pcat = t.closest && t.closest("[data-cc-pick-cat]");
+    if (pcat && state.picker){
+      var cv = pcat.getAttribute("data-cc-pick-cat");
+      var cl = state.picker.selCategories;
+      state.picker.selCategories = cl.indexOf(cv) >= 0 ? cl.filter(function(x){return x!==cv;}) : cl.concat([cv]);
+      // Drop providers no longer available under selected categories.
+      var allowed = {}; providersFor(state.picker.selCategories).forEach(function(pr){ allowed[pr.code]=1; });
+      state.picker.selProviders = state.picker.selProviders.filter(function(x){ return allowed[x]; });
+      render(); return;
+    }
+    var pprov = t.closest && t.closest("[data-cc-pick-prov]");
+    if (pprov && state.picker){
+      var pv = pprov.getAttribute("data-cc-pick-prov");
+      var pl = state.picker.selProviders;
+      state.picker.selProviders = pl.indexOf(pv) >= 0 ? pl.filter(function(x){return x!==pv;}) : pl.concat([pv]);
+      render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-pick-all]") && state.picker){
+      var vis = gamesFor(state.picker.selCategories, state.picker.selProviders).map(function(x){return x.id;});
+      var merged = {}; state.picker.selGameIds.concat(vis).forEach(function(id){ merged[id]=1; });
+      state.picker.selGameIds = Object.keys(merged); render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-pick-none]") && state.picker){
+      var visIds = {}; gamesFor(state.picker.selCategories, state.picker.selProviders).forEach(function(x){ visIds[x.id]=1; });
+      state.picker.selGameIds = state.picker.selGameIds.filter(function(id){ return !visIds[id]; }); render(); return;
+    }
+    if (t.closest && t.closest("[data-cc-picker-save]") && state.picker){
+      var ff = state.editing;
+      if (ff){ ff.selCategories = state.picker.selCategories.slice(); ff.selProviders = state.picker.selProviders.slice(); ff.selGameIds = state.picker.selGameIds.slice(); }
+      state.picker = null; render(); return;
+    }
+
     var nav = t.closest && t.closest('[data-page="code-center"]');
     if (nav) setTimeout(ensureLoaded, 500);
+  });
+  document.addEventListener("change", function(event){
+    var pg = event.target.closest && event.target.closest("[data-cc-pick-game]");
+    if (pg && state.picker){
+      var id = pg.getAttribute("data-cc-pick-game");
+      var l = state.picker.selGameIds;
+      state.picker.selGameIds = l.indexOf(id) >= 0 ? l.filter(function(x){return x!==id;}) : l.concat([id]);
+      // no full re-render needed for a checkbox toggle (keeps scroll position)
+    }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2300);
@@ -12601,7 +13777,7 @@ function requireAdminLogin(){
     var t = event.target;
     var tg = t.closest && t.closest("[data-regpol-toggle]");
     if (tg){ var f = tg.getAttribute("data-regpol-toggle"); state.form[f] = !state.form[f]; render(); return; }
-    if (t.closest && t.closest("[data-regpol-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-regpol-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-regpol-refresh]")){ state.loaded=false; load(); return; }
     var nav = t.closest && t.closest('[data-page="settings-register"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
@@ -12637,25 +13813,117 @@ function requireAdminLogin(){
   function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
   function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
 
-  var state = { loaded:false, busy:false, message:"", data:null };
+  var state = { loaded:false, busy:false, message:"", data:null, overview:null, days:7 };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
-      var json = await res.json().catch(function(){ return null; });
-      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.data = unwrap(json); state.loaded = true; state.message = "";
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/summary", { headers: headers() }),
+        fetch(apiBase() + "/admin/reports/overview?days=" + state.days, { headers: headers() }),
+      ]);
+      var sJson = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((sJson && (sJson.message || sJson.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(sJson);
+      var oJson = await results[1].json().catch(function(){ return null; });
+      if (results[1].ok) state.overview = (oJson && oJson.data) ? oJson.data : oJson;
+      state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
-  function card(label, value, accent){
+  // ▲▼ delta chip. pct = number|null (null = no prior data). Higher-is-good
+  // for deposit/profit; higher-is-bad for withdraw/bonus (cost). invert flips.
+  function delta(pct, invert){
+    if (pct == null) return '<span style="color:#8a94a6;font-size:11px;margin-left:6px">— ใหม่</span>';
+    var up = pct >= 0;
+    var good = invert ? !up : up;
+    var color = pct === 0 ? "#8a94a6" : (good ? "#4ade80" : "#f87171");
+    var arrow = pct === 0 ? "•" : (up ? "▲" : "▼");
+    return '<span style="color:' + color + ';font-size:11px;margin-left:6px;font-weight:600">' + arrow + ' ' + Math.abs(pct) + '%</span>';
+  }
+
+  function card(label, value, accent, deltaHtml){
     return '<article class="panel panel-body" style="padding:14px 16px">'
       + '<div class="stat-label" style="color:#8a94a6;font-size:12px">' + esc(label) + '</div>'
-      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>'
+      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + (deltaHtml||"") + '</div>'
       + '</article>';
+  }
+
+  // Multi-series line chart as inline SVG (no library). series = array of
+  // {date,deposit,withdraw,bonus,profit}. Draws 4 polylines + a light grid.
+  function chartHtml(ov){
+    if (!ov || !Array.isArray(ov.series) || ov.series.length === 0){
+      return '<div style="color:#8a94a6;font-size:13px;padding:24px;text-align:center">ยังไม่มีข้อมูลในช่วงนี้</div>';
+    }
+    var s = ov.series;
+    var W = 760, H = 240, padL = 8, padR = 8, padT = 14, padB = 26;
+    var cw = W - padL - padR, ch = H - padT - padB;
+    var lines = [
+      { key:"deposit", color:"#4ade80", label:"ยอดฝาก" },
+      { key:"withdraw", color:"#f472b6", label:"ยอดถอน" },
+      { key:"bonus", color:"#fbbf24", label:"โบนัส" },
+      { key:"profit", color:"#60a5fa", label:"กำไร" },
+    ];
+    var max = 1;
+    for (var i=0;i<s.length;i++){ lines.forEach(function(l){ var v = Number(s[i][l.key])||0; if (v > max) max = v; }); }
+    var n = s.length;
+    var xAt = function(i){ return padL + (n<=1 ? cw/2 : (cw * i / (n-1))); };
+    var yAt = function(v){ return padT + ch - (ch * (Number(v)||0) / max); };
+    var grid = "";
+    for (var g=0; g<=4; g++){ var gy = padT + ch*g/4; grid += '<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="#2a3142" stroke-width="1"/>'; }
+    var paths = lines.map(function(l){
+      var pts = s.map(function(row,i){ return xAt(i).toFixed(1) + "," + yAt(row[l.key]).toFixed(1); }).join(" ");
+      return '<polyline fill="none" stroke="' + l.color + '" stroke-width="2" points="' + pts + '"/>';
+    }).join("");
+    // x labels: show ~7 evenly spaced day tags (DD)
+    var step = Math.max(1, Math.ceil(n/7));
+    var xlabels = "";
+    for (var xi=0; xi<n; xi+=step){ var dd = String(s[xi].date).slice(-2); xlabels += '<text x="'+xAt(xi).toFixed(1)+'" y="'+(H-8)+'" fill="#6b7488" font-size="10" text-anchor="middle">'+dd+'</text>'; }
+    var legend = lines.map(function(l){ return '<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;font-size:12px;color:#c7cede"><i style="width:12px;height:3px;background:'+l.color+';display:inline-block;border-radius:2px"></i>'+l.label+'</span>'; }).join("");
+    return '<div style="margin-bottom:8px">' + legend + '</div>'
+      + '<div style="width:100%;overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:520px;height:auto;display:block">'
+      + grid + paths + xlabels + '</svg></div>'
+      + '<div style="color:#6b7488;font-size:11px;margin-top:4px">สูงสุดในกราฟ: ' + money(max) + '</div>';
+  }
+
+  function periodTabs(){
+    var opts = [{d:7,l:"7 วัน"},{d:15,l:"15 วัน"},{d:30,l:"30 วัน"}];
+    return '<div class="report-period-tabs" style="display:inline-flex;gap:6px">' + opts.map(function(o){
+      var on = state.days === o.d;
+      return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptsum-days="' + o.d + '" ' + (state.busy?"disabled":"") + '>' + o.l + '</button>';
+    }).join("") + '</div>';
+  }
+
+  // Auto-insight: turn the overview totals + deltas into plain-Thai bullet
+  // takeaways so an operator can decide fast without reading the chart.
+  function insightHtml(){
+    var d = state.data || {}; var ov = state.overview || {}; var t = ov.totals || {}; var dl = ov.deltas || {};
+    var items = [];
+    var pctTxt = function(p){ if (p == null) return "(ช่วงก่อนไม่มีข้อมูล)"; return (p>=0?"เพิ่มขึ้น ":"ลดลง ") + Math.abs(p) + "%"; };
+    // House cash profit trend.
+    if (t.houseProfit != null){
+      if (Number(t.houseProfit) >= 0) items.push({ icon:"✅", tone:"#4ade80", text:"กำไรเงินสด (ฝาก−ถอน) เป็นบวก " + money(t.houseProfit) + " ในช่วง " + state.days + " วัน" + (dl.houseProfit!=null?" ("+pctTxt(dl.houseProfit)+"เทียบช่วงก่อน)":"") });
+      else items.push({ icon:"⚠️", tone:"#f87171", text:"กำไรเงินสดติดลบ " + money(t.houseProfit) + " — ยอดถอนมากกว่ายอดฝากในช่วงนี้ ควรตรวจสอบ" });
+    }
+    // Deposit momentum.
+    if (dl.deposit != null){
+      if (dl.deposit > 5) items.push({ icon:"📈", tone:"#4ade80", text:"ยอดฝากกำลังโต " + pctTxt(dl.deposit) + " เทียบช่วงก่อนหน้า — โมเมนตัมดี" });
+      else if (dl.deposit < -5) items.push({ icon:"📉", tone:"#fbbf24", text:"ยอดฝากลดลง " + Math.abs(dl.deposit) + "% — พิจารณาโปรกระตุ้นการฝาก" });
+    }
+    // Withdraw pressure.
+    if (dl.withdraw != null && dl.withdraw > 15) items.push({ icon:"💸", tone:"#fbbf24", text:"ยอดถอนพุ่ง " + dl.withdraw + "% เทียบช่วงก่อน — จับตากระแสเงินสด" });
+    // Bonus cost.
+    if (dl.bonus != null && dl.bonus > 20) items.push({ icon:"🎁", tone:"#fbbf24", text:"ต้นทุนโบนัส/คืนยอดเพิ่ม " + dl.bonus + "% — ตรวจว่าคุ้มกับยอดเล่นที่ได้กลับมาไหม" });
+    // Pending queue.
+    var pd = Number(d.pending_deposit_count||0), pw = Number(d.pending_withdraw_count||0);
+    if (pd + pw > 0) items.push({ icon:"⏳", tone:"#60a5fa", text:"มีรายการรออนุมัติ: ฝาก " + pd + " · ถอน " + pw + " รายการ" });
+    if (items.length === 0) items.push({ icon:"ℹ️", tone:"#8a94a6", text:"ยังไม่มีความเคลื่อนไหวเด่นในช่วงนี้" });
+    return '<div class="panel panel-soft panel-body" style="margin-bottom:14px;border-left:3px solid #60a5fa">'
+      + '<div style="font-weight:600;color:#c7cede;margin-bottom:8px">🧠 สรุปอัตโนมัติ (' + state.days + ' วัน)</div>'
+      + items.map(function(it){ return '<div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;font-size:13px;color:#c7cede"><span>'+it.icon+'</span><span style="border-left:2px solid '+it.tone+';padding-left:8px">'+esc(it.text)+'</span></div>'; }).join("")
+      + '</div>';
   }
 
   function panelHtml(){
@@ -12663,6 +13931,9 @@ function requireAdminLogin(){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📊 สรุปยอดจริง (Admin API)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อดูตัวเลขจริง</div></section>';
     }
     var d = state.data || {};
+    var ov = state.overview || {};
+    var t = ov.totals || {};
+    var dl = ov.deltas || {};
     var cards = ''
       + card("สมาชิกทั้งหมด", intf(d.member_count))
       + card("ยอดฝากรวม (อนุมัติ)", money(d.total_deposit), "#4ade80")
@@ -12671,11 +13942,21 @@ function requireAdminLogin(){
       + card("กำไร/ขาดทุน (mock)", money(d.total_profit_mock))
       + card("ฝากรอตรวจสอบ", intf(d.pending_deposit_count), (Number(d.pending_deposit_count)>0?"#f87171":"#e6eaf2"))
       + card("ถอนรอตรวจสอบ", intf(d.pending_withdraw_count), (Number(d.pending_withdraw_count)>0?"#f87171":"#e6eaf2"));
+    // Period cards with day-over-day deltas (fed by /reports/overview).
+    var periodCards = ''
+      + card("ยอดฝาก (" + state.days + " วัน)", money(t.deposit), "#4ade80", delta(dl.deposit, false))
+      + card("ยอดถอน (" + state.days + " วัน)", money(t.withdraw), "#f472b6", delta(dl.withdraw, true))
+      + card("โบนัสจ่าย (" + state.days + " วัน)", money(t.bonus), "#fbbf24", delta(dl.bonus, true))
+      + card("กำไรเงินสด (ฝาก-ถอน)", money(t.houseProfit), (Number(t.houseProfit)>=0?"#4ade80":"#f87171"), delta(dl.houseProfit, false));
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>📊 สรุปยอดจริง (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · ส่วนกราฟด้านล่างยังเป็นตัวอย่าง</div></div>'
-      + '<button class="btn btn-ghost btn-small" data-rptsum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>📊 สรุปยอดจริง (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · เทียบกับช่วงก่อนหน้า (▲▼)</div></div>'
+      + '<div style="display:flex;gap:8px;align-items:center">' + periodTabs() + '<button class="btn btn-ghost btn-small" data-rptsum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
+      + '<h4 style="margin:18px 0 10px;color:#c7cede">📈 แนวโน้ม ' + state.days + ' วันล่าสุด</h4>'
+      + insightHtml()
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">' + periodCards + '</div>'
+      + '<div class="panel panel-soft panel-body">' + chartHtml(ov) + '</div>'
       + '</section>';
   }
 
@@ -12703,6 +13984,8 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-rptsum-refresh]")){ state.loaded=false; load(); return; }
+    var dayBtn = t.closest && t.closest("[data-rptsum-days]");
+    if (dayBtn){ var nd = Number(dayBtn.getAttribute("data-rptsum-days")); if (nd && nd !== state.days){ state.days = nd; load(); } return; }
     var nav = t.closest && t.closest('[data-page="report-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -12752,6 +14035,7 @@ function requireAdminLogin(){
       costAmount: c.costAmount != null ? String(c.costAmount) : "0",
       dailySpinLimit: c.dailySpinLimit != null ? String(c.dailySpinLimit) : "",
       monthlySpinLimit: c.monthlySpinLimit != null ? String(c.monthlySpinLimit) : "",
+      maxWheelCredit: c.maxWheelCredit != null ? String(c.maxWheelCredit) : "",
       rulesText: c.rulesText || "",
       showHistory: c.showHistory !== false
     };
@@ -12791,6 +14075,7 @@ function requireAdminLogin(){
       };
       if (c.dailySpinLimit !== "") body.dailySpinLimit = Number(c.dailySpinLimit);
       if (c.monthlySpinLimit !== "") body.monthlySpinLimit = Number(c.monthlySpinLimit);
+      body.maxWheelCredit = c.maxWheelCredit !== "" ? Number(c.maxWheelCredit) : null;
       var res = await fetch(apiBase() + "/admin/wheel/campaign", { method:"PATCH", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
@@ -12870,6 +14155,7 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ค่าหมุน (จำนวน)</span>' + inp(c.costAmount, 'data-wheel-c="costAmount"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/วัน (0=ไม่จำกัด)</span>' + inp(c.dailySpinLimit, 'data-wheel-c="dailySpinLimit"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หมุนได้/เดือน</span>' + inp(c.monthlySpinLimit, 'data-wheel-c="monthlySpinLimit"', "number") + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">งบเครดิต/วัน (0=ไม่จำกัด)</span>' + inp(c.maxWheelCredit, 'data-wheel-c="maxWheelCredit"', "number") + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แสดงประวัติหมุน</span><button class="btn btn-small ' + (c.showHistory?"btn-green":"btn-ghost") + '" data-wheel-toggle="showHistory" ' + (state.busy?"disabled":"") + '>' + (c.showHistory?"เปิด":"ปิด") + '</button></label>'
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา/เงื่อนไข</span><textarea class="textarea-input" style="width:100%;min-height:60px" data-wheel-c="rulesText" ' + (state.busy?"disabled":"") + '>' + esc(c.rulesText) + '</textarea></label>'
@@ -12908,6 +14194,36 @@ function requireAdminLogin(){
       + '</tr>';
   }
 
+  // Live probability + expected-cost preview computed from the current reward
+  // weights (backend uses the same weight-proportional draw), so the operator
+  // sees the real odds + estimated payout per 1000 spins BEFORE going live.
+  function probabilityPreviewHtml(){
+    var active = (state.rewards || []).filter(function(r){ return String(r.status) === "active"; });
+    var total = active.reduce(function(a, r){ return a + Math.max(0, Number(r.probabilityWeight) || 0); }, 0);
+    if (!active.length || total <= 0){
+      return '<div class="bo-warning-note" style="margin:10px 0">ยังคำนวณโอกาสไม่ได้ (ต้องมีรางวัลสถานะ active และน้ำหนักสุ่มรวม > 0)</div>';
+    }
+    var expPer1000 = 0;
+    var rowsHtml = active.map(function(r){
+      var w = Math.max(0, Number(r.probabilityWeight) || 0);
+      var pct = total > 0 ? (w / total * 100) : 0;
+      var val = Number(r.rewardValue) || 0;
+      var isCredit = String(r.rewardType) === "credit";
+      if (isCredit) expPer1000 += (pct / 100) * val * 1000;
+      return '<tr><td style="padding:4px 8px">' + esc(r.label || "-") + '</td><td style="padding:4px 8px">' + esc(r.rewardType || "-") + '</td><td style="padding:4px 8px;text-align:right">' + pct.toFixed(2) + '%</td><td style="padding:4px 8px;text-align:right">' + (isCredit ? val.toLocaleString("th-TH") : "-") + '</td></tr>';
+    }).join("");
+    var budget = state.campaign && state.campaign.maxWheelCredit ? Number(state.campaign.maxWheelCredit) : 0;
+    var budgetLine = budget > 0
+      ? '<div style="margin-top:6px;color:#8a94a6;font-size:12px">งบเครดิต/วัน (maxWheelCredit): <strong style="color:#e6eaf2">' + budget.toLocaleString("th-TH") + '</strong> — เมื่อจ่ายครบงบ ระบบจะไม่แจกเครดิตเพิ่ม (เปลี่ยนเป็นไม่ได้รางวัล)</div>'
+      : '<div style="margin-top:6px;color:#fbbf24;font-size:12px">⚠️ ยังไม่ตั้งงบเครดิต/วัน (maxWheelCredit) — แนะนำตั้งเพดานกันจ่ายเกินงบ</div>';
+    return '<div style="background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.25);border-radius:12px;padding:12px;margin:10px 0">'
+      + '<div style="font-weight:700;color:#c4b5fd;margin-bottom:8px">🔮 พรีวิวโอกาสชนะ (คำนวณจากน้ำหนักสุ่มจริง)</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:4px 8px;color:#8a94a6">รางวัล</th><th style="text-align:left;padding:4px 8px;color:#8a94a6">ประเภท</th><th style="text-align:right;padding:4px 8px;color:#8a94a6">โอกาส</th><th style="text-align:right;padding:4px 8px;color:#8a94a6">มูลค่า</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>'
+      + '<div style="margin-top:8px;color:#8a94a6;font-size:12px">ต้นทุนเครดิตโดยประมาณต่อ 1,000 หมุน: <strong style="color:#4ade80">' + Math.round(expPer1000).toLocaleString("th-TH") + '</strong> บาท</div>'
+      + budgetLine
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎡 กงล้อนำโชค (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการกงล้อ</div></section>';
@@ -12920,6 +14236,7 @@ function requireAdminLogin(){
       + '<h4 style="margin:6px 0">⚙️ ตั้งค่าแคมเปญ</h4>' + campaignHtml()
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">🎁 รางวัลบนวงล้อ (' + state.rewards.length + ')</h4>'
+      + probabilityPreviewHtml()
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + heads.map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + state.rewards.map(rewardRow).join("") + newRewardRow() + '</tbody></table></div>'
@@ -13010,17 +14327,70 @@ function requireAdminLogin(){
   var BONUS_TYPES = [["credit","เครดิต"],["point","แต้ม/เพชร"]];
   var STATUS_LABEL = { pending:"รอเงื่อนไข", qualified:"ครบเงื่อนไข", rewarded:"จ่ายแล้ว" };
 
-  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null };
+  // openSection: which accordion panel is expanded (only one at a time so the
+  // page stays short + nothing overlaps). null = all collapsed.
+  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null, openSection:"basic" };
 
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       bonusType: v.bonusType === "point" ? "point" : "credit",
       bonusAmount: v.bonusAmount != null ? String(v.bonusAmount) : "50",
       minDeposit: v.minDeposit != null ? String(v.minDeposit) : "100",
       maxPerReferrer: v.maxPerReferrer != null ? String(v.maxPerReferrer) : "0",
-      rules: v.rules || ""
+      rules: v.rules || "",
+      // Tab 1 "เงื่อนไขการคำนวณ"
+      calcMode: v.calcMode === "manual" ? "manual" : "realtime",
+      depositType: ["bonus","nobonus","both"].indexOf(v.depositType) >= 0 ? v.depositType : "both",
+      calcBasis: ["deposit","loss","play"].indexOf(v.calcBasis) >= 0 ? v.calcBasis : "deposit"
+    };
+    state.tiers = Array.isArray(v.tiers) && v.tiers.length
+      ? v.tiers.map(function(t,i){ return { rank: Number(t.rank||i+1), percent: t.percent!=null?String(t.percent):"0", enabled: t.enabled !== false }; })
+      : [{ rank:1, percent:"1", enabled:true }];
+    state.unlocks = Array.isArray(v.unlockConditions) && v.unlockConditions.length
+      ? v.unlockConditions.map(function(c,i){ return { rank: Number(c.rank||i+1), loss: c.loss!=null?String(c.loss):"0", deposit: c.deposit!=null?String(c.deposit):"0", play: c.play!=null?String(c.play):"0", message: String(c.message||""), enabled: c.enabled !== false }; })
+      : [{ rank:1, loss:"0", deposit:"0", play:"0", message:"", enabled:true }];
+    // Tab 2 "กระเป๋าแนะนำเพื่อน" — 2 modes credit/cash.
+    var wm = function(m){ m = m||{}; return {
+      enabled: m.enabled === true,
+      minWithdraw: m.minWithdraw!=null?String(m.minWithdraw):"100",
+      maxWithdraw: m.maxWithdraw!=null?String(m.maxWithdraw):"500",
+      turnover: m.turnover!=null?String(m.turnover):"0",
+      withdrawCap: m.withdrawCap!=null?String(m.withdrawCap):"0",
+      calcType: String(m.calcType||"all"),
+      games: (Array.isArray(m.games)?m.games:[]).join(", "),
+      vendors: (Array.isArray(m.vendors)?m.vendors:[]).join(", ")
+    }; };
+    var wv = v.wallet || {};
+    state.wallet = { credit: wm(wv.credit), cash: wm(wv.cash) };
+    if (!state.walletTab) state.walletTab = "credit";
+    // Tab 3 "แนะนำเพื่อนรับเครดิตฟรี"
+    var fc = v.freeCredit || {};
+    var rf = fc.referrer || {}; var rd = fc.referred || {};
+    var toLocal = function(iso){ if(!iso) return ""; try{ var d=new Date(iso); if(isNaN(d.getTime()))return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }catch(e){ return ""; } };
+    state.fc = {
+      enabled: fc.enabled === true,
+      bonusName: fc.bonusName || "แนะนำเพื่อน พารวย",
+      startAt: toLocal(fc.startAt), endAt: toLocal(fc.endAt),
+      rounds: fc.rounds!=null?String(fc.rounds):"1",
+      creditInstant: fc.creditInstant!=null?String(fc.creditInstant):"0",
+      creditConditional: fc.creditConditional!=null?String(fc.creditConditional):"50",
+      creditMax: fc.creditMax!=null?String(fc.creditMax):"100",
+      withdrawCap: fc.withdrawCap!=null?String(fc.withdrawCap):"0",
+      turnover: fc.turnover!=null?String(fc.turnover):"1",
+      turnoverMethod: fc.turnoverMethod === "overturn" ? "overturn" : "credit",
+      games: (Array.isArray(fc.games)?fc.games:[]).join(", "),
+      vendors: (Array.isArray(fc.vendors)?fc.vendors:[]).join(", "),
+      rf_depositBonus: rf.depositBonus!=null?String(rf.depositBonus):"100",
+      rf_depositNoBonus: rf.depositNoBonus!=null?String(rf.depositNoBonus):"100",
+      rf_perDeposit: rf.perDeposit!=null?String(rf.perDeposit):"1",
+      rd_mustDeposit: rd.mustDeposit!=null?String(rd.mustDeposit):"100",
+      rd_percent: rd.percent!=null?String(rd.percent):"20",
+      rules: fc.rules || ""
     };
   }
 
@@ -13047,11 +14417,23 @@ function requireAdminLogin(){
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           bonusType: state.form.bonusType,
           bonusAmount: Number(state.form.bonusAmount || 0),
           minDeposit: Number(state.form.minDeposit || 0),
           maxPerReferrer: Number(state.form.maxPerReferrer || 0),
-          rules: state.form.rules
+          rules: state.form.rules,
+          // Tab 1 "เงื่อนไขการคำนวณ"
+          calcMode: state.form.calcMode,
+          depositType: state.form.depositType,
+          calcBasis: state.form.calcBasis,
+          tiers: (state.tiers||[]).map(function(t){ return { rank:Number(t.rank||0), percent:Number(t.percent||0), enabled:t.enabled!==false }; }),
+          unlockConditions: (state.unlocks||[]).map(function(c){ return { rank:Number(c.rank||0), loss:Number(c.loss||0), deposit:Number(c.deposit||0), play:Number(c.play||0), message:String(c.message||""), enabled:c.enabled!==false }; }),
+          // Tab 2 wallet withdraw rules (credit + cash)
+          wallet: walletPayload(),
+          // Tab 3 referral free-credit campaign
+          freeCredit: freeCreditPayload()
         }
       };
       var res = await fetch(apiBase() + "/admin/activity-configs/referral", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
@@ -13092,26 +14474,276 @@ function requireAdminLogin(){
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
+  // ---- Tab 1 "เงื่อนไขการคำนวณ": calc mode + multi-tier % + unlock conditions ----
+  var CALC_MODE = [["realtime","แบบเรียลไทม์ (คำนวณทันที)"],["manual","แบบแมนนวล (แอดมินอนุมัติ)"]];
+  var DEPOSIT_TYPE = [["both","รับโบนัสและไม่รับโบนัส"],["bonus","เฉพาะฝากรับโบนัส"],["nobonus","เฉพาะฝากไม่รับโบนัส"]];
+  var CALC_BASIS = [["deposit","ยอดฝาก"],["loss","ยอดเสีย"],["play","ยอดเล่น (เทิร์นโอเวอร์)"]];
+  function calcConditionsHtml(){
+    var f = state.form;
+    var tiers = state.tiers || [];
+    var unlocks = state.unlocks || [];
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    // Tier rows: rank | percent | enabled | remove
+    var tierRows = tiers.map(function(t, i){
+      return '<tr>'
+        + '<td style="padding:5px 6px">ชั้นที่ ' + esc(t.rank) + '</td>'
+        + '<td style="padding:5px 6px"><input class="search-input" style="max-width:110px" type="number" step="0.01" value="' + esc(t.percent) + '" data-referral-tier="' + i + '" data-referral-tk="percent" ' + (state.busy?"disabled":"") + ' /> %</td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small ' + (t.enabled?"btn-green":"btn-ghost") + '" data-referral-tier="' + i + '" data-referral-tk="enabled">' + (t.enabled?"เปิด":"ปิด") + '</button></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small btn-ghost" data-referral-tier-del="' + i + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    // Unlock condition rows: rank | loss | deposit | play | message | enabled | remove
+    var unlockRows = unlocks.map(function(c, i){
+      var cell = function(k){ return '<td style="padding:5px 6px"><input class="search-input" style="max-width:90px" type="number" value="' + esc(c[k]) + '" data-referral-unlock="' + i + '" data-referral-uk="' + k + '" ' + (state.busy?"disabled":"") + ' /></td>'; };
+      return '<tr>'
+        + '<td style="padding:5px 6px">ชั้นที่ ' + esc(c.rank) + '</td>'
+        + cell("loss") + cell("deposit") + cell("play")
+        + '<td style="padding:5px 6px"><input class="search-input" style="min-width:120px" type="text" value="' + esc(c.message) + '" data-referral-unlock="' + i + '" data-referral-uk="message" placeholder="ข้อความ" ' + (state.busy?"disabled":"") + ' /></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-referral-unlock="' + i + '" data-referral-uk="enabled">' + (c.enabled?"เปิด":"ปิด") + '</button></td>'
+        + '<td style="padding:5px 6px"><button class="btn btn-small btn-ghost" data-referral-unlock-del="' + i + '">ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(124,252,158,.25);border-radius:12px;background:rgba(124,252,158,.04)">'
+      + '<h4 style="margin:0 0 10px;color:#7CFC9E">⚙️ เงื่อนไขการคำนวณ</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px">'
+      + '<label><span style="' + lbl + '">รูปแบบการคำนวณ</span>' + sel(f.calcMode, CALC_MODE, 'data-referral-f="calcMode"') + '</label>'
+      + '<label><span style="' + lbl + '">ประเภทการฝากที่นับ</span>' + sel(f.depositType, DEPOSIT_TYPE, 'data-referral-f="depositType"') + '</label>'
+      + '<label><span style="' + lbl + '">คำนวณเปอร์เซ็นต์จาก</span>' + sel(f.calcBasis, CALC_BASIS, 'data-referral-f="calcBasis"') + '</label>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:14px;color:#12324d">🏆 ระดับขั้นแนะนำเพื่อน (เปอร์เซ็นต์ต่อชั้น)</strong>'
+      + '<button class="btn btn-small btn-blue" data-referral-tier-add>+ เพิ่มชั้น</button></div>'
+      + '<div style="overflow-x:auto;margin-bottom:14px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','เปอร์เซ็นต์','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + (tierRows || '<tr><td colspan="4" style="padding:8px;color:#8a94a6">ยังไม่มีชั้น</td></tr>') + '</tbody></table></div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><strong style="font-size:14px;color:#12324d">🔓 เงื่อนไขปลดล็อค (เพื่อนต้องถึงยอดจึงปลดชั้น · 0 = ไม่กำหนด)</strong>'
+      + '<button class="btn btn-small btn-blue" data-referral-unlock-add>+ เพิ่มเงื่อนไข</button></div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','ยอดเสีย','ยอดฝาก','ยอดเล่น','ข้อความ','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:5px 6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + (unlockRows || '<tr><td colspan="7" style="padding:8px;color:#8a94a6">ยังไม่มีเงื่อนไข</td></tr>') + '</tbody></table></div>'
+      + '</div>';
+  }
+
+  // ---- Tab 2 "กระเป๋าแนะนำเพื่อน": referral wallet withdraw rules (credit/cash) ----
+  var WALLET_CALC = [["all","ทั้งหมด"],["slot","สล็อต"],["casino","คาสิโน"],["fishing","ยิงปลา"],["lotto","หวย"],["sport","กีฬา"]];
+  function walletPayload(){
+    var w = state.wallet || { credit:{}, cash:{} };
+    var one = function(m){
+      m = m || {};
+      var split = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
+      return {
+        enabled: m.enabled === true,
+        minWithdraw: Number(m.minWithdraw||0), maxWithdraw: Number(m.maxWithdraw||0),
+        turnover: Number(m.turnover||0), withdrawCap: Number(m.withdrawCap||0),
+        calcType: String(m.calcType||"all"), games: split(m.games), vendors: split(m.vendors)
+      };
+    };
+    return { credit: one(w.credit), cash: one(w.cash) };
+  }
+  function walletSectionHtml(){
+    var w = state.wallet || { credit:{}, cash:{} };
+    var mode = state.walletTab || "credit";
+    var m = w[mode] || {};
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    var pfx = 'data-referral-w="' + mode + '"';
+    var numField = function(label, key){
+      return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(m[key]!=null?m[key]:"") + '" ' + pfx + ' data-referral-wk="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    };
+    var txtField = function(label, key, ph){
+      return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(m[key]!=null?m[key]:"") + '" placeholder="' + esc(ph||"") + '" ' + pfx + ' data-referral-wk="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    };
+    var tabBtn = function(k, label){ return '<button class="btn btn-small ' + (mode===k?"btn-blue":"btn-ghost") + '" data-referral-wtab="' + k + '">' + label + '</button>'; };
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(92,200,255,.25);border-radius:12px;background:rgba(92,200,255,.04)">'
+      + '<h4 style="margin:0 0 10px;color:#5cc8ff">👛 กระเป๋าแนะนำเพื่อน (ตั้งค่าการถอน)</h4>'
+      + '<div style="display:flex;gap:8px;margin-bottom:12px">' + tabBtn("credit","ถอนเครดิต") + tabBtn("cash","ถอนเงินสด") + '</div>'
+      + '<label style="display:block;margin-bottom:12px"><span style="' + lbl + '">สถานะโหมดนี้</span>'
+      + '<button class="btn btn-small ' + (m.enabled?"btn-green":"btn-ghost") + '" ' + pfx + ' data-referral-wk="enabled">' + (m.enabled?"เปิดใช้งาน":"ปิดใช้งาน") + '</button></label>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
+      + numField("ถอนขั้นต่ำ (บาท)","minWithdraw")
+      + numField("ถอนสูงสุด (บาท)","maxWithdraw")
+      + numField("ทำเทิร์น (เท่า)","turnover")
+      + numField("อั้นถอน (เท่า, 0=ไม่อั้น)","withdrawCap")
+      + '<label><span style="' + lbl + '">ประเภทการคำนวณ</span>' + sel(m.calcType||"all", WALLET_CALC, pfx + ' data-referral-wk="calcType"') + '</label>'
+      + txtField("ประเภทเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกเกม)","games","เช่น สล็อต, คาสิโน")
+      + txtField("ค่ายเกมส์ที่เล่นได้ (คั่นด้วย , · ว่าง=ทุกค่าย)","vendors","เช่น PG, JILI")
+      + '</div>'
+      + '<div style="margin-top:8px;font-size:11px;color:#5a6b85">💡 กระเป๋าแนะนำเพื่อนคือเครดิตที่ได้จากการชวนเพื่อน · ตั้งเงื่อนไขการถอนแยกจากกระเป๋าหลักได้</div>'
+      + '</div>';
+  }
+
+  // ---- Tab 3 "แนะนำเพื่อนรับเครดิตฟรี": free-credit campaign ----
+  var TURN_METHOD = [["credit","ทำเทิร์นเครดิต"],["overturn","ทำเทิร์นโอเวอร์ (ยอดฝาก)"]];
+  function freeCreditPayload(){
+    var c = state.fc || {};
+    var split = function(s){ return String(s||"").split(",").map(function(x){return x.trim();}).filter(Boolean); };
+    var iso = function(v){ return v ? new Date(v).toISOString() : null; };
+    return {
+      enabled: c.enabled === true,
+      bonusName: String(c.bonusName||""),
+      startAt: iso(c.startAt), endAt: iso(c.endAt),
+      rounds: Number(c.rounds||0),
+      creditInstant: Number(c.creditInstant||0),
+      creditConditional: Number(c.creditConditional||0),
+      creditMax: Number(c.creditMax||0),
+      withdrawCap: Number(c.withdrawCap||0),
+      turnover: Number(c.turnover||0),
+      turnoverMethod: c.turnoverMethod === "overturn" ? "overturn" : "credit",
+      games: split(c.games), vendors: split(c.vendors),
+      referrer: { calcFrom:"deposit", calcBasis:"total", depositBonus:Number(c.rf_depositBonus||0), depositNoBonus:Number(c.rf_depositNoBonus||0), perDeposit:Number(c.rf_perDeposit||0) },
+      referred: { mustDeposit:Number(c.rd_mustDeposit||0), percent:Number(c.rd_percent||0), depositType:"any" },
+      rules: String(c.rules||"")
+    };
+  }
+  function freeCreditSectionHtml(){
+    var c = state.fc || {};
+    var lbl = 'display:block;color:#8a94a6;font-size:12px;margin-bottom:4px';
+    var num = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" style="max-width:140px" type="number" value="' + esc(c[key]!=null?c[key]:"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    var txt = function(label, key, ph){ return '<label style="grid-column:1/-1"><span style="' + lbl + '">' + label + '</span><input class="search-input" style="width:100%" type="text" value="' + esc(c[key]!=null?c[key]:"") + '" placeholder="' + esc(ph||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    var dt = function(label, key){ return '<label><span style="' + lbl + '">' + label + '</span><input class="search-input" type="datetime-local" value="' + esc(c[key]||"") + '" data-referral-fc="' + key + '" ' + (state.busy?"disabled":"") + ' /></label>'; };
+    // Sub-heading inside the grid. Spans the full row and gets generous top
+    // spacing + a divider so it never crowds the fields above/below it.
+    var head = function(t){ return '<div style="grid-column:1/-1;margin:24px 0 6px;font-weight:700;color:#12324d;font-size:14px;border-top:1px solid rgba(0,0,0,.12);padding-top:16px">' + t + '</div>'; };
+    return '<div style="margin-top:16px;padding:14px;border:1px solid rgba(255,209,102,.3);border-radius:12px;background:rgba(255,209,102,.04)">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
+      + '<h4 style="margin:0;color:#ffd166">🎁 แนะนำเพื่อนรับเครดิตฟรี</h4>'
+      + '<button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-referral-fc-toggle>' + (c.enabled?"เปิดใช้งาน":"ปิดใช้งาน") + '</button></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 14px;align-items:end">'
+      + head("เครดิตฟรีแนะนำเพื่อน")
+      + txt("ชื่อโบนัส","bonusName","แนะนำเพื่อน พารวย")
+      + dt("วันเริ่มกิจกรรม","startAt") + dt("วันสิ้นสุดกิจกรรม","endAt")
+      + num("รับได้กี่รอบ","rounds")
+      + num("เครดิตแจก (สมัครได้เลย)","creditInstant")
+      + num("เครดิตแจก (ตามเงื่อนไข)","creditConditional")
+      + num("เครดิตแจก (สูงสุด)","creditMax")
+      + num("อั้นถอน (เท่า)","withdrawCap")
+      + num("ทำเทิร์น (เท่า)","turnover")
+      + '<label><span style="' + lbl + '">การคำนวณเทิร์นการถอน</span>' + sel(c.turnoverMethod||"credit", TURN_METHOD, 'data-referral-fc="turnoverMethod"') + '</label>'
+      + txt("ประเภทเกมส์ที่เล่นได้ (คั่นด้วย ,)","games","ว่าง=ทุกเกม")
+      + txt("ค่ายเกมส์ที่เล่นได้ (คั่นด้วย ,)","vendors","ว่าง=ทุกค่าย")
+      + head("เงื่อนไขสำหรับคนแนะนำ")
+      + num("ยอดฝากแบบรับโบนัส","rf_depositBonus")
+      + num("ยอดฝากแบบไม่รับโบนัส","rf_depositNoBonus")
+      + num("จำนวนคนแนะนำต่อยอดฝาก","rf_perDeposit")
+      + head("เงื่อนไขสำหรับคนถูกแนะนำ")
+      + num("ยอดเงินที่เพื่อนต้องฝาก","rd_mustDeposit")
+      + num("คิดตาม % x ยอดฝากเพื่อน","rd_percent")
+      + '</div>'
+      + '<label style="display:block;margin-top:10px"><span style="' + lbl + '">กฏการแนะนำเพื่อน (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-fc="rules" ' + (state.busy?"disabled":"") + '>' + esc(c.rules||"") + '</textarea></label>'
+      + '</div>';
+  }
+
+  // ---- Accordion wrapper: each config group becomes a collapsible dropdown so
+  // the page is short and nothing overlaps. Only one section open at a time. ----
+  function accordion(id, icon, title, subtitle, innerHtml){
+    var open = state.openSection === id;
+    return '<div class="ref-acc' + (open?" open":"") + '">'
+      + '<button type="button" class="ref-acc-head" data-referral-section="' + id + '">'
+      + '<span class="ref-acc-title">' + icon + ' ' + esc(title)
+      + (subtitle ? '<span class="ref-acc-sub">' + esc(subtitle) + '</span>' : '')
+      + '</span>'
+      + '<span class="ref-acc-caret">' + (open ? '▲' : '▼') + '</span>'
+      + '</button>'
+      + (open ? '<div class="ref-acc-body">' + innerHtml + '</div>' : '')
+      + '</div>';
+  }
+
+  // ---- Summary card: shows a quick read-only overview of what is configured
+  // so the operator can verify settings at a glance without opening each group.
+  function summaryHtml(){
+    var f = state.form || {};
+    var chip = function(label, value){ return '<div class="ref-sum-chip"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>'; };
+    var bt = f.bonusType === "point" ? "แต้ม/เพชร" : "เครดิต";
+    var basis = ({deposit:"ยอดฝาก",loss:"ยอดเสีย",play:"ยอดเล่น"})[f.calcBasis] || "ยอดฝาก";
+    var tiers = (state.tiers||[]).filter(function(t){ return t.enabled; });
+    var tierText = tiers.length ? tiers.map(function(t){ return "ชั้น"+t.rank+" "+t.percent+"%"; }).join(" · ") : "—";
+    var wc = (state.wallet && state.wallet.credit) || {};
+    var walletText = wc.enabled ? ("ถอน "+money(wc.minWithdraw)+"-"+money(wc.maxWithdraw)+(Number(wc.turnover)>0?(" · เทิร์น x"+wc.turnover):"")) : "ปิด";
+    var fcOn = state.fc && state.fc.enabled;
+    return '<div class="ref-summary">'
+      + '<div class="ref-sum-head">📋 สรุปการตั้งค่าปัจจุบัน</div>'
+      + '<div class="ref-sum-grid">'
+      + chip("สถานะระบบ", state.enabled ? "เปิด" : "ปิด")
+      + chip("ประเภทโบนัส", bt)
+      + chip("โบนัส/เพื่อน", money(f.bonusAmount) + (f.bonusType==="point"?" แต้ม":" บาท"))
+      + chip("เพื่อนฝากขั้นต่ำ", money(f.minDeposit))
+      + chip("คิดจาก", basis)
+      + chip("ระดับขั้น", tierText)
+      + chip("กระเป๋าแนะนำเพื่อน", walletText)
+      + chip("เครดิตฟรี", fcOn ? "เปิด" : "ปิด")
+      + '</div></div>';
+  }
+
   function panelHtml(){
     if (!token()){
       return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน) เพื่อจัดการระบบแนะนำเพื่อน</div></section>';
     }
     var f = state.form;
-    return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">ตั้งค่าโบนัส + ดูรายการจริง · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
+    // Scoped style: this panel sits on a WHITE card, but the label/small colours
+    // (#8a94a6 / #e6eaf2) were tuned for dark cards -> too faint. Darken every
+    // text tone inside #referral-real-panel so it's readable on white, and give
+    // the section-heading rows spacing so they don't overlap the fields.
+    var scopedCss = '<style>'
+      + '#referral-real-panel label span{color:#2a3b52 !important}'
+      + '#referral-real-panel h4{color:#12324d !important}'
+      + '#referral-real-panel strong{color:#12324d}'
+      + '#referral-real-panel .section-head h3{color:#12324d}'
+      + '#referral-real-panel .section-head .meta{color:#5a6b85}'
+      + '#referral-real-panel th{color:#5a6b85 !important}'
+      + '#referral-real-panel td{color:#2a3b52}'
+      + '#referral-real-panel input,#referral-real-panel select,#referral-real-panel textarea{color:#12324d;background:#fff;border:1px solid #cfd8e6}'
+      + '#referral-real-panel input::placeholder,#referral-real-panel textarea::placeholder{color:#9aa7b8}'
+      // Accordion (dropdown) styling: each section is a collapsible card so the
+      // page stays short and headers can never overlap the fields below them.
+      + '#referral-real-panel .ref-acc{border:1px solid #e1e7f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}'
+      + '#referral-real-panel .ref-acc.open{border-color:#b9c9e6;box-shadow:0 2px 10px rgba(18,50,77,.06)}'
+      + '#referral-real-panel .ref-acc-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;background:#f4f7fc;border:0;cursor:pointer;text-align:left}'
+      + '#referral-real-panel .ref-acc.open .ref-acc-head{background:#eaf1fb;border-bottom:1px solid #dfe7f3}'
+      + '#referral-real-panel .ref-acc-title{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:700;color:#12324d}'
+      + '#referral-real-panel .ref-acc-sub{font-size:12px;font-weight:400;color:#5a6b85}'
+      + '#referral-real-panel .ref-acc-caret{color:#5a6b85;font-size:12px;flex:0 0 auto}'
+      + '#referral-real-panel .ref-acc-body{padding:16px}'
+      // Uniform control sizing inside sections so dropdowns and inputs line up
+      // and never visually collide with the labels/headings around them.
+      + '#referral-real-panel .ref-acc-body label{min-width:0}'
+      + '#referral-real-panel .ref-acc-body .search-input,#referral-real-panel .ref-acc-body .select{min-height:38px;box-sizing:border-box}'
+      + '#referral-real-panel .ref-acc-body .select{width:100%;max-width:100%}'
+      + '#referral-real-panel .ref-acc-body table{margin-top:6px}'
+      // Summary card at the top.
+      + '#referral-real-panel .ref-summary{margin-bottom:14px;padding:14px 16px;border-radius:12px;background:linear-gradient(145deg,#eaf1fb,#f4f7fc);border:1px solid #dfe7f3}'
+      + '#referral-real-panel .ref-sum-head{font-size:14px;font-weight:700;color:#12324d;margin-bottom:10px}'
+      + '#referral-real-panel .ref-sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}'
+      + '#referral-real-panel .ref-sum-chip{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:9px;background:#fff;border:1px solid #e1e7f0}'
+      + '#referral-real-panel .ref-sum-chip span{color:#5a6b85;font-size:11.5px}'
+      + '#referral-real-panel .ref-sum-chip strong{color:#12324d;font-size:14px;font-weight:700}'
+      + '</style>';
+    return scopedCss
+      + '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📣 ระบบแนะนำเพื่อน (จาก Admin API)</h3><div class="meta">กดหัวข้อเพื่อกาง/พับแต่ละส่วน · เพื่อนฝากครบเงื่อนไข ผู้แนะนำได้โบนัสอัตโนมัติ</div></div>'
       + '<button class="btn btn-ghost btn-small" data-referral-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-referral-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทโบนัส</span>' + sel(f.bonusType, BONUS_TYPES, 'data-referral-f="bonusType"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
-      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
-      + '</div>'
-      + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
-      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
-      + '<h4 style="margin:6px 0">👥 รายการแนะนำเพื่อน</h4>' + listHtml()
+      + summaryHtml()
+      // 1) ตั้งค่าพื้นฐาน
+      + accordion("basic", "⚙️", "ตั้งค่าพื้นฐาน", "สถานะระบบ · ประเภทโบนัส · โบนัสต่อเพื่อน · กติกา",
+          '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-referral-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทโบนัส</span>' + sel(f.bonusType, BONUS_TYPES, 'data-referral-f="bonusType"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">โบนัสต่อเพื่อน 1 คน</span>' + inp(f.bonusAmount, 'data-referral-f="bonusAmount"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เพื่อนต้องฝากขั้นต่ำ</span>' + inp(f.minDeposit, 'data-referral-f="minDeposit"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดต่อผู้แนะนำ (0=ไม่จำกัด)</span>' + inp(f.maxPerReferrer, 'data-referral-f="maxPerReferrer"') + '</label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-referral-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-referral-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '</div>'
+          + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#1b4e9e">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+          + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#b91c1c">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
+          + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-referral-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>')
+      // 2) เงื่อนไขการคำนวณ (Tab 1)
+      + accordion("calc", "📊", "เงื่อนไขการคำนวณ", "รูปแบบคำนวณ · ระดับขั้น % · เงื่อนไขปลดล็อค", calcConditionsHtml())
+      // 3) กระเป๋าแนะนำเพื่อน (Tab 2)
+      + accordion("wallet", "👛", "กระเป๋าแนะนำเพื่อน", "ตั้งค่าการถอนโบนัสแนะนำเพื่อน", walletSectionHtml())
+      // 4) แนะนำเพื่อนรับเครดิตฟรี (Tab 3)
+      + accordion("freecredit", "🎁", "แนะนำเพื่อนรับเครดิตฟรี", "แคมเปญเครดิตฟรีจากการชวนเพื่อน", freeCreditSectionHtml())
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-referral-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="referral" data-cfg-history-label="แนะนำเพื่อน">🕘 ประวัติ/ย้อนกลับ</button></div>'
+      // 5) รายการแนะนำเพื่อน (list)
+      + accordion("list", "👥", "รายการแนะนำเพื่อน", "ประวัติการแนะนำ + สถานะการจ่าย", listHtml())
       + '</section>';
   }
 
@@ -13139,18 +14771,61 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-referral-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-referral-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-referral-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    // Accordion header: toggle this section open, collapse others.
+    var accHead = t.closest && t.closest("[data-referral-section]");
+    if (accHead){ var sid = accHead.getAttribute("data-referral-section"); state.openSection = (state.openSection === sid) ? null : sid; render(); return; }
     if (t.closest && t.closest("[data-referral-toggle]")){ state.enabled = !state.enabled; render(); return; }
+    // ---- Tab 1 tier / unlock row controls ----
+    if (t.closest && t.closest("[data-referral-tier-add]")){
+      state.tiers = state.tiers || []; state.tiers.push({ rank: state.tiers.length+1, percent:"0", enabled:true }); render(); return;
+    }
+    var tdel = t.closest && t.closest("[data-referral-tier-del]");
+    if (tdel){ var ti = Number(tdel.getAttribute("data-referral-tier-del")); state.tiers.splice(ti,1); state.tiers.forEach(function(x,i){ x.rank=i+1; }); render(); return; }
+    var ttog = t.closest && t.closest("[data-referral-tier][data-referral-tk='enabled']");
+    if (ttog){ var idx = Number(ttog.getAttribute("data-referral-tier")); state.tiers[idx].enabled = !state.tiers[idx].enabled; render(); return; }
+    if (t.closest && t.closest("[data-referral-unlock-add]")){
+      state.unlocks = state.unlocks || []; state.unlocks.push({ rank: state.unlocks.length+1, loss:"0", deposit:"0", play:"0", message:"", enabled:true }); render(); return;
+    }
+    var udel = t.closest && t.closest("[data-referral-unlock-del]");
+    if (udel){ var ui = Number(udel.getAttribute("data-referral-unlock-del")); state.unlocks.splice(ui,1); state.unlocks.forEach(function(x,i){ x.rank=i+1; }); render(); return; }
+    var utog = t.closest && t.closest("[data-referral-unlock][data-referral-uk='enabled']");
+    if (utog){ var uidx = Number(utog.getAttribute("data-referral-unlock")); state.unlocks[uidx].enabled = !state.unlocks[uidx].enabled; render(); return; }
+    // ---- Tab 2 wallet controls ----
+    var wtab = t.closest && t.closest("[data-referral-wtab]");
+    if (wtab){ state.walletTab = wtab.getAttribute("data-referral-wtab"); render(); return; }
+    var wtog = t.closest && t.closest("[data-referral-w][data-referral-wk='enabled']");
+    if (wtog){ var wm = wtog.getAttribute("data-referral-w"); state.wallet[wm].enabled = !state.wallet[wm].enabled; render(); return; }
+    // ---- Tab 3 free-credit controls ----
+    if (t.closest && t.closest("[data-referral-fc-toggle]")){ state.fc.enabled = !state.fc.enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="service-referral"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
   document.addEventListener("input", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");
-    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; return; }
+    // Tier percent input (silent — no re-render so caret stays)
+    var tin = event.target.closest && event.target.closest("[data-referral-tier][data-referral-tk]");
+    if (tin && tin.getAttribute("data-referral-tk") !== "enabled"){ var i1 = Number(tin.getAttribute("data-referral-tier")); state.tiers[i1][tin.getAttribute("data-referral-tk")] = tin.value; return; }
+    // Unlock condition inputs (silent)
+    var uin = event.target.closest && event.target.closest("[data-referral-unlock][data-referral-uk]");
+    if (uin && uin.getAttribute("data-referral-uk") !== "enabled"){ var i2 = Number(uin.getAttribute("data-referral-unlock")); state.unlocks[i2][uin.getAttribute("data-referral-uk")] = uin.value; return; }
+    // Wallet fields (silent)
+    var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk]");
+    if (win && win.getAttribute("data-referral-wk") !== "enabled"){ var wm2 = win.getAttribute("data-referral-w"); state.wallet[wm2][win.getAttribute("data-referral-wk")] = win.value; return; }
+    // Free-credit fields (silent)
+    var fcin = event.target.closest && event.target.closest("[data-referral-fc]");
+    if (fcin){ state.fc[fcin.getAttribute("data-referral-fc")] = fcin.value; return; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-referral-f]");
-    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; }
+    if (f){ state.form[f.getAttribute("data-referral-f")] = f.value; return; }
+    // Wallet calcType select
+    var win = event.target.closest && event.target.closest("[data-referral-w][data-referral-wk='calcType']");
+    if (win){ var wm3 = win.getAttribute("data-referral-w"); state.wallet[wm3].calcType = win.value; return; }
+    // Free-credit selects (turnoverMethod) + datetime
+    var fcin = event.target.closest && event.target.closest("[data-referral-fc]");
+    if (fcin){ state.fc[fcin.getAttribute("data-referral-fc")] = fcin.value; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2800);
@@ -13185,7 +14860,10 @@ function requireAdminLogin(){
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
       rebatePercent: v.rebatePercent != null ? String(v.rebatePercent) : "5",
       minLoss: v.minLoss != null ? String(v.minLoss) : "100",
@@ -13218,6 +14896,8 @@ function requireAdminLogin(){
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           periodType: state.form.periodType,
           rebatePercent: Number(state.form.rebatePercent || 0),
           minLoss: Number(state.form.minLoss || 0),
@@ -13278,9 +14958,13 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ยอดเสียขั้นต่ำ</span>' + inp(f.minLoss, 'data-lossreb-f="minLoss"') + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คืนสูงสุด/รอบ (0=ไม่จำกัด)</span>' + inp(f.maxRebate, 'data-lossreb-f="maxRebate"') + '</label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทที่คืน</span>' + sel(f.bonusType, BONUS_TYPES, 'data-lossreb-f="bonusType"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-lossreb-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-lossreb-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
       + '</div>'
+      + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+      + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-lossreb-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-lossreb-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-lossreb-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="loss_rebate" data-cfg-history-label="คืนยอดเสีย">🕘 ประวัติ/ย้อนกลับ</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">📜 รายการคืนยอดเสีย</h4>' + listHtml()
       + '</section>';
@@ -13310,7 +14994,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-lossreb-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-lossreb-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-lossreb-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-lossreb-toggle]")){ state.enabled = !state.enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="settings-loss"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
@@ -13353,20 +15037,51 @@ function requireAdminLogin(){
   var PERIODS = [["daily","รายวัน"],["weekly","รายสัปดาห์"],["monthly","รายเดือน"]];
   var BONUS_TYPES = [["credit","เครดิต"],["point","แต้ม/เพชร"]];
 
-  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null };
+  var state = { loaded:false, busy:false, message:"", enabled:true, form:{}, list:null, tiers:[], channels:{credit:{},cash:{}}, chanTab:"credit" };
+
+  function sanChannel(c){
+    c = c || {};
+    return {
+      enabled: c.enabled === true,
+      minPayout: c.minPayout != null ? String(c.minPayout) : "0",
+      maxPayout: c.maxPayout != null ? String(c.maxPayout) : "0",
+      withdrawCap: c.withdrawCap != null ? String(c.withdrawCap) : "0",
+      turnover: c.turnover != null ? String(c.turnover) : "0",
+      turnoverMethod: c.turnoverMethod === "overturn" ? "overturn" : "credit",
+      timeStart: c.timeStart || "",
+      timeEnd: c.timeEnd || ""
+    };
+  }
 
   function applyConfig(row){
     var v = (row && row.value) || {};
     state.enabled = row ? row.enabled !== false : true;
+    state.unknownRanks = Array.isArray(v.unknownRanks) ? v.unknownRanks : [];
+    state.maxPercent = v.maxPercent != null ? v.maxPercent : 30;
+    state.scheduleStatus = row ? row.scheduleStatus : "active";
     state.form = {
+      effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+      effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
       basis: v.basis === "loss" ? "loss" : "turnover",
       periodType: ["daily","weekly","monthly"].indexOf(v.periodType) >= 0 ? v.periodType : "daily",
       commissionPercent: v.commissionPercent != null ? String(v.commissionPercent) : "1",
       minPayout: v.minPayout != null ? String(v.minPayout) : "10",
       maxPayout: v.maxPayout != null ? String(v.maxPayout) : "0",
       bonusType: v.bonusType === "point" ? "point" : "credit",
-      rules: v.rules || ""
+      rules: v.rules || "",
+      useTiers: v.useTiers === true,
+      claimOneOf: v.claimOneOf === true,
+      resetDay: v.resetDay != null ? String(v.resetDay) : "0",
+      calcStartAt: v.calcStartAt || ""
     };
+    state.tiers = Array.isArray(v.tiers) ? v.tiers.map(function(t){ return {
+      rank: String((t && t.rank) || ""),
+      percent: (t && t.percent != null) ? String(t.percent) : "0",
+      dailyLimit: (t && t.dailyLimit != null) ? String(t.dailyLimit) : "0",
+      enabled: !(t && t.enabled === false)
+    }; }) : [];
+    var ch = v.channels || {};
+    state.channels = { credit: sanChannel(ch.credit), cash: sanChannel(ch.cash) };
   }
 
   async function load(){
@@ -13389,16 +15104,39 @@ function requireAdminLogin(){
     if (!token() || state.busy) return;
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
+      var chanPayload = function(c){ return {
+        enabled: c.enabled === true,
+        minPayout: Number(c.minPayout || 0),
+        maxPayout: Number(c.maxPayout || 0),
+        withdrawCap: Number(c.withdrawCap || 0),
+        turnover: Number(c.turnover || 0),
+        turnoverMethod: c.turnoverMethod === "overturn" ? "overturn" : "credit",
+        timeStart: c.timeStart || "",
+        timeEnd: c.timeEnd || ""
+      }; };
       var body = {
         enabled: state.enabled,
         value: {
+          effectiveFrom: state.form.effectiveFrom || "",
+          effectiveTo: state.form.effectiveTo || "",
           basis: state.form.basis,
           periodType: state.form.periodType,
           commissionPercent: Number(state.form.commissionPercent || 0),
           minPayout: Number(state.form.minPayout || 0),
           maxPayout: Number(state.form.maxPayout || 0),
           bonusType: state.form.bonusType,
-          rules: state.form.rules
+          rules: state.form.rules,
+          useTiers: state.form.useTiers === true,
+          claimOneOf: state.form.claimOneOf === true,
+          resetDay: Number(state.form.resetDay || 0),
+          calcStartAt: state.form.calcStartAt || "",
+          tiers: state.tiers.map(function(t){ return {
+            rank: String(t.rank || ""),
+            percent: Number(t.percent || 0),
+            dailyLimit: Number(t.dailyLimit || 0),
+            enabled: t.enabled !== false
+          }; }),
+          channels: { credit: chanPayload(state.channels.credit), cash: chanPayload(state.channels.cash) }
         }
       };
       var res = await fetch(apiBase() + "/admin/activity-configs/commission", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
@@ -13416,6 +15154,49 @@ function requireAdminLogin(){
       + '</select>';
   }
   function inp(value, attr){ return '<input class="search-input" style="max-width:140px" type="number" value="' + esc(value) + '" ' + attr + ' ' + (state.busy?"disabled":"") + ' />'; }
+  function txt(value, attr, extra){ return '<input class="search-input" style="' + (extra||"max-width:160px") + '" type="text" value="' + esc(value) + '" ' + attr + ' ' + (state.busy?"disabled":"") + ' />'; }
+
+  // --- Tier % per ranking table (รางวัลคอมมิชชั่น Ranking) ---
+  function tiersHtml(){
+    var rows = state.tiers.map(function(t, i){
+      return '<tr>'
+        + '<td style="padding:5px;text-align:center">' + (i+1) + '</td>'
+        + '<td style="padding:5px">' + txt(t.rank, 'data-comm-tier="'+i+':rank"', 'width:100%;max-width:180px') + '</td>'
+        + '<td style="padding:5px">' + inp(t.percent, 'data-comm-tier="'+i+':percent"') + '</td>'
+        + '<td style="padding:5px">' + inp(t.dailyLimit, 'data-comm-tier="'+i+':dailyLimit"') + '</td>'
+        + '<td style="padding:5px;text-align:center"><button class="btn btn-small ' + (t.enabled!==false?"btn-green":"btn-ghost") + '" data-comm-tier-toggle="'+i+'" ' + (state.busy?"disabled":"") + '>' + (t.enabled!==false?"เปิด":"ปิด") + '</button></td>'
+        + '<td style="padding:5px;text-align:center"><button class="btn btn-small btn-red" data-comm-tier-del="'+i+'" ' + (state.busy?"disabled":"") + '>ลบ</button></td>'
+        + '</tr>';
+    }).join("");
+    if (!state.tiers.length) rows = '<tr><td colspan="6" style="padding:10px;text-align:center;color:#8a94a6">ยังไม่มีอันดับ — เพิ่มอันดับให้ตรงกับชื่อระดับ Ranking (เช่น Bronze/Silver/Gold)</td></tr>';
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['ลำดับ','ชื่ออันดับ (ตรงกับ Ranking)','เปอร์เซ็นต์ %','ครั้ง/วัน (0=ไม่จำกัด)','สถานะ','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<button class="btn btn-small btn-ghost" data-comm-tier-add style="margin-top:8px" ' + (state.busy?"disabled":"") + '>＋ เพิ่มอันดับ</button>';
+  }
+
+  // --- Receive channel (ช่องทางการรับยอด: ถอนเครดิต | ถอนเงินสด) ---
+  function channelHtml(){
+    var TURN = [["credit","ทำเทิร์นเครดิต"],["overturn","เทิร์นโอเวอร์"]];
+    var tab = state.chanTab === "cash" ? "cash" : "credit";
+    var c = state.channels[tab] || {};
+    var tabBtn = function(k, label){ return '<button class="btn btn-small ' + (tab===k?"btn-green":"btn-ghost") + '" data-comm-chan-tab="'+k+'" ' + (state.busy?"disabled":"") + '>' + label + '</button>'; };
+    var fld = function(label, val, key, isTime){
+      var control = isTime ? '<input class="search-input" style="max-width:120px" type="time" value="' + esc(val) + '" data-comm-chan="'+tab+':'+key+'" ' + (state.busy?"disabled":"") + ' />' : inp(val, 'data-comm-chan="'+tab+':'+key+'"');
+      return '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + esc(label) + '</span>' + control + '</label>';
+    };
+    return '<div style="display:flex;gap:8px;margin-bottom:10px">' + tabBtn("credit","ถอนเข้าเครดิต") + tabBtn("cash","ถอนเป็นเงินสด") + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end">'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะช่องทาง</span><button class="btn btn-small ' + (c.enabled?"btn-green":"btn-ghost") + '" data-comm-chan-toggle="'+tab+'" ' + (state.busy?"disabled":"") + '>' + (c.enabled?"เปิด":"ปิด") + '</button></label>'
+      + fld("รับขั้นต่ำ", c.minPayout, "minPayout")
+      + fld("รับได้สูงสุด", c.maxPayout, "maxPayout")
+      + fld("อั้นถอน (เท่า)", c.withdrawCap, "withdrawCap")
+      + fld("ทำเทิร์น (เท่า)", c.turnover, "turnover")
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">วิธีคำนวณเทิร์น</span>' + sel(c.turnoverMethod, TURN, 'data-comm-chan="'+tab+':turnoverMethod"') + '</label>'
+      + fld("เวลาที่รับได้ (เริ่ม)", c.timeStart, "timeStart", true)
+      + fld("เวลาที่รับได้ (สิ้นสุด)", c.timeEnd, "timeEnd", true)
+      + '</div>';
+  }
 
   function listHtml(){
     var d = state.list || {}; var rows = d.rows || []; var s = d.summary || {};
@@ -13446,8 +15227,10 @@ function requireAdminLogin(){
     var f = state.form;
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>🤝 ตั้งค่าคอมมิชชั่น (จาก Admin API)</h3><div class="meta">รับ % จากยอดเล่น/ยอดเสียของเพื่อนในสายแนะนำ · ต่อยอดจากระบบแนะนำเพื่อน</div></div>'
-      + '<button class="btn btn-ghost btn-small" data-comm-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + '<div class="action-icon-row"><button class="btn btn-ghost btn-small" data-comm-history ' + (state.busy?"disabled":"") + '>🕘 ประวัติ/ย้อนกลับ</button><button class="btn btn-ghost btn-small" data-comm-refresh ' + (state.busy?"disabled":"") + '>รีเฟรช</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + ((Array.isArray(state.unknownRanks) && state.unknownRanks.length) ? '<div class="bo-warning-note" style="margin-bottom:10px;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.4);color:#fbbf24">⚠️ อันดับที่ตั้งไว้ไม่ตรงกับระบบ Ranking: <strong>' + esc(state.unknownRanks.join(", ")) + '</strong> — ตรวจสอบชื่ออันดับให้ตรง</div>' : "")
+      + (state.maxPercent ? '<div class="meta" style="margin-bottom:10px;color:#8a94a6;font-size:12px">เพดานคอมมิชชั่นสูงสุด: <strong>' + esc(String(state.maxPercent)) + '%</strong> (ค่าที่เกินจะถูกจำกัดอัตโนมัติ)</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เปิดใช้งานระบบ</span><button class="btn btn-small ' + (state.enabled?"btn-green":"btn-ghost") + '" data-comm-toggle ' + (state.busy?"disabled":"") + '>' + (state.enabled?"เปิด":"ปิด") + '</button></label>'
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คิดจาก</span>' + sel(f.basis, BASIS, 'data-comm-f="basis"') + '</label>'
@@ -13458,10 +15241,66 @@ function requireAdminLogin(){
       + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทที่จ่าย</span>' + sel(f.bonusType, BONUS_TYPES, 'data-comm-f="bonusType"') + '</label>'
       + '</div>'
       + '<label style="display:block;margin-top:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">กติกา (แสดงบนหน้าสมาชิก)</span><textarea class="textarea-input" style="width:100%;min-height:56px" data-comm-f="rules" ' + (state.busy?"disabled":"") + '>' + esc(f.rules) + '</textarea></label>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-comm-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
+      // --- global options (demowebs "ระบบ") ---
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-top:12px">'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">คิด % ตาม Ranking</span><button class="btn btn-small ' + (f.useTiers?"btn-green":"btn-ghost") + '" data-comm-toggle-field="useTiers" ' + (state.busy?"disabled":"") + '>' + (f.useTiers?"เปิด (ใช้ตารางอันดับ)":"ปิด (ใช้ % เดียว)") + '</button></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับได้อย่างใดอย่างหนึ่ง (คอม/แคชแบ็ก)</span><button class="btn btn-small ' + (f.claimOneOf?"btn-green":"btn-ghost") + '" data-comm-toggle-field="claimOneOf" ' + (state.busy?"disabled":"") + '>' + (f.claimOneOf?"เปิด":"ปิด") + '</button></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รีเซ็ตวันที่ (0=ตามรอบ)</span>' + inp(f.resetDay, 'data-comm-f="resetDay"') + '</label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">วันที่เริ่มคำนวณ</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.calcStartAt) + '" data-comm-f="calcStartAt" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.effectiveFrom) + '" data-comm-f="effectiveFrom" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" style="max-width:200px" type="datetime-local" value="' + esc(f.effectiveTo) + '" data-comm-f="effectiveTo" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '</div>'
+      + (state.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด (ตอนนี้ยังไม่ทำงาน)</div>' : "")
+      + (state.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
+      + '<h4 style="margin:6px 0">🏆 รางวัลคอมมิชชั่น Ranking (% ตามอันดับสมาชิก)</h4>'
+      + '<div class="meta" style="margin-bottom:8px;color:#8a94a6;font-size:12px">เปิด "คิด % ตาม Ranking" ด้านบนเพื่อใช้ตารางนี้แทน % เดียว — สมาชิกอันดับไหนจะได้ % ตามที่ตั้ง</div>'
+      + tiersHtml()
+      + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
+      + '<h4 style="margin:6px 0">💸 ช่องทางการรับยอด</h4>'
+      + channelHtml()
+      + '<div class="lineprov-actions" style="margin-top:16px"><button class="btn btn-green" data-comm-save ' + (state.busy?"disabled":"") + '>💾 บันทึกการตั้งค่า</button></div>'
       + '<hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:16px 0" />'
       + '<h4 style="margin:6px 0">📜 รายการรับคอมมิชชั่น</h4>' + listHtml()
       + '</section>';
+  }
+
+  async function openHistory(){
+    var m = document.getElementById("comm-history-modal");
+    if (m) m.remove();
+    var rows = [];
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/commission/history", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      rows = (json && json.data) ? json.data : (Array.isArray(json) ? json : []);
+    }catch(_e){ rows = []; }
+    var overlay = document.createElement("div");
+    overlay.id = "comm-history-modal";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+    var body = rows.length ? rows.map(function(h){
+      var when = String(h.at || "").slice(0,19).replace("T"," ");
+      var pct = (h.value && h.value.commissionPercent != null) ? h.value.commissionPercent : "-";
+      return '<tr><td style="padding:6px 8px">' + esc(when) + '</td><td style="padding:6px 8px">' + esc(String(h.by||"admin")) + '</td><td style="padding:6px 8px">' + esc(String(pct)) + '%</td><td style="padding:6px 8px"><button class="btn btn-small btn-blue" data-comm-hist-rollback="' + esc(h.at) + '">ย้อนกลับมาเวอร์ชันนี้</button></td></tr>';
+    }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการแก้ไข</td></tr>';
+    overlay.innerHTML = '<div style="width:100%;max-width:600px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;overflow:hidden">'
+      + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center"><strong style="color:#e8eef6">🕘 ประวัติการตั้งค่าคอมมิชชั่น</strong><button class="btn btn-ghost btn-small" data-comm-hist-close>×</button></div>'
+      + '<div style="padding:12px 18px;max-height:60vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:6px 8px;color:#8a94a6">เวลา</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">โดย</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">%</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">จัดการ</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) overlay.remove(); });
+  }
+
+  async function rollbackTo(at){
+    if (!token() || state.busy) return;
+    if (!window.confirm("ยืนยันย้อนการตั้งค่าคอมมิชชั่นกลับมาเวอร์ชันนี้?")) return;
+    state.busy = true;
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/commission/rollback", { method:"POST", headers: headers(), body: JSON.stringify({ at: at, reason: "rollback via commission panel" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var m = document.getElementById("comm-history-modal"); if (m) m.remove();
+      state.message = "ย้อนการตั้งค่าสำเร็จ ✓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "ย้อนกลับไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
   }
 
   function isCommissionPage(){
@@ -13488,19 +15327,38 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-comm-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-comm-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-comm-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    if (t.closest && t.closest("[data-comm-history]")){ openHistory(); return; }
+    if (t.closest && t.closest("[data-comm-hist-rollback]")){ var at = t.closest("[data-comm-hist-rollback]").getAttribute("data-comm-hist-rollback"); rollbackTo(at); return; }
+    if (t.closest && t.closest("[data-comm-hist-close]")){ var m = document.getElementById("comm-history-modal"); if (m) m.remove(); return; }
     if (t.closest && t.closest("[data-comm-toggle]")){ state.enabled = !state.enabled; render(); return; }
+    var tf = t.closest && t.closest("[data-comm-toggle-field]");
+    if (tf){ var k = tf.getAttribute("data-comm-toggle-field"); state.form[k] = !state.form[k]; render(); return; }
+    // tier table
+    var ta = t.closest && t.closest("[data-comm-tier-add]");
+    if (ta){ state.tiers.push({ rank:"", percent:"0", dailyLimit:"0", enabled:true }); render(); return; }
+    var tdel = t.closest && t.closest("[data-comm-tier-del]");
+    if (tdel){ state.tiers.splice(Number(tdel.getAttribute("data-comm-tier-del")), 1); render(); return; }
+    var ttog = t.closest && t.closest("[data-comm-tier-toggle]");
+    if (ttog){ var ti = Number(ttog.getAttribute("data-comm-tier-toggle")); if (state.tiers[ti]) state.tiers[ti].enabled = state.tiers[ti].enabled===false; render(); return; }
+    // channel
+    var ctab = t.closest && t.closest("[data-comm-chan-tab]");
+    if (ctab){ state.chanTab = ctab.getAttribute("data-comm-chan-tab"); render(); return; }
+    var ctog = t.closest && t.closest("[data-comm-chan-toggle]");
+    if (ctog){ var ck = ctog.getAttribute("data-comm-chan-toggle"); if (state.channels[ck]) state.channels[ck].enabled = !state.channels[ck].enabled; render(); return; }
     var nav = t.closest && t.closest('[data-page="settings-commission"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
-  document.addEventListener("input", function(event){
-    var f = event.target.closest && event.target.closest("[data-comm-f]");
-    if (f){ state.form[f.getAttribute("data-comm-f")] = f.value; }
-  });
-  document.addEventListener("change", function(event){
-    var f = event.target.closest && event.target.closest("[data-comm-f]");
-    if (f){ state.form[f.getAttribute("data-comm-f")] = f.value; }
-  });
+  function applyFieldEdit(el){
+    var f = el.closest && el.closest("[data-comm-f]");
+    if (f){ state.form[f.getAttribute("data-comm-f")] = f.value; return; }
+    var ti = el.closest && el.closest("[data-comm-tier]");
+    if (ti){ var pr = ti.getAttribute("data-comm-tier").split(":"); if (state.tiers[pr[0]]) state.tiers[pr[0]][pr[1]] = ti.value; return; }
+    var ci = el.closest && el.closest("[data-comm-chan]");
+    if (ci){ var cp = ci.getAttribute("data-comm-chan").split(":"); if (state.channels[cp[0]]) state.channels[cp[0]][cp[1]] = ci.value; return; }
+  }
+  document.addEventListener("input", function(event){ applyFieldEdit(event.target); });
+  document.addEventListener("change", function(event){ applyFieldEdit(event.target); });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3000);
 })();
@@ -13527,8 +15385,20 @@ function requireAdminLogin(){
 
   var CATEGORIES = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"],["guide","วิธีใช้"],["review","รีวิว"]];
   var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
+  var CTA_TYPES = [["none","ไม่มีปุ่ม"],["internal","ปุ่มลิงก์ในแอป"],["external","ปุ่มลิงก์เว็บนอก"]];
+  var CTA_TARGETS = [["promotions","โปรโมชั่น"],["deposit","ฝากเงิน"],["withdraw","ถอนเงิน"],["wallet","กระเป๋า"],["rebates","คืนยอดเสีย"],["tournaments","ทัวร์นาเมนต์"],["revenue","แนะนำเพื่อน/รายได้"],["shop","ร้านค้า"],["games","เกม"],["contact","ติดต่อเรา"],["home","หน้าแรก"]];
 
-  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0" }; }
+  function dtLocal(v){ if(!v) return ""; var d = new Date(v); if(isNaN(d)) return ""; var p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }
+  // Same safe mini rich-text renderer used in the member portal (for live preview).
+  function renderRichText(raw){
+    var html = esc(raw);
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function(m,label,url){ return '<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+'</a>'; });
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    return html.split(/\n{2,}/).map(function(p){ return "<p>"+p.replace(/\n/g,"<br>")+"</p>"; }).join("");
+  }
+
+  function blankForm(){ return { id:null, title:"", summary:"", content:"", category:"news", coverImage:"", tags:"", status:"draft", pinned:false, showOnHome:true, sortOrder:"0", badge:"", ctaType:"none", ctaLabel:"", ctaTarget:"promotions", ctaUrl:"", publishAt:"", popup:false }; }
   var state = { loaded:false, busy:false, message:"", list:null, editing:null };
 
   async function load(){
@@ -13554,6 +15424,10 @@ function requireAdminLogin(){
         title: f.title, summary: f.summary, content: f.content, category: f.category,
         coverImage: f.coverImage, tags: f.tags, status: f.status,
         pinned: !!f.pinned, showOnHome: !!f.showOnHome, sortOrder: Number(f.sortOrder || 0),
+        badge: f.badge || "", ctaType: f.ctaType || "none", ctaLabel: f.ctaLabel || "",
+        ctaTarget: f.ctaTarget || "", ctaUrl: f.ctaUrl || "",
+        publishAt: f.publishAt ? new Date(f.publishAt).toISOString() : null,
+        popup: !!f.popup,
       };
       var url = apiBase() + "/admin/articles" + (f.id ? "/" + encodeURIComponent(f.id) : "");
       var res = await fetch(url, { method: f.id ? "PUT" : "POST", headers: headers(), body: JSON.stringify(body) });
@@ -13581,7 +15455,10 @@ function requireAdminLogin(){
       category: row.category || "news", coverImage: row.coverImage || "",
       tags: Array.isArray(row.tags) ? row.tags.join(",") : (row.tags || ""),
       status: row.status || "draft", pinned: !!row.pinned, showOnHome: row.showOnHome !== false,
-      sortOrder: String(row.sortOrder != null ? row.sortOrder : 0) };
+      sortOrder: String(row.sortOrder != null ? row.sortOrder : 0),
+      badge: row.badge || "", ctaType: row.ctaType || "none", ctaLabel: row.ctaLabel || "",
+      ctaTarget: row.ctaTarget || "promotions", ctaUrl: row.ctaUrl || "",
+      publishAt: dtLocal(row.publishAt), popup: !!row.popup };
   }
 
   function sel(value, opts, attr){
@@ -13601,12 +15478,34 @@ function requireAdminLogin(){
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ลำดับ</span><input class="search-input" type="number" data-art-f="sortOrder" value="' + esc(f.sortOrder) + '" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รูปปก (URL)</span><input class="search-input" style="width:100%" data-art-f="coverImage" value="' + esc(f.coverImage) + '" placeholder="https://…" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">แท็ก (คั่นด้วย ,)</span><input class="search-input" style="width:100%" data-art-f="tags" value="' + esc(f.tags) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ป้ายบนปก (badge)</span><input class="search-input" style="width:100%" data-art-f="badge" value="' + esc(f.badge) + '" placeholder="เช่น NEW MEMBER, LOSSBACK" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ตั้งเวลาปล่อยข่าว</span><input class="search-input" type="datetime-local" style="width:100%" data-art-f="publishAt" value="' + esc(f.publishAt) + '" ' + (state.busy?"disabled":"") + ' /><small style="color:#6b7280;font-size:11px">เว้นว่าง = ปล่อยทันทีเมื่อเผยแพร่</small></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สรุปสั้น</span><input class="search-input" style="width:100%" data-art-f="summary" value="' + esc(f.summary) + '" ' + (state.busy?"disabled":"") + ' /></label>'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-art-f="content" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '<div style="grid-column:1/-1">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="color:#8a94a6;font-size:12px">เนื้อหา (รองรับ **หนา** *เอียง* [ข้อความ](ลิงก์))</span>'
+      + '<span style="display:flex;gap:4px"><button type="button" class="btn btn-ghost btn-small" data-art-rt="bold" title="ตัวหนา" ' + (state.busy?"disabled":"") + '><b>B</b></button><button type="button" class="btn btn-ghost btn-small" data-art-rt="italic" title="ตัวเอียง" ' + (state.busy?"disabled":"") + '><i>I</i></button><button type="button" class="btn btn-ghost btn-small" data-art-rt="link" title="แทรกลิงก์" ' + (state.busy?"disabled":"") + '>🔗</button></span></div>'
+      + '<textarea class="textarea-input" style="width:100%;min-height:120px" data-art-f="content" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea>'
+      + '<div style="margin-top:6px"><span style="color:#8a94a6;font-size:12px">ตัวอย่าง</span><div data-art-preview style="margin-top:4px;padding:10px 12px;border:1px dashed rgba(255,255,255,.14);border-radius:8px;background:rgba(255,255,255,.03);color:#c7cede;font-size:13px;line-height:1.6">' + renderRichText(f.content) + '</div></div>'
       + '</div>'
-      + '<div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label></div>'
+      + ctaEditorHtml(f)
+      + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="pinned" ' + (f.pinned?"checked":"") + ' /> ปักหมุด</label><label style="display:flex;align-items:center;gap:6px;color:#aab;font-size:13px"><input type="checkbox" data-art-f="showOnHome" ' + (f.showOnHome?"checked":"") + ' /> แสดงหน้าแรก</label><label style="display:flex;align-items:center;gap:6px;color:#f4c85d;font-size:13px" title="เด้งเป็นป๊อปอัปตอนลูกค้าเข้าเว็บ (วันละครั้ง)"><input type="checkbox" data-art-f="popup" ' + (f.popup?"checked":"") + ' /> 🔔 เด้งป๊อปอัปตอนเข้าเว็บ</label></div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-art-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button><button class="btn btn-ghost" data-art-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
       + '</div>';
+  }
+
+  function ctaEditorHtml(f){
+    var type = f.ctaType || "none";
+    var rows = ''
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ปุ่ม CTA</span>' + sel(type, CTA_TYPES, 'data-art-f="ctaType"') + '</label>';
+    if (type === "internal"){
+      rows += '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความปุ่ม</span><input class="search-input" style="width:100%" data-art-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น ดูโปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ปลายทางในแอป</span>' + sel(f.ctaTarget || "promotions", CTA_TARGETS, 'data-art-f="ctaTarget"') + '</label>';
+    } else if (type === "external"){
+      rows += '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความปุ่ม</span><input class="search-input" style="width:100%" data-art-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น เข้าร่วมกิจกรรม" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ลิงก์เว็บนอก (http/https)</span><input class="search-input" style="width:100%" data-art-f="ctaUrl" value="' + esc(f.ctaUrl) + '" placeholder="https://…" ' + (state.busy?"disabled":"") + ' /></label>';
+    }
+    return '<div style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.02)">' + rows + '</div>';
   }
 
   function listHtml(){
@@ -13616,7 +15515,7 @@ function requireAdminLogin(){
         ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">เผยแพร่</span>'
         : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
       return '<tr>'
-        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + (r.popup?"🔔 ":"") + esc(r.title) + '</td>'
         + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
         + '<td style="padding:6px">' + st + '</td>'
         + '<td style="padding:6px"><small>' + esc(String(r.updatedAt||r.createdAt||"").slice(0,10)) + '</small></td>'
@@ -13666,12 +15565,28 @@ function requireAdminLogin(){
     if (!state.loaded && token()) await load();
   }
 
+  function wrapSelection(kind){
+    var ta = document.querySelector('#articles-panel [data-art-f="content"]');
+    if (!ta || !state.editing) return;
+    var start = ta.selectionStart, end = ta.selectionEnd, val = ta.value, selText = val.slice(start, end), ins;
+    if (kind === "bold") ins = "**" + (selText || "ข้อความ") + "**";
+    else if (kind === "italic") ins = "*" + (selText || "ข้อความ") + "*";
+    else if (kind === "link"){ var url = (typeof window !== "undefined" && window.prompt) ? window.prompt("ใส่ URL (http/https):", "https://") : ""; if (!url || !/^https?:\/\//i.test(url)) return; ins = "[" + (selText || "ข้อความ") + "](" + url + ")"; }
+    else return;
+    var next = val.slice(0, start) + ins + val.slice(end);
+    state.editing.content = next; ta.value = next;
+    var pv = document.querySelector('#articles-panel [data-art-preview]'); if (pv) pv.innerHTML = renderRichText(next);
+    ta.focus(); ta.selectionStart = ta.selectionEnd = start + ins.length;
+  }
+
   document.addEventListener("click", function(event){
     var t = event.target;
+    var rt = t.closest && t.closest("[data-art-rt]");
+    if (rt){ event.preventDefault(); wrapSelection(rt.getAttribute("data-art-rt")); return; }
     if (t.closest && t.closest("[data-art-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-art-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
     if (t.closest && t.closest("[data-art-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-art-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-art-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var ed = t.closest && t.closest("[data-art-edit]");
     if (ed){ var row = (state.list.rows||[]).filter(function(r){ return r.id === ed.getAttribute("data-art-edit"); })[0]; if (row){ state.editing = editFrom(row); state.message=""; render(); } return; }
     var dl = t.closest && t.closest("[data-art-del]");
@@ -13681,11 +15596,13 @@ function requireAdminLogin(){
   });
   document.addEventListener("input", function(event){
     var f = event.target.closest && event.target.closest("[data-art-f]");
-    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      if (k === "content"){ var pv = document.querySelector('#articles-panel [data-art-preview]'); if (pv) pv.innerHTML = renderRichText(f.value); } }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-art-f]");
-    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f && state.editing){ var k = f.getAttribute("data-art-f"); state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      if (k === "ctaType") render(); }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3100);
@@ -13876,7 +15793,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-trn-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-trn-new]")){ state.editing = blankForm(); state.message=""; render(); return; }
     if (t.closest && t.closest("[data-trn-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-trn-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-trn-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-trn-radd]")){ if(state.editing){ state.editing.rewards.push({ startRank:"1", endRank:"1", rewardType:"credit", amount:"0" }); render(); } return; }
     var rr = t.closest && t.closest("[data-trn-rrem]");
     if (rr && state.editing){ state.editing.rewards.splice(Number(rr.getAttribute("data-trn-rrem")),1); render(); return; }
@@ -13919,10 +15836,10 @@ function requireAdminLogin(){
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
 
-  var REWARD_TYPES = [["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]];
-  var RT_LABEL = { coupon:"คูปอง", diamond:"เพชร", box:"กล่องสุ่ม", pending_reward:"รางวัลรอรับ" };
+  var REWARD_TYPES = [["credit","เครดิตฟรี (เข้าเครดิตจริง)"],["coupon","คูปอง"],["diamond","เพชร"],["box","กล่องสุ่ม"],["pending_reward","รางวัลรอรับ"]];
+  var RT_LABEL = { credit:"เครดิตฟรี", coupon:"คูปอง", diamond:"เพชร", box:"กล่องสุ่ม", pending_reward:"รางวัลรอรับ" };
 
-  function blankForm(){ return { name:"", rewardType:"coupon", amount:"100", label:"", perMemberLimit:"1", maxRedemptions:"0", status:"active" }; }
+  function blankForm(){ return { name:"", rewardType:"credit", amount:"100", label:"", perMemberLimit:"1", maxRedemptions:"0", status:"active", turnoverMultiplier:"1", turnoverMethod:"turnover", withdrawAllIn:true }; }
   var state = { loaded:false, busy:false, msg:"", campaigns:[], logs:[], editing:null, genCount:"10", generated:null };
 
   function rowsOf(payload){
@@ -13962,9 +15879,19 @@ function requireAdminLogin(){
     if (!String(f.name||"").trim()){ state.msg = "กรุณากรอกชื่อคูปอง"; render(); return; }
     state.busy = true; state.msg = "กำลังบันทึก..."; render();
     try{
+      var reward = { type: f.rewardType, amount: Number(f.amount||0), label: f.label || (RT_LABEL[f.rewardType] + " " + (f.amount||"")) };
+      // For เครดิตฟรี (credit) attach the turnover + all-in settings; the backend
+      // (normalizeReward) reads these from reward.metadata.
+      if (f.rewardType === "credit"){
+        reward.metadata = {
+          turnoverMultiplier: Number(f.turnoverMultiplier||0),
+          turnoverMethod: f.turnoverMethod === "credit" ? "credit" : "turnover",
+          withdrawAllIn: f.withdrawAllIn !== false,
+        };
+      }
       var body = {
         name: f.name, status: f.status,
-        reward: { type: f.rewardType, amount: Number(f.amount||0), label: f.label || (RT_LABEL[f.rewardType] + " " + (f.amount||"")) },
+        reward: reward,
         perMemberLimit: Number(f.perMemberLimit||1),
         maxRedemptions: Number(f.maxRedemptions||0),
       };
@@ -14017,11 +15944,17 @@ function requireAdminLogin(){
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อคูปอง *</span><input class="search-input" style="width:100%" data-cp-f="name" value="' + esc(f.name) + '" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภทรางวัล</span>' + sel(f.rewardType, REWARD_TYPES, "rewardType") + '</label>'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มูลค่า</span>' + inp(f.amount, "amount", "number") + '</label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + (f.rewardType==="credit" ? "แจกเครดิตฟรี (บาท)" : "มูลค่า") + '</span>' + inp(f.amount, "amount", "number") + '</label>'
+      + (f.rewardType==="credit" ? (''
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ถอนอั้นกี่เท่า (เท่าของยอดเครดิต)</span>' + inp(f.turnoverMultiplier, "turnoverMultiplier", "number") + '</label>'
+        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">อั้นถอนเป็น</span>' + sel(f.turnoverMethod, [["turnover","เทิร์นโอเวอร์ (ยอดเดิมพัน)"],["credit","เทิร์นเครดิต (ยอดชนะ)"]], "turnoverMethod") + '</label>'
+      ) : '')
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">รับได้/คน</span>' + inp(f.perMemberLimit, "perMemberLimit", "number") + '</label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">จำกัดใช้รวม (0=ไม่จำกัด)</span>' + inp(f.maxRedemptions, "maxRedemptions", "number") + '</label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">สถานะ</span>' + sel(f.status, [["active","เปิด"],["draft","ร่าง"]], "status") + '</label>'
       + '</div>'
+      + (f.rewardType==="credit" ? ('<label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-cp-f="withdrawAllIn" ' + (f.withdrawAllIn!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">ถอนตัดเครดิตทั้งหมดในครั้งเดียว (แนะนำสำหรับเครดิตฟรี)</span></label>'
+        + '<div style="margin-top:10px;padding:10px 12px;background:rgba(56,178,106,.08);border:1px solid rgba(56,178,106,.25);border-radius:10px;font-size:12.5px;color:#bfe6cf">ℹ️ เครดิตฟรีเข้าเครดิตจริงทันที — ต้องทำเทิร์น <b>' + esc(String(f.turnoverMultiplier||0)) + ' เท่าของยอดเครดิต</b> ก่อนถอน' + (f.withdrawAllIn!==false ? ' และต้อง <b>ถอนทั้งหมดในครั้งเดียว (ตัดเครดิตทั้งหมด)</b>' : '') + '</div>') : '')
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-cp-save ' + (state.busy?"disabled":"") + '>💾 สร้างคูปอง</button><button class="btn btn-ghost" data-cp-cancel ' + (state.busy?"disabled":"") + '>ยกเลิก</button></div>'
       + '</div>';
   }
@@ -14103,7 +16036,7 @@ function requireAdminLogin(){
     if (t.closest && t.closest("[data-cp-refresh]")){ state.loaded=false; load(); return; }
     if (t.closest && t.closest("[data-cp-new]")){ state.editing = blankForm(); state.msg=""; render(); return; }
     if (t.closest && t.closest("[data-cp-cancel]")){ state.editing = null; render(); return; }
-    if (t.closest && t.closest("[data-cp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-cp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-cp-clearcodes]")){ state.generated = null; render(); return; }
     var g = t.closest && t.closest("[data-cp-gen]");
     if (g){ generate(g.getAttribute("data-cp-gen")); return; }
@@ -14117,11 +16050,17 @@ function requireAdminLogin(){
     var gc = el.closest && el.closest("[data-cp-gencount]");
     if (gc){ state.genCount = gc.value; return; }
     var f = el.closest && el.closest("[data-cp-f]");
-    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = f.value; }
+    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = (f.type === "checkbox") ? f.checked : f.value; }
   });
   document.addEventListener("change", function(event){
     var f = event.target.closest && event.target.closest("[data-cp-f]");
-    if (f && state.editing){ state.editing[f.getAttribute("data-cp-f")] = f.value; }
+    if (f && state.editing){
+      var k = f.getAttribute("data-cp-f");
+      state.editing[k] = (f.type === "checkbox") ? f.checked : f.value;
+      // Re-render so the credit-only turnover fields show/hide when the reward
+      // type changes.
+      if (k === "rewardType") render();
+    }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3300);
@@ -14437,8 +16376,8 @@ function requireAdminLogin(){
   var CATS = [["news","ข่าวสาร"],["promotion","โปรโมชั่น"]];
   var CAT_LABEL = { news:"ข่าวสาร", promotion:"โปรโมชั่น", guide:"วิธีใช้", review:"รีวิว" };
 
-  function blankForm(){ return { title:"", content:"", category:"news", pinned:false }; }
-  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null };
+  function blankForm(){ return { title:"", content:"", category:"news", pinned:false, coverImage:"", scheduleMode:"now", publishAt:"", linkMode:"none", ctaLabel:"", ctaUrl:"", promotionId:"" }; }
+  var state = { loaded:false, busy:false, message:"", form:blankForm(), list:null, promos:null };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -14448,9 +16387,55 @@ function requireAdminLogin(){
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.list = (json && json.data) ? json.data : json;
+      // Promotions to attach (best-effort; ignored if no permission).
+      try {
+        var pr = await fetch(apiBase() + "/admin/promotions?limit=100", { headers: headers() });
+        var pj = await pr.json().catch(function(){ return null; });
+        if (pr.ok) { var pd = (pj && pj.data) ? pj.data : pj; state.promos = Array.isArray(pd) ? pd : (pd && pd.rows) || []; }
+      } catch(_e){ /* no promo perm */ }
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดประวัติไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
+  }
+
+  // Upload a broadcast cover image -> /admin/uploads/image (kind=broadcast).
+  function uploadCover(){
+    if (!token()) { state.message = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+        try{
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "broadcast" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          state.form.coverImage = (j && (j.url || (j.data && j.data.url))) || "";
+          state.message = "อัปโหลดรูปแล้ว ✓";
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        state.busy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  // Pick a promotion -> prefill title + image + set CTA to the promo page.
+  function pickPromotion(id){
+    state.form.promotionId = id || "";
+    var p = (state.promos || []).filter(function(x){ return String(x.id) === String(id); })[0];
+    if (p){
+      if (!String(state.form.title||"").trim()) state.form.title = p.title || "";
+      var meta = p.metadata || {};
+      if (meta && meta.image && !state.form.coverImage) state.form.coverImage = meta.image;
+      state.form.category = "promotion";
+      state.form.linkMode = "promo";
+      state.form.ctaLabel = state.form.ctaLabel || "รับโปรโมชั่น";
+    }
+    render();
   }
 
   async function send(){
@@ -14458,7 +16443,16 @@ function requireAdminLogin(){
     var f = state.form;
     if (!String(f.title || "").trim()){ state.message = "กรุณากรอกหัวข้อข้อความ"; render(); return; }
     if (!String(f.content || "").trim()){ state.message = "กรุณากรอกเนื้อหาข้อความ"; render(); return; }
-    if (typeof window !== "undefined" && window.confirm && !window.confirm("ส่งข้อความนี้ถึงสมาชิกทุกคน?")) return;
+    var scheduled = f.scheduleMode === "later" && String(f.publishAt || "").trim();
+    if (f.scheduleMode === "later" && !String(f.publishAt || "").trim()){ state.message = "กรุณาเลือกวันเวลาที่จะส่ง"; render(); return; }
+    if (f.linkMode === "external" && !/^https?:\/\//i.test(String(f.ctaUrl||"").trim())){ state.message = "ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://"; render(); return; }
+    var confirmMsg = scheduled ? "ตั้งเวลาส่งข้อความนี้ถึงสมาชิกทุกคน?" : "ส่งข้อความนี้ถึงสมาชิกทุกคนตอนนี้?";
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask(confirmMsg, function(){ doSend(scheduled); }, { title: scheduled?"ยืนยันตั้งเวลาส่ง":"ยืนยันส่งข้อความ", okLabel: scheduled?"ตั้งเวลาส่ง":"ส่งเลย", toast:false }); return; }
+    doSend(scheduled);
+  }
+  async function doSend(scheduled){
+    var f = state.form;
     state.busy = true; state.message = "กำลังส่ง..."; render();
     try{
       var body = {
@@ -14471,18 +16465,49 @@ function requireAdminLogin(){
         pinned: !!f.pinned,
         showOnHome: true,
         sortOrder: 0,
+        coverImage: f.coverImage || "",
+        publishAt: scheduled ? new Date(f.publishAt).toISOString() : null,
       };
+      // Link / CTA button on the member news card.
+      if (f.linkMode === "external"){ body.ctaType = "external"; body.ctaUrl = String(f.ctaUrl).trim(); body.ctaLabel = f.ctaLabel || "เปิดลิงก์"; }
+      else if (f.linkMode === "promo"){ body.ctaType = "internal"; body.ctaTarget = "promotions"; body.ctaLabel = f.ctaLabel || "ดูโปรโมชั่น"; }
+      else { body.ctaType = "none"; }
       var res = await fetch(apiBase() + "/admin/articles", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.form = blankForm(); state.message = "ส่งข้อความถึงสมาชิกแล้ว ✓ (แสดงในข่าวสาร + กระดิ่งของสมาชิก)"; await load(); return;
+      state.form = blankForm();
+      state.message = scheduled ? "ตั้งเวลาส่งแล้ว ✓ (จะขึ้นหน้าสมาชิกตามเวลาที่ตั้ง)" : "ส่งข้อความถึงสมาชิกแล้ว ✓ (แสดงในข่าวสาร + กระดิ่งของสมาชิกทันที)";
+      await load(); return;
     }catch(e){ state.message = "ส่งไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
-  async function del(id){
+  // Set / clear an auto-delete (expire) date on an already-sent message.
+  async function setExpire(id, currentExpire){
     if (!token() || state.busy || !id) return;
-    if (typeof window !== "undefined" && window.confirm && !window.confirm("ลบข้อความนี้? สมาชิกจะไม่เห็นอีก")) return;
+    var def = currentExpire ? String(currentExpire).slice(0,16) : "";
+    var input = window.prompt("ตั้งวันเวลาที่จะลบข้อความนี้อัตโนมัติ (YYYY-MM-DD HH:mm)\\nเว้นว่าง = ไม่ลบอัตโนมัติ", def.replace("T"," "));
+    if (input === null) return;
+    var val = String(input).trim();
+    var iso = null;
+    if (val){ var d = new Date(val.replace(" ","T")); if (isNaN(d.getTime())){ state.message = "รูปแบบวันเวลาไม่ถูกต้อง"; render(); return; } iso = d.toISOString(); }
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"PUT", headers: headers(), body: JSON.stringify({ expireAt: iso }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = iso ? "ตั้งวันลบแล้ว ✓" : "ยกเลิกวันลบแล้ว"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function del(id){
+    if (!token() || state.busy || !id) return;
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask("ลบข้อความนี้? สมาชิกจะไม่เห็นอีก", function(){ doDel(id); }, { title:"ยืนยันลบข้อความ", okLabel:"ลบ", toast:false }); return; }
+    doDel(id);
+  }
+  async function doDel(id){
     state.busy = true; render();
     try{
       var res = await fetch(apiBase() + "/admin/articles/" + encodeURIComponent(id), { method:"DELETE", headers: headers() });
@@ -14492,43 +16517,125 @@ function requireAdminLogin(){
     }catch(e){ state.message = "ลบไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
   }
 
+  // Resend an already-sent message as a NEW broadcast (fresh red-dot notify).
+  function resend(id){
+    if (!token() || state.busy || !id) return;
+    var r = ((state.list && state.list.rows) || []).filter(function(x){ return String(x.id) === String(id); })[0];
+    if (!r) return;
+    var ask = window.pg77ConfirmSave;
+    if (ask){ ask('ส่งซ้ำข้อความ "' + (r.title||"") + '" ถึงสมาชิกทุกคนอีกครั้ง?', function(){ doResend(r); }, { title:"ยืนยันส่งซ้ำ", okLabel:"ส่งซ้ำ", toast:false }); return; }
+    doResend(r);
+  }
+  async function doResend(r){
+    state.busy = true; state.message = "กำลังส่งซ้ำ..."; render();
+    try{
+      var body = {
+        title: r.title, summary: r.summary || "", content: r.content || "",
+        category: r.category || "news", tags: BROADCAST_TAG, status: "published",
+        pinned: !!r.pinned, showOnHome: true, sortOrder: 0,
+        coverImage: r.coverImage || "", publishAt: null,
+        ctaType: r.ctaType || "none", ctaLabel: r.ctaLabel || "", ctaTarget: r.ctaTarget || "", ctaUrl: r.ctaUrl || "",
+      };
+      var res = await fetch(apiBase() + "/admin/articles", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "ส่งซ้ำแล้ว ✓ (แจ้งเตือนสมาชิกอีกครั้ง)"; await load(); return;
+    }catch(e){ state.message = "ส่งซ้ำไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
   function isBroadcastRow(r){
     var tags = Array.isArray(r.tags) ? r.tags : String(r.tags || "").split(",");
     return tags.map(function(x){ return String(x).trim(); }).indexOf(BROADCAST_TAG) >= 0;
   }
 
+  var lbl = 'display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:4px';
+  function coverBlockHtml(f){
+    var url = f.coverImage || "";
+    var preview = url
+      ? '<img src="' + esc(url) + '" style="max-width:260px;width:100%;border-radius:10px;border:1px solid #d8e2f0;margin-top:6px" />'
+      : '<div style="margin-top:6px;color:#8a94a6;font-size:12px">ยังไม่มีรูป (ไม่ใส่ก็ได้)</div>';
+    return '<div style="grid-column:1/-1"><span style="' + lbl + '">🖼️ รูปประกอบ (แสดงบนการ์ดข่าว/ป็อปอัป)</span>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-small" data-bc-cover-up ' + (state.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยนรูป":"อัปโหลดรูป") + '</button>'
+      + (url ? '<button type="button" class="btn btn-danger btn-small" data-bc-cover-del ' + (state.busy?"disabled":"") + '>ลบรูป</button>' : "") + '</div>'
+      + preview + '</div>';
+  }
+  function scheduleBlockHtml(f){
+    var later = f.scheduleMode === "later";
+    return '<div><span style="' + lbl + '">⏰ เวลาส่ง</span>'
+      + '<select class="select" style="width:100%" data-bc-f="scheduleMode" ' + (state.busy?"disabled":"") + '>'
+      + '<option value="now" ' + (!later?"selected":"") + '>ส่งทันที</option>'
+      + '<option value="later" ' + (later?"selected":"") + '>ตั้งเวลาส่ง</option></select></div>'
+      + (later ? '<div><span style="' + lbl + '">📅 วันเวลาที่จะส่ง</span><input class="search-input" style="width:100%" type="datetime-local" data-bc-f="publishAt" value="' + esc(f.publishAt) + '" ' + (state.busy?"disabled":"") + ' /></div>' : '<div></div>');
+  }
+  function promoBlockHtml(f){
+    var promos = state.promos || [];
+    if (!promos.length) return "";
+    return '<div style="grid-column:1/-1"><span style="' + lbl + '">🎁 ดึงโปรโมชั่นมาส่ง (เลือกแล้วเติมหัวข้อ/รูป + ปุ่มไปหน้าโปรฯ)</span>'
+      + '<select class="select" style="width:100%" data-bc-promo ' + (state.busy?"disabled":"") + '>'
+      + '<option value="">— ไม่ดึงโปรโมชั่น —</option>'
+      + promos.map(function(p){ return '<option value="' + esc(p.id) + '" ' + (String(f.promotionId)===String(p.id)?"selected":"") + '>' + esc(p.title || p.id) + '</option>'; }).join("")
+      + '</select></div>';
+  }
+  function linkBlockHtml(f){
+    var mode = f.linkMode || "none";
+    var opts = [["none","— ไม่มีปุ่ม —"],["external","ปุ่มลิงก์ภายนอก (แนบ URL)"],["promo","ปุ่มไปหน้าโปรโมชั่น"]];
+    var rows = '<div><span style="' + lbl + '">🔗 ปุ่มลิงก์บนข้อความ</span><select class="select" style="width:100%" data-bc-f="linkMode" ' + (state.busy?"disabled":"") + '>'
+      + opts.map(function(o){ return '<option value="' + o[0] + '" ' + (mode===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></div>';
+    if (mode === "external") rows += '<div><span style="' + lbl + '">ข้อความบนปุ่ม</span><input class="search-input" style="width:100%" data-bc-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น สมัครเลย" ' + (state.busy?"disabled":"") + ' /></div>'
+      + '<div style="grid-column:1/-1"><span style="' + lbl + '">ลิงก์ (http/https)</span><input class="search-input" style="width:100%" data-bc-f="ctaUrl" value="' + esc(f.ctaUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></div>';
+    else if (mode === "promo") rows += '<div><span style="' + lbl + '">ข้อความบนปุ่ม</span><input class="search-input" style="width:100%" data-bc-f="ctaLabel" value="' + esc(f.ctaLabel) + '" placeholder="เช่น รับโปรโมชั่น" ' + (state.busy?"disabled":"") + ' /></div><div></div>';
+    else rows += '<div></div>';
+    return rows;
+  }
   function composerHtml(){
     var f = state.form;
     return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
-      + '<h4 style="margin:0 0 10px">✉️ เขียนข้อความใหม่</h4>'
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">หัวข้อ *</span><input class="search-input" style="width:100%" data-bc-f="title" value="' + esc(f.title) + '" placeholder="เช่น โปรโมชั่นวันนี้ / แจ้งปิดปรับปรุงระบบ" ' + (state.busy?"disabled":"") + ' /></label>'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ประเภท</span><select class="select" data-bc-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(o){ return '<option value="' + o[0] + '" ' + (f.category===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>'
-      + '<label style="display:flex;align-items:flex-end;gap:6px;color:#aab;font-size:13px;padding-bottom:8px"><input type="checkbox" data-bc-f="pinned" ' + (f.pinned?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ปักหมุดไว้บนสุด</label>'
-      + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เนื้อหา *</span><textarea class="textarea-input" style="width:100%;min-height:120px" data-bc-f="content" placeholder="พิมพ์ข้อความที่จะส่งถึงสมาชิก… (ขึ้นบรรทัดใหม่ได้)" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + '<h4 style="margin:0 0 10px;color:#12203a">✉️ เขียนข้อความใหม่</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + '<label style="grid-column:1/-1"><span style="' + lbl + '">พาดหัว (หัวข้อ) *</span><input class="search-input" style="width:100%" data-bc-f="title" value="' + esc(f.title) + '" placeholder="เช่น โปรโมชั่นวันนี้ / แจ้งปิดปรับปรุงระบบ" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<label style="grid-column:1/-1"><span style="' + lbl + '">เนื้อหา *</span><textarea class="textarea-input" style="width:100%;min-height:110px" data-bc-f="content" placeholder="พิมพ์ข้อความที่จะส่งถึงสมาชิก… (ขึ้นบรรทัดใหม่ได้)" ' + (state.busy?"disabled":"") + '>' + esc(f.content) + '</textarea></label>'
+      + coverBlockHtml(f)
+      + promoBlockHtml(f)
+      + '<label><span style="' + lbl + '">ประเภท</span><select class="select" style="width:100%" data-bc-f="category" ' + (state.busy?"disabled":"") + '>' + CATS.map(function(o){ return '<option value="' + o[0] + '" ' + (f.category===o[0]?"selected":"") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="display:flex;align-items:flex-end;gap:6px;color:#1f2937;font-size:13px;padding-bottom:8px"><input type="checkbox" data-bc-f="pinned" ' + (f.pinned?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ปักหมุดไว้บนสุด</label>'
+      + scheduleBlockHtml(f)
+      + linkBlockHtml(f)
       + '</div>'
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bc-send ' + (state.busy?"disabled":"") + '>📢 ส่งถึงสมาชิกทั้งหมด</button><button class="btn btn-ghost" data-bc-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
-      + '<div class="lineprov-help" style="margin-top:6px">ข้อความจะแสดงใน "ข่าวสาร" หน้าสมาชิก + กระดิ่งแจ้งเตือน ทันทีหลังส่ง</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-bc-send ' + (state.busy?"disabled":"") + '>' + (f.scheduleMode==="later"?"⏰ ตั้งเวลาส่ง":"📢 ส่งถึงสมาชิกทั้งหมด") + '</button><button class="btn btn-ghost" data-bc-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
+      + '<div class="lineprov-help" style="margin-top:6px;color:#64748b">ส่งทันที = ขึ้นข่าวสาร + กระดิ่งแดงหน้าสมาชิกทันที · ตั้งเวลา = ขึ้นตามเวลาที่ตั้ง</div>'
       + '</div>';
   }
 
+  function statusPill(r){
+    var now = Date.now();
+    if (r.status !== "published") return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#475569;font-size:12px">ร่าง</span>';
+    if (r.expireAt && new Date(r.expireAt).getTime() < now) return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:12px">หมดอายุแล้ว</span>';
+    if (r.publishAt && new Date(r.publishAt).getTime() > now) return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#a16207;font-size:12px">⏰ รอส่ง</span>';
+    return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:12px">ส่งแล้ว</span>';
+  }
+  function fmtDt(v){ return v ? String(v).slice(0,16).replace("T"," ") : ""; }
   function listHtml(){
     var d = state.list || {}; var rows = (d.rows || []).filter(isBroadcastRow);
     var body = rows.length ? rows.map(function(r){
-      var st = r.status === "published"
-        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(15,123,61,.18);color:#4ade80;font-size:12px">ส่งแล้ว</span>'
-        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#3a3f4b;color:#aab;font-size:12px">ร่าง</span>';
+      var thumb = r.coverImage
+        ? '<img src="' + esc(r.coverImage) + '" style="width:44px;height:44px;object-fit:cover;border-radius:8px" onerror="this.style.display=\'none\'" />'
+        : '<div style="width:44px;height:44px;border-radius:8px;background:#e5e7eb;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:16px">📢</div>';
+      var whenTxt = (r.publishAt && new Date(r.publishAt).getTime() > Date.now())
+        ? ('ส่ง ' + fmtDt(r.publishAt)) : fmtDt(r.publishedAt||r.updatedAt||r.createdAt);
+      var expTxt = r.expireAt ? ('<div style="color:#b91c1c;font-size:11px">ลบ ' + esc(fmtDt(r.expireAt)) + '</div>') : '';
       return '<tr>'
-        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + '</td>'
+        + '<td style="padding:6px">' + thumb + '</td>'
+        + '<td style="padding:6px">' + (r.pinned?"📌 ":"") + esc(r.title) + (r.ctaType && r.ctaType!=="none" ? ' <span style="color:#2563eb;font-size:11px">🔗</span>' : '') + '</td>'
         + '<td style="padding:6px">' + esc(CAT_LABEL[r.category] || r.category) + '</td>'
-        + '<td style="padding:6px">' + st + '</td>'
-        + '<td style="padding:6px"><small>' + esc(String(r.publishedAt||r.updatedAt||r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td>'
-        + '<td style="padding:6px"><button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
+        + '<td style="padding:6px">' + statusPill(r) + '</td>'
+        + '<td style="padding:6px"><small>' + esc(whenTxt) + '</small>' + expTxt + '</td>'
+        + '<td style="padding:6px;white-space:nowrap"><button class="btn btn-green btn-small" data-bc-resend="' + esc(r.id) + '" title="ส่งข้อความนี้ซ้ำอีกครั้ง">🔁 ส่งซ้ำ</button> <button class="btn btn-ghost btn-small" data-bc-expire="' + esc(r.id) + '" title="ตั้งวันลบอัตโนมัติ">🗓️ วันลบ</button> <button class="btn btn-danger btn-small" data-bc-del="' + esc(r.id) + '">ลบ</button></td>'
         + '</tr>';
-    }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
-    return '<h4 style="margin:14px 0 6px">📜 ข้อความที่ส่งแล้ว</h4>'
+    }).join("") : '<tr><td colspan="6" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความที่ส่ง</td></tr>';
+    return '<h4 style="margin:14px 0 6px;color:#12203a">📜 ข้อความที่ส่งแล้ว</h4>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + ['หัวข้อ','ประเภท','สถานะ','เวลา','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + ['รูป','หัวข้อ','ประเภท','สถานะ','เวลา','จัดการ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -14569,8 +16676,14 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-bc-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-bc-cover-up]")){ uploadCover(); return; }
+    if (t.closest && t.closest("[data-bc-cover-del]")){ state.form.coverImage=""; render(); return; }
     if (t.closest && t.closest("[data-bc-send]")){ send(); return; }
-    if (t.closest && t.closest("[data-bc-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    if (t.closest && t.closest("[data-bc-clear]")){ var askc = window.pg77ConfirmSave; if (askc){ askc("ล้างฟอร์มทั้งหมด?", function(){ state.form = blankForm(); state.message=""; render(); }, { title:"ยืนยันล้างฟอร์ม", okLabel:"ล้าง", toast:false }); } else { state.form = blankForm(); state.message=""; render(); } return; }
+    var rs = t.closest && t.closest("[data-bc-resend]");
+    if (rs){ resend(rs.getAttribute("data-bc-resend")); return; }
+    var ex = t.closest && t.closest("[data-bc-expire]");
+    if (ex){ var eid = ex.getAttribute("data-bc-expire"); var row = ((state.list&&state.list.rows)||[]).filter(function(r){return String(r.id)===String(eid);})[0]; setExpire(eid, row && row.expireAt); return; }
     var dl = t.closest && t.closest("[data-bc-del]");
     if (dl){ del(dl.getAttribute("data-bc-del")); return; }
     var nav = t.closest && t.closest('[data-page="service-sms"]');
@@ -14581,8 +16694,18 @@ function requireAdminLogin(){
     if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
   });
   document.addEventListener("change", function(event){
+    var promo = event.target.closest && event.target.closest("[data-bc-promo]");
+    if (promo){
+      var pid = promo.value;
+      if (!pid){ pickPromotion(""); return; }
+      var pname = promo.options[promo.selectedIndex] ? promo.options[promo.selectedIndex].text : "";
+      var askp = window.pg77ConfirmSave;
+      if (askp){ askp('ดึงโปรโมชั่น "' + pname + '" มาใส่? (จะเติมหัวข้อ/รูป + ตั้งปุ่มไปหน้าโปรฯ)', function(){ pickPromotion(pid); }, { title:"ยืนยันดึงโปรโมชั่น", okLabel:"ดึงมาใส่", toast:false }); }
+      else pickPromotion(pid);
+      return;
+    }
     var f = event.target.closest && event.target.closest("[data-bc-f]");
-    if (f){ var k = f.getAttribute("data-bc-f"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; }
+    if (f){ var k = f.getAttribute("data-bc-f"); var reRender = (k==="scheduleMode"||k==="linkMode"); state.form[k] = (f.type === "checkbox") ? f.checked : f.value; if (reRender) render(); }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 3200);
@@ -14613,7 +16736,7 @@ function requireAdminLogin(){
   function nameOf(u){ if (!u) return "-"; return u.username || u.phone || u.displayName || u.id || "-"; }
   function STc(s){ var m = { approved:["#4ade80","อนุมัติ"], paid:["#4ade80","จ่ายแล้ว"], pending:["#fbbf24","รอตรวจ"], rejected:["#f87171","ปฏิเสธ"], auto_approved:["#4ade80","อนุมัติออโต้"], checking:["#60a5fa","กำลังตรวจ"] }; return m[s] || ["#aab", s||"-"]; }
 
-  var state = { loaded:false, busy:false, message:"", data:null, deposits:null, withdrawals:null };
+  var state = { loaded:false, busy:false, message:"", data:null, deposits:null, withdrawals:null, recon:null };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -14627,9 +16750,31 @@ function requireAdminLogin(){
       state.deposits = unwrap(await dres.json().catch(function(){ return null; }));
       var wres = await fetch(apiBase() + "/admin/reports/withdrawals?limit=10", { headers: headers() });
       state.withdrawals = unwrap(await wres.json().catch(function(){ return null; }));
+      var rres = await fetch(apiBase() + "/admin/reports/reconciliation", { headers: headers() });
+      state.recon = unwrap(await rres.json().catch(function(){ return null; }));
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดสรุปยอดไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
+  }
+
+  function reconHtml(){
+    var r = state.recon;
+    if (!r || !r.deposit) return "";
+    function block(title, x){
+      var ok = x.matched;
+      var color = ok ? "#4ade80" : "#f87171";
+      var badge = ok ? '<span style="color:#4ade80">✅ ตรงกัน</span>' : '<span style="color:#f87171">⚠️ ไม่ตรง (' + money(x.difference) + ')</span>';
+      return '<div style="flex:1;min-width:260px;border:1px solid ' + (ok?"rgba(74,222,128,.3)":"rgba(248,113,113,.35)") + ';border-radius:12px;padding:12px;background:' + (ok?"rgba(74,222,128,.05)":"rgba(248,113,113,.06)") + '">'
+        + '<div style="font-weight:700;color:#e6eaf2;margin-bottom:6px">' + esc(title) + ' ' + badge + '</div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;color:#b8c2d0"><span>ยอดจากรายการ (' + intf(x.txCount) + ' รายการ)</span><strong style="color:#e6eaf2">' + money(x.transactionTotal) + '</strong></div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;color:#b8c2d0"><span>ยอดจาก Wallet Ledger</span><strong style="color:#e6eaf2">' + money(x.ledgerTotal) + '</strong></div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:13px;margin-top:4px;border-top:1px solid rgba(255,255,255,.08);padding-top:4px"><span style="color:#8a94a6">ส่วนต่าง</span><strong style="color:' + color + '">' + money(x.difference) + '</strong></div>'
+        + '</div>';
+    }
+    var range = String(r.from||"").slice(0,10) + " ถึง " + String(r.to||"").slice(0,10);
+    return '<div style="margin:14px 0"><h4 style="margin:0 0 8px">🧮 กระทบยอด (Reconciliation) · ' + esc(range) + '</h4>'
+      + '<div class="meta" style="color:#8a94a6;font-size:12px;margin-bottom:8px">เทียบยอดจากรายการฝาก/ถอน (transaction) กับการเดินเงินจริง (wallet ledger) — ถ้าไม่ตรงให้ตรวจรายการที่อนุมัติแต่ไม่เข้ากระเป๋า</div>'
+      + '<div style="display:flex;gap:16px;flex-wrap:wrap">' + block("ฝากเงิน", r.deposit) + block("ถอนเงิน", r.withdraw) + '</div></div>';
   }
 
   function card(label, value, accent){
@@ -14675,6 +16820,7 @@ function requireAdminLogin(){
       + '<button class="btn btn-ghost btn-small" data-ledgersum-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + reconHtml()
       + '<div style="display:flex;gap:20px;flex-wrap:wrap">' + txTable("💵 ฝากล่าสุด", state.deposits, false) + txTable("💸 ถอนล่าสุด", state.withdrawals, true) + '</div>'
       + '</section>';
   }
@@ -14849,7 +16995,7 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-exp-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-exp-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-exp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-exp-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
     var dl = t.closest && t.closest("[data-exp-del]");
     if (dl){ del(dl.getAttribute("data-exp-del")); return; }
@@ -14899,7 +17045,51 @@ function requireAdminLogin(){
   ];
   function bankNameFor(code){ for (var i=0;i<BANKS.length;i++){ if (BANKS[i][0]===code) return BANKS[i][1]; } return code; }
 
-  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"" }; }
+  // Bank brand color + short label for the logo chip (mirrors member BANK_THEME).
+  var BANK_THEME = {
+    KBANK:["#138f2d","K"],SCB:["#4e2a84","SCB"],BBL:["#1e4598","BBL"],KTB:["#00a4e4","KTB"],
+    BAY:["#fec20e","BAY"],TTB:["#1279be","ttb"],GSB:["#eb198d","GSB"],BAAC:["#4b9e46","ธกส"],
+    UOB:["#005eb8","UOB"],CIMB:["#7a1e1e","CIMB"],KKP:["#635f98","KKP"],TISCO:["#00408f","TIS"],
+    LHB:["#6d6e71","LH"],TRUEWALLET:["#f04e23","TMN"],TRUEMONEY:["#f04e23","TMN"]
+  };
+  function bankTheme(code){ var k=String(code||"").toUpperCase().replace(/\s+/g,""); return BANK_THEME[k] || ["#2b6cb0",(k||"B").slice(0,3)]; }
+  // Colored logo chip. Priority: uploaded logoUrl > PNG at /admin/assets/banks/
+  // <code>.png > colored initials.
+  function bankLogoChip(code, size, logoUrl){
+    var k=String(code||"").toUpperCase().replace(/\s+/g,""); var t=bankTheme(k); var px=size||34;
+    var uploaded=String(logoUrl||"").trim();
+    var src=uploaded || ("/admin/assets/banks/"+esc(k.toLowerCase())+".png");
+    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:'+px+'px;height:'+px+'px;border-radius:9px;overflow:hidden;background:'+t[0]+';color:#fff;font-weight:800;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,.25);vertical-align:middle">'
+      + '<img src="'+esc(src)+'" alt="'+esc(k)+'" style="width:100%;height:100%;object-fit:contain;background:#fff" onerror="this.style.display=\'none\';this.parentElement.textContent=\''+esc(t[1])+'\'">'
+      + '</span>';
+  }
+
+  function blankForm(){ return { type:"deposit", bankCode:"KBANK", accountName:"", accountNumber:"", phone:"", showOnWebsite:true, depositMode:"manual", depositNote:"", logoUrl:"" }; }
+
+  // Upload a bank logo image (base64 data URL) to /admin/uploads/image, then
+  // store the returned URL on the form (or an existing account via PUT).
+  function pickBankLogo(onDone){
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/jpg";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 3 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกินไป (สูงสุด 3MB)"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        try{
+          state.message = "กำลังอัปโหลดโลโก้..."; render();
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "bank" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && json.data && json.data.url) || (json && json.url) || "";
+          if (!url) throw new Error("ไม่พบ URL รูป");
+          state.message = "อัปโหลดโลโก้แล้ว ✓"; onDone(url);
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
   var state = { loaded:false, busy:false, message:"", siteId:"", list:[], form:blankForm() };
 
   async function load(){
@@ -14940,6 +17130,7 @@ function requireAdminLogin(){
         showOnWebsite: f.showOnWebsite !== false,
         depositMode: f.depositMode === "auto" ? "auto" : "manual",
         depositNote: f.depositNote || "",
+        logoUrl: f.logoUrl || "",
       };
       var res = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/bank-accounts", { method:"POST", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -14983,7 +17174,7 @@ function requireAdminLogin(){
     return '<div class="panel panel-soft panel-body" style="margin-bottom:12px">'
       + '<h4 style="margin:0 0 10px">➕ เพิ่มบัญชีรับฝากใหม่</h4>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
-      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร</span><select class="select" data-db-f="bankCode" ' + (state.busy?"disabled":"") + '>' + BANKS.map(function(b){ return '<option value="' + esc(b[0]) + '" ' + (f.bankCode===b[0]?"selected":"") + '>' + esc(b[1]) + ' (' + esc(b[0]) + ')</option>'; }).join("") + '</select></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ธนาคาร ' + bankLogoChip(f.bankCode, 22) + '</span><select class="select" data-db-f="bankCode" ' + (state.busy?"disabled":"") + '>' + BANKS.map(function(b){ return '<option value="' + esc(b[0]) + '" ' + (f.bankCode===b[0]?"selected":"") + '>' + esc(b[1]) + ' (' + esc(b[0]) + ')</option>'; }).join("") + '</select></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountName" value="' + esc(f.accountName) + '" placeholder="เช่น บจก. พีจี77" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เลขบัญชี *</span><input class="search-input" style="width:100%" data-db-f="accountNumber" value="' + esc(f.accountNumber) + '" placeholder="เช่น 1234567890" ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">เบอร์โทร (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="phone" value="' + esc(f.phone) + '" placeholder="0800000000" ' + (state.busy?"disabled":"") + ' /></label>'
@@ -14992,6 +17183,12 @@ function requireAdminLogin(){
       + '<option value="auto" ' + (f.depositMode==="auto"?"selected":"") + '>อัตโนมัติ (มีระบบตรวจ)</option>'
       + '</select></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ข้อความแนะนำลูกค้า (ถ้ามี)</span><input class="search-input" style="width:100%" data-db-f="depositNote" value="' + esc(f.depositNote) + '" placeholder="เช่น โอนแล้วแจ้งแอดมินทางไลน์ / แนบสลิปด้วย" ' + (state.busy?"disabled":"") + ' /></label>'
+      + '<div style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:6px">โลโก้ธนาคาร (อัปโหลดรูป PNG/JPG — ถ้าไม่ใส่จะใช้สี+อักษรย่ออัตโนมัติ)</span>'
+      + '<div style="display:flex;align-items:center;gap:12px">'
+      + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:48px;height:48px;object-fit:contain;background:#fff;border-radius:10px;border:1px solid rgba(255,255,255,.15)">' : bankLogoChip(f.bankCode, 48))
+      + '<button class="btn btn-blue btn-small" data-db-logo ' + (state.busy?"disabled":"") + '>📷 อัปโหลดโลโก้</button>'
+      + (f.logoUrl ? '<button class="btn btn-ghost btn-small" data-db-logo-clear ' + (state.busy?"disabled":"") + '>ลบโลโก้</button>' : "")
+      + '</div></div>'
       + '<label style="display:flex;align-items:center;gap:8px;margin-top:20px"><input type="checkbox" data-db-f="showOnWebsite" ' + (f.showOnWebsite!==false?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">แสดงบนหน้าเว็บ (ให้สมาชิกเห็นตอนฝาก)</span></label>'
       + '</div>'
       + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-db-save ' + (state.busy?"disabled":"") + '>💾 เพิ่มบัญชี</button><button class="btn btn-ghost" data-db-clear ' + (state.busy?"disabled":"") + '>ล้างฟอร์ม</button></div>'
@@ -15006,14 +17203,16 @@ function requireAdminLogin(){
       var active = r.status === "active";
       var mode = modeOf(r);
       var note = typeof meta.depositNote === "string" ? meta.depositNote : "";
+      var logo = typeof meta.logoUrl === "string" ? meta.logoUrl : "";
       return '<tr' + (active?"":' style="opacity:.5"') + '>'
-        + '<td style="padding:6px">' + esc(r.bankName || r.bankCode || "-") + '</td>'
+        + '<td style="padding:6px"><span style="display:inline-flex;align-items:center;gap:8px">' + bankLogoChip(r.bankCode, 30, logo) + '<span>' + esc(r.bankName || r.bankCode || "-") + '</span></span></td>'
         + '<td style="padding:6px">' + esc(r.accountName || "-") + (note?'<br><small style="color:#8a94a6">' + esc(note) + '</small>':"") + '</td>'
         + '<td style="padding:6px;font-family:monospace">' + esc(r.accountNumber || "-") + '</td>'
         + '<td style="padding:6px"><span style="color:' + (active?"#4ade80":"#f87171") + '">' + (active?"เปิดใช้งาน":"ปิด") + '</span></td>'
         + '<td style="padding:6px"><span style="color:' + (mode==="auto"?"#60a5fa":"#fbbf24") + '">' + (mode==="auto"?"อัตโนมัติ":"โอนเอง") + '</span></td>'
         + '<td style="padding:6px"><span style="color:' + (show?"#4ade80":"#8a94a6") + '">' + (show?"✓ แสดง":"— ซ่อน") + '</span></td>'
         + '<td style="padding:6px;white-space:nowrap">'
+        + '<button class="btn btn-small btn-ghost" data-db-rlogo="' + esc(r.id) + '">📷 โลโก้</button> '
         + '<button class="btn btn-small ' + (show?"btn-ghost":"btn-blue") + '" data-db-web="' + esc(r.id) + '">' + (show?"ซ่อน":"แสดงหน้าเว็บ") + '</button> '
         + '<button class="btn btn-small btn-ghost" data-db-mode="' + esc(r.id) + '">' + (mode==="auto"?"→ โอนเอง":"→ อัตโนมัติ") + '</button> '
         + '<button class="btn btn-small btn-ghost" data-db-status="' + esc(r.id) + '">' + (active?"ปิดใช้งาน":"เปิดใช้งาน") + '</button> '
@@ -15064,8 +17263,14 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-db-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-db-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-db-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     if (t.closest && t.closest("[data-db-clear]")){ state.form = blankForm(); state.message=""; render(); return; }
+    // Upload a logo for the NEW account form.
+    if (t.closest && t.closest("[data-db-logo]")){ pickBankLogo(function(url){ state.form.logoUrl = url; render(); }); return; }
+    if (t.closest && t.closest("[data-db-logo-clear]")){ state.form.logoUrl = ""; render(); return; }
+    // Upload/replace a logo for an EXISTING account row (PUT metadata.logoUrl).
+    var rlg = t.closest && t.closest("[data-db-rlogo]");
+    if (rlg){ var rid = rlg.getAttribute("data-db-rlogo"); pickBankLogo(function(url){ patch(rid, { logoUrl: url }, "อัปเดตโลโก้แล้ว ✓"); }); return; }
     var w = t.closest && t.closest("[data-db-web]");
     if (w){ var rw = (state.list||[]).find(function(x){ return x.id === w.getAttribute("data-db-web"); }); if (rw) toggleWeb(rw); return; }
     var st = t.closest && t.closest("[data-db-status]");
@@ -15170,7 +17375,7 @@ function requireAdminLogin(){
   var TYPE_LABEL = { bonus:"โบนัส", promotion_bonus:"โบนัสโปรโมชั่น", cashback:"คืนยอดเสีย", commission:"คอมมิชชั่น" };
   var BONUS_TYPES = ["bonus","promotion_bonus","cashback","commission"];
 
-  var state = { loaded:false, busy:false, message:"", summary:null, ledger:null };
+  var state = { loaded:false, busy:false, message:"", summary:null, ledger:null, tab:"all" };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -15189,16 +17394,48 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
+  // Sum + count a ledger subset by an array of types.
+  function agg(rows, types){
+    var sum = 0, count = 0;
+    for (var i=0;i<rows.length;i++){ if (types.indexOf(rows[i].type) >= 0){ sum += Number(rows[i].amount)||0; count++; } }
+    return { sum: sum, count: count };
+  }
+  // A grouped summary card (icon + label + amount + count).
+  function groupCard(icon, label, accent, a){
+    return '<article class="panel panel-body" style="padding:14px 16px;border-top:3px solid ' + accent + '">'
+      + '<div style="color:#8a94a6;font-size:12px">' + icon + ' ' + esc(label) + '</div>'
+      + '<div style="font-size:22px;font-weight:700;margin-top:4px;color:' + accent + '">' + money(a.sum) + '</div>'
+      + '<div style="color:#6b7488;font-size:11px;margin-top:2px">' + a.count + ' รายการ</div>'
+      + '</article>';
+  }
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var d = state.summary || {}; var rows = state.ledger || [];
-    var cards = '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">โบนัส/คืนยอดรวมทั้งหมด</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:#60a5fa">' + money(d.total_bonus) + '</div></article>'
-      + '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">จำนวนรายการ (ล่าสุด)</div><div style="font-size:22px;font-weight:700;margin-top:4px">' + rows.length + '</div></article>';
-    var body = rows.length ? rows.map(function(r){ return '<tr><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td><td style="padding:6px">' + esc(nameOf(r.user)) + '</td><td style="padding:6px">' + esc(TYPE_LABEL[r.type] || r.type) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(r.amount) + '</td><td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการโบนัส</td></tr>';
+    // demowebs-style 3 groups: Promotion (bonus + promotion_bonus), Cashback
+    // (คืนยอดเสีย), Commission — plus a grand total.
+    var promo = agg(rows, ["bonus","promotion_bonus"]);
+    var cashback = agg(rows, ["cashback"]);
+    var commission = agg(rows, ["commission"]);
+    var totalSum = promo.sum + cashback.sum + commission.sum;
+    var cards = ''
+      + groupCard("🎁","โปรโมชั่น/โบนัส","#60a5fa", promo)
+      + groupCard("💸","คืนยอดเสีย (Cashback)","#fbbf24", cashback)
+      + groupCard("🤝","คอมมิชชั่น (Commission)","#a78bfa", commission)
+      + '<article class="panel panel-body" style="padding:14px 16px;border-top:3px solid #4ade80"><div style="color:#8a94a6;font-size:12px">💰 รวมทั้งหมด</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:#4ade80">' + money(totalSum) + '</div><div style="color:#6b7488;font-size:11px;margin-top:2px">' + rows.length + ' รายการล่าสุด</div></article>';
+    // Filter tabs by group.
+    var GROUPS = { all: BONUS_TYPES, promo: ["bonus","promotion_bonus"], cashback: ["cashback"], commission: ["commission"] };
+    var activeTypes = GROUPS[state.tab] || BONUS_TYPES;
+    var filtered = rows.filter(function(r){ return activeTypes.indexOf(r.type) >= 0; });
+    var tabs = [["all","ทั้งหมด"],["promo","โปรฯ/โบนัส"],["cashback","Cashback"],["commission","Commission"]].map(function(o){
+      var on = (state.tab||"all") === o[0];
+      return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptpromo-tab="' + o[0] + '">' + o[1] + '</button>';
+    }).join("");
+    var body = filtered.length ? filtered.map(function(r){ return '<tr><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td><td style="padding:6px">' + esc(nameOf(r.user)) + '</td><td style="padding:6px">' + esc(TYPE_LABEL[r.type] || r.type) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(r.amount) + '</td><td style="padding:6px;color:#8a94a6"><small>' + esc(r.note||"-") + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีรายการในกลุ่มนี้</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จาก Admin API)</h3><div class="meta">โบนัส · โบนัสโปรโมชั่น · คืนยอดเสีย · คอมมิชชั่น (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpromo-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>🎁 รายงานโปรโมชั่น/โบนัส (จาก Admin API)</h3><div class="meta">แยกกลุ่ม โปรโมชั่น · Cashback · Commission (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpromo-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">' + tabs + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['เวลา','สมาชิก','ประเภท','จำนวน','หมายเหตุ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
@@ -15208,7 +17445,7 @@ function requireAdminLogin(){
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function render(){ var existing = document.getElementById("rpt-promo-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-promo-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
   async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
-  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpromo-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-promo-bonus"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpromo-refresh]")){ state.loaded=false; load(); return; } var tb = t.closest && t.closest("[data-rptpromo-tab]"); if (tb){ state.tab = tb.getAttribute("data-rptpromo-tab"); render(); return; } var nav = t.closest && t.closest('[data-page="report-promo-bonus"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
@@ -15251,16 +17488,59 @@ function requireAdminLogin(){
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // Bar chart of daily signups over the last N days (inline SVG).
+  function signupBarChart(rows, days){
+    var buckets = {};
+    for (var i=0;i<days;i++){ var d = daysAgo(days-1-i); var k = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); buckets[k] = 0; }
+    rows.forEach(function(r){ var t = new Date(r.createdAt); if (isNaN(t.getTime())) return; var k = t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0"); if (k in buckets) buckets[k]++; });
+    var keys = Object.keys(buckets);
+    var vals = keys.map(function(k){ return buckets[k]; });
+    var max = Math.max(1, Math.max.apply(null, vals));
+    var W = 720, H = 170, padB = 22, padT = 8, padX = 6;
+    var n = keys.length, bw = (W - padX*2) / n * 0.7, gap = (W - padX*2) / n;
+    var bars = keys.map(function(k,i){ var v = buckets[k]; var bh = (H-padB-padT) * v / max; var x = padX + gap*i + (gap-bw)/2; var y = H-padB-bh; return '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="#4ade80" rx="2"/>' + (v>0?'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y-2).toFixed(1)+'" fill="#c7cede" font-size="9" text-anchor="middle">'+v+'</text>':''); }).join("");
+    var step = Math.max(1, Math.ceil(n/10));
+    var labels = keys.map(function(k,i){ if (i%step!==0) return ""; var x = padX + gap*i + gap/2; return '<text x="'+x.toFixed(1)+'" y="'+(H-6)+'" fill="#6b7488" font-size="9" text-anchor="middle">'+k.slice(-2)+'</text>'; }).join("");
+    return '<div style="width:100%;overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:480px;height:auto;display:block">'+bars+labels+'</svg></div>';
+  }
+
+  // Signup channel breakdown (referralSource). Maps known keys to Thai labels.
+  function channelBreakdown(rows){
+    var LABELS = { YOUTUBE:"YouTube", FACEBOOK:"Facebook", GOOGLE:"Google", LINE:"Line", TIKTOK:"TikTok", FRIEND:"เพื่อนแนะนำ", ADVERTISEMENT:"ป้ายโฆษณา", AFFILIATE:"พันธมิตร", OTHER:"อื่นๆ" };
+    var counts = {};
+    rows.forEach(function(r){ var s = r.referralSource || r.referral_source; var key = s ? String(s).toUpperCase() : "UNKNOWN"; counts[key] = (counts[key]||0)+1; });
+    var entries = Object.keys(counts).map(function(k){ return { key:k, label: (LABELS[k]||(k==="UNKNOWN"?"ไม่ระบุ":k)), n: counts[k] }; }).sort(function(a,b){ return b.n-a.n; });
+    var total = rows.length || 1;
+    if (entries.length === 0) return '<div style="color:#8a94a6;font-size:13px">ไม่มีข้อมูลช่องทาง</div>';
+    return entries.map(function(e){ var pct = Math.round(e.n/total*100); return '<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12px;color:#c7cede;margin-bottom:3px"><span>'+esc(e.label)+'</span><span>'+e.n+' ('+pct+'%)</span></div><div style="height:8px;background:#2a3142;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#60a5fa"></div></div></div>'; }).join("");
+  }
+
+  // 24-hour signup heatmap (which hour of day members register).
+  function hourHeatmap(rows){
+    var h = new Array(24).fill(0);
+    rows.forEach(function(r){ var t = new Date(r.createdAt); if (!isNaN(t.getTime())) h[t.getHours()]++; });
+    var max = Math.max(1, Math.max.apply(null, h));
+    var cells = h.map(function(v,i){ var intensity = v/max; var bg = v===0 ? "#232838" : "rgba(96,165,250,"+(0.15+intensity*0.85).toFixed(2)+")"; return '<div title="'+i+':00 = '+v+' คน" style="flex:1;min-width:20px;height:28px;background:'+bg+';border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#c7cede">'+(v>0?v:"")+'</div>'; }).join("");
+    var labels = [0,6,12,18,23].map(function(i){ return '<span style="flex:1;text-align:center;font-size:9px;color:#6b7488">'+i+':00</span>'; }).join("");
+    return '<div style="display:flex;gap:2px;margin-bottom:2px">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var rows = state.rows || [];
-    var today = countSince(rows, daysAgo(0)); var week = countSince(rows, daysAgo(7));
-    var cards = card("สมาชิกทั้งหมด", intf(state.total)) + card("สมัครวันนี้ (ในชุดล่าสุด)", intf(today), "#4ade80") + card("7 วันล่าสุด (ในชุดล่าสุด)", intf(week), "#60a5fa");
+    var today = countSince(rows, daysAgo(0)); var week = countSince(rows, daysAgo(7)); var month = countSince(rows, daysAgo(30));
+    var cards = card("สมาชิกทั้งหมด", intf(state.total)) + card("สมัครวันนี้ (ในชุดล่าสุด)", intf(today), "#4ade80") + card("7 วันล่าสุด (ในชุดล่าสุด)", intf(week), "#60a5fa") + card("30 วันล่าสุด (ในชุดล่าสุด)", intf(month), "#a78bfa");
     var body = rows.length ? rows.slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px">' + esc(r.rank || "-") + '</td><td style="padding:6px">' + esc(r.status || "-") + '</td><td style="padding:6px"><small>' + esc(String(r.createdAt||"").slice(0,16).replace("T"," ")) + '</small></td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิก</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จาก Admin API)</h3><div class="meta">สมาชิกล่าสุด (เรียงตามวันสมัคร) จากฐานข้อมูลจริง</div></div><button class="btn btn-ghost btn-small" data-rptnm-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>🆕 รายงานสมาชิกใหม่ (จาก Admin API)</h3><div class="meta">แนวโน้มสมัคร · ช่องทาง · ช่วงเวลา (จากชุดสมาชิกล่าสุด)</div></div><button class="btn btn-ghost btn-small" data-rptnm-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<h4 style="margin:6px 0 8px;color:#c7cede">📊 สมัครรายวัน (14 วันล่าสุด)</h4>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:14px">' + signupBarChart(rows, 14) + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">📣 ช่องทางการสมัคร</h4><div class="panel panel-soft panel-body">' + channelBreakdown(rows) + '</div></div>'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">⏰ ช่วงเวลาสมัคร (24 ชม.)</h4><div class="panel panel-soft panel-body">' + hourHeatmap(rows) + '</div></div>'
+      + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['ยูสเซอร์','เบอร์','ระดับ','สถานะ','วันสมัคร'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
@@ -15291,21 +17571,41 @@ function requireAdminLogin(){
   function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
   function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-  var state = { loaded:false, busy:false, message:"", data:null };
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  var state = { loaded:false, busy:false, message:"", data:null, vendorStats:null, days:30 };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
     state.busy = true; render();
     try{
-      var res = await fetch(apiBase() + "/admin/reports/summary", { headers: headers() });
-      var json = await res.json().catch(function(){ return null; });
-      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
-      state.data = unwrap(json); state.loaded = true; state.message = "";
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/summary", { headers: headers() }),
+        fetch(apiBase() + "/admin/oroplay/stats?days=" + state.days, { headers: headers() }),
+      ]);
+      var sJson = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((sJson && (sJson.message || sJson.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(sJson);
+      var oJson = await results[1].json().catch(function(){ return null; });
+      var od = (oJson && oJson.data) ? oJson.data : oJson;
+      state.vendorStats = (od && Array.isArray(od.byVendor)) ? od.byVendor : [];
+      state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
   }
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
+
+  // Vendor play-amount breakdown (horizontal bars, biggest first).
+  function vendorBreakdown(list){
+    if (!Array.isArray(list) || list.length === 0) return '<div style="color:#8a94a6;font-size:13px;padding:16px;text-align:center">ยังไม่มีข้อมูลการเล่นแยกตามค่าย</div>';
+    var max = Math.max.apply(null, list.map(function(v){ return Number(v.into)||0; })) || 1;
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['อันดับ','ค่ายเกม','ยอดเล่นเข้า','รอบ','สัดส่วน'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + list.map(function(v,i){
+        var val = Number(v.into)||0; var pct = Math.round(val/max*100);
+        return '<tr><td style="padding:6px;color:#8a94a6">' + (i+1) + '</td><td style="padding:6px;font-weight:600">' + esc(v.vendorCode) + '</td><td style="padding:6px;text-align:right;color:#4ade80">' + money(v.into) + '</td><td style="padding:6px;text-align:right">' + intf(v.count) + '</td><td style="padding:6px;width:32%"><div style="height:10px;background:#2a3142;border-radius:5px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#60a5fa,#4ade80)"></div></div></td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
 
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
@@ -15317,17 +17617,127 @@ function requireAdminLogin(){
       + card("ยอดถอนรวม", money(d.total_withdraw), "#fbbf24")
       + card("ฝาก − ถอน (สุทธิ)", money(net), (net>=0?"#4ade80":"#f87171"))
       + card("โบนัส/คืนยอดรวม", money(d.total_bonus), "#60a5fa");
+    var dayTabs = [7,30,90].map(function(n){ var on = state.days === n; return '<button class="btn btn-small ' + (on?"btn-blue":"btn-ghost") + '" data-rptpl-days="' + n + '">' + n + ' วัน</button>'; }).join("");
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>📉 รายงานกำไรขาดทุน (จาก Admin API)</h3><div class="meta">ตัวเลขจริงจากฐานข้อมูล · กำไรเกมเป็นข้อมูล mock (ยังไม่ต่อเกมจริง)</div></div><button class="btn btn-ghost btn-small" data-rptpl-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div></section>';
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:8px">' + cards + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px"><h4 style="margin:0;color:#c7cede">🎰 ยอดเล่นแยกตามค่ายเกม</h4><div style="display:inline-flex;gap:6px">' + dayTabs + '</div></div>'
+      + '<div class="panel panel-soft panel-body">' + vendorBreakdown(state.vendorStats) + '</div>'
+      + '</section>';
   }
 
   function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-profit-loss" || location.hash.indexOf("report-profit-loss") >= 0; }
   function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
   function render(){ var existing = document.getElementById("rpt-pl-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-pl-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
   async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
-  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptpl-refresh]")){ state.loaded=false; load(); return; } var db = t.closest && t.closest("[data-rptpl-days]"); if (db){ var nd = Number(db.getAttribute("data-rptpl-days")); if (nd && nd !== state.days){ state.days = nd; load(); } return; } var nav = t.closest && t.closest('[data-page="report-profit-loss"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 2900);
+})();
+
+/* =====================================================================
+ * wireRealRetentionReport()
+ * NEW "รักษาลูกค้า" report (report-retention). Buckets members by login
+ * recency (active/at-risk/dormant/churned/never) + retention & churn rate +
+ * repeat-deposit rate. GET /admin/reports/retention. Panel #rpt-retention-panel.
+ * ===================================================================== */
+(function wireRealRetentionReport(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function intf(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return n.toLocaleString("th-TH"); }
+  function money(v){ var n = Number(v); if (!isFinite(n)) return String(v==null?"-":v); return "฿" + n.toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var state = { loaded:false, busy:false, message:"", data:null, top:null };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var results = await Promise.all([
+        fetch(apiBase() + "/admin/reports/retention", { headers: headers() }),
+        fetch(apiBase() + "/admin/reports/top-players?days=30&limit=10", { headers: headers() }),
+      ]);
+      var json = await results[0].json().catch(function(){ return null; });
+      if (!results[0].ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + results[0].status));
+      state.data = unwrap(json);
+      var tJson = await results[1].json().catch(function(){ return null; });
+      if (results[1].ok) state.top = (tJson && tJson.data) ? tJson.data : tJson;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดรายงานไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function card(label, value, accent, sub){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div>' + (sub?'<div style="color:#6b7488;font-size:11px;margin-top:2px">'+esc(sub)+'</div>':'') + '</article>'; }
+
+  // Winners/losers table. `net` positive = member won (house risk).
+  function playerTable(list, netColor){
+    var rows = Array.isArray(list) ? list : [];
+    var body = rows.length ? rows.map(function(r,i){ return '<tr><td style="padding:6px;color:#8a94a6">' + (i+1) + '</td><td style="padding:6px;font-weight:600">' + esc(r.name) + '</td><td style="padding:6px;text-align:right;color:' + netColor + '">' + money(Math.abs(r.memberNet)) + '</td><td style="padding:6px;text-align:right">' + money(r.bet) + '</td><td style="padding:6px;text-align:right">' + intf(r.rounds) + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ไม่มีข้อมูล</td></tr>';
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + ['#','สมาชิก','ยอดสุทธิ','ยอดเล่น','รอบ'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  // Horizontal stacked bar of the 5 login-recency buckets.
+  function bucketBar(b, total){
+    if (!total) return '<div style="color:#8a94a6;font-size:13px;text-align:center;padding:16px">ยังไม่มีสมาชิก</div>';
+    var segs = [
+      { k:"active", label:"ใช้งาน (≤7 วัน)", color:"#4ade80", v:b.active },
+      { k:"atRisk", label:"เริ่มห่าง (8-30 วัน)", color:"#fbbf24", v:b.atRisk },
+      { k:"dormant", label:"เงียบ (31-90 วัน)", color:"#fb923c", v:b.dormant },
+      { k:"churned", label:"หลุด (>90 วัน)", color:"#f87171", v:b.churned },
+      { k:"never", label:"ไม่เคยล็อกอิน", color:"#6b7488", v:b.never },
+    ];
+    var bar = '<div style="display:flex;height:26px;border-radius:6px;overflow:hidden;margin-bottom:12px">' + segs.map(function(s){ var pct = s.v/total*100; return pct>0 ? '<div title="'+s.label+': '+s.v+'" style="width:'+pct+'%;background:'+s.color+'"></div>' : ''; }).join("") + '</div>';
+    var legend = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">' + segs.map(function(s){ var pct = Math.round(s.v/total*100); return '<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#c7cede"><span style="width:12px;height:12px;background:'+s.color+';border-radius:3px"></span>'+esc(s.label)+' <strong>'+intf(s.v)+'</strong> <span style="color:#6b7488">('+pct+'%)</span></div>'; }).join("") + '</div>';
+    return bar + legend;
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🔄 รายงานการรักษาลูกค้า (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    var d = state.data || {}; var b = d.buckets || {}; var dep = d.deposit || {};
+    var cards = card("อัตราคงอยู่ (Retention)", (d.retentionRate!=null?d.retentionRate+"%":"-"), "#4ade80", "ล็อกอินภายใน 7 วัน / เคยล็อกอิน")
+      + card("อัตราหลุด (Churn)", (d.churnRate!=null?d.churnRate+"%":"-"), "#f87171", "เงียบเกิน 30 วัน")
+      + card("อัตราฝากซ้ำ (Repeat)", (dep.repeatRate!=null?dep.repeatRate+"%":"-"), "#60a5fa", "ฝาก ≥2 ครั้ง / ผู้ที่เคยฝาก")
+      + card("สมาชิกทั้งหมด", intf(d.totalMembers), "#a78bfa");
+    var total = d.totalMembers || 0;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🔄 รายงานการรักษาลูกค้า (Retention/Churn)</h3><div class="meta">แบ่งกลุ่มสมาชิกตามความถี่การเข้าใช้งาน + อัตราฝากซ้ำ (จากฐานข้อมูลจริง)</div></div><button class="btn btn-ghost btn-small" data-rptret-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0 16px">' + cards + '</div>'
+      + '<h4 style="margin:6px 0 10px;color:#c7cede">👥 กลุ่มสมาชิกตามการเข้าใช้งาน</h4>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:14px">' + bucketBar(b, total) + '</div>'
+      + '<h4 style="margin:6px 0 10px;color:#c7cede">💳 พฤติกรรมการฝาก</h4>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px">'
+      + card("ผู้ที่เคยฝาก", intf(dep.depositors), "#4ade80")
+      + card("ฝากซ้ำ (≥2 ครั้ง)", intf(dep.repeatDepositors), "#60a5fa")
+      + card("ฝากครั้งเดียว", intf(dep.oneTimeDepositors), "#fbbf24")
+      + '</div>'
+      + topPlayersHtml()
+      + '</section>';
+  }
+
+  // Top winners (member won = house risk) + top losers, 30-day window.
+  function topPlayersHtml(){
+    var t = state.top || {};
+    return '<h4 style="margin:6px 0 10px;color:#c7cede">🎲 ผู้เล่นเด่น 30 วัน (เฝ้าระวังความเสี่ยง)</h4>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">'
+      + '<div><div style="color:#4ade80;font-size:13px;font-weight:600;margin-bottom:6px">🏆 สมาชิกกำไรสูงสุด (บ้านเสีย)</div><div class="panel panel-soft panel-body">' + playerTable(t.winners, "#4ade80") + '</div></div>'
+      + '<div><div style="color:#f87171;font-size:13px;font-weight:600;margin-bottom:6px">📉 สมาชิกขาดทุนสูงสุด (บ้านได้)</div><div class="panel panel-soft panel-body">' + playerTable(t.losers, "#f87171") + '</div></div>'
+      + '</div>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "report-retention" || location.hash.indexOf("report-retention") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("rpt-retention-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "rpt-retention-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+  document.addEventListener("click", function(event){ var t = event.target; if (t.closest && t.closest("[data-rptret-refresh]")){ state.loaded=false; load(); return; } var nav = t.closest && t.closest('[data-page="report-retention"]'); if (nav){ setTimeout(ensureLoaded, 500); } });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
   setTimeout(ensureLoaded, 2900);
 })();
@@ -15731,15 +18141,50 @@ function requireAdminLogin(){
   function countWithin(rows, mins){ var cut = Date.now() - mins*60000; return rows.filter(function(r){ var t = new Date(r.lastLoginAt); return !isNaN(t.getTime()) && t.getTime() >= cut; }).length; }
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // Donut chart online (active in 1h) vs offline, as inline SVG.
+  function donutOnlineOffline(online, offline){
+    var total = online + offline;
+    if (total === 0) return '<div style="color:#8a94a6;font-size:13px;text-align:center;padding:20px">ไม่มีข้อมูล</div>';
+    var frac = online / total;
+    var R = 52, C = 2 * Math.PI * R, cx = 70, cy = 70;
+    var onLen = C * frac;
+    return '<div style="display:flex;align-items:center;gap:16px;justify-content:center">'
+      + '<svg viewBox="0 0 140 140" style="width:130px;height:130px">'
+      + '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#2a3142" stroke-width="16"/>'
+      + '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#4ade80" stroke-width="16" stroke-dasharray="'+onLen.toFixed(1)+' '+(C-onLen).toFixed(1)+'" stroke-dashoffset="'+(C*0.25).toFixed(1)+'" transform="rotate(-90 '+cx+' '+cy+')"/>'
+      + '<text x="'+cx+'" y="'+(cy-2)+'" fill="#fff" font-size="22" font-weight="700" text-anchor="middle">'+Math.round(frac*100)+'%</text>'
+      + '<text x="'+cx+'" y="'+(cy+16)+'" fill="#8a94a6" font-size="10" text-anchor="middle">ออนไลน์</text>'
+      + '</svg>'
+      + '<div style="font-size:13px">'
+      + '<div style="margin-bottom:6px"><span style="display:inline-block;width:12px;height:12px;background:#4ade80;border-radius:3px;margin-right:6px"></span>ออนไลน์ (1 ชม.) <strong>'+intf(online)+'</strong></div>'
+      + '<div><span style="display:inline-block;width:12px;height:12px;background:#2a3142;border-radius:3px;margin-right:6px"></span>ออฟไลน์ <strong>'+intf(offline)+'</strong></div>'
+      + '</div></div>';
+  }
+
+  // 24-hour online heatmap (which hour members were last active).
+  function onlineHourHeatmap(rows){
+    var h = new Array(24).fill(0);
+    rows.forEach(function(r){ var t = new Date(r.lastLoginAt); if (!isNaN(t.getTime())) h[t.getHours()]++; });
+    var max = Math.max(1, Math.max.apply(null, h));
+    var cells = h.map(function(v,i){ var intensity = v/max; var bg = v===0 ? "#232838" : "rgba(74,222,128,"+(0.15+intensity*0.85).toFixed(2)+")"; return '<div title="'+i+':00 = '+v+' คน" style="flex:1;min-width:20px;height:28px;background:'+bg+';border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#c7cede">'+(v>0?v:"")+'</div>'; }).join("");
+    return '<div style="display:flex;gap:2px">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🟢 รายงานสมาชิกออนไลน์ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
-    var rows = (state.rows || []).filter(function(r){ return r.lastLoginAt; }).sort(function(a,b){ return new Date(b.lastLoginAt) - new Date(a.lastLoginAt); });
-    var cards = card("ใช้งานใน 5 นาที", intf(countWithin(rows,5)), "#4ade80") + card("ใน 1 ชั่วโมง", intf(countWithin(rows,60)), "#60a5fa") + card("ใน 24 ชั่วโมง", intf(countWithin(rows,1440)), "#fbbf24");
+    var all = state.rows || [];
+    var rows = all.filter(function(r){ return r.lastLoginAt; }).sort(function(a,b){ return new Date(b.lastLoginAt) - new Date(a.lastLoginAt); });
+    var online1h = countWithin(rows,60);
+    var cards = card("ใช้งานใน 5 นาที", intf(countWithin(rows,5)), "#4ade80") + card("ใน 1 ชั่วโมง", intf(online1h), "#60a5fa") + card("ใน 24 ชั่วโมง", intf(countWithin(rows,1440)), "#fbbf24");
     var body = rows.length ? rows.slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px">' + esc(r.rank || "-") + '</td><td style="padding:6px"><small>' + esc(agoLabel(r.lastLoginAt)) + '</small></td></tr>'; }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อมูลการเข้าใช้งาน</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>🟢 รายงานสมาชิกออนไลน์ (จาก Admin API)</h3><div class="meta">นับจากเวลาเข้าใช้งานล่าสุด (lastLoginAt) ในชุดข้อมูลล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rpton-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin-bottom:14px">'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">🟢 ออนไลน์ vs ออฟไลน์</h4><div class="panel panel-soft panel-body">' + donutOnlineOffline(online1h, Math.max(0, all.length - online1h)) + '</div></div>'
+      + '<div><h4 style="margin:0 0 8px;color:#c7cede">⏰ ช่วงเวลาออนไลน์ (24 ชม.)</h4><div class="panel panel-soft panel-body">' + onlineHourHeatmap(rows) + '</div></div>'
+      + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
       + ['ยูสเซอร์','เบอร์','ระดับ','ใช้งานล่าสุด'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
@@ -15787,6 +18232,21 @@ function requireAdminLogin(){
 
   function card(label, value, accent){ return '<article class="panel panel-body" style="padding:14px 16px"><div style="color:#8a94a6;font-size:12px">' + esc(label) + '</div><div style="font-size:22px;font-weight:700;margin-top:4px;color:' + (accent||"#e6eaf2") + '">' + value + '</div></article>'; }
 
+  // 7-day online strip (last 7 dates, active days highlighted green). Reads
+  // member.activeDays7 (["YYYY-MM-DD",...]) attached by member.service.
+  function online7Strip(r){
+    var active = {};
+    (Array.isArray(r.activeDays7) ? r.activeDays7 : []).forEach(function(d){ active[String(d)] = true; });
+    var cells = "";
+    for (var i=6;i>=0;i--){
+      var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
+      var key = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+      var on = active[key];
+      cells += '<span title="'+key+(on?" ออนไลน์":" ไม่ออนไลน์")+'" style="display:inline-block;width:16px;height:16px;border-radius:3px;margin-right:2px;background:'+(on?"#4ade80":"#2a3142")+';font-size:8px;text-align:center;line-height:16px;color:#0b1220">'+String(d.getDate())+'</span>';
+    }
+    return '<div style="white-space:nowrap">'+cells+'</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     var all = state.rows || [];
@@ -15796,13 +18256,13 @@ function requireAdminLogin(){
     vips.forEach(function(r){ var k = String(r.rank); groups[k] = (groups[k]||0) + 1; });
     var groupCards = Object.keys(groups).map(function(k){ return card("ระดับ " + k, intf(groups[k]), "#fbbf24"); }).join("");
     var cards = card("สมาชิกมีระดับ", intf(vips.length), "#4ade80") + (groupCards || card("ยังไม่มีระดับ VIP", "0"));
-    var body = vips.length ? vips.sort(function(a,b){ return Number(balOf(b)) - Number(balOf(a)); }).slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px"><span style="color:#fbbf24">' + esc(r.rank) + '</span></td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิกที่มีระดับ VIP</td></tr>';
+    var body = vips.length ? vips.sort(function(a,b){ return Number(balOf(b)) - Number(balOf(a)); }).slice(0,50).map(function(r){ return '<tr><td style="padding:6px">' + esc(r.username || "-") + '</td><td style="padding:6px">' + esc(r.phone || "-") + '</td><td style="padding:6px"><span style="color:#fbbf24">' + esc(r.rank) + '</span></td><td style="padding:6px;text-align:right">' + money(balOf(r)) + '</td><td style="padding:6px">' + online7Strip(r) + '</td></tr>'; }).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีสมาชิกที่มีระดับ VIP</td></tr>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จาก Admin API)</h3><div class="meta">จัดกลุ่มตามระดับ (rank) ในชุดข้อมูลล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rptvip-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>👑 รายงานสมาชิก VIP (จาก Admin API)</h3><div class="meta">จัดกลุ่มตามระดับ (rank) + ออนไลน์ 7 วันล่าสุด</div></div><button class="btn btn-ghost btn-small" data-rptvip-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 14px">' + cards + '</div>'
       + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
-      + ['ยูสเซอร์','เบอร์','ระดับ','เครดิต'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
+      + ['ยูสเซอร์','เบอร์','ระดับ','เครดิต','ออนไลน์ 7 วัน'].map(function(h){ return '<th style="text-align:left;padding:6px;color:#8a94a6;font-weight:500;border-bottom:1px solid rgba(255,255,255,.08)">' + h + '</th>'; }).join("")
       + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
 
@@ -16124,7 +18584,7 @@ function requireAdminLogin(){
       var d = unwrapOne(json); var v = d.value || {};
       state.enabled = d.enabled !== false;
       state.name = v.name || "แจ้งเตือนหน้าเว็บ";
-      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", enabled:it.enabled!==false, startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
+      state.items = Array.isArray(v.items) ? v.items.map(function(it){ return { id:it.id, title:it.title||"", detail:it.detail||"", url:it.url||"", image:it.image||"", enabled:it.enabled!==false, quickTakeover:!!it.quickTakeover, takeoverFreq:(it.takeoverFreq==='daily'||it.takeoverFreq==='once')?it.takeoverFreq:'always', startAt:it.startAt||"", endAt:it.endAt||"" }; }) : [];
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
     state.busy = false; render();
@@ -16132,9 +18592,16 @@ function requireAdminLogin(){
 
   async function save(){
     if (!token() || state.busy) return;
+    // Warn if an enabled announcement has an end time already in the past — it
+    // would silently NOT show on the member site (this is why "ตั้งแล้วไม่ขึ้น").
+    var now = Date.now();
+    var expired = state.items.filter(function(it){ return it.enabled !== false && it.endAt && new Date(it.endAt).getTime() < now; });
+    if (expired.length && typeof window !== "undefined" && window.confirm){
+      if (!window.confirm("⚠️ มีประกาศที่ 'วันสิ้นสุด' เป็นอดีต (" + (expired[0].endAt) + ") ประกาศนี้จะไม่แสดงบนหน้าเว็บ\n\nต้องการบันทึกต่อไหม? (ถ้าอยากให้แสดง ให้ลบช่องวันสิ้นสุดออกเพื่อแสดงตลอด)")) { return; }
+    }
     state.busy = true; state.message = "กำลังบันทึก..."; render();
     try{
-      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), enabled: it.enabled !== false, startAt: it.startAt||"", endAt: it.endAt||"" }; });
+      var items = state.items.map(function(it,i){ return { id: it.id || (i+1), title: String(it.title||"").trim(), detail: String(it.detail||"").trim(), url: String(it.url||"").trim(), image: String(it.image||"").trim(), enabled: it.enabled !== false, quickTakeover: !!it.quickTakeover, takeoverFreq: (it.takeoverFreq==='daily'||it.takeoverFreq==='once')?it.takeoverFreq:'always', startAt: it.startAt||"", endAt: it.endAt||"" }; });
       var body = { enabled: !!state.enabled, value: { name: state.name, items: items } };
       var res = await fetch(apiBase() + "/admin/activity-configs/web_alerts", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
       var json = await res.json().catch(function(){ return null; });
@@ -16144,32 +18611,97 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addItem(){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", enabled:true, startAt:"", endAt:"" }); render(); }
+  function newItem(isPopup){ var maxId = state.items.reduce(function(m,it){ return Math.max(m, Number(it.id)||0); }, 0); state.items.push({ id: maxId+1, title:"", detail:"", url:"", image:"", enabled:true, quickTakeover:!!isPopup, takeoverFreq:"always", startAt:"", endAt:"" }); render(); }
+  function addItem(){ newItem(false); }        // legacy generic add (marquee)
+  function addMarqueeItem(){ newItem(false); }
+  function addPopupItem(){ newItem(true); }    // pre-flags quickTakeover so it lands in the popup section
   function delItem(idx){ state.items.splice(idx, 1); render(); }
 
-  function itemsHtml(){
-    if (!state.items.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีข้อความแจ้งเตือน กด "+ เพิ่มข้อความ"</div>';
-    return state.items.map(function(it, i){
+  function takeoverFreqVal(it){ var f = it && it.takeoverFreq; return (f === "daily" || f === "once") ? f : "always"; }
+  // Live status pill so the admin sees whether an item is showing now, waiting
+  // to start, expired, or disabled — the fix for "ตั้งแล้วไม่ขึ้น" confusion.
+  function waStatusBadge(it){
+    var pill = function(bg, txt){ return '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:' + bg + ';color:#fff">' + txt + '</span>'; };
+    if (it.enabled === false) return pill("#8a94a6", "⏸ ปิดอยู่");
+    var now = Date.now();
+    var s = it.startAt ? new Date(it.startAt).getTime() : NaN;
+    var e = it.endAt ? new Date(it.endAt).getTime() : NaN;
+    if (!isNaN(e) && now > e) return pill("#d25163", "⛔ หมดเวลาแล้ว (ไม่แสดง)");
+    if (!isNaN(s) && now < s) return pill("#e08a2f", "⏳ รอถึงเวลาเริ่ม");
+    return pill("#2e9e5b", "✅ กำลังแสดง");
+  }
+
+  // Upload a chosen image file: read as base64 -> POST /admin/uploads/image ->
+  // store the returned /uploads URL (domain-relative) into that item's image.
+  async function uploadImage(idx, file){
+    if (!state.items[idx] || !file) return;
+    if (file.size > 5 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+    state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+    try{
+      var dataUrl = await new Promise(function(resolve, reject){ var r = new FileReader(); r.onload = function(){ resolve(String(r.result||"")); }; r.onerror = reject; r.readAsDataURL(file); });
+      var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: dataUrl, kind: "webalert" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var url = (json && json.data && json.data.url) || (json && json.url) || "";
+      if (!url) throw new Error("ไม่พบ URL ที่อัปโหลด");
+      state.items[idx].image = url;
+      state.message = "อัปโหลดรูปสำเร็จ ✓ (อย่าลืมกดบันทึก)";
+    }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function renderItem(it, i){
       return '<div class="panel panel-soft panel-body" style="margin-bottom:10px">'
-        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงข้อความนี้</label><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5;font-size:13px"><input type="checkbox" data-wa-i="' + i + ':enabled" ' + (it.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดงประกาศนี้</label>'
+        + '<label style="display:flex;align-items:center;gap:6px;color:#ffd27a;font-size:13px" title="เมื่อเปิด: ประกาศนี้จะเด้งเต็มจอทันทีที่สมาชิกเข้าเว็บ (ทุกหน้า) — ใช้สำหรับประกาศด่วน/สำคัญ"><input type="checkbox" data-wa-i="' + i + ':quickTakeover" ' + (it.quickTakeover?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> ⚡ เมนูด่วน (เด้งเต็มจอทุกหน้า)</label>'
+        + (it.quickTakeover ? '<label style="display:flex;align-items:center;gap:5px;color:#c9d2e3;font-size:12px">เด้ง: <select class="search-input" style="width:auto;padding:3px 6px" data-wa-i="' + i + ':takeoverFreq" ' + (state.busy?"disabled":"") + '><option value="always"' + (takeoverFreqVal(it)==='always'?' selected':'') + '>ทุกครั้งที่เข้าเว็บ</option><option value="daily"' + (takeoverFreqVal(it)==='daily'?' selected':'') + '>วันละครั้ง</option><option value="once"' + (takeoverFreqVal(it)==='once'?' selected':'') + '>ครั้งเดียว</option></select></label>' : '')
+        + waStatusBadge(it) + '</div><button class="btn btn-danger btn-small" data-wa-del="' + i + '">ลบ</button></div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รายละเอียด</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์ (ถ้ามี)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':url" value="' + esc(it.url) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ประกาศ *</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':title" value="' + esc(it.title) + '" placeholder="เช่น ปิดปรับปรุงระบบ / โปรโมชั่นวันนี้" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รายละเอียด (ข้อความรองใต้ประกาศ)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':detail" value="' + esc(it.detail) + '" placeholder="ข้อความที่แสดงบนแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">ลิงก์ปลายทาง (กดแล้วเปิด · ถ้ามี)</span><input class="search-input" style="width:100%" data-wa-i="' + i + ':url" value="' + esc(it.url) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">รูปประกอบ — โผล่ในป๊อปอัปตอนสมาชิกกดที่ประกาศ (อัปโหลดไฟล์ หรือวางลิงก์ก็ได้)</span>'
+        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input class="search-input" style="flex:1;min-width:180px" data-wa-i="' + i + ':image" value="' + esc(it.image) + '" placeholder="https://…/banner.jpg หรือกดอัปโหลด →" ' + (state.busy?"disabled":"") + ' />'
+        + '<button type="button" class="btn btn-blue btn-small" data-wa-upload="' + i + '" ' + (state.busy?"disabled":"") + '>📤 อัปโหลดรูป</button>'
+        + '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-wa-file="' + i + '" style="display:none" /></div></label>'
+        + (it.image ? '<div style="grid-column:1/-1"><img src="' + (/^https?:|^\//.test(String(it.image))?esc(it.image):esc(apiBase()+it.image)) + '" alt="preview" style="max-width:220px;max-height:120px;border-radius:8px;border:1px solid #2a3346" onerror="this.style.display=\'none\'" /></div>' : '')
+        + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">เริ่มแสดง (ว่าง = ทันที)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':startAt" value="' + esc(it.startAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label><span style="display:block;color:#c9d2e3;font-size:12px;margin-bottom:3px">สิ้นสุด (ว่าง = ตลอด)</span><input class="search-input" style="width:100%" type="datetime-local" data-wa-i="' + i + ':endAt" value="' + esc(it.endAt) + '" ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
-    }).join("");
+  }
+
+  // Two groups so the owner sees them separately: the running marquee bar vs the
+  // full-screen popup. Each item keeps its real index (i) for the data-wa-i wiring.
+  function groupHtml(title, desc, indexes, extraTop, addBtn){
+    var head = '<div style="margin:14px 0 8px"><div style="font-size:14px;font-weight:800;color:#12263d">' + title + '</div><div style="font-size:12px;color:#5c7089">' + desc + '</div></div>';
+    var body = indexes.length
+      ? indexes.map(function(i){ return renderItem(state.items[i], i); }).join("")
+      : '<div style="padding:10px;text-align:center;color:#8a94a6;font-size:13px;border:1px dashed #cfd9ea;border-radius:10px;margin-bottom:8px">ยังไม่มี — กดปุ่มด้านล่างเพื่อเพิ่ม</div>';
+    return head + (extraTop || "") + body + (addBtn || "");
+  }
+  function itemsHtml(){
+    var marquee = [], popup = [];
+    state.items.forEach(function(it, i){ (it.quickTakeover ? popup : marquee).push(i); });
+    // Clear "where it shows" note + a dedicated add button for each section, so
+    // the owner can't forget which section they are configuring.
+    var marqueeAdd = '<div style="margin:6px 0 4px"><button class="btn btn-blue btn-small" data-wa-add-marquee ' + (state.busy?"disabled":"") + '>➕ เพิ่มประกาศแถบวิ่ง</button></div>';
+    var popupNote = '<div style="background:#eef6ff;border:1px solid #cfe3fb;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;color:#2a4a6b">'
+      + '<b>📍 ป๊อปอัปนี้ขึ้นที่ไหน?</b> เด้งเต็มจอ <b>ทันทีที่สมาชิกเปิด/รีเฟรชหน้าเว็บ</b> (ทุกหน้า) '
+      + 'ทับหน้าจอจนกว่าจะกดปิด. เหมาะกับประกาศด่วน/โปรสำคัญ. ตั้ง “เด้ง” ได้ว่าทุกครั้ง/วันละครั้ง/ครั้งเดียว.</div>';
+    var popupAdd = '<div style="margin:6px 0 4px"><button class="btn btn-green btn-small" data-wa-add-popup ' + (state.busy?"disabled":"") + '>⚡ เพิ่มป๊อปอัปใหม่ (ตั้งค่าแยกตรงนี้)</button></div>';
+    return groupHtml("📰 ประกาศแถบวิ่ง (marquee ด้านบนหน้าเว็บ)", "ข้อความที่วิ่งบนแถบด้านบน — ไม่เด้งเต็มจอ", marquee, "", marqueeAdd)
+      + '<div style="border-top:2px dashed #d9e6f5;margin:18px 0"></div>'
+      + groupHtml("⚡ ป๊อปอัป เมนูด่วน", "รูป 4:3 + หัวเรื่อง + รายละเอียด + ปุ่มลิงก์ — ใส่แค่รูป/แค่ข้อความก็ได้", popup, popupNote, popupAdd);
   }
 
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📢 แจ้งเตือนหน้าเว็บ (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
     return '<section class="panel panel-body" style="margin-bottom:16px">'
-      + '<div class="section-head"><div><h3>📢 แจ้งเตือนหน้าเว็บ (จาก Admin API)</h3><div class="meta">ข้อความแจ้งเตือน/ประกาศที่แสดงบนหน้าสมาชิก (แถบแบนเนอร์)</div></div><button class="btn btn-ghost btn-small" data-wa-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + '<div class="section-head"><div><h3>📢 ประกาศหน้าเว็บ (จาก Admin API)</h3><div class="meta">ประกาศ/ข้อความที่แสดงบนหน้าสมาชิก (แถบแบนเนอร์)</div></div><button class="btn btn-ghost btn-small" data-wa-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-wa-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานแจ้งเตือนหน้าเว็บ (ปิด = ซ่อนทั้งหมด)</label></div>'
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#e6ebf5"><input type="checkbox" data-wa-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานประกาศหน้าเว็บ (ปิด = ซ่อนทั้งหมด)</label></div>'
       + itemsHtml()
-      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-wa-add ' + (state.busy?"disabled":"") + '>+ เพิ่มข้อความ</button><button class="btn btn-green" data-wa-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '<div class="lineprov-actions" style="margin-top:16px;padding-top:12px;border-top:1px solid #e3ecf7"><button class="btn btn-green" data-wa-save ' + (state.busy?"disabled":"") + '>💾 บันทึกทั้งหมด</button></div>'
       + '</section>';
   }
 
@@ -16181,10 +18713,14 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-wa-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-wa-add-marquee]")){ addMarqueeItem(); return; }
+    if (t.closest && t.closest("[data-wa-add-popup]")){ addPopupItem(); return; }
     if (t.closest && t.closest("[data-wa-add]")){ addItem(); return; }
-    if (t.closest && t.closest("[data-wa-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-wa-save]")){ (window.pg77ConfirmSave ? window.pg77ConfirmSave("ยืนยันบันทึกประกาศหน้าเว็บ? (สมาชิกจะเห็นทันที)", save) : save()); return; }
     var dl = t.closest && t.closest("[data-wa-del]");
     if (dl){ delItem(Number(dl.getAttribute("data-wa-del"))); return; }
+    var up = t.closest && t.closest("[data-wa-upload]");
+    if (up){ var uidx = up.getAttribute("data-wa-upload"); var fileEl = document.querySelector('[data-wa-file="' + uidx + '"]'); if (fileEl) fileEl.click(); return; }
     var nav = t.closest && t.closest('[data-page="settings-web-alert"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -16196,6 +18732,8 @@ function requireAdminLogin(){
   document.addEventListener("change", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-wa-enabled]")){ state.enabled = t.checked; return; }
+    var fileEl = t.closest && t.closest("[data-wa-file]");
+    if (fileEl && fileEl.files && fileEl.files[0]){ uploadImage(Number(fileEl.getAttribute("data-wa-file")), fileEl.files[0]); fileEl.value = ""; return; }
     var f = t.closest && t.closest("[data-wa-i]");
     if (f){ var p = f.getAttribute("data-wa-i").split(":"); var idx = Number(p[0]); if (state.items[idx]){ state.items[idx][p[1]] = (f.type === "checkbox") ? f.checked : f.value; } }
   });
@@ -16212,6 +18750,21 @@ function requireAdminLogin(){
  * /admin/sites/:id/settings and /admin/sites/:id/theme. Members read /site/config.
  * Panel #sitesettings-panel on settings-website (above the LINE provider panel).
  * ===================================================================== */
+// แสดงขนาด+สัดส่วนภาพแบนเนอร์ที่อัปโหลด (ช่วยให้แอดมินเห็นว่าภาพเป๊ะไหม).
+// เรียกจาก onload ของรูป preview ในหน้าตั้งค่าแบนเนอร์.
+window.pg77ShowBannerDim = function (imgEl, targetId) {
+  try {
+    var el = document.getElementById(targetId);
+    if (!el || !imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    var w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+    var ratio = w / h;
+    // หา ratio label ที่ใกล้เคียง (16:9, 4:3, 1:1, 3:4, 9:16 ฯลฯ)
+    var known = [[16/9,"16:9"],[3/2,"3:2"],[4/3,"4:3"],[1,"1:1"],[3/4,"3:4"],[2/3,"2:3"],[9/16,"9:16"],[16/5,"16:5"],[2,"2:1"]];
+    var best = known.reduce(function(a,c){ return Math.abs(c[0]-ratio) < Math.abs(a[0]-ratio) ? c : a; }, known[0]);
+    var near = Math.abs(best[0]-ratio) < 0.06 ? (" ≈ " + best[1]) : "";
+    el.textContent = "📐 ขนาดจริง: " + w + "×" + h + " px · สัดส่วน " + ratio.toFixed(2) + near;
+  } catch (_e) { /* ignore */ }
+};
 (function wireRealSiteSettings(){
   "use strict";
   var TOKEN_KEY = "pg77_admin_token";
@@ -16243,6 +18796,7 @@ function requireAdminLogin(){
         primaryColor: theme.primaryColor || "#ff5aa5",
         secondaryColor: theme.secondaryColor || "",
         backgroundColor: theme.backgroundColor || "",
+        layoutMode: theme.layoutMode || "classic",
         logoUrl: theme.logoUrl || "",
         iosUrl: dl.ios || "",
         androidUrl: dl.android || "",
@@ -16254,7 +18808,7 @@ function requireAdminLogin(){
         seoKeywords: seo.keywords || "",
         _metadata: meta,
       };
-      state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
+      state.banners = Array.isArray(meta.banners) ? meta.banners.map(function(b){ return { id:b.id, title:b.title||"", text:b.text||"", imageUrl:b.imageUrl||"", imageUrlMobile:b.imageUrlMobile||"", linkUrl:b.linkUrl||"", enabled:b.enabled!==false }; }) : [];
       state.menus = Array.isArray(meta.menus) ? meta.menus.map(function(m,i){ return { id:m.id||(i+1), name:m.name||"", imageUrl:m.imageUrl||"", linkUrl:m.linkUrl||"", detail:m.detail||"", enabled:m.enabled!==false }; }) : [];
       state.music = Array.isArray(meta.music) ? meta.music.map(function(s,i){ return { id:s.id||(i+1), name:s.name||"", youtubeId:s.youtubeId||"", youtubeUrl:s.youtubeUrl||"", startTime:s.startTime||0, enabled:s.enabled!==false }; }) : [];
       state.loaded = true; state.message = "";
@@ -16271,7 +18825,7 @@ function requireAdminLogin(){
       meta.siteName = String(f.siteName || "").trim();
       meta.download = { ios: String(f.iosUrl || "").trim(), android: String(f.androidUrl || "").trim() };
       meta.seo = { title: String(f.seoTitle||"").trim(), description: String(f.seoDesc||"").trim(), keywords: String(f.seoKeywords||"").trim() };
-      meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
+      meta.banners = state.banners.map(function(b,i){ return { id: b.id || (i+1), title: String(b.title||"").trim(), text: String(b.text||"").trim(), imageUrl: String(b.imageUrl||"").trim(), imageUrlMobile: String(b.imageUrlMobile||"").trim(), linkUrl: String(b.linkUrl||"").trim(), enabled: b.enabled !== false }; });
       meta.menus = state.menus.map(function(m,i){ return { id: m.id || (i+1), name: String(m.name||"").trim(), imageUrl: String(m.imageUrl||"").trim(), linkUrl: String(m.linkUrl||"").trim(), detail: String(m.detail||"").trim(), enabled: m.enabled !== false }; });
       meta.music = state.music.map(function(s,i){ return { id: s.id || (i+1), name: String(s.name||"").trim(), youtubeId: String(s.youtubeId||"").trim(), youtubeUrl: String(s.youtubeUrl||"").trim(), startTime: Number(s.startTime)||0, enabled: s.enabled !== false }; });
       // 1) settings (announcement + contact + metadata)
@@ -16279,7 +18833,7 @@ function requireAdminLogin(){
       var j1 = await r1.json().catch(function(){ return null; });
       if (!r1.ok) throw new Error((j1 && (j1.message || j1.error)) || ("HTTP " + r1.status + " (settings)"));
       // 2) theme (colors + logo)
-      var themeBody = { primaryColor: f.primaryColor, secondaryColor: f.secondaryColor, backgroundColor: f.backgroundColor, logoUrl: f.logoUrl };
+      var themeBody = { primaryColor: f.primaryColor, secondaryColor: f.secondaryColor, backgroundColor: f.backgroundColor, layoutMode: f.layoutMode, logoUrl: f.logoUrl };
       var r2 = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/theme", { method:"POST", headers: headers(), body: JSON.stringify(themeBody) });
       var j2 = await r2.json().catch(function(){ return null; });
       if (!r2.ok) throw new Error((j2 && (j2.message || j2.error)) || ("HTTP " + r2.status + " (theme)"));
@@ -16288,7 +18842,7 @@ function requireAdminLogin(){
     state.busy = false; render();
   }
 
-  function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", linkUrl:"", enabled:true }); render(); }
+  function addBanner(){ var maxId = state.banners.reduce(function(m,b){ return Math.max(m, Number(b.id)||0); }, 0); state.banners.push({ id: maxId+1, title:"", text:"", imageUrl:"", imageUrlMobile:"", linkUrl:"", enabled:true }); render(); }
   function delBanner(idx){ state.banners.splice(idx, 1); render(); }
   function addMenu(){ var maxId = state.menus.reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0); state.menus.push({ id: maxId+1, name:"", imageUrl:"", linkUrl:"", detail:"", enabled:true }); render(); }
   function delMenu(idx){ state.menus.splice(idx, 1); render(); }
@@ -16328,14 +18882,78 @@ function requireAdminLogin(){
 
   function tabBtn(id, label){ return '<button class="btn btn-small ' + (state.tab===id?"btn-blue":"btn-ghost") + '" data-ss-tab="' + id + '">' + esc(label) + '</button>'; }
 
+  // Ready-made theme skins so each site can look different with one click.
+  // Each preset fills primary/secondary/background; admin can still fine-tune after.
+  var THEME_PRESETS = [
+    { id:"pink",    name:"ชมพูนีออน",   primary:"#ff2d78", secondary:"#7a1f4a", background:"#0d0510" },
+    { id:"green",   name:"เขียวมรกต",   primary:"#22c55e", secondary:"#0f5132", background:"#04140b" },
+    { id:"gold",    name:"ดำ-ทอง",      primary:"#f5c542", secondary:"#8a6d1f", background:"#0a0a0a" },
+    { id:"blue",    name:"น้ำเงินคราม",  primary:"#3b82f6", secondary:"#1e3a8a", background:"#050b18" },
+    { id:"purple",  name:"ม่วงราตรี",    primary:"#a855f7", secondary:"#5b2196", background:"#0c0614" },
+    { id:"red",     name:"แดงมังกร",     primary:"#ef4444", secondary:"#8a1c1c", background:"#120606" },
+    { id:"teal",    name:"เขียวเทอร์ควอยซ์", primary:"#14b8a6", secondary:"#0d5c54", background:"#04120f" },
+    { id:"orange",  name:"ส้มพระอาทิตย์", primary:"#f97316", secondary:"#9a3b0c", background:"#140a04" }
+  ];
+
+  function presetSwatchHtml(p){
+    var active = String(state.form.primaryColor||"").toLowerCase() === p.primary.toLowerCase()
+      && String(state.form.backgroundColor||"").toLowerCase() === p.background.toLowerCase();
+    return '<button type="button" class="btn btn-small" data-ss-preset="' + p.id + '" '
+      + 'style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;'
+      + 'border:2px solid ' + (active?p.primary:'rgba(255,255,255,.12)') + ';background:' + p.background + ';'
+      + 'color:#fff' + (active?';box-shadow:0 0 0 2px '+p.primary+'55':'') + '" ' + (state.busy?"disabled":"") + '>'
+      + '<span style="display:inline-flex;gap:3px">'
+      + '<i style="width:14px;height:14px;border-radius:50%;background:' + p.primary + '"></i>'
+      + '<i style="width:14px;height:14px;border-radius:50%;background:' + p.secondary + '"></i>'
+      + '</span>'
+      + '<span style="font-size:12px">' + esc(p.name) + '</span>'
+      + (active?'<span style="font-size:11px;color:'+p.primary+'">✓</span>':'')
+      + '</button>';
+  }
+
+  function presetPickerHtml(){
+    return '<div style="grid-column:1/-1;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px">'
+      + '<div style="color:#cfd6e4;font-size:13px;font-weight:600;margin-bottom:3px">✨ ธีมสำเร็จรูป (Theme Presets)</div>'
+      + '<div style="color:#8a94a6;font-size:11px;margin-bottom:10px">กดเลือกสกินสำเร็จรูป → ระบบจะเติมสีหลัก/สีรอง/สีพื้นหลังให้อัตโนมัติ (ปรับเองต่อได้ แล้วกด 💾 บันทึก)</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + THEME_PRESETS.map(presetSwatchHtml).join("") + '</div>'
+      + '</div>';
+  }
+
+  function applyPreset(id){
+    var p = THEME_PRESETS.filter(function(x){ return x.id === id; })[0];
+    if (!p) return;
+    state.form.primaryColor = p.primary;
+    state.form.secondaryColor = p.secondary;
+    state.form.backgroundColor = p.background;
+    state.message = 'เลือกธีม "' + p.name + '" แล้ว — กด 💾 บันทึก เพื่อให้มีผลกับหน้าสมาชิก';
+    render();
+  }
+
+  // Locks the member home layout skin per-site (member reads theme.layoutMode).
+  function layoutModeField(){
+    var cur = String(state.form.layoutMode || "classic");
+    var opts = [
+      { id:"classic", name:"▦ คลาสสิก (เขียว-เข้ม)" },
+      { id:"pg77plus", name:"◆ PG77+ ม่วง-ทอง (sidebar)" },
+      { id:"flingneo", name:"✦ FLING Neo (ม่วง-ไลม์)" },
+      { id:"fling", name:"✵ FLING77 (ไลม์-ทอง navy)" }
+    ];
+    var sel = opts.map(function(o){ return '<option value="' + o.id + '"' + (o.id===cur?" selected":"") + '>' + esc(o.name) + '</option>'; }).join("");
+    return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🖼️ รูปแบบหน้าจอสมาชิก (Layout)</span>'
+      + '<select class="search-input" style="width:100%" data-ss-f="layoutMode" ' + (state.busy?"disabled":"") + '>' + sel + '</select>'
+      + '<span style="display:block;color:#5cc8ff;font-size:11px;margin-top:3px">เลือกโครงหน้าเว็บสมาชิก — บันทึกแล้วสมาชิกทุกคนของเว็บนี้จะเห็นแบบเดียวกัน</span></label>';
+  }
+
   function themeTabHtml(){
     var f = state.form;
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'
+      + presetPickerHtml()
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อเว็บ</span><input class="search-input" style="width:100%" data-ss-f="siteName" value="' + esc(f.siteName) + '" placeholder="เช่น FLING STUKUTO." ' + (state.busy?"disabled":"") + ' /></label>'
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความประกาศจากเว็บไซต์</span><input class="search-input" style="width:100%" data-ss-f="announcement" value="' + esc(f.announcement) + '" placeholder="ข้อความประกาศแสดงบนหน้าสมาชิก" ' + (state.busy?"disabled":"") + ' /></label>'
       + colorField("สีหลัก (primary)", "primaryColor")
       + colorField("สีรอง (secondary)", "secondaryColor")
       + colorField("สีพื้นหลัง (background)", "backgroundColor")
+      + layoutModeField()
       + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">โลโก้หลัก <span style="color:#5cc8ff">(แนะนำ 512×512 px • PNG พื้นโปร่ง)</span></span>'
       + '<div style="display:flex;gap:8px;align-items:center">'
       + (f.logoUrl ? '<img src="' + esc(f.logoUrl) + '" alt="logo" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;padding:2px" />' : '')
@@ -16377,11 +18995,18 @@ function requireAdminLogin(){
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">หัวข้อ</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':title" value="' + esc(b.title) + '" placeholder="หัวข้อแบนเนอร์" ' + (state.busy?"disabled":"") + ' /></label>'
         + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">คำอธิบาย</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':text" value="' + esc(b.text) + '" placeholder="ข้อความรอง" ' + (state.busy?"disabled":"") + ' /></label>'
-        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">รูปแบนเนอร์ <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">💻 รูปแบนเนอร์ (PC / คอมพิวเตอร์) <span style="color:#5cc8ff">(แนะนำ 1920×600 px • แนวนอน)</span></span>'
         + '<div style="display:flex;gap:8px;align-items:center">'
-        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" />' : '')
+        + (b.imageUrl ? '<img src="' + esc(b.imageUrl) + '" alt="banner-pc" style="width:60px;height:34px;object-fit:cover;border-radius:6px;background:#fff" onload="window.pg77ShowBannerDim&&window.pg77ShowBannerDim(this,\'ssdim-pc-' + i + '\')" />' : '')
         + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrl" value="' + esc(b.imageUrl) + '" placeholder="URL หรือกดอัปโหลด" ' + (state.busy?"disabled":"") + ' />'
-        + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div></label>'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div>'
+        + '<span id="ssdim-pc-' + i + '" style="display:block;font-size:11px;color:#9fb0c9;margin-top:3px"></span></label>'
+        + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">📱 รูปแบนเนอร์มือถือ <span style="color:#7CFC9E">(รองรับทุกขนาด • ระบบปรับกรอบให้พอดีภาพอัตโนมัติ — เว้นว่างได้ ถ้าเว้นจะใช้รูป PC)</span></span>'
+        + '<div style="display:flex;gap:8px;align-items:center">'
+        + (b.imageUrlMobile ? '<img src="' + esc(b.imageUrlMobile) + '" alt="banner-mobile" style="width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff" onload="window.pg77ShowBannerDim&&window.pg77ShowBannerDim(this,\'ssdim-mo-' + i + '\')" />' : '')
+        + '<input class="search-input" style="flex:1" data-ss-b="' + i + ':imageUrlMobile" value="' + esc(b.imageUrlMobile) + '" placeholder="URL หรือกดอัปโหลด (เว้นว่าง = ใช้รูป PC)" ' + (state.busy?"disabled":"") + ' />'
+        + '<button class="btn btn-blue btn-small" data-ss-bupload-mobile="' + i + '" ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลด</button></div>'
+        + '<span id="ssdim-mo-' + i + '" style="display:block;font-size:11px;color:#9fb0c9;margin-top:3px"></span></label>'
         + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ลิงก์เมื่อคลิก (ถ้ามี)</span><input class="search-input" style="width:100%" data-ss-b="' + i + ':linkUrl" value="' + esc(b.linkUrl) + '" placeholder="https://..." ' + (state.busy?"disabled":"") + ' /></label>'
         + '</div></div>';
     }).join("") : '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีแบนเนอร์ กด "+ เพิ่มแบนเนอร์"</div>';
@@ -16451,9 +19076,11 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-ss-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-ss-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-ss-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var tab = t.closest && t.closest("[data-ss-tab]");
     if (tab){ state.tab = tab.getAttribute("data-ss-tab"); render(); return; }
+    var preset = t.closest && t.closest("[data-ss-preset]");
+    if (preset){ applyPreset(preset.getAttribute("data-ss-preset")); return; }
     if (t.closest && t.closest("[data-ss-badd]")){ addBanner(); return; }
     var bd = t.closest && t.closest("[data-ss-bdel]");
     if (bd){ delBanner(Number(bd.getAttribute("data-ss-bdel"))); return; }
@@ -16465,6 +19092,9 @@ function requireAdminLogin(){
     if (sd){ delSong(Number(sd.getAttribute("data-ss-sdel"))); return; }
     var up = t.closest && t.closest("[data-ss-upload]");
     if (up){ var kind = up.getAttribute("data-ss-upload"); pickAndUpload(kind, function(url){ if (kind === "logo") state.form.logoUrl = url; }); return; }
+    // ต้องเช็คปุ่มอัปโหลดมือถือก่อน (ชื่อ attr มี "data-ss-bupload" เป็น substring)
+    var bupM = t.closest && t.closest("[data-ss-bupload-mobile]");
+    if (bupM){ var bmIdx = Number(bupM.getAttribute("data-ss-bupload-mobile")); pickAndUpload("banner", function(url){ if (state.banners[bmIdx]) state.banners[bmIdx].imageUrlMobile = url; }); return; }
     var bup = t.closest && t.closest("[data-ss-bupload]");
     if (bup){ var bidx = Number(bup.getAttribute("data-ss-bupload")); pickAndUpload("banner", function(url){ if (state.banners[bidx]) state.banners[bidx].imageUrl = url; }); return; }
     var mup = t.closest && t.closest("[data-ss-mupload]");
@@ -16520,7 +19150,7 @@ function requireAdminLogin(){
   function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
   function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
 
-  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"" }, _metadata:{} };
+  var state = { loaded:false, busy:false, message:"", siteId:"", form:{ maintenanceMode:false, maintenanceMessage:"", maintenanceImage:"", minDeposit:"", maxDeposit:"", minWithdraw:"", maxWithdraw:"", withdrawPerDay:"", openTime:"", csNote:"", awEnabled:false, awMaxAmount:"", awMaxPerDay:"", awRequireNoTurnover:true, awRequireVerifiedBank:true, awAutoMarkPaid:false }, _metadata:{} };
 
   async function load(){
     if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
@@ -16534,10 +19164,12 @@ function requireAdminLogin(){
       var setting = d.setting || {};
       var meta = (setting.metadata && typeof setting.metadata === "object") ? setting.metadata : {};
       var sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
+      var aw = (sys.autoWithdraw && typeof sys.autoWithdraw === "object") ? sys.autoWithdraw : {};
       state._metadata = meta;
       state.form = {
         maintenanceMode: Boolean(setting.maintenanceMode),
         maintenanceMessage: sys.maintenanceMessage || "",
+        maintenanceImage: sys.maintenanceImage || "",
         minDeposit: (sys.minDeposit != null ? String(sys.minDeposit) : ""),
         maxDeposit: (sys.maxDeposit != null ? String(sys.maxDeposit) : ""),
         minWithdraw: (sys.minWithdraw != null ? String(sys.minWithdraw) : ""),
@@ -16545,6 +19177,12 @@ function requireAdminLogin(){
         withdrawPerDay: (sys.withdrawPerDay != null ? String(sys.withdrawPerDay) : ""),
         openTime: sys.openTime || "",
         csNote: sys.csNote || "",
+        awEnabled: Boolean(aw.enabled),
+        awMaxAmount: (aw.maxAmount != null ? String(aw.maxAmount) : ""),
+        awMaxPerDay: (aw.maxPerDay != null ? String(aw.maxPerDay) : ""),
+        awRequireNoTurnover: aw.requireNoTurnover !== false,
+        awRequireVerifiedBank: aw.requireVerifiedBank !== false,
+        awAutoMarkPaid: aw.autoMarkPaid === true,
       };
       state.loaded = true; state.message = "";
     }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
@@ -16560,6 +19198,7 @@ function requireAdminLogin(){
       var numOrUndef = function(v){ var s = String(v == null ? "" : v).trim(); if (s === "") return 0; var n = Number(s); return (Number.isFinite(n) && n >= 0) ? n : 0; };
       meta.system = {
         maintenanceMessage: String(f.maintenanceMessage || "").trim(),
+        maintenanceImage: String(f.maintenanceImage || "").trim(),
         minDeposit: numOrUndef(f.minDeposit),
         maxDeposit: numOrUndef(f.maxDeposit),
         minWithdraw: numOrUndef(f.minWithdraw),
@@ -16567,6 +19206,14 @@ function requireAdminLogin(){
         withdrawPerDay: numOrUndef(f.withdrawPerDay),
         openTime: String(f.openTime || "").trim(),
         csNote: String(f.csNote || "").trim(),
+        autoWithdraw: {
+          enabled: Boolean(f.awEnabled),
+          maxAmount: numOrUndef(f.awMaxAmount),
+          maxPerDay: numOrUndef(f.awMaxPerDay),
+          requireNoTurnover: Boolean(f.awRequireNoTurnover),
+          requireVerifiedBank: Boolean(f.awRequireVerifiedBank),
+          autoMarkPaid: Boolean(f.awAutoMarkPaid),
+        },
       };
       var body = { maintenanceMode: Boolean(f.maintenanceMode), metadata: meta };
       var r = await fetch(apiBase() + "/admin/sites/" + encodeURIComponent(state.siteId) + "/settings", { method:"POST", headers: headers(), body: JSON.stringify(body) });
@@ -16579,11 +19226,77 @@ function requireAdminLogin(){
 
   function numField(label, key, hint){
     var v = state.form[key];
-    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#5cc8ff">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+    return '<label><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#2f73dd">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
   }
   function textField(label, key, ph){
     var v = state.form[key];
-    return '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
+    return '<label style="grid-column:1/-1"><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + '</span><input class="search-input" style="width:100%" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="' + esc(ph||"") + '" ' + (state.busy?"disabled":"") + ' /></label>';
+  }
+
+  function awNumField(label, key, hint){
+    var v = state.form[key];
+    return '<label><span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">' + esc(label) + (hint ? ' <span style="color:#2f73dd">(' + esc(hint) + ')</span>' : '') + '</span><input class="search-input" style="width:100%" type="number" min="0" data-sy-f="' + key + '" value="' + esc(v) + '" placeholder="0 = ไม่จำกัด" ' + (state.busy?"disabled":"") + ' /></label>';
+  }
+  function awCheck(label, key, sub){
+    var on = Boolean(state.form[key]);
+    return '<label style="display:flex;align-items:flex-start;gap:8px;color:#1f2937;font-size:13px"><input type="checkbox" data-sy-f="' + key + '" ' + (on?"checked":"") + ' ' + (state.busy?"disabled":"") + ' style="margin-top:2px" /><span><strong>' + esc(label) + '</strong>' + (sub ? '<br><span style="color:#64748b;font-size:11px">' + esc(sub) + '</span>' : '') + '</span></label>';
+  }
+  function autoWithdrawBlockHtml(){
+    var f = state.form;
+    return '<div class="panel panel-soft panel-body" style="margin-top:12px;border:1px solid rgba(47,115,221,.25)">'
+      + '<label style="display:flex;align-items:center;gap:10px;color:#1f2937;font-size:14px"><input type="checkbox" data-sy-f="awEnabled" ' + (f.awEnabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>⚡ ถอนอัตโนมัติแบบมีเงื่อนไข (Auto-withdraw)</strong></label>'
+      + '<div style="color:#64748b;font-size:12px;margin-top:6px;margin-bottom:10px">เมื่อเปิด รายการถอนที่ผ่าน<u>ทุกเงื่อนไข</u>ด้านล่างจะถูกอนุมัติทันทีโดยไม่ต้องรอแอดมิน (รายการที่ไม่เข้าเงื่อนไขยังเข้าคิวให้ตรวจมือ)</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
+      + awNumField("อนุมัติออโต้เฉพาะยอดไม่เกิน", "awMaxAmount", "บาท/รายการ")
+      + awNumField("จำกัดออโต้ต่อคน/วัน", "awMaxPerDay", "ครั้ง")
+      + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:12px">'
+      + awCheck("เฉพาะสมาชิกที่ไม่ติดเทิร์น/โปร", "awRequireNoTurnover", "ปิด = อนุมัติออโต้แม้ถอนโบนัส (ไม่แนะนำ)")
+      + awCheck("เฉพาะบัญชีที่อนุมัติแล้ว", "awRequireVerifiedBank", "ต้องเป็นบัญชีที่ผ่านการตรวจสอบ")
+      + awCheck("ทำเครื่องหมายจ่ายแล้วอัตโนมัติ", "awAutoMarkPaid", "ข้ามขั้นตอน mark-paid (เปิดเมื่อโอนเงินอัตโนมัติจริงเท่านั้น)")
+      + '</div>'
+      + '<div style="color:#e0a458;font-size:11px;margin-top:10px">⚠️ ยอดที่ถึงเกณฑ์ต้องอนุมัติ 2 แอดมิน (maker-checker) จะ<u>ไม่</u>ถูกอนุมัติออโต้เสมอ</div>'
+      + '</div>';
+  }
+  // Maintenance takeover image: uploaded via /admin/uploads/image (kind=maintenance),
+  // shown full-screen on the member site when maintenance mode is ON.
+  function maintenanceImageBlockHtml(){
+    var url = String(state.form.maintenanceImage || "");
+    var preview = url
+      ? '<div style="margin-top:8px"><img src="' + esc(url) + '" alt="ภาพปิดปรับปรุง" style="max-width:320px;width:100%;border-radius:10px;border:1px solid rgba(0,0,0,.12)" /></div>'
+      : '<div style="margin-top:8px;color:#64748b;font-size:12px">ยังไม่ได้ตั้งภาพ — จะแสดงไอคอน 🚧 + ข้อความแทน</div>';
+    return '<div style="margin-top:10px">'
+      + '<span style="display:block;color:#334155;font-size:12px;font-weight:600;margin-bottom:3px">ภาพปิดปรับปรุง (เต็มจอ) <span style="color:#2f73dd">(แนะนำ 1280×720)</span></span>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+      + '<button type="button" class="btn btn-ghost btn-small" data-sy-mimg-up ' + (state.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยนรูป":"อัปโหลดรูป") + '</button>'
+      + (url ? '<button type="button" class="btn btn-ghost btn-small" data-sy-mimg-del ' + (state.busy?"disabled":"") + '>ลบรูป</button>' : '')
+      + '</div>'
+      + preview
+      + '</div>';
+  }
+
+  // Upload an image file (base64 data URL) -> /admin/uploads/image (kind=maintenance).
+  function pickMaintenanceImage(){
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        try{
+          state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "maintenance" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          var url = (j && (j.url || (j.data && j.data.url))) || "";
+          state.form.maintenanceImage = url; state.message = "อัปโหลดรูปแล้ว — กด 💾 บันทึกเพื่อใช้งาน";
+        }catch(e){ state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        state.busy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   }
 
   function panelHtml(){
@@ -16592,8 +19305,10 @@ function requireAdminLogin(){
     return '<section class="panel panel-body" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>⚙️ ตั้งค่าระบบ (จาก Admin API)</h3><div class="meta">โหมดปิดปรับปรุง · ขั้นต่ำ/สูงสุด ฝาก-ถอน · เวลาทำการ (มีผลจริงต่อหน้าสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-sy-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
-      + '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:10px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-sy-f="maintenanceMode" ' + (f.maintenanceMode?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>🚧 เปิดโหมดปิดปรับปรุง (Maintenance)</strong></label><div style="color:#8a94a6;font-size:12px;margin-top:6px">เมื่อเปิด สมาชิกจะเห็นข้อความปิดปรับปรุงแทนหน้าเว็บ</div>'
-      + '<div style="margin-top:8px">' + textField("ข้อความปิดปรับปรุง", "maintenanceMessage", "เช่น ระบบปิดปรับปรุงชั่วคราว กลับมา 06:00 น.") + '</div></div>'
+      + '<div class="panel panel-soft panel-body" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:10px;color:#1f2937;font-size:14px"><input type="checkbox" data-sy-f="maintenanceMode" ' + (f.maintenanceMode?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> <strong>🚧 เปิดโหมดปิดปรับปรุง (Maintenance)</strong></label><div style="color:#64748b;font-size:12px;margin-top:6px">เมื่อเปิด สมาชิกจะเห็น<u>ภาพปิดปรับปรุงเต็มจอ</u>แทนทั้งหน้าเว็บ (ปิดทั้งเว็บ)</div>'
+      + '<div style="margin-top:8px">' + textField("ข้อความปิดปรับปรุง", "maintenanceMessage", "เช่น ขออภัย กำลังปรับปรุงเว็บไซต์ กลับมา 06:00 น.") + '</div>'
+      + maintenanceImageBlockHtml()
+      + '</div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'
       + numField("ฝากขั้นต่ำ", "minDeposit", "บาท")
       + numField("ฝากสูงสุด", "maxDeposit", "บาท")
@@ -16603,6 +19318,7 @@ function requireAdminLogin(){
       + textField("เวลาทำการ", "openTime", "เช่น 24 ชั่วโมง หรือ 08:00-23:00")
       + textField("หมายเหตุฝ่ายบริการ (CS)", "csNote", "ข้อความแจ้งสมาชิก เช่น ติดต่อแอดมินได้ 24 ชม.")
       + '</div>'
+      + autoWithdrawBlockHtml()
       + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-sy-save ' + (state.busy?"disabled":"") + '>💾 บันทึกตั้งค่าระบบ</button></div>'
       + '</section>';
   }
@@ -16615,7 +19331,9 @@ function requireAdminLogin(){
   document.addEventListener("click", function(event){
     var t = event.target;
     if (t.closest && t.closest("[data-sy-refresh]")){ state.loaded=false; load(); return; }
-    if (t.closest && t.closest("[data-sy-save]")){ save(); return; }
+    if (t.closest && t.closest("[data-sy-mimg-up]")){ pickMaintenanceImage(); return; }
+    if (t.closest && t.closest("[data-sy-mimg-del]")){ state.form.maintenanceImage = ""; state.message = "ลบรูปแล้ว — กด 💾 บันทึกเพื่อใช้งาน"; render(); return; }
+    if (t.closest && t.closest("[data-sy-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
     var nav = t.closest && t.closest('[data-page="settings-system"]');
     if (nav){ setTimeout(ensureLoaded, 500); }
   });
@@ -16665,14 +19383,20 @@ function requireAdminLogin(){
     "ledger-expenses", "ledger-review-withdraw",
     // bank (real provider panels stack; blank the mock statement tables)
     "bank-deposit-statement", "bank-withdraw-statement", "bank-manage-accounts", "bank-sms-statement",
-    // services (all 11 have real panels)
-    "service-referral", "service-ranking", "service-checkin", "service-wheel", "service-sms",
+    // services (all 11 have real panels). NOTE: service-ranking is NOT hidden -
+    // its real wiring (wireRealRankingConfig) mutates the blueprint's ranking
+    // ROWS in place and relies on the mock renderer to draw the page; blanking
+    // it left the page empty. Keep the mock body; the real config overrides rows.
+    "service-referral", "service-checkin", "service-wheel", "service-sms",
     "service-rewards", "service-coupon", "service-article", "service-shop", "service-lootbox",
     "service-tournament",
-    // settings (real panels). NOTE: settings-games intentionally NOT hidden -
-    // keep its mock UI visible as a design reference for a future real build.
+    // code center (real #ccadmin-panel replaces the static mock "สร้างโค้ด" form)
+    "code-center",
+    // settings (real panels). settings-games mock is now blanked — the REAL
+    // OroPlay settings panel (provider on/off + badge + cover image) renders there
+    // instead (see wireOroplayDashboard currentPage()).
     "settings-web-alert", "settings-promo", "settings-register",
-    "settings-loss", "settings-commission",
+    "settings-loss", "settings-commission", "settings-games",
   ];
   // Pure-mock pages needing external APIs -> remove from nav entirely.
   var HIDE_MENU = ["ledger-auto-transfer", "ledger-payment", "settings-line", "settings-line-alert"];
@@ -16854,6 +19578,203 @@ function requireAdminLogin(){
   window.addEventListener("hashchange", function(){ setTimeout(ensureAll, 400); });
   setInterval(function(){ try{ ensureAll(); }catch(_e){} }, 1600);
   setTimeout(ensureAll, 3000);
+})();
+
+/* ============================================================================
+ * wireRealCheckinConfig()
+ * REAL "กิจกรรมเช็คอิน" settings panel on the service-checkin page (matches the
+ * demowebs backoffice). The blueprint form is mock-only (appState.serviceCheckin);
+ * this injects a panel that loads + saves the real activity-config "checkin" via
+ * GET/PUT /admin/activity-configs/checkin so every field persists + drives the
+ * member check-in flow (deposit gate, turnover, cash/credit payout).
+ * ==========================================================================*/
+(function wireRealCheckinConfig(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  var GAME_TYPES = ["SLOT","CASINO","FISHING","LOTTO","SPORT","TABLE","GRAPH","KENO"];
+  var TURN_METHODS = ["เทิร์นโอเวอร์","เทิร์นเครดิต"];
+  var DEPOSIT_TYPES = ["รับโบนัสและไม่รับโบนัส","รับโบนัส","ไม่รับโบนัส"];
+  var CALC_FROM = ["ยอดฝาก","ยอดเล่น"];
+  var RECEIVE_MODES = ["รับภายในวันนี้","รับได้ตลอดเวลา"];
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(json){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; if (json) h["Content-Type"] = "application/json"; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : (p||{}); }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function onPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "service-checkin" || location.hash.indexOf("service-checkin") >= 0; }
+
+  var st = { loaded:false, busy:false, message:"", v:null };
+  function blank(){ return { enabled:true, name:"เช็คอินประจำวัน", credit:"60", hold:"600", turn:"1", turnMethod:"เทิร์นโอเวอร์", depositType:"รับโบนัสและไม่รับโบนัส", calcFrom:"ยอดฝาก", receiveMode:"รับภายในวันนี้", minDeposit:"100", monthlyLimit:"10", everyDays:"4", creditReceiveEnabled:true, cashReceiveEnabled:false, games:["SLOT"], rules:"" }; }
+
+  async function load(){
+    if (!token()){ st.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    st.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/checkin", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); var v = (d && d.value) || {};
+      var b = blank();
+      st.scheduleStatus = d ? d.scheduleStatus : "active";
+      st.v = {
+        enabled: d && d.enabled === false ? false : (v.enabled !== false),
+        effectiveFrom: v.effectiveFrom ? String(v.effectiveFrom).slice(0,16) : "",
+        effectiveTo: v.effectiveTo ? String(v.effectiveTo).slice(0,16) : "",
+        name: v.name != null ? String(v.name) : b.name,
+        credit: v.credit != null ? String(v.credit) : b.credit,
+        hold: v.hold != null ? String(v.hold) : b.hold,
+        turn: v.turn != null ? String(v.turn) : b.turn,
+        turnMethod: v.turnMethod || b.turnMethod,
+        depositType: v.depositType || b.depositType,
+        calcFrom: v.calcFrom || b.calcFrom,
+        receiveMode: v.receiveMode || b.receiveMode,
+        minDeposit: v.minDeposit != null ? String(v.minDeposit) : b.minDeposit,
+        monthlyLimit: v.monthlyLimit != null ? String(v.monthlyLimit) : b.monthlyLimit,
+        everyDays: v.everyDays != null ? String(v.everyDays) : b.everyDays,
+        creditReceiveEnabled: v.creditReceiveEnabled !== false,
+        cashReceiveEnabled: v.cashReceiveEnabled === true,
+        games: Array.isArray(v.games) && v.games.length ? v.games.slice() : b.games,
+        rules: v.rules != null ? String(v.rules) : b.rules,
+      };
+      st.loaded = true; st.message = "";
+    }catch(e){ st.message = "โหลดตั้งค่าเช็คอินไม่สำเร็จ: " + String(e && e.message || e); }
+    st.busy = false; render();
+  }
+  async function save(){
+    if (!token() || st.busy || !st.v) return;
+    var v = st.v;
+    if (!String(v.name || "").trim()){ st.message = "กรุณากรอกชื่อกิจกรรม"; render(); return; }
+    st.busy = true; st.message = "กำลังบันทึก..."; render();
+    var value = {
+      enabled: !!v.enabled,
+      effectiveFrom: v.effectiveFrom || "",
+      effectiveTo: v.effectiveTo || "",
+      name: String(v.name).trim(),
+      credit: Number(v.credit) || 0,
+      hold: Number(v.hold) || 0,
+      turn: Number(v.turn) || 0,
+      turnMethod: v.turnMethod,
+      depositType: v.depositType,
+      calcFrom: v.calcFrom,
+      receiveMode: v.receiveMode,
+      minDeposit: Number(v.minDeposit) || 0,
+      monthlyLimit: Number(v.monthlyLimit) || 0,
+      everyDays: Number(v.everyDays) || 1,
+      creditReceiveEnabled: !!v.creditReceiveEnabled,
+      cashReceiveEnabled: !!v.cashReceiveEnabled,
+      games: Array.isArray(v.games) ? v.games : [],
+      rules: String(v.rules || ""),
+    };
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/checkin", { method:"PUT", headers: headers(true), body: JSON.stringify({ enabled: value.enabled, value: value }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      st.message = "บันทึกตั้งค่าเช็คอินสำเร็จ ✓"; await load(); return;
+    }catch(e){ st.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    st.busy = false; render();
+  }
+
+  function selHtml(field, options, current){
+    return '<select class="search-input" data-ckcfg-sel="' + field + '"' + (st.busy?" disabled":"") + '>'
+      + options.map(function(o){ return '<option value="' + esc(o) + '"' + (o === current ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("")
+      + '</select>';
+  }
+  function numField(field, label, current, hint){
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + esc(label) + '</span>'
+      + '<input class="search-input" type="number" step="1" min="0" data-ckcfg-num="' + field + '" value="' + esc(current) + '"' + (st.busy?" disabled":"") + ' />'
+      + (hint ? '<span style="display:block;color:#5a6b85;font-size:11px;margin-top:2px">' + esc(hint) + '</span>' : "")
+      + '</label>';
+  }
+  function selField(field, label, options, current){
+    return '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">' + esc(label) + '</span>' + selHtml(field, options, current) + '</label>';
+  }
+  function toggleField(field, label, checked){
+    return '<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="checkbox" data-ckcfg-tog="' + field + '"' + (checked?" checked":"") + (st.busy?" disabled":"") + ' /><span style="color:#e6eaf2;font-size:13px">' + esc(label) + '</span></label>';
+  }
+  function gameChips(games){
+    return '<div style="display:flex;flex-wrap:wrap;gap:8px">' + GAME_TYPES.map(function(g){
+      var on = games.indexOf(g) >= 0;
+      return '<button type="button" class="btn btn-small ' + (on?"btn-green":"btn-ghost") + '" data-ckcfg-game="' + g + '"' + (st.busy?" disabled":"") + '>' + esc(g) + (on?" ✓":"") + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    if (!st.v) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3></div></div><div style="padding:12px;color:#8a94a6">' + (st.busy?"กำลังโหลด...":"กดรีเฟรชเพื่อโหลด") + '</div></section>';
+    var v = st.v;
+    var grid3 = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⚙️ ตั้งค่ากิจกรรมเช็คอิน (จริง)</h3><div class="meta">บันทึกลงฐานข้อมูลจริง · มีผลกับการเช็คอินของสมาชิกทันที</div></div><button class="btn btn-ghost btn-small" data-ckcfg-refresh ' + (st.busy?"disabled":"") + '>รีเฟรช</button></div>'
+      + (st.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(st.message) + '</div>' : "")
+      // Section 1: main
+      + '<h4 style="margin:6px 0 10px;color:#cdd6e6">ตั้งค่าหลัก</h4>'
+      + toggleField("enabled", "เปิดใช้งานระบบกิจกรรมเช็คอิน", v.enabled)
+      + '<div style="' + grid3 + ';margin-top:8px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">ชื่อกิจกรรม *</span><input class="search-input" data-ckcfg-str="name" value="' + esc(v.name) + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + numField("credit", "เครดิตที่แจก", v.credit)
+      + numField("hold", "อั้นถอน (เท่า)", v.hold)
+      + numField("turn", "เทิร์น (เท่า)", v.turn)
+      + selField("turnMethod", "วิธีการคำนวณเทิร์น", TURN_METHODS, v.turnMethod)
+      + '</div>'
+      // Section 2: conditions
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">เงื่อนไขกิจกรรม</h4>'
+      + '<div style="' + grid3 + '">'
+      + selField("depositType", "ประเภทรายการฝาก", DEPOSIT_TYPES, v.depositType)
+      + selField("calcFrom", "คำนวณจาก", CALC_FROM, v.calcFrom)
+      + selField("receiveMode", "รูปแบบการรับกิจกรรม", RECEIVE_MODES, v.receiveMode)
+      + numField("monthlyLimit", "จำนวนครั้งที่รับได้สูงสุดต่อเดือน", v.monthlyLimit)
+      + numField("everyDays", "รับได้ทุกๆกี่วัน", v.everyDays)
+      + numField("minDeposit", "ยอดฝากขั้นต่ำต่อวัน", v.minDeposit)
+      + '</div>'
+      // Section 3: games
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">ประเภทเกมส์ที่เล่นได้</h4>'
+      + gameChips(v.games)
+      // Section 4: receive mode
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">รูปแบบการรับกิจกรรม</h4>'
+      + toggleField("creditReceiveEnabled", "รับเป็นเครดิต (ติดเทิร์น)", v.creditReceiveEnabled)
+      + toggleField("cashReceiveEnabled", "รับเป็นเงินสด (ถอนได้เลย)", v.cashReceiveEnabled)
+      // Section 5: schedule window
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">ช่วงเวลาที่มีผล</h4>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลตั้งแต่ (เว้นว่าง=ทันที)</span><input class="search-input" type="datetime-local" data-ckcfg-str="effectiveFrom" value="' + esc(v.effectiveFrom||"") + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:4px">มีผลถึง (เว้นว่าง=ไม่สิ้นสุด)</span><input class="search-input" type="datetime-local" data-ckcfg-str="effectiveTo" value="' + esc(v.effectiveTo||"") + '"' + (st.busy?" disabled":"") + ' /></label>'
+      + '</div>'
+      + (st.scheduleStatus === "scheduled" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4);color:#93c5fd">🕓 ตั้งเวลาไว้ล่วงหน้า — จะมีผลเมื่อถึงวันที่กำหนด</div>' : "")
+      + (st.scheduleStatus === "expired" ? '<div class="bo-warning-note" style="margin-top:8px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:#fca5a5">⛔ เลยวันที่สิ้นสุดแล้ว — ระบบนี้หยุดทำงานอัตโนมัติ</div>' : "")
+      // Section 6: rules
+      + '<h4 style="margin:16px 0 10px;color:#cdd6e6">กฏของกิจกรรม</h4>'
+      + '<textarea class="textarea-input" data-ckcfg-str="rules" rows="4" style="width:100%"' + (st.busy?" disabled":"") + '>' + esc(v.rules) + '</textarea>'
+      + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn btn-green" data-ckcfg-save ' + (st.busy?"disabled":"") + '>💾 บันทึกตั้งค่า</button><button class="btn btn-ghost" data-cfg-history="checkin" data-cfg-history-label="เช็คอิน">🕘 ประวัติ/ย้อนกลับ</button></div>'
+      + '</section>';
+  }
+  function render(){ var existing = document.getElementById("ckcfg-panel"); if (!onPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "ckcfg-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensure(){ if (!onPage()){ render(); return; } render(); if (!st.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ckcfg-refresh]")){ st.loaded = false; load(); return; }
+    if (t.closest && t.closest("[data-ckcfg-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    var g = t.closest && t.closest("[data-ckcfg-game]");
+    if (g && st.v){ var name = g.getAttribute("data-ckcfg-game"); var i = st.v.games.indexOf(name); if (i >= 0) st.v.games.splice(i,1); else st.v.games.push(name); render(); return; }
+    var nav = t.closest && t.closest('[data-page]');
+    if (nav){ setTimeout(ensure, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var s = event.target.closest && event.target.closest("[data-ckcfg-str]");
+    if (s && st.v){ st.v[s.getAttribute("data-ckcfg-str")] = s.value; return; }
+    var n = event.target.closest && event.target.closest("[data-ckcfg-num]");
+    if (n && st.v){ st.v[n.getAttribute("data-ckcfg-num")] = n.value; return; }
+  });
+  document.addEventListener("change", function(event){
+    var sel = event.target.closest && event.target.closest("[data-ckcfg-sel]");
+    if (sel && st.v){ st.v[sel.getAttribute("data-ckcfg-sel")] = sel.value; return; }
+    var tog = event.target.closest && event.target.closest("[data-ckcfg-tog]");
+    if (tog && st.v){ st.v[tog.getAttribute("data-ckcfg-tog")] = tog.checked; return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensure, 400); });
+  setInterval(function(){ try{ ensure(); }catch(_e){} }, 1600);
+  setTimeout(ensure, 3200);
 })();
 
 /* ============================================================================
@@ -17388,6 +20309,102 @@ function requireAdminLogin(){
       });
     });
   };
+
+  // Ask the operator for their current 2FA code to authorize a sensitive action
+  // (credit adjust / withdraw approve). Resolves with the code, or null if cancelled.
+  window.pg77AskStepUp = function(wasInvalid){
+    return new Promise(function(resolve){
+      var stale = document.getElementById("pg77-stepup-modal");
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+      var overlay = document.createElement("div");
+      overlay.id = "pg77-stepup-modal";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+      overlay.innerHTML =
+        '<div style="width:100%;max-width:420px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08)"><strong style="color:#e8eef6;font-size:16px">🔐 ยืนยันด้วย 2FA</strong></div>'
+        + '<div style="padding:16px 18px">'
+        + '<div style="color:#b8c2d0;font-size:13px;margin-bottom:10px">รายการนี้มีผลต่อเงินจริง กรุณากรอกรหัส 2FA ปัจจุบันเพื่อยืนยัน</div>'
+        + '<input data-stepup-input inputmode="numeric" autocomplete="one-time-code" placeholder="รหัส 6 หลัก" style="width:100%;box-sizing:border-box;background:#0b121c;border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#e8eef6;padding:11px 12px;font-size:18px;letter-spacing:4px;text-align:center;font-family:inherit" />'
+        + '<div data-stepup-error style="color:#f87171;font-size:12px;margin-top:6px;min-height:14px">' + (wasInvalid ? "รหัสไม่ถูกต้อง กรุณาลองใหม่" : "") + '</div>'
+        + '</div>'
+        + '<div style="padding:12px 18px 16px;display:flex;gap:10px;justify-content:flex-end">'
+        + '<button type="button" data-stepup-cancel class="btn btn-ghost" style="padding:9px 16px">ยกเลิก</button>'
+        + '<button type="button" data-stepup-confirm class="btn btn-blue" style="padding:9px 18px">ยืนยัน</button>'
+        + '</div></div>';
+      document.body.appendChild(overlay);
+      var input = overlay.querySelector("[data-stepup-input]");
+      var errBox = overlay.querySelector("[data-stepup-error]");
+      if (input) input.focus();
+      var settled = false;
+      function done(value){ if (settled) return; settled = true; if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener("keydown", onKey, true); resolve(value); }
+      function confirm(){ var val = input ? String(input.value || "").trim() : ""; if (!val){ if (errBox) errBox.textContent = "กรุณากรอกรหัส 2FA"; if (input) input.focus(); return; } done(val); }
+      function onKey(e){ if (e.key === "Escape"){ e.preventDefault(); done(null); } else if (e.key === "Enter"){ e.preventDefault(); confirm(); } }
+      document.addEventListener("keydown", onKey, true);
+      overlay.addEventListener("click", function(e){ var t = e.target; if (t === overlay){ done(null); return; } if (t.closest && t.closest("[data-stepup-cancel]")){ done(null); return; } if (t.closest && t.closest("[data-stepup-confirm]")){ confirm(); return; } });
+    });
+  };
+
+  // Reusable config version-history + rollback modal for any activity-config key.
+  // Self-contained (reads admin token itself). onDone() is called after a rollback
+  // so the calling panel can reload. Rollback goes through requireStepUp on the API.
+  window.pg77ConfigHistory = function(key, label, onDone){
+    var TOKEN_KEY = "pg77_admin_token";
+    function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+    function hdrs(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+    function base(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+    function esc2(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+    var mid = "pg77-config-history-modal";
+    var stale = document.getElementById(mid); if (stale) stale.remove();
+
+    function rowLine(h){
+      var when = String(h.at || "").slice(0,19).replace("T"," ");
+      var keys = h.value && typeof h.value === "object" ? Object.keys(h.value).filter(function(k){ return k !== "__history"; }).slice(0,4).join(", ") : "";
+      return '<tr><td style="padding:6px 8px">' + esc2(when) + '</td><td style="padding:6px 8px">' + esc2(String(h.by||"admin")) + '</td><td style="padding:6px 8px">' + (h.enabled===false?'ปิด':'เปิด') + '</td><td style="padding:6px 8px;color:#8a94a6;font-size:11px">' + esc2(keys) + '</td><td style="padding:6px 8px"><button class="btn btn-small btn-blue" data-cfg-hist-rb="' + esc2(h.at) + '">ย้อนกลับ</button></td></tr>';
+    }
+    function paint(rows){
+      var body = rows.length ? rows.map(rowLine).join("") : '<tr><td colspan="5" style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีประวัติการแก้ไข</td></tr>';
+      var overlay = document.createElement("div");
+      overlay.id = mid;
+      overlay.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.62);padding:16px";
+      overlay.innerHTML = '<div style="width:100%;max-width:640px;background:#0f1722;border:1px solid rgba(255,255,255,.1);border-radius:16px;overflow:hidden">'
+        + '<div style="padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center"><strong style="color:#e8eef6">🕘 ประวัติการตั้งค่า: ' + esc2(label || key) + '</strong><button class="btn btn-ghost btn-small" data-cfg-hist-close>×</button></div>'
+        + '<div style="padding:12px 18px;max-height:60vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:6px 8px;color:#8a94a6">เวลา</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">โดย</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">สถานะ</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">ค่าที่เปลี่ยน</th><th style="text-align:left;padding:6px 8px;color:#8a94a6">จัดการ</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+      document.body.appendChild(overlay);
+      overlay.addEventListener("click", async function(e){
+        var t = e.target;
+        if (t === overlay || (t.closest && t.closest("[data-cfg-hist-close]"))){ overlay.remove(); return; }
+        var rb = t.closest && t.closest("[data-cfg-hist-rb]");
+        if (rb){
+          var at = rb.getAttribute("data-cfg-hist-rb");
+          if (!window.confirm("ยืนยันย้อนการตั้งค่ากลับมาเวอร์ชันนี้?")) return;
+          try{
+            var res = await fetch(base() + "/admin/activity-configs/" + encodeURIComponent(key) + "/rollback", { method:"POST", headers: hdrs(), body: JSON.stringify({ at: at, reason: "rollback via " + key + " panel" }) });
+            var json = await res.json().catch(function(){ return null; });
+            if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+            overlay.remove();
+            if (typeof onDone === "function") onDone();
+          }catch(err){ window.alert("ย้อนกลับไม่สำเร็จ: " + String(err && err.message || err)); }
+        }
+      });
+    }
+    fetch(base() + "/admin/activity-configs/" + encodeURIComponent(key) + "/history", { headers: hdrs() })
+      .then(function(r){ return r.json().catch(function(){ return null; }); })
+      .then(function(json){ paint((json && json.data) ? json.data : (Array.isArray(json) ? json : [])); })
+      .catch(function(){ paint([]); });
+  };
+
+  // Global click handler for any [data-cfg-history="<key>"] button. Opens the
+  // reusable history modal; after a rollback, reloads the current page render.
+  document.addEventListener("click", function(e){
+    var btn = e.target && e.target.closest && e.target.closest("[data-cfg-history]");
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    var key = btn.getAttribute("data-cfg-history");
+    var label = btn.getAttribute("data-cfg-history-label") || key;
+    window.pg77ConfigHistory(key, label, function(){ try{ if (typeof renderPage === "function") renderPage(); }catch(_e){} });
+  }, true);
 })();
 
 /* ============================================================================
@@ -17511,8 +20528,12 @@ function requireAdminLogin(){
   function money(v){ return num(v).toLocaleString("th-TH", { minimumFractionDigits:2, maximumFractionDigits:2 }); }
   function when(s){ return String(s || "").slice(0,16).replace("T", " "); }
   function nameOf(u){ if (!u) return "-"; return u.username || u.phone || "-"; }
+  // Mask PII by default (081-***-1234 / xxx-xx1234). Full value revealed only
+  // when the operator toggles "reveal" on this hub (audited via existing actions).
+  function maskPhone(v){ var s = String(v == null ? "" : v).replace(/\s+/g, ""); if (state.reveal) return s || "-"; if (s.length < 7) return s || "-"; return s.slice(0,3) + "-***-" + s.slice(-4); }
+  function maskAccount(v){ var s = String(v == null ? "" : v).replace(/\s+/g, ""); if (state.reveal) return s || "-"; if (s.length <= 4) return s || "-"; return "xxxx-xx" + s.slice(-4); }
 
-  var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"" };
+  var state = { id:null, loaded:false, busy:false, tab:"deposits", member:null, history:null, message:"", reveal:false };
 
   // The hub opens when the operator clicks a member's "Detail" button. The real
   // members table (renderRealMembersPage) marks that button with
@@ -17549,38 +20570,89 @@ function requireAdminLogin(){
   function bankLine(b){ if (!b) return "-"; return ((b.bankCode || b.bankName || "") + " " + (b.accountNumber || "") + (b.accountName ? (" (" + b.accountName + ")") : "")).trim() || "-"; }
 
   function statCard(icon, label, value, tone){
-    return '<article class="panel" style="padding:14px;border-radius:16px;background:' + (tone || "#f5f8fc") + ';border:1px solid #d8e2f0">'
-      + '<div style="display:flex;align-items:center;gap:8px;color:#52607a;font-size:13px;font-weight:600"><span style="font-weight:800">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
-      + '<div style="font-size:22px;font-weight:800;color:#12203a;margin-top:6px">' + value + '</div></article>';
+    // Compact, equal-height stat card: small icon chip + label on top, big number
+    // below. min-height keeps every card the same size even if a label wraps.
+    return '<article class="panel" style="padding:12px 14px;border-radius:14px;background:' + (tone || "#f5f8fc") + ';border:1px solid #d8e2f0;min-height:78px;display:flex;flex-direction:column;justify-content:center">'
+      + '<div style="display:flex;align-items:center;gap:7px;color:#52607a;font-size:12px;font-weight:600;line-height:1.2"><span style="display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;padding:0 5px;border-radius:6px;background:rgba(27,77,155,.10);color:#1b4d9b;font-size:10px;font-weight:800">' + esc(icon) + '</span><span>' + esc(label) + '</span></div>'
+      + '<div style="font-size:21px;font-weight:800;color:#12203a;margin-top:5px">' + value + '</div></article>';
   }
 
+  // Map a referralSource code to a readable Thai label (best-effort).
+  function referralSourceLabel(src){
+    var s = String(src || "").trim();
+    if (!s) return "-";
+    var map = {
+      ADVERTISEMENT: "โฆษณา", FRIEND: "เพื่อนแนะนำ", GOOGLE: "Google", FACEBOOK: "Facebook",
+      LINE: "LINE", TELEGRAM: "Telegram", DIRECT: "เข้าเว็บโดยตรง", AFFILIATE: "แนะนำเพื่อน"
+    };
+    return map[s.toUpperCase()] || s;
+  }
+  // Render ALL of the member's bank accounts (demowebs shows multiple; we only
+  // showed the first before). Marks the primary one + shows status.
+  function bankAccountsBlock(list){
+    var arr = (list || []).filter(Boolean);
+    if (!arr.length) return '<div style="color:#8a94a6;font-size:13px;padding:8px 0">ไม่มีบัญชีธนาคาร</div>';
+    return arr.map(function(b, i){
+      var primary = b.isPrimary || i === 0;
+      var st = String(b.status || "").toLowerCase();
+      var stThai = st === "active" || st === "approved" ? "ใช้งาน" : st === "pending" ? "รออนุมัติ" : st === "rejected" ? "ถูกปฏิเสธ" : (b.status || "-");
+      var stColor = st === "active" || st === "approved" ? "#059669" : st === "pending" ? "#d97706" : "#dc2626";
+      return '<div style="border:1px solid #d8e2f0;border-radius:10px;padding:9px 11px;margin-top:8px;background:#f8fbff">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+        + '<strong style="color:#12203a;font-size:13px">' + esc(b.bankCode || b.bankName || "-") + (primary ? ' <span style="color:#1b4d9b;font-size:11px">(บัญชีหลัก)</span>' : "") + '</strong>'
+        + '<span style="color:' + stColor + ';font-size:12px;font-weight:700">' + esc(stThai) + '</span></div>'
+        + '<div style="color:#334;font-size:13px;margin-top:3px">' + esc(b.accountNumber || "-") + '</div>'
+        + '<div style="color:#52607a;font-size:12px">' + esc(b.accountName || "-") + '</div>'
+        + '</div>';
+    }).join("");
+  }
   function profileCard(m){
     var meta = (m && m.metadata && typeof m.metadata === "object") ? m.metadata : {};
-    var bank = (m && m.bankAccounts && m.bankAccounts[0]) || null;
+    var banks = (m && m.bankAccounts) || [];
     var bal = (m && m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
     var statusColor = m && m.status === "blocked" ? "#f87171" : (m && m.status === "deleted" ? "#9aa" : "#4ade80");
+    // Profile info rows. Credit/points are shown in the stat cards on the right,
+    // so we keep the profile card to identity + account info only (less clutter).
     var rows = [
-      ["สถานะ", '<span style="color:' + statusColor + '">' + esc(m ? (m.status || "-") : "-") + '</span>'],
-      ["เบอร์โทร", esc((m && m.phone) || "-")],
-      ["ระดับ", esc((m && m.rank) || "สมาชิก")],
-      ["สมัครเมื่อ", esc(when(m && m.createdAt))],
-      ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")],
-      ["บัญชีธนาคาร", esc(bankLine(bank))],
-      ["เครดิตคงเหลือ", '<strong style="color:#4ade80">' + money(bal) + '</strong>'],
-      ["แต้ม", '<strong>' + money(m && m.points) + '</strong>']
+      ["สถานะ", '<span style="color:' + statusColor + ';font-weight:700">' + esc(m ? (m.status || "-") : "-") + '</span>'],
+      ["เบอร์โทร", esc(maskPhone(m && m.phone))]
     ];
+    if (m && m.email) rows.push(["อีเมล", esc(m.email)]);
+    if (m && m.telegramId) rows.push(["Telegram ID", esc(m.telegramId)]);
+    rows = rows.concat([
+      ["Ranking", esc((m && (m.ranking || (meta && meta.ranking))) || "-")],
+      ["ระดับสมาชิก", esc((m && m.rank) || "สมาชิก")],
+      ["สมัครมาจาก", esc(referralSourceLabel(m && m.referralSource))],
+      ["สมัครเมื่อ", esc(when(m && m.createdAt))],
+      ["เข้าสู่ระบบล่าสุด", esc(when(m && m.lastLoginAt) || "-")]
+    ]);
     if (meta.blockReason && m && m.status === "blocked") rows.push(["เหตุผลบล็อก", '<span style="color:#c2410c;font-weight:700">' + esc(meta.blockReason) + '</span>']);
     var isBlocked = m && m.status === "blocked";
+    var groupTitle = function(t){ return '<div style="color:#8a94a6;font-size:11px;font-weight:700;letter-spacing:.3px;margin:12px 0 6px">' + t + '</div>'; };
     return '<aside class="panel panel-body" style="align-self:start">'
-      + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">'
+      + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">'
       + '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#1b4d9b,#163e7d);display:grid;place-items:center;color:#fff;font-weight:700">' + esc(String(nameOf(m)).slice(0,2).toUpperCase()) + '</div>'
       + '<div><strong style="color:#12203a;font-size:17px">' + esc(nameOf(m)) + '</strong><div style="color:#52607a;font-size:12px;font-weight:600">' + esc((m && m.username) || "") + '</div></div></div>'
-      + '<div style="display:grid;gap:9px;font-size:14px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#52607a;font-weight:600">' + r[0] + '</span><span style="color:#12203a;text-align:right;font-weight:700">' + r[1] + '</span></div>'; }).join("") + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">'
+      + '<div style="display:grid;gap:8px;font-size:13.5px">' + rows.map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#52607a;font-weight:600">' + r[0] + '</span><span style="color:#12203a;text-align:right;font-weight:700">' + r[1] + '</span></div>'; }).join("") + '</div>'
+      // Action group 1: money (credit / points) — grid so buttons align neatly.
+      + groupTitle("จัดการเงิน / แต้ม")
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
       + '<button class="btn btn-blue btn-small" data-md-credit="add">+ เครดิต</button>'
-      + '<button class="btn btn-ghost btn-small" data-md-credit="remove">- เครดิต</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-credit="remove">− เครดิต</button>'
+      + '<button class="btn btn-orange btn-small" data-md-points="add">+ แต้ม</button>'
+      + '<button class="btn btn-ghost btn-small" data-md-points="remove">− แต้ม</button>'
+      + '</div>'
+      // Action group 2: account (impersonate / block / delete).
+      + groupTitle("จัดการบัญชีสมาชิก")
+      + '<div style="display:grid;gap:8px">'
+      + '<button class="btn btn-ghost btn-small" data-md-impersonate title="เปิดหน้าสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น" style="text-align:center">🔑 เข้าสู่ระบบแทนสมาชิก</button>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
       + (isBlocked ? '<button class="btn btn-green btn-small" data-md-status="unblock">ปลดบล็อก</button>' : '<button class="btn btn-danger btn-small" data-md-status="block">บล็อก</button>')
-      + '<button class="btn btn-danger btn-small" data-md-delete style="margin-left:auto">ลบสมาชิก</button>'
+      + '<button class="btn btn-danger btn-small" data-md-delete>ลบสมาชิก</button>'
+      + '</div></div>'
+      + '<div style="margin-top:14px;border-top:1px solid #e3ebf5;padding-top:10px">'
+      + '<div style="color:#52607a;font-weight:700;font-size:13px;margin-bottom:2px">บัญชีธนาคาร (' + banks.length + ')</div>'
+      + bankAccountsBlock(banks)
       + '</div></aside>';
   }
 
@@ -17603,6 +20675,40 @@ function requireAdminLogin(){
     var list = rows || [];
     var body = list.length ? list.map(function(r){ return '<tr><td>' + esc(when(r.createdAt)) + '</td><td>' + esc(r.eventType || "-") + '</td><td>' + esc(r.gameName || r.provider || "-") + '</td><td style="text-align:right">' + (r.amount != null ? money(r.amount) : "-") + '</td></tr>'; }).join("") : '<tr><td colspan="4" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
     return tableWrap(["เวลา","ประเภท","รายละเอียด","จำนวน"], body);
+  }
+  // ประวัติ "ฝากก่อนรับโปร" = promotion deposits + claims (prePromotionRows).
+  function prePromoTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      var kind = r.eventType === "promotion_claim" ? "รับโบนัส" : "ฝากรับโปร";
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td><span style="font-weight:600">' + esc(kind) + '</span></td>'
+        + '<td>' + esc(r.promotionTitle || r.promotionId || "-") + '</td>'
+        + '<td style="text-align:right">' + money(r.amount) + '</td>'
+        + '<td>' + esc(r.status || "-") + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบข้อมูล</td></tr>';
+    return tableWrap(["เวลา","ประเภท","โปรโมชั่น","จำนวน","สถานะ"], body);
+  }
+  // ประวัติ "ยอดค้างชำระ" = turnover requirements (debtRows). แสดงต้องทำ/ทำแล้ว/คงเหลือ.
+  function debtTable(rows){
+    var list = rows || [];
+    var body = list.length ? list.map(function(r){
+      var remaining = num(r.remainingAmount);
+      var stThai = String(r.status || "").toLowerCase();
+      var stLabel = stThai === "active" ? "กำลังทำเทิร์น" : stThai === "completed" ? "ครบแล้ว" : (r.status || "-");
+      var stColor = stThai === "completed" ? "#059669" : "#d97706";
+      return '<tr>'
+        + '<td>' + esc(when(r.createdAt)) + '</td>'
+        + '<td>' + esc(r.promotionTitle || r.promotionId || "-") + '</td>'
+        + '<td style="text-align:right">' + money(r.requiredAmount) + '</td>'
+        + '<td style="text-align:right">' + money(r.currentAmount) + '</td>'
+        + '<td style="text-align:right;font-weight:700;color:' + (remaining > 0 ? "#d97706" : "#059669") + '">' + money(remaining) + '</td>'
+        + '<td style="color:' + stColor + ';font-weight:700">' + esc(stLabel) + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" style="text-align:center;color:#8a94a6;padding:12px">ไม่มียอดค้างทำเทิร์น</td></tr>';
+    return tableWrap(["เวลา","โปรโมชั่น","ต้องทำ","ทำแล้ว","คงเหลือ","สถานะ"], body);
   }
   // Translate a wallet-ledger `type` into a readable Thai label + a direction
   // (in = credit added, out = credit removed) so the money trail is legible.
@@ -17674,6 +20780,51 @@ function requireAdminLogin(){
     return '<button class="btn ' + (active ? "btn-blue" : "btn-ghost") + ' btn-small" data-md-tab="' + id + '">' + esc(label) + ' (' + count + ')</button>';
   }
 
+  // demowebs-style "ลูกค้าเล่นเกม (10 เกม)" + "ช่วงเวลาเล่นเกม" heatmap. topGames =
+  // [{provider,gameCode,count}], heat = {days:[7][24], max, total}. Both from the
+  // backend (member.service getMemberHistory). Renders nothing if no play data.
+  function gameInsightBlock(topGames, heat){
+    var games = topGames || [];
+    var h = heat || { days: [], max: 0, total: 0 };
+    if (!games.length && (!h.total)) return "";
+    var DOW = ["อา","จ","อ","พ","พฤ","ศ","ส"];
+    // top games list
+    var gamesHtml = games.length
+      ? '<table class="table" style="width:100%;border-collapse:collapse;font-size:13px;color:#12203a"><thead><tr>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">#</th>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">เกม</th>'
+        + '<th style="text-align:left;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">ค่าย</th>'
+        + '<th style="text-align:right;padding:6px;border-bottom:2px solid #d8e2f0;color:#52607a">จำนวนการเล่น</th></tr></thead><tbody>'
+        + games.map(function(g, i){ return '<tr><td style="padding:5px 6px">' + (i+1) + '</td><td style="padding:5px 6px;font-weight:600">' + esc(g.gameCode || "-") + '</td><td style="padding:5px 6px;color:#52607a">' + esc(g.provider || "-") + '</td><td style="padding:5px 6px;text-align:right;font-weight:700">' + num(g.count).toLocaleString("th-TH") + '</td></tr>'; }).join("")
+        + '</tbody></table>'
+      : '<div style="color:#8a94a6;padding:10px;text-align:center">ยังไม่มีข้อมูลการเล่นเกม</div>';
+    // heatmap 7 days x 24 hours; cell color intensity by count/max
+    var heatHtml = "";
+    if (h.total && h.days && h.days.length === 7){
+      var hoursHead = '<td style="width:26px"></td>';
+      for (var hr = 0; hr < 24; hr += 2) hoursHead += '<td colspan="2" style="font-size:9px;color:#8a94a6;text-align:left;padding:0 1px">' + (hr < 10 ? "0" + hr : hr) + '</td>';
+      var rows = "";
+      for (var d = 0; d < 7; d++){
+        var cells = '<td style="font-size:11px;color:#52607a;padding-right:4px;text-align:right">' + DOW[d] + '</td>';
+        for (var hh = 0; hh < 24; hh++){
+          var v = h.days[d][hh] || 0;
+          var ratio = h.max > 0 ? v / h.max : 0;
+          var bg = v === 0 ? "#eef2f7" : "rgba(27,77,155," + (0.15 + ratio * 0.8).toFixed(2) + ")";
+          cells += '<td title="' + DOW[d] + ' ' + (hh<10?"0":"") + hh + ':00 · ' + v + ' ครั้ง" style="width:12px;height:14px;background:' + bg + ';border:1px solid #fff"></td>';
+        }
+        rows += '<tr>' + cells + '</tr>';
+      }
+      heatHtml = '<div style="overflow-x:auto"><table style="border-collapse:collapse"><thead><tr>' + hoursHead + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+        + '<div style="font-size:11px;color:#8a94a6;margin-top:4px">รวม ' + num(h.total).toLocaleString("th-TH") + ' ครั้ง (90 วันล่าสุด) · เข้มขึ้น = เล่นบ่อยขึ้น</div>';
+    } else {
+      heatHtml = '<div style="color:#8a94a6;padding:10px;text-align:center">ยังไม่มีข้อมูลช่วงเวลาเล่นเกม</div>';
+    }
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-bottom:14px">'
+      + '<div class="panel" style="padding:12px;border:1px solid #e3ebf5;border-radius:12px"><div style="font-weight:700;color:#12203a;margin-bottom:8px">🎮 เกมที่เล่นบ่อย (10 อันดับ)</div>' + gamesHtml + '</div>'
+      + '<div class="panel" style="padding:12px;border:1px solid #e3ebf5;border-radius:12px"><div style="font-weight:700;color:#12203a;margin-bottom:8px">⏰ ช่วงเวลาเล่นเกม</div>' + heatHtml + '</div>'
+      + '</div>';
+  }
+
   function panelHtml(){
     if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><h3>ข้อมูลสมาชิก (จริง)</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
     var m = state.member || {};
@@ -17683,6 +20834,7 @@ function requireAdminLogin(){
     var plays = h.playRows || [];
     var usage = h.usageRows || [];
     var debts = h.debtRows || [];
+    var prepromo = h.prePromotionRows || [];
     var ledger = h.walletLedgerRows || [];
     var transfers = h.gameTransferRows || [];
     var bal = (m.walletAccount && m.walletAccount.balance != null) ? m.walletAccount.balance : 0;
@@ -17699,31 +20851,62 @@ function requireAdminLogin(){
       : state.tab === "play" ? playTable(plays)
       : state.tab === "ledger" ? ledgerTable(ledger)
       : state.tab === "game" ? (gameActionBar + gameTransferTable(transfers))
+      : state.tab === "prepromo" ? prePromoTable(prepromo)
+      : state.tab === "debt" ? debtTable(debts)
       : usageTable(usage);
     return '<section class="panel panel-body" id="member-detail-real-inner" style="margin-bottom:16px">'
       + '<div class="section-head"><div><h3>👤 ข้อมูลสมาชิก (จาก Admin API)</h3><div class="meta">โปรไฟล์ + สถิติ + ประวัติจริง · กด Export to Excel ในแต่ละตารางได้</div></div>'
-      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
+      + '<div style="display:flex;gap:8px"><button class="btn btn-ghost btn-small" data-md-reveal title="แสดง/ซ่อนเบอร์และเลขบัญชีเต็ม">' + (state.reveal?"🙈 ซ่อนข้อมูล":"👁️ แสดงเต็ม") + '</button><button class="btn btn-ghost btn-small" data-md-back>← กลับ</button><button class="btn btn-ghost btn-small" data-md-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></div>'
       + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
       + '<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px">'
       + profileCard(m)
       + '<div>'
-      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px">'
-      + statCard("DP","ยอดฝากรวม", money(sum(deps,"amount")), "rgba(37,125,240,.08)")
-      + statCard("WD","ยอดถอนรวม", money(sum(wds,"amount")), "rgba(211,85,144,.08)")
-      + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
-      + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
-      + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
+      + (function(){
+          var lt = h.lifetimeTotals || {};
+          // Prefer true lifetime aggregates from the backend; fall back to the
+          // last-N-row sums if the backend hasn't been deployed yet.
+          var dpLife = lt.deposit != null ? lt.deposit : sum(deps,"amount");
+          var wdLife = lt.withdraw != null ? lt.withdraw : sum(wds,"amount");
+          var profit = lt.profit != null ? lt.profit : (num(dpLife) - num(wdLife));
+          var profitTone = num(profit) >= 0 ? "rgba(74,222,128,.10)" : "rgba(248,113,113,.10)";
+          var sectionLabel = function(t){ return '<div style="color:#8a94a6;font-size:11px;font-weight:700;letter-spacing:.3px;margin:0 0 8px">' + t + '</div>'; };
+          // Fixed 3-column grid so every card is the SAME width (no ragged rows).
+          return sectionLabel("📊 ยอดสะสม (ตลอดชีพ)")
+            + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px">'
+            + statCard("DP","ยอดฝากตลอดชีพ", money(dpLife), "rgba(37,125,240,.08)")
+            + statCard("WD","ยอดถอนตลอดชีพ", money(wdLife), "rgba(211,85,144,.08)")
+            + statCard("PF","กำไร (ฝาก-ถอน)", money(profit), profitTone)
+            + statCard("CM","Commission", money(lt.commission), "rgba(139,92,246,.08)")
+            + statCard("CB","Cashback", money(lt.cashback), "rgba(245,158,11,.08)")
+            + statCard("RF","ยอดแนะนำเพื่อน", money(lt.referralEarned), "rgba(6,182,212,.08)")
+            + '</div>'
+            + sectionLabel("💰 ยอดปัจจุบัน")
+            + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px">'
+            + statCard("CR","เครดิตคงเหลือ", money(bal), "rgba(74,222,128,.08)")
+            + statCard("PT","แต้ม", money(m.points), "rgba(209,154,46,.08)")
+            + statCard("TO","Turnover คงเหลือ", money(turnoverRemaining), "rgba(39,179,166,.08)")
+            + '</div>';
+        })()
+      + gameInsightBlock(h.topGames, h.gameHourHeatmap)
+      // History section: clearly separated with a heading + border so the tab
+      // strip doesn't blend into the stat cards above.
+      + '<div style="border-top:1px solid #e3ebf5;padding-top:14px;margin-top:2px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap">'
+      + '<div style="font-weight:700;color:#12203a;font-size:15px">📋 ประวัติสมาชิก</div>'
+      + '<button class="btn btn-ghost btn-small" data-export-mock>Export to Excel</button>'
       + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'
       + tabBtn("deposits","รายการฝาก", (deps||[]).length)
       + tabBtn("withdrawals","รายการถอน", (wds||[]).length)
       + tabBtn("ledger","💰 เดินเงิน", (ledger||[]).length)
       + tabBtn("game","🎮 เข้า-ออกเกม", (transfers||[]).length)
       + tabBtn("play","การเล่น", (plays||[]).length)
+      + tabBtn("prepromo","ฝากก่อนรับโปร", (prepromo||[]).length)
+      + tabBtn("debt","ยอดค้างชำระ", (debts||[]).length)
       + tabBtn("usage","กิจกรรม", (usage||[]).length)
-      + '<button class="btn btn-ghost btn-small" data-export-mock style="margin-left:auto">Export to Excel</button>'
       + '</div>'
       + tabTable
+      + '</div>'
       + '</div></div></section>';
   }
 
@@ -17769,6 +20952,21 @@ function requireAdminLogin(){
     if (res == null) return;
     await post("/admin/members/" + encodeURIComponent(id) + "/credit/" + mode, { amount: String(res.amount), note: res.reason }, "ปรับเครดิตสำเร็จ");
   }
+  async function pointsAction(mode){
+    var id = state.id; if (!id) return;
+    var isAdd = mode === "add";
+    var res = await window.pg77AskAmountReason({
+      title: (isAdd ? "เพิ่ม" : "ลด") + "แต้ม",
+      message: "กรอกจำนวนแต้มที่ต้องการ" + (isAdd ? "เพิ่ม" : "ลด") + " พร้อมเหตุผล",
+      amountLabel: "จำนวนแต้ม",
+      amountPlaceholder: "เช่น 100",
+      unit: "แต้ม",
+      confirmLabel: "ยืนยัน",
+      confirmClass: isAdd ? "btn-green" : "btn-danger"
+    });
+    if (res == null) return;
+    await post("/admin/members/" + encodeURIComponent(id) + "/points/" + mode, { amount: String(res.amount), reason: res.reason }, "ปรับแต้มสำเร็จ");
+  }
   async function statusAction(mode){
     var id = state.id; if (!id) return;
     var isBlock = mode === "block";
@@ -17801,6 +20999,30 @@ function requireAdminLogin(){
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       state.message = okMsg + " ✓"; state.loaded = false; await load(state.id);
     }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); state.busy = false; render(); }
+  }
+
+  // "เข้าสู่ระบบแทนสมาชิก" — get a member token from the backend, then open the
+  // member frontend in a NEW tab carrying that token in the URL hash. The member
+  // app reads #imp_token=... and logs in as that member (read-only troubleshoot).
+  // Does NOT kick the customer's own session (backend doesn't rotate tokenVersion).
+  async function impersonateAction(){
+    var id = state.id; if (!id || !token()) return;
+    var reason = await window.pg77AskReason({ title: "เข้าสู่ระบบแทนสมาชิก", message: "เปิดหน้าเว็บสมาชิกในแท็บใหม่ เพื่อดูตามที่ลูกค้าเห็น (ไม่เตะ session ของลูกค้า) — ระบุเหตุผล", confirmLabel: "เข้าสู่ระบบแทน", confirmClass: "btn-blue" });
+    if (reason == null) return;
+    state.busy = true; state.message = "กำลังสร้างเซสชันสมาชิก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/members/" + encodeURIComponent(id) + "/impersonate", { method:"POST", headers: headers(), body: JSON.stringify({ reason: reason }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = (json && json.data) ? json.data : json;
+      if (!d || !d.token) throw new Error("ไม่ได้รับ token");
+      // Member frontend is served at /member/ on the same origin. Pass the token
+      // via the URL hash so it never hits the server logs as a query string.
+      var url = "/member/#imp_token=" + encodeURIComponent(d.token);
+      window.open(url, "_blank");
+      state.message = "เปิดหน้าสมาชิกในแท็บใหม่แล้ว ✓ (เซสชันหมดอายุใน 30 นาที)";
+    }catch(e){ state.message = "เข้าสู่ระบบแทนไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
   }
 
   // READ-ONLY: ask OroPlay how much credit is parked in the game for this member.
@@ -17847,11 +21069,15 @@ function requireAdminLogin(){
     var tab = t.closest("[data-md-tab]");
     if (tab){ event.preventDefault(); event.stopImmediatePropagation(); state.tab = tab.getAttribute("data-md-tab"); render(); return; }
     if (t.closest("[data-md-refresh]")){ event.preventDefault(); event.stopImmediatePropagation(); state.loaded = false; load(state.id); return; }
+    if (t.closest("[data-md-reveal]")){ event.preventDefault(); event.stopImmediatePropagation(); state.reveal = !state.reveal; render(); return; }
     if (t.closest("[data-md-back]")){ event.preventDefault(); event.stopImmediatePropagation(); close(); return; }
     var cr = t.closest("[data-md-credit]");
     if (cr){ event.preventDefault(); event.stopImmediatePropagation(); creditAction(cr.getAttribute("data-md-credit")); return; }
+    var pt = t.closest("[data-md-points]");
+    if (pt){ event.preventDefault(); event.stopImmediatePropagation(); pointsAction(pt.getAttribute("data-md-points")); return; }
     var stt = t.closest("[data-md-status]");
     if (stt){ event.preventDefault(); event.stopImmediatePropagation(); statusAction(stt.getAttribute("data-md-status")); return; }
+    if (t.closest("[data-md-impersonate]")){ event.preventDefault(); event.stopImmediatePropagation(); impersonateAction(); return; }
     if (t.closest("[data-md-delete]")){ event.preventDefault(); event.stopImmediatePropagation(); deleteAction(); return; }
     if (t.closest("[data-md-gamecheck]")){ event.preventDefault(); event.stopImmediatePropagation(); checkGameBalance(); return; }
     if (t.closest("[data-md-gamereclaim]")){ event.preventDefault(); event.stopImmediatePropagation(); reclaimGame(); return; }
@@ -17866,6 +21092,60 @@ function requireAdminLogin(){
  * base for running 2-5 brands from one dashboard; every Site is isolated by
  * siteId so numbers never mix. Data: GET /admin/senior/overview.
  * ==========================================================================*/
+/* ============================================================================
+ * pg77EnsureSeniorMenu — shared builder that keeps ALL senior pages inside ONE
+ * menu group "🏢 ซีเนีย" (separated from the game/OroPlay/betting menus), and
+ * ONLY registers the group when the senior layer is enabled on this instance
+ * (GET /health -> features.seniorEnabled). A child betting-only site has the
+ * flag off -> the whole group never appears (menu) and its APIs 403 (backend).
+ * ==========================================================================*/
+(function seniorMenuGroupHelper(){
+  "use strict";
+  if (window.pg77EnsureSeniorMenu) return;
+  var GROUP_ID = "senior-hub";
+  var GROUP_LABEL = "🏢 ซีเนีย";
+  var CHILD_ORDER = ["senior-overview", "central-dashboard", "senior-control", "senior-wallet"];
+  // seniorEnabled: undefined = unknown (not fetched yet), true/false once known.
+  var seniorEnabled;
+  var pending = {}; // childId -> label, queued until the flag is known
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+
+  function applyGroup(){
+    try {
+      if (seniorEnabled === false) return; // child site: never show senior menu
+      if (typeof menuConfig === "undefined" || !Array.isArray(menuConfig)) return;
+      // Only re-render the layout when something ACTUALLY changed; otherwise the
+      // 1600ms watchdog would call renderLayout() forever -> whole-UI flicker.
+      var changed = false;
+      var group = menuConfig.filter(function(m){ return m && m.id === GROUP_ID; })[0];
+      if (!group){ group = { id: GROUP_ID, label: GROUP_LABEL, children: [] }; menuConfig.unshift(group); changed = true; }
+      if (!Array.isArray(group.children)) { group.children = []; changed = true; }
+      Object.keys(pending).forEach(function(id){
+        if (!group.children.some(function(c){ return c && c.id === id; })) { group.children.push({ id: id, label: pending[id] }); changed = true; }
+      });
+      if (changed) {
+        group.children.sort(function(a, b){ return CHILD_ORDER.indexOf(a.id) - CHILD_ORDER.indexOf(b.id); });
+        if (typeof renderLayout === "function") { try { renderLayout(); } catch(_e){} }
+      }
+    } catch (_e) {}
+  }
+
+  function fetchFlag(){
+    if (seniorEnabled !== undefined) return;
+    fetch(apiBase() + "/health").then(function(r){ return r.json(); }).then(function(j){
+      var d = (j && j.data) ? j.data : j;
+      seniorEnabled = !!(d && d.features && d.features.seniorEnabled);
+      applyGroup();
+    }).catch(function(){ seniorEnabled = true; applyGroup(); }); // fail-open to senior on error
+  }
+
+  window.pg77EnsureSeniorMenu = function(childId, childLabel){
+    pending[childId] = childLabel;
+    if (seniorEnabled === undefined) { fetchFlag(); return; }
+    applyGroup();
+  };
+})();
+
 (function wireSeniorAgent(){
   "use strict";
   if (window.__pg77SeniorAgentWired) return;
@@ -17883,14 +21163,9 @@ function requireAdminLogin(){
   var PAGE_ID = "senior-overview";
   var state = { loaded:false, busy:false, message:"", systems:null };
 
-  // Inject the menu item at the very top of menuConfig (idempotent).
+  // Register as a child of the shared "🏢 ซีเนีย" group (gated by seniorEnabled).
   function ensureMenu(){
-    try {
-      if (typeof menuConfig === "undefined" || !Array.isArray(menuConfig)) return;
-      if (menuConfig.some(function(m){ return m && m.id === PAGE_ID; })) return;
-      menuConfig.unshift({ id: PAGE_ID, label: "🏢 ซีเนียร์เอเจ้น" });
-      if (typeof renderLayout === "function") { try { renderLayout(); } catch(_e){} }
-    } catch (_e) {}
+    try { if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "🏢 ภาพรวมระบบ"); } catch (_e) {}
   }
 
   async function load(){
@@ -17998,6 +21273,643 @@ function requireAdminLogin(){
 })();
 
 /* ============================================================================
+ * wireCentralDashboard()
+ * "ศูนย์รวมระบบ" — a phased central multi-provider dashboard on top of the same
+ * /admin/senior/overview data (now enriched with houseProfit / totalBonus /
+ * newMembers + a ?days=N window). Where Senior Agent shows per-system cards,
+ * this page adds: (1) combined KPI bar, (2) a sortable COMPARE TABLE across all
+ * systems, (3) a PROFIT RANKING (best->worst house profit) with mini bars, and
+ * (4) a period switcher (วันนี้/7/30 วัน/ทั้งหมด). Read-only, no migration.
+ * ==========================================================================*/
+(function wireCentralDashboard(){
+  "use strict";
+  if (window.__pg77CentralDashboardWired) return;
+  window.__pg77CentralDashboardWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v){ return num(v).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function intf(v){ return num(v).toLocaleString("th-TH"); }
+
+  var PAGE_ID = "central-dashboard";
+  var PERIODS = [ [0,"ทั้งหมด"], [1,"วันนี้"], [7,"7 วัน"], [30,"30 วัน"] ];
+  var SORT_KEYS = {
+    houseProfit: "กำไร",
+    totalDeposit: "ยอดฝาก",
+    totalWithdraw: "ยอดถอน",
+    memberTotal: "สมาชิก",
+    newMembers: "สมาชิกใหม่",
+    walletBalance: "เครดิตในระบบ",
+  };
+  var state = { loaded:false, busy:false, message:"", systems:null, days:0, sortKey:"houseProfit", sortDir:"desc" };
+
+  function ensureMenu(){
+    try { if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "📊 ศูนย์รวมระบบ"); } catch (_e) {}
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var url = apiBase() + "/admin/senior/overview" + (state.days > 0 ? ("?days=" + state.days) : "");
+      var res = await fetch(url, { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.systems = (d && d.systems) || [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function sortedSystems(){
+    var list = (state.systems || []).slice();
+    var k = state.sortKey, dir = state.sortDir === "asc" ? 1 : -1;
+    list.sort(function(a, b){ return (num(a[k]) - num(b[k])) * dir; });
+    return list;
+  }
+
+  function totals(list){
+    var t = { members:0, active:0, newM:0, dep:0, wd:0, bonus:0, profit:0, wallet:0, pend:0, systems:(list||[]).length };
+    (list||[]).forEach(function(s){
+      t.members += num(s.memberTotal); t.active += num(s.memberActive); t.newM += num(s.newMembers);
+      t.dep += num(s.totalDeposit); t.wd += num(s.totalWithdraw); t.bonus += num(s.totalBonus);
+      t.profit += num(s.houseProfit); t.wallet += num(s.walletBalance);
+      t.pend += num(s.pendingDeposits) + num(s.pendingWithdrawals);
+    });
+    return t;
+  }
+
+  function kpi(label, value, color, sub){
+    return '<div style="background:#fff;border:1px solid #e2e9f3;border-radius:14px;padding:13px 14px;box-shadow:0 6px 16px rgba(18,53,105,.05)">'
+      + '<div style="color:#52607a;font-size:12px;font-weight:600">' + esc(label) + '</div>'
+      + '<div style="color:' + (color||"#12203a") + ';font-size:20px;font-weight:800;margin-top:2px">' + value + '</div>'
+      + (sub ? '<div style="color:#8a94a6;font-size:11px;margin-top:2px">' + esc(sub) + '</div>' : "")
+      + '</div>';
+  }
+
+  function kpiBar(t){
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px">'
+      + kpi("จำนวนระบบ", intf(t.systems) + " ระบบ", "#1f61c4")
+      + kpi("กำไรรวมทุกระบบ", "฿" + money(t.profit), t.profit>=0?"#059669":"#dc2626", "ฝาก − ถอน")
+      + kpi("ยอดฝากรวม", "฿" + money(t.dep), "#059669")
+      + kpi("ยอดถอนรวม", "฿" + money(t.wd), "#dc2626")
+      + kpi("โบนัสจ่ายรวม", "฿" + money(t.bonus), "#d97706")
+      + kpi("สมาชิกรวม", intf(t.members) + " คน", "#12203a", "ใหม่ " + intf(t.newM) + " · ใช้งาน " + intf(t.active))
+      + kpi("เครดิตคงเหลือในระบบ", "฿" + money(t.wallet), "#7c3aed")
+      + kpi("รอตรวจสอบรวม", intf(t.pend) + " รายการ", t.pend>0?"#d97706":"#52607a")
+      + '</div>';
+  }
+
+  function periodTabs(){
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + PERIODS.map(function(p){
+      var active = state.days === p[0];
+      return '<button class="btn btn-small ' + (active?"btn-blue":"btn-ghost") + '" data-cd-days="' + p[0] + '" ' + (state.busy?"disabled":"") + '>' + esc(p[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function sortHead(key, label, alignRight){
+    var active = state.sortKey === key;
+    var arrow = active ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+    return '<th style="padding:9px 10px;font-size:12px;color:#52607a;cursor:pointer;white-space:nowrap;' + (alignRight?"text-align:right":"text-align:left") + '" data-cd-sort="' + key + '">' + esc(label) + arrow + '</th>';
+  }
+
+  function statusDot(s){
+    var map = { active:"#059669", disabled:"#dc2626", suspended:"#d97706" };
+    return '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + (map[s]||"#94a3b8") + ';margin-right:6px"></span>';
+  }
+
+  function compareTable(list){
+    if (!list.length) return '<div style="text-align:center;color:#52607a;padding:24px">ยังไม่มีข้อมูลระบบ</div>';
+    var rows = list.map(function(s){
+      var profit = num(s.houseProfit);
+      var pend = num(s.pendingDeposits) + num(s.pendingWithdrawals);
+      return '<tr style="border-top:1px solid #eef3f9">'
+        + '<td style="padding:9px 10px;font-size:13px;color:#12203a;font-weight:700;white-space:nowrap">' + statusDot(s.status) + esc(s.brandName || s.name || s.code)
+        + (s.maintenanceMode ? ' <span title="ปิดปรับปรุง">🚧</span>' : "")
+        + '<div style="color:#8a94a6;font-size:11px;font-weight:500">' + esc(s.code) + '</div></td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#059669;font-weight:700">฿' + money(s.totalDeposit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#dc2626;font-weight:700">฿' + money(s.totalWithdraw) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#d97706">฿' + money(s.totalBonus) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:' + (profit>=0?"#059669":"#dc2626") + '">฿' + money(profit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#12203a">' + intf(s.memberTotal) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#1f61c4">' + intf(s.newMembers) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#7c3aed">฿' + money(s.walletBalance) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:' + (pend>0?"#d97706":"#52607a") + '">' + intf(pend) + '</td>'
+        + '</tr>';
+    }).join("");
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:760px">'
+      + '<thead><tr style="background:#f5f8fc">'
+      + sortHead("brandName","ระบบ")
+      + sortHead("totalDeposit","ยอดฝาก",true)
+      + sortHead("totalWithdraw","ยอดถอน",true)
+      + sortHead("totalBonus","โบนัส",true)
+      + sortHead("houseProfit","กำไร (ฝาก−ถอน)",true)
+      + sortHead("memberTotal","สมาชิก",true)
+      + sortHead("newMembers","ใหม่",true)
+      + sortHead("walletBalance","เครดิต",true)
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">รอตรวจ</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function profitRanking(list){
+    var ranked = list.slice().sort(function(a,b){ return num(b.houseProfit) - num(a.houseProfit); });
+    var maxAbs = ranked.reduce(function(m,s){ return Math.max(m, Math.abs(num(s.houseProfit))); }, 0) || 1;
+    var body = ranked.map(function(s, i){
+      var p = num(s.houseProfit);
+      var pct = Math.min(100, Math.round(Math.abs(p) / maxAbs * 100));
+      var col = p >= 0 ? "#059669" : "#dc2626";
+      return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:' + (i?"1px solid #eef3f9":"none") + '">'
+        + '<div style="flex:0 0 26px;text-align:center;font-weight:800;color:' + (i===0?"#d97706":"#52607a") + ';font-size:15px">' + (i+1) + '</div>'
+        + '<div style="flex:0 0 140px;font-size:13px;font-weight:700;color:#12203a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.brandName || s.name || s.code) + '</div>'
+        + '<div style="flex:1;height:14px;background:#eef2f8;border-radius:7px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + col + ';border-radius:7px"></div></div>'
+        + '<div style="flex:0 0 110px;text-align:right;font-size:13px;font-weight:800;color:' + col + '">฿' + money(p) + '</div>'
+        + '</div>';
+    }).join("");
+    return '<div>' + body + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>📊 ศูนย์รวมระบบ</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var list = sortedSystems();
+    var t = totals(list);
+    var periodLabel = (PERIODS.filter(function(p){ return p[0]===state.days; })[0] || [0,"ทั้งหมด"])[1];
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>📊 ศูนย์รวมระบบ (Central Dashboard)</h2><div class="meta">เปรียบเทียบทุกระบบในที่เดียว · กำไร/ฝาก/ถอน/สมาชิก · ช่วงเวลา: ' + esc(periodLabel) + '</div></div>'
+      + '<div class="report-hero-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + periodTabs()
+      + '<button class="btn btn-ghost btn-small" data-cd-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + '<section class="panel panel-body">'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + kpiBar(t)
+      + '</section>'
+      + '<section class="panel panel-body"><div class="section-head"><div><h3>🏆 จัดอันดับกำไรตามระบบ</h3><div class="meta">เรียงกำไรมาก→น้อย (' + esc(periodLabel) + ')</div></div></div>'
+      + profitRanking(list) + '</section>'
+      + '<section class="panel panel-body"><div class="section-head"><div><h3>📋 ตารางเปรียบเทียบระบบ</h3><div class="meta">กดหัวคอลัมน์เพื่อจัดเรียง</div></div></div>'
+      + compareTable(list) + '</section>'
+      + '</div>';
+  }
+
+  function isPage(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === PAGE_ID || location.hash.indexOf(PAGE_ID) >= 0;
+  }
+  function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  function render(){
+    var existing = document.getElementById("central-dashboard-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "central-dashboard-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token() && !state.busy) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-cd-refresh]")){ event.preventDefault(); state.loaded = false; load(); return; }
+    var dbtn = t.closest("[data-cd-days]");
+    if (dbtn){ event.preventDefault(); state.days = Number(dbtn.getAttribute("data-cd-days")) || 0; state.loaded = false; load(); return; }
+    var sort = t.closest("[data-cd-sort]");
+    if (sort){ event.preventDefault(); var k = sort.getAttribute("data-cd-sort"); if (state.sortKey === k){ state.sortDir = state.sortDir === "asc" ? "desc" : "asc"; } else { state.sortKey = k; state.sortDir = "desc"; } render(); return; }
+    var nav = t.closest('[data-page="' + PAGE_ID + '"]');
+    if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
+  setTimeout(ensureMenu, 1300);
+  setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("central-dashboard-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2700);
+})();
+
+/* ============================================================================
+ * wireSeniorControl()
+ * "🎛️ ควบคุมสาย (Senior Control)" — the network-owner control layer OVER the
+ * child systems. Separate from member/child-admin surfaces. 4 sections:
+ *   1) 🎰 win/lose table per system (turnover / player win / house profit)
+ *   2) 🧾 billing: set a % rate + basis per line -> auto-computed bill
+ *   3) 🔌 lock/unlock a system (e.g. overdue) with a reason
+ *   4) 👥 holders: who (which admins) hold each system
+ * Data: GET /admin/senior/control (+ /billing /lock /holders). NO migration
+ * (config stored in SiteSetting.metadata.seniorControl).
+ * ==========================================================================*/
+(function wireSeniorControl(){
+  "use strict";
+  if (window.__pg77SeniorControlWired) return;
+  window.__pg77SeniorControlWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+  function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v){ return num(v).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  var PAGE_ID = "senior-control";
+  var PERIODS = [ [1,"วันนี้"], [7,"7 วัน"], [30,"30 วัน"], [0,"ทั้งหมด"] ];
+  var LINE_TYPES = { game:"🎮 เกม", sms:"📩 SMS", payment:"💳 เพย์เมนต์", mixed:"🔀 ผสม" };
+  var BASIS = { profit:"กำไรเจ้า", turnover:"ยอดเล่น(turnover)", deposit:"ยอดฝาก", withdraw:"ยอดถอน" };
+  var state = { loaded:false, busy:false, message:"", systems:null, totals:null, days:30, edit:null, holders:null, holdersFor:"", wallet:null, walletBusy:false, topupAmount:"", transferTo:"", transferAmount:"", bills:null, billTotals:null, billOverdue:0 };
+
+  function ensureMenu(){
+    try {
+      if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu(PAGE_ID, "🎛️ ควบคุมสาย");
+      if (typeof window.pg77EnsureSeniorMenu === "function") window.pg77EnsureSeniorMenu("senior-wallet", "💰 ถังกลาง");
+    } catch (_e) {}
+  }
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var url = apiBase() + "/admin/senior/control?days=" + state.days;
+      var res = await fetch(url, { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.systems = (d && d.systems) || [];
+      state.totals = (d && d.totals) || null;
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function saveBilling(siteId, body, okMsg){
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/billing", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.edit = null; state.message = okMsg || "บันทึกแล้ว ✓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function setLock(siteId, locked, reason){
+    state.busy = true; state.message = locked ? "กำลังปิดระบบ..." : "กำลังเปิดระบบ..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/lock", { method:"POST", headers: headers(), body: JSON.stringify({ locked: locked, reason: reason || "" }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = locked ? "ปิดระบบแล้ว 🔒" : "เปิดระบบแล้ว 🔓"; state.loaded = false; await load(); return;
+    }catch(e){ state.message = "ทำรายการไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function loadHolders(siteId){
+    state.holdersFor = siteId; state.holders = null; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/holders", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.holders = (unwrap(json) || {}).holders || [];
+    }catch(e){ state.holders = []; state.message = "โหลดผู้ถือระบบไม่สำเร็จ: " + String(e && e.message || e); }
+    render();
+  }
+
+  // ---- Central Wallet (ถังกลาง) ----
+  async function loadWallet(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.walletBusy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.wallet = unwrap(json); state.message = "";
+    }catch(e){ state.message = "โหลดถังกลางไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+  async function walletTopup(){
+    var amt = Number(state.topupAmount); if (!(amt > 0)){ state.message = "ใส่จำนวนเงินที่ถูกต้อง"; render(); return; }
+    state.walletBusy = true; state.message = "กำลังเติมเข้าถัง..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet/topup", { method:"POST", headers: headers(), body: JSON.stringify({ amount: amt }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.topupAmount = ""; state.message = "เติมเข้าถังกลางแล้ว ✓"; await loadWallet(); return;
+    }catch(e){ state.message = "เติมไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+  async function walletTransfer(){
+    var amt = Number(state.transferAmount); if (!(amt > 0)){ state.message = "ใส่จำนวนที่จะโอน"; render(); return; }
+    if (!state.transferTo){ state.message = "เลือกระบบปลายทาง"; render(); return; }
+    state.walletBusy = true; state.message = "กำลังจ่ายเครดิต..."; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/wallet/transfer", { method:"POST", headers: headers(), body: JSON.stringify({ toSiteId: state.transferTo, amount: amt }) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.transferAmount = ""; state.message = "จ่ายเครดิต ฿" + money(d.amount) + " ไป " + esc(d.transferredTo) + " แล้ว ✓ (ถังลูกคงเหลือ ฿" + money(d.childPoolBalance) + ")"; await loadWallet(); return;
+    }catch(e){ state.message = "จ่ายไม่สำเร็จ: " + String(e && e.message || e); }
+    state.walletBusy = false; render();
+  }
+
+  // ---- Bills (ประวัติบิล + mark-paid) ----
+  async function loadBills(){
+    try{
+      var res = await fetch(apiBase() + "/admin/senior/bills", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json); state.bills = d.bills || []; state.billTotals = d.totals || null; state.billOverdue = Number(d.overdueCount) || 0;
+    }catch(e){ state.bills = []; state.message = "โหลดบิลไม่สำเร็จ: " + String(e && e.message || e); }
+    render();
+  }
+  function autoLockOverdue(){
+    if (!window.confirm) { doAutoLock(); return; }
+    if (window.confirm("ล็อกทุกระบบที่ค้างบิลเกินกำหนด?\n(สมาชิกเว็บนั้นจะ login/ฝากไม่ได้ จนกว่าจะปลดล็อก)")) doAutoLock();
+  }
+  function doAutoLock(){
+    state.busy = true; state.message = "กำลังล็อกระบบค้างจ่าย..."; render();
+    fetch(apiBase() + "/admin/senior/bills/auto-lock", { method:"POST", headers: headers(), body: JSON.stringify({}) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); var d = (r.j && r.j.data) ? r.j.data : r.j; state.busy=false; state.message = d.lockedCount ? ("ล็อก " + d.lockedCount + " ระบบ: " + (d.locked||[]).join(", ")) : "ไม่มีระบบที่ต้องล็อก"; state.loaded=false; load(); loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "ล็อกไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+  function issueBill(siteId){
+    var s = (state.systems || []).filter(function(x){ return x.id === siteId; })[0]; if (!s) return;
+    state.busy = true; state.message = "กำลังออกบิล..."; render();
+    fetch(apiBase() + "/admin/senior/sites/" + encodeURIComponent(siteId) + "/bill/issue", { method:"POST", headers: headers(), body: JSON.stringify({ amount: Number(s.billAmount)||0, basis: s.billBasis, ratePercent: s.billRatePercent, basisValue: Number(s.billBasisValue)||0, note: s.billNote || "" }) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); state.busy=false; state.message = "ออกบิล ฿" + money(s.billAmount) + " ให้ " + esc(s.code) + " แล้ว ✓"; loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "ออกบิลไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+  function markBillPaid(billId){
+    state.busy = true; state.message = "กำลังบันทึกชำระ..."; render();
+    fetch(apiBase() + "/admin/senior/bills/" + encodeURIComponent(billId) + "/mark-paid", { method:"POST", headers: headers(), body: JSON.stringify({}) })
+      .then(function(res){ return res.json().then(function(j){ return { ok: res.ok, j: j }; }); })
+      .then(function(r){ if (!r.ok) throw new Error((r.j && (r.j.message||r.j.error)) || "HTTP error"); state.busy=false; state.message = "บันทึกชำระบิลแล้ว ✓"; loadBills(); })
+      .catch(function(e){ state.busy=false; state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); render(); });
+  }
+
+  function billsSectionHtml(){
+    var bills = state.bills; var t = state.billTotals; var od = Number(state.billOverdue) || 0;
+    var autoLockBtn = od > 0 ? '<button class="btn btn-danger btn-small" data-sc-autolock title="ล็อกทุกระบบที่ค้างบิลเกินกำหนด">🔒 ล็อกระบบค้างจ่าย (' + od + ')</button> ' : '';
+    var head = '<div class="section-head"><div><h3>🧾 ประวัติบิลเรียกเก็บ</h3><div class="meta">'
+      + (t ? ('รวม ฿' + money(t.total) + ' · ชำระแล้ว ฿' + money(t.paid) + ' · ค้างชำระ ฿' + money(t.unpaid) + (od>0?(' · ⏰ เกินกำหนด ' + od + ' บิล'):'')) : 'กด 📤 ในตารางด้านบนเพื่อออกบิล')
+      + '</div></div><div>' + autoLockBtn + '<button class="btn btn-ghost btn-small" data-sc-bills-refresh>รีเฟรชบิล</button></div></div>';
+    if (bills == null) return '<section class="panel panel-body">' + head + '<div style="color:#64748b;padding:16px;text-align:center">กำลังโหลด...</div></section>';
+    if (!bills.length) return '<section class="panel panel-body">' + head + '<div style="color:#64748b;padding:16px;text-align:center">ยังไม่มีบิล — กด 📤 ที่ระบบในตารางเพื่อออกบิล</div></section>';
+    var rows = bills.map(function(b){
+      var paid = b.status === "paid";
+      var statusCell = paid
+        ? '<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">✓ ชำระแล้ว</span>'
+        : (b.overdue
+            ? '<span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">⏰ เกินกำหนด</span>'
+            : '<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">ค้างชำระ</span>');
+      return '<tr style="border-top:1px solid #eef3f9;' + (b.overdue?"background:#fff5f5":"") + '">'
+        + '<td style="padding:8px 10px;font-size:12px;color:#64748b;white-space:nowrap">' + esc(String(b.at||"").replace("T"," ").slice(0,16)) + (b.period?('<div style="color:#94a3b8;font-size:10px">รอบ ' + esc(b.period) + '</div>'):'') + '</td>'
+        + '<td style="padding:8px 10px;font-size:13px;font-weight:700;color:#12203a">' + esc(b.siteName || b.siteCode) + '<div style="color:#94a3b8;font-size:11px;font-weight:500">' + esc(b.siteCode) + '</div></td>'
+        + '<td style="padding:8px 10px;font-size:12px;color:#64748b">' + esc(BASIS[b.basis]||b.basis||"-") + ' ' + esc(String(b.ratePercent||0)) + '%' + (b.dueAt?('<div style="color:#94a3b8;font-size:10px">ครบกำหนด ' + esc(String(b.dueAt).slice(0,10)) + '</div>'):'') + '</td>'
+        + '<td style="padding:8px 10px;text-align:right;font-size:14px;font-weight:800;color:#d97706">฿' + money(b.amount) + '</td>'
+        + '<td style="padding:8px 10px;text-align:center">' + statusCell + '</td>'
+        + '<td style="padding:8px 10px;text-align:right;white-space:nowrap">' + (paid ? '<span style="color:#94a3b8;font-size:11px">' + esc(String(b.paidAt||"").replace("T"," ").slice(0,16)) + '</span>' : '<button class="btn btn-green btn-small" data-sc-bill-paid="' + esc(b.id) + '">บันทึกชำระ</button>') + '</td>'
+        + '</tr>';
+    }).join("");
+    return '<section class="panel panel-body">' + head
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:680px"><thead><tr style="background:#f5f8fc">'
+      + '<th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ออกเมื่อ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ระบบ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">อัตรา</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">ยอดบิล</th><th style="padding:8px 10px;text-align:center;font-size:12px;color:#52607a">สถานะ</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">ชำระ</th></tr></thead><tbody>'
+      + rows + '</tbody></table></div></section>';
+  }
+
+  function kpi(label, value, color, sub){
+    return '<div style="background:#fff;border:1px solid #e2e9f3;border-radius:14px;padding:13px 14px;box-shadow:0 6px 16px rgba(18,53,105,.05)">'
+      + '<div style="color:#52607a;font-size:12px;font-weight:600">' + esc(label) + '</div>'
+      + '<div style="color:' + (color||"#12203a") + ';font-size:20px;font-weight:800;margin-top:2px">' + value + '</div>'
+      + (sub ? '<div style="color:#8a94a6;font-size:11px;margin-top:2px">' + esc(sub) + '</div>' : "")
+      + '</div>';
+  }
+
+  function periodTabs(){
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + PERIODS.map(function(p){
+      var active = state.days === p[0];
+      return '<button class="btn btn-small ' + (active?"btn-blue":"btn-ghost") + '" data-sc-days="' + p[0] + '" ' + (state.busy?"disabled":"") + '>' + esc(p[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function kpiBar(t){
+    if (!t) return "";
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">'
+      + kpi("ยอดเล่นรวม (Turnover)", "฿" + money(t.turnover), "#1f61c4")
+      + kpi("ผู้เล่นชนะรวม", "฿" + money(t.playerWin), "#dc2626")
+      + kpi("กำไรเจ้ารวม", "฿" + money(t.houseProfit), num(t.houseProfit)>=0?"#059669":"#dc2626")
+      + kpi("บิลเรียกเก็บรวม", "฿" + money(t.bill), "#d97706", "รวมทุกสาย")
+      + kpi("ระบบที่ถูกปิด", (t.lockedCount||0) + " ระบบ", num(t.lockedCount)>0?"#dc2626":"#52607a")
+      + '</div>';
+  }
+
+  function lineChip(lt){ return '<span style="font-size:12px;color:#334155">' + esc(LINE_TYPES[lt] || lt || "-") + '</span>'; }
+
+  function billingEditor(s){
+    var e = state.edit || {};
+    return '<tr style="background:#f0f7ff"><td colspan="9" style="padding:12px 14px">'
+      + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
+      + '<label style="font-size:12px;color:#52607a">ประเภทสาย<br><select class="search-input" data-sc-edit="lineType" style="min-width:120px">' + Object.keys(LINE_TYPES).map(function(k){ return '<option value="' + k + '"' + ((e.lineType||s.lineType)===k?" selected":"") + '>' + esc(LINE_TYPES[k]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="font-size:12px;color:#52607a">คิดจาก (basis)<br><select class="search-input" data-sc-edit="basis" style="min-width:130px">' + Object.keys(BASIS).map(function(k){ return '<option value="' + k + '"' + ((e.basis||s.billBasis)===k?" selected":"") + '>' + esc(BASIS[k]) + '</option>'; }).join("") + '</select></label>'
+      + '<label style="font-size:12px;color:#52607a">เปอร์เซ็นต์ (%)<br><input type="number" min="0" max="100" step="0.1" class="search-input" data-sc-edit="ratePercent" value="' + esc(e.ratePercent!=null?e.ratePercent:s.billRatePercent) + '" style="width:90px"></label>'
+      + '<label style="font-size:12px;color:#52607a;flex:1;min-width:160px">หมายเหตุบิล<br><input class="search-input" data-sc-edit="note" value="' + esc(e.note!=null?e.note:s.billNote) + '" placeholder="เช่น ค่าเกม รอบเดือน" style="width:100%"></label>'
+      + '<div style="display:flex;gap:6px"><button class="btn btn-green btn-small" data-sc-billing-save="' + esc(s.id) + '" ' + (state.busy?"disabled":"") + '>💾 บันทึก</button>'
+      + '<button class="btn btn-ghost btn-small" data-sc-billing-cancel>ยกเลิก</button></div>'
+      + '</div></td></tr>';
+  }
+
+  function statusPill(s){
+    if (s.locked) return '<span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🔒 ปิด</span>';
+    if (s.maintenanceMode) return '<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🚧 ปรับปรุง</span>';
+    return '<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px">🟢 เปิด</span>';
+  }
+
+  function winLoseTable(list){
+    if (!list.length) return '<div style="text-align:center;color:#52607a;padding:24px">ยังไม่มีข้อมูลระบบ</div>';
+    var rows = list.map(function(s){
+      var mainRow = '<tr style="border-top:1px solid #eef3f9;' + (s.locked?"background:#fff5f5":"") + '">'
+        + '<td style="padding:9px 10px;font-size:13px;font-weight:700;color:#12203a;white-space:nowrap">' + esc(s.brandName || s.name || s.code) + '<div style="color:#8a94a6;font-size:11px;font-weight:500">' + esc(s.code) + ' · ' + esc(LINE_TYPES[s.lineType]||s.lineType) + '</div></td>'
+        + '<td style="padding:9px 10px;text-align:center">' + statusPill(s) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#1f61c4">฿' + money(s.turnover) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:13px;color:#dc2626">฿' + money(s.playerWin) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:' + (num(s.houseProfit)>=0?"#059669":"#dc2626") + '">฿' + money(s.houseProfit) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:12px;color:#64748b">' + esc(BASIS[s.billBasis]||s.billBasis) + ' ' + esc(String(s.billRatePercent)) + '%</td>'
+        + '<td style="padding:9px 10px;text-align:right;font-size:14px;font-weight:800;color:#d97706">฿' + money(s.billAmount) + '</td>'
+        + '<td style="padding:9px 10px;text-align:right;white-space:nowrap">'
+        + '<button class="btn btn-ghost btn-small" data-sc-billing-edit="' + esc(s.id) + '" title="ตั้งบิล">🧾</button> '
+        + (num(s.billAmount) > 0 ? '<button class="btn btn-blue btn-small" data-sc-bill-issue="' + esc(s.id) + '" title="ออกบิลตามยอดนี้">📤</button> ' : "")
+        + (s.locked
+            ? '<button class="btn btn-green btn-small" data-sc-unlock="' + esc(s.id) + '" title="เปิดระบบ">🔓</button>'
+            : '<button class="btn btn-danger btn-small" data-sc-lock="' + esc(s.id) + '" title="ปิดระบบ">🔒</button>')
+        + ' <button class="btn btn-ghost btn-small" data-sc-holders="' + esc(s.id) + '" title="ผู้ถือระบบ">👥</button>'
+        + '</td></tr>';
+      var editRow = (state.edit && state.edit.siteId === s.id) ? billingEditor(s) : "";
+      var lockNote = (s.locked && s.lockReason) ? '<tr><td colspan="8" style="padding:0 10px 8px;color:#b91c1c;font-size:12px">เหตุผลที่ปิด: ' + esc(s.lockReason) + '</td></tr>' : "";
+      var holderRow = (state.holdersFor === s.id) ? holdersRow(s) : "";
+      return mainRow + lockNote + editRow + holderRow;
+    }).join("");
+    return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:820px">'
+      + '<thead><tr style="background:#f5f8fc">'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:left">ระบบ / สาย</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:center">สถานะ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">ยอดเล่น</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">ผู้เล่นชนะ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">กำไรเจ้า</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">อัตราบิล</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">บิลเรียกเก็บ</th>'
+      + '<th style="padding:9px 10px;font-size:12px;color:#52607a;text-align:right">จัดการ</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function holdersRow(s){
+    var body;
+    if (state.holders == null) body = '<div style="color:#64748b;font-size:12px">กำลังโหลดผู้ถือระบบ...</div>';
+    else if (!state.holders.length) body = '<div style="color:#64748b;font-size:12px">ยังไม่มีแอดมินที่ถือระบบนี้</div>';
+    else body = '<table style="width:100%;border-collapse:collapse"><thead><tr style="background:#eef4fb">'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">ผู้ใช้</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">ชื่อ</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">สิทธิ์ในระบบ</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">Role หลัก</th>'
+      + '<th style="padding:6px 8px;text-align:left;font-size:11px;color:#52607a">สถานะ</th>'
+      + '</tr></thead><tbody>' + state.holders.map(function(h){
+        return '<tr style="border-top:1px solid #e5edf6"><td style="padding:6px 8px;font-size:12px;font-weight:600">' + esc(h.username) + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.name||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.siteRole||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.globalRole||"-") + '</td>'
+          + '<td style="padding:6px 8px;font-size:12px">' + esc(h.status||"-") + '</td></tr>';
+      }).join("") + '</tbody></table>';
+    return '<tr style="background:#f7fbff"><td colspan="8" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="font-size:13px;color:#12203a">👥 ผู้ถือระบบ ' + esc(s.brandName||s.code) + '</strong><button class="btn btn-ghost btn-small" data-sc-holders-close>ปิด</button></div>' + body + '</td></tr>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>🎛️ ควบคุมสาย</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var list = state.systems || [];
+    var periodLabel = (PERIODS.filter(function(p){ return p[0]===state.days; })[0] || [30,"30 วัน"])[1];
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>🎛️ ควบคุมสาย (Senior Control)</h2><div class="meta">ชั้นควบคุมของเจ้าของสาย · แพ้ชนะ · บิลเรียกเก็บ · เปิด/ปิดระบบ · ผู้ถือระบบ · ช่วง: ' + esc(periodLabel) + '</div></div>'
+      + '<div class="report-hero-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + periodTabs()
+      + '<button class="btn btn-ghost btn-small" data-sc-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + '<section class="panel panel-body">'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + kpiBar(state.totals)
+      + '<div style="color:#64748b;font-size:12px;margin-bottom:8px">💡 กด 🧾 ตั้ง% บิล · 📤 ออกบิลตามยอด · 🔒/🔓 เปิด-ปิดระบบ (ค้างจ่าย) · 👥 ผู้ถือระบบ</div>'
+      + winLoseTable(list)
+      + '</section>'
+      + billsSectionHtml()
+      + '</div>';
+  }
+
+  function walletLedgerRow(r){
+    var isTransfer = r.type === "transfer";
+    return '<tr style="border-top:1px solid #eef3f9">'
+      + '<td style="padding:8px 10px;font-size:12px;color:#64748b;white-space:nowrap">' + esc(String(r.at||"").replace("T"," ").slice(0,16)) + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px">' + (isTransfer ? '<span style="color:#dc2626;font-weight:700">↗ จ่ายออก</span>' : '<span style="color:#059669;font-weight:700">↘ เติมเข้า</span>') + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px">' + (isTransfer ? esc(r.toSiteCode || r.toSiteId || "-") : "-") + '</td>'
+      + '<td style="padding:8px 10px;text-align:right;font-size:13px;font-weight:800;color:' + (isTransfer?"#dc2626":"#059669") + '">' + (isTransfer?"-":"+") + '฿' + money(r.amount) + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px;color:#64748b">' + esc(r.note || "") + '</td>'
+      + '<td style="padding:8px 10px;font-size:12px;color:#94a3b8">' + esc(r.by || "") + '</td>'
+      + '</tr>';
+  }
+
+  function walletPanelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>💰 ถังกลาง</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var w = state.wallet;
+    var bal = w ? w.balance : "0.00";
+    var targets = (w && w.targets) || [];
+    var ledger = (w && w.ledger) || [];
+    var opts = '<option value="">— เลือกระบบปลายทาง —</option>' + targets.map(function(s){ return '<option value="' + esc(s.id) + '"' + (state.transferTo===s.id?" selected":"") + '>' + esc(s.name) + ' (' + esc(s.code) + ')</option>'; }).join("");
+    return '<div class="page-grid">'
+      + '<section class="report-hero"><div><h2>💰 ถังกลาง (Central Wallet)</h2><div class="meta">ถังกลางของซีเนีย · เติมเข้าถัง · จ่ายเครดิตออกไปเว็บลูก · ประวัติการจ่าย</div></div>'
+      + '<div class="report-hero-actions"><button class="btn btn-ghost btn-small" data-sw-refresh ' + (state.walletBusy?"disabled":"") + '>' + (state.walletBusy?"กำลังโหลด...":"รีเฟรช") + '</button></div></section>'
+      + (state.message ? '<section class="panel panel-body" style="padding:10px 14px"><div class="bo-warning-note" style="margin:0">' + esc(state.message) + '</div></section>' : "")
+      + '<section class="panel panel-body" style="text-align:center;background:linear-gradient(135deg,#0b3a67,#12203a);color:#fff">'
+      + '<div style="font-size:13px;color:#a8c4e6">ยอดคงเหลือในถังกลาง</div>'
+      + '<div style="font-size:34px;font-weight:900;margin-top:4px">฿' + money(bal) + '</div></section>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">↘ เติมเข้าถัง</h3>'
+      + '<div style="display:flex;gap:8px;align-items:flex-end"><label style="flex:1;font-size:12px;color:#52607a">จำนวนเงิน<br><input type="number" min="0" step="0.01" class="search-input" data-sw-field="topupAmount" value="' + esc(state.topupAmount) + '" placeholder="0.00" style="width:100%"></label>'
+      + '<button class="btn btn-green" data-sw-topup ' + (state.walletBusy?"disabled":"") + '>เติมเข้าถัง</button></div></section>'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">↗ จ่ายเครดิตไปเว็บลูก</h3>'
+      + '<label style="display:block;font-size:12px;color:#52607a;margin-bottom:8px">ระบบปลายทาง<br><select class="search-input" data-sw-field="transferTo" style="width:100%">' + opts + '</select></label>'
+      + '<div style="display:flex;gap:8px;align-items:flex-end"><label style="flex:1;font-size:12px;color:#52607a">จำนวนที่จะจ่าย<br><input type="number" min="0" step="0.01" class="search-input" data-sw-field="transferAmount" value="' + esc(state.transferAmount) + '" placeholder="0.00" style="width:100%"></label>'
+      + '<button class="btn btn-blue" data-sw-transfer ' + (state.walletBusy?"disabled":"") + '>จ่ายเครดิต</button></div>'
+      + '<div style="color:#94a3b8;font-size:11px;margin-top:6px">จ่ายจากถังกลาง → บันทึกประวัติ (หักยอดถัง)</div></section>'
+      + '</div>'
+      + '<section class="panel panel-body"><h3 style="margin-top:0">🧾 ประวัติถังกลาง</h3>'
+      + (ledger.length
+          ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:640px"><thead><tr style="background:#f5f8fc">'
+            + '<th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">เวลา</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ประเภท</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">ปลายทาง</th><th style="padding:8px 10px;text-align:right;font-size:12px;color:#52607a">จำนวน</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">หมายเหตุ</th><th style="padding:8px 10px;text-align:left;font-size:12px;color:#52607a">โดย</th></tr></thead><tbody>'
+            + ledger.map(walletLedgerRow).join("") + '</tbody></table></div>'
+          : '<div style="text-align:center;color:#64748b;padding:20px">ยังไม่มีรายการ</div>')
+      + '</section></div>';
+  }
+
+  function isControlPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === PAGE_ID || location.hash.indexOf(PAGE_ID) >= 0; }
+  function isWalletPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "senior-wallet" || location.hash.indexOf("senior-wallet") >= 0; }
+  function isPage(){ return isControlPage() || isWalletPage(); }
+  function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  function render(){
+    var existing = document.getElementById("senior-control-panel");
+    if (!isPage()){ if (existing) existing.remove(); return; }
+    var host = mountPoint(); if (!host) return;
+    if (!existing){ existing = document.createElement("div"); existing.id = "senior-control-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
+    existing.innerHTML = isWalletPage() ? walletPanelHtml() : panelHtml();
+  }
+  async function ensureLoaded(){
+    if (!isPage()){ render(); return; }
+    render();
+    if (isWalletPage()){ if (!state.wallet && token() && !state.walletBusy) await loadWallet(); return; }
+    if (!state.loaded && token() && !state.busy) { await load(); if (state.bills == null && token()) loadBills(); }
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    // Central wallet actions
+    if (t.closest("[data-sw-refresh]")){ event.preventDefault(); loadWallet(); return; }
+    if (t.closest("[data-sw-topup]")){ event.preventDefault(); walletTopup(); return; }
+    if (t.closest("[data-sw-transfer]")){ event.preventDefault(); walletTransfer(); return; }
+    if (t.closest("[data-sc-refresh]")){ event.preventDefault(); state.loaded = false; load(); return; }
+    var dbtn = t.closest("[data-sc-days]");
+    if (dbtn){ event.preventDefault(); state.days = Number(dbtn.getAttribute("data-sc-days")) || 0; state.loaded = false; load(); return; }
+    var ed = t.closest("[data-sc-billing-edit]");
+    if (ed){ event.preventDefault(); state.edit = { siteId: ed.getAttribute("data-sc-billing-edit") }; render(); return; }
+    if (t.closest("[data-sc-billing-cancel]")){ event.preventDefault(); state.edit = null; render(); return; }
+    var sv = t.closest("[data-sc-billing-save]");
+    if (sv){ event.preventDefault(); var sid = sv.getAttribute("data-sc-billing-save"); var e = state.edit || {}; saveBilling(sid, { lineType: e.lineType, basis: e.basis, ratePercent: e.ratePercent!=null?Number(e.ratePercent):undefined, note: e.note }, "ตั้งบิลแล้ว ✓"); return; }
+    var lk = t.closest("[data-sc-lock]");
+    if (lk){ event.preventDefault(); var lid = lk.getAttribute("data-sc-lock"); if (window.pg77AskReason){ window.pg77AskReason({ title:"ปิดระบบ (ล็อก)", message:"ระบุเหตุผลที่ปิดระบบนี้ (เช่น ค้างชำระบิล)", confirmLabel:"🔒 ปิดระบบ", confirmClass:"btn-danger" }).then(function(reason){ if (reason != null) setLock(lid, true, reason); }); } else { var r = window.prompt("เหตุผลที่ปิดระบบ:"); if (r != null) setLock(lid, true, r); } return; }
+    var ul = t.closest("[data-sc-unlock]");
+    if (ul){ event.preventDefault(); setLock(ul.getAttribute("data-sc-unlock"), false, ""); return; }
+    var hd = t.closest("[data-sc-holders]");
+    if (hd){ event.preventDefault(); loadHolders(hd.getAttribute("data-sc-holders")); return; }
+    if (t.closest("[data-sc-holders-close]")){ event.preventDefault(); state.holdersFor = ""; state.holders = null; render(); return; }
+    var bi = t.closest("[data-sc-bill-issue]");
+    if (bi){ event.preventDefault(); issueBill(bi.getAttribute("data-sc-bill-issue")); return; }
+    var bp = t.closest("[data-sc-bill-paid]");
+    if (bp){ event.preventDefault(); markBillPaid(bp.getAttribute("data-sc-bill-paid")); return; }
+    if (t.closest("[data-sc-bills-refresh]")){ event.preventDefault(); loadBills(); return; }
+    if (t.closest("[data-sc-autolock]")){ event.preventDefault(); autoLockOverdue(); return; }
+    var nav = t.closest('[data-page="' + PAGE_ID + '"]') || t.closest('[data-page="senior-wallet"]');
+    if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    var f = t.closest("[data-sc-edit]");
+    if (f && state.edit){ state.edit[f.getAttribute("data-sc-edit")] = f.value; return; }
+    var wf = t.closest("[data-sw-field]");
+    if (wf){ state[wf.getAttribute("data-sw-field")] = wf.value; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    var f = t.closest("[data-sc-edit]");
+    if (f && state.edit){ state.edit[f.getAttribute("data-sc-edit")] = f.value; return; }
+    var wf = t.closest("[data-sw-field]");
+    if (wf){ state[wf.getAttribute("data-sw-field")] = wf.value; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
+  setTimeout(ensureMenu, 1400);
+  setInterval(function(){ try { ensureMenu(); if (isPage() && !document.getElementById("senior-control-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  setTimeout(ensureLoaded, 2800);
+})();
+
+/* ============================================================================
  * wireOroplayDashboard()
  * A second control panel over the live OroPlay agent (MAHA289): a "🎮 OroPlay"
  * menu group with Dashboard (agent balance), ค่ายเกม/เกม (vendors + games),
@@ -18033,7 +21945,7 @@ function requireAdminLogin(){
     vendors:   { loaded:false, busy:false, msg:"", vendors:null, selected:"", games:null, gamesBusy:false, disabled:false },
     players:   { busy:false, msg:"", search:"", results:null, selected:null, balance:null, reclaimMsg:"" },
     history:   { busy:false, msg:"", search:"", results:null, selected:null, rows:null, totals:null, days:1 },
-    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendors:null }
+    settings:  { loaded:false, busy:false, msg:"", disabledVendors:[], vendorBadges:{}, vendorCovers:{}, vendorLogos:{}, vendors:null, catFilter:"", fromDb:false, gamesFor:"", games:null, gamesBusy:false }
   };
 
   function ensureMenu(){
@@ -18050,6 +21962,10 @@ function requireAdminLogin(){
 
   function currentPage(){
     var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    // The blueprint "ตั้งค่าเกมส์" (settings-games) is a mock; we reuse the REAL
+    // OroPlay settings panel there so the operator manages providers on the page
+    // they already know. (settings-games is blanked by cleanMockPages.)
+    if (cp === "settings-games" || (location.hash || "").indexOf("settings-games") >= 0) return "oroplay-settings";
     if (PAGES[cp]) return cp;
     var h = location.hash || "";
     var found = Object.keys(PAGES).filter(function(id){ return h.indexOf(id) >= 0; })[0];
@@ -18129,44 +22045,258 @@ function requireAdminLogin(){
   }
 
   // ---------- Settings (vendor on/off) ----------
+  // Build the vendor list from the games ACTUALLY on PG77 (our DB), not the full
+  // live OroPlay catalog — so this page only manages the games this site uses.
+  // Returns [{ code, name, category, gameCount }] sorted by game count desc.
+  function vendorsFromDbGames(games){
+    var map = {};
+    (games || []).forEach(function(g){
+      var code = String(g.providerCode || "").trim(); if (!code) return;
+      if (!map[code]) map[code] = { code: code, name: g.providerName || code, category: String(g.category || "").toLowerCase(), gameCount: 0 };
+      map[code].gameCount++;
+    });
+    return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a,b){ return b.gameCount - a.gameCount; });
+  }
   async function loadSettings(){
     var s = st.settings; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
     s.busy = true; render();
     try {
       var cfg = await getJson("/admin/oroplay/settings");
       s.disabledVendors = (cfg && cfg.disabledVendors) || [];
-      // also load the vendor list so we can toggle each one
-      var v = await getJson("/admin/oroplay/vendors");
-      s.vendors = (v && v.vendors) || [];
+      s.vendorBadges = (cfg && cfg.vendorBadges) || {};
+      s.vendorCovers = (cfg && cfg.vendorCovers) || {};
+      s.vendorLogos = (cfg && cfg.vendorLogos) || {};
+      // Vendor list = only vendors that have games synced to PG77 (our DB), so the
+      // page shows the games this site actually uses — not all 42 OroPlay vendors.
+      var dbGames = [];
+      try { var g = await getJson("/admin/games?limit=5000"); dbGames = (g && g.games) || []; } catch(_e){ dbGames = []; }
+      s.vendors = vendorsFromDbGames(dbGames);
+      s.fromDb = s.vendors.length > 0;
+      // Fallback to the live OroPlay catalog only if our DB has no games yet.
+      if (!s.vendors.length){ var v = await getJson("/admin/oroplay/vendors").catch(function(){ return null; }); s.vendors = (v && v.vendors) || []; }
       // agent config (read-only, masked)
       s.agentConfig = await getJson("/admin/oroplay/agent-config").catch(function(){ return null; });
       s.loaded = true; s.msg = "";
     } catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
-  async function toggleVendor(code){
+  // Load the games of one vendor into the settings-page accordion (reuses our DB).
+  async function loadSettingsGames(vendorCode){
     var s = st.settings;
-    var idx = s.disabledVendors.indexOf(code);
-    if (idx >= 0) s.disabledVendors.splice(idx, 1); else s.disabledVendors.push(code);
+    if (s.gamesFor === vendorCode){ s.gamesFor = ""; s.games = null; render(); return; }
+    s.gamesFor = vendorCode; s.games = null; s.gamesBusy = true; render();
+    try {
+      var d = await getJson("/admin/games?provider=" + encodeURIComponent(vendorCode) + "&limit=5000");
+      s.games = (d && d.games) || [];
+    } catch(e){ s.msg = "โหลดเกมไม่สำเร็จ: " + String(e && e.message || e); s.games = []; }
+    s.gamesBusy = false; render();
+  }
+  // Per-game cover upload from the settings-page accordion (PUT /admin/games/:id/thumbnail).
+  function uploadSettingsGameThumb(gameId){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.gamesBusy = true; st.settings.msg = "กำลังอัปโหลดรูปเกม..."; render();
+        try {
+          var up = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-thumb" }) });
+          var uj = await up.json().catch(function(){ return null; });
+          if (!up.ok) throw new Error((uj && (uj.message || uj.error)) || ("HTTP " + up.status));
+          var url = (uj && (uj.data && uj.data.url || uj.url)) || "";
+          if (!url) throw new Error("no url");
+          var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: url }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var g = (st.settings.games || []).filter(function(x){ return x.id === gameId; })[0];
+          if (g) g.thumbnail = url;
+          st.settings.msg = "อัปโหลดรูปเกมแล้ว ✓";
+        } catch(e){ st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        st.settings.gamesBusy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  async function clearSettingsGameThumb(gameId){
+    st.settings.gamesBusy = true; render();
+    try {
+      var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: "" }) });
+      if (!res.ok){ var j = await res.json().catch(function(){return null;}); throw new Error((j && (j.message||j.error)) || ("HTTP "+res.status)); }
+      var g = (st.settings.games || []).filter(function(x){ return x.id === gameId; })[0];
+      if (g) g.thumbnail = "";
+      st.settings.msg = "ลบรูปเกมแล้ว ✓";
+    } catch(e){ st.settings.msg = "ลบไม่สำเร็จ: " + String(e && e.message || e); }
+    st.settings.gamesBusy = false; render();
+  }
+  async function persistSettings(){
+    var s = st.settings;
     s.busy = true; render();
     try {
-      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors }) });
+      var res = await fetch(apiBase() + "/admin/oroplay/settings", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ disabledVendors: s.disabledVendors, vendorBadges: s.vendorBadges, vendorCovers: s.vendorCovers, vendorLogos: s.vendorLogos }) });
       var json = await res.json().catch(function(){ return null; });
       if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
       s.msg = "บันทึกแล้ว ✓";
     } catch(e){ s.msg = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
+  function toggleVendor(code){
+    var s = st.settings;
+    var idx = s.disabledVendors.indexOf(code);
+    if (idx >= 0) s.disabledVendors.splice(idx, 1); else s.disabledVendors.push(code);
+    persistSettings();
+  }
+  function setBadge(code, badge){
+    var s = st.settings;
+    if (!badge) delete s.vendorBadges[code]; else s.vendorBadges[code] = badge;
+    persistSettings();
+  }
+  // Upload a cover image (base64 data URL) via /admin/uploads/image (kind=game-cover)
+  // then store the returned url as this vendor's cover + persist.
+  function uploadCover(code){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลดรูป..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-cover" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorCovers[code] = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeCover(code){
+    delete st.settings.vendorCovers[code];
+    persistSettings();
+  }
+  // Provider LOGO (shown on the member lobby vendor rail).
+  function uploadLogo(code){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลดโลโก้..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "vendor-logo" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorLogos[code] = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeLogo(code){
+    delete st.settings.vendorLogos[code];
+    persistSettings();
+  }
+  // Image for the member lobby "ทั้งหมด" chip (stored under vendorLogos.__all__).
+  function allLogoBlock(){
+    var url = (st.settings.vendorLogos || {}).__all__ || "";
+    var preview = url
+      ? '<img src="' + esc(url) + '" style="width:44px;height:44px;object-fit:cover;border-radius:10px;border:1px solid #d8e2f0" />'
+      : '<div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#64d6ff,#3b82f6);color:#04121f;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px">ALL</div>';
+    return '<div style="display:flex;align-items:center;gap:10px;margin:6px 0 14px;padding:10px 12px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
+      + preview
+      + '<div><strong style="color:#12203a">รูปปุ่ม "ทั้งหมด" (หน้าเล่น)</strong><div style="color:#8a94a6;font-size:11px">อัปรูปให้ปุ่มทั้งหมดในแถวค่าย · ลบรูป = กลับไปใช้ ALL</div></div>'
+      + '<div style="margin-left:auto;display:flex;gap:6px">'
+      + '<button class="btn btn-ghost btn-small" data-oro-alllogo-up ' + (st.settings.busy?"disabled":"") + '>🖼️ ' + (url?"เปลี่ยน":"อัปโหลด") + '</button>'
+      + (url ? '<button class="btn btn-danger btn-small" data-oro-alllogo-del ' + (st.settings.busy?"disabled":"") + '>ลบรูป</button>' : "")
+      + '</div></div>';
+  }
+  function uploadAllLogo(){
+    if (!token()) { st.settings.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.settings.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.settings.busy = true; st.settings.msg = "กำลังอัปโหลด..."; render();
+        try {
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "vendor-logo" }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          var url = (json && (json.data && json.data.url || json.url)) || "";
+          if (!url) throw new Error("no url");
+          st.settings.vendorLogos.__all__ = url;
+          await persistSettings();
+        } catch(e){ st.settings.busy = false; st.settings.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  function removeAllLogo(){
+    delete st.settings.vendorLogos.__all__;
+    persistSettings();
+  }
+  var BADGE_OPTS = [["","— ไม่มีป้าย —"],["hit","🔥 ฮิต"],["new","🆕 ใหม่"],["event","🎉 กิจกรรม"]];
+  var BADGE_LABEL = { hit:"🔥 ฮิต", "new":"🆕 ใหม่", event:"🎉 กิจกรรม" };
+  function vendorCategory(v){ return String((v && (v.category || v.type || v.gameType)) || "").toLowerCase(); }
   function settingsHtml(){
     var s = st.settings;
     var vlist = s.vendors || [];
-    var cards = vlist.length ? vlist.map(function(v){
+    // category tabs (from vendor list) — demowebs manages providers per game category
+    var cats = {};
+    vlist.forEach(function(v){ var c = vendorCategory(v); if (c) cats[c] = (cats[c]||0)+1; });
+    var catKeys = Object.keys(cats).sort();
+    var catTabs = catKeys.length ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">'
+      + '<button class="btn btn-small ' + (!s.catFilter?"btn-green":"btn-ghost") + '" data-oro-cat="">ทั้งหมด (' + vlist.length + ')</button>'
+      + catKeys.map(function(c){ return '<button class="btn btn-small ' + (s.catFilter===c?"btn-green":"btn-ghost") + '" data-oro-cat="' + esc(c) + '">' + esc(c.toUpperCase()) + ' (' + cats[c] + ')</button>'; }).join("")
+      + '</div>') : "";
+    var shown = s.catFilter ? vlist.filter(function(v){ return vendorCategory(v) === s.catFilter; }) : vlist;
+    var cards = shown.length ? shown.map(function(v){
       var code = v.code || v.vendorCode || v.id || v;
       var name = v.name || v.vendorName || code;
+      var gameCount = (typeof v.gameCount === "number") ? v.gameCount : null;
+      var expanded = s.gamesFor === code;
       var off = s.disabledVendors.indexOf(code) >= 0;
-      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#fff;border:1px solid #d8e2f0;border-radius:10px">'
-        + '<div><strong style="color:#12203a">' + esc(name) + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + '</div></div>'
-        + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>';
+      var badge = s.vendorBadges[code] || "";
+      var cover = s.vendorCovers[code] || "";
+      var logo = s.vendorLogos[code] || "";
+      var badgeSel = '<select class="select" style="max-width:130px;font-size:12px" data-oro-badge="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>'
+        + BADGE_OPTS.map(function(o){ return '<option value="' + o[0] + '" ' + (badge===o[0]?"selected":"") + '>' + o[1] + '</option>'; }).join("") + '</select>';
+      var logoBlock = logo
+        ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(logo) + '" style="width:44px;height:44px;object-fit:cover;border-radius:10px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-logo-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนโลโก้</button><button class="btn btn-danger btn-small" data-oro-logo-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบโลโก้</button></div></div>'
+        : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-logo-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🏷️ อัปโหลดโลโก้ค่าย (แถวหน้าเล่น)</button></div>';
+      var coverBlock = cover
+        ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><img src="' + esc(cover) + '" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #d8e2f0" /><div style="display:flex;flex-direction:column;gap:4px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>เปลี่ยนรูป</button><button class="btn btn-danger btn-small" data-oro-cover-del="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>ลบรูป</button></div></div>'
+        : '<div style="margin-top:8px"><button class="btn btn-ghost btn-small" data-oro-cover-up="' + esc(code) + '" ' + (s.busy?"disabled":"") + '>🖼️ อัปโหลดรูปหน้าปก</button></div>';
+      var gamesBtn = '<button class="btn ' + (expanded?"btn-blue":"btn-ghost") + ' btn-small" data-oro-setgames="' + esc(code) + '" style="margin-top:8px;width:100%" ' + (s.busy?"disabled":"") + '>' + (expanded?"▲ ซ่อนเกม":("🎲 ดูเกม/อัปรูป" + (gameCount!=null?(" (" + gameCount + ")"):""))) + '</button>';
+      return '<div style="padding:10px 12px;background:#fff;border:1px solid ' + (expanded?"#2f73dd":"#d8e2f0") + ';border-radius:10px' + (expanded?";box-shadow:0 0 0 2px rgba(47,115,221,.15)":"") + '">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+        + '<div><strong style="color:#12203a">' + esc(name) + (badge?(' <span style="font-size:11px;color:#2563eb">'+BADGE_LABEL[badge]+'</span>'):'') + '</strong><div style="color:#52607a;font-size:11px">' + esc(code) + (gameCount!=null?(' · <strong style="color:#2f73dd">'+gameCount+' เกม</strong>'):'') + '</div></div>'
+        + '<button class="btn ' + (off?"btn-danger":"btn-green") + ' btn-small" data-oro-vtoggle="' + esc(code) + '">' + (off?"ปิดอยู่":"เปิดอยู่") + '</button></div>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="color:#8a94a6;font-size:11px">ป้ายบนการ์ดเกม:</span>' + badgeSel + '</div>'
+        + logoBlock
+        + coverBlock
+        + gamesBtn
+        + '</div>';
     }).join("") : '<span style="color:#52607a">ไม่พบค่ายเกม</span>';
     var cfg = s.agentConfig || {};
     var configCard = '<div style="margin-bottom:16px;padding:14px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:12px">'
@@ -18180,28 +22310,142 @@ function requireAdminLogin(){
       + '<div style="margin-top:8px;color:#52607a;font-size:12px;word-break:break-all">Base URL: ' + esc(cfg.baseUrl || "-") + '</div>'
       + '<div style="margin-top:6px;color:#8a94a6;font-size:12px">🔒 Client ID/Secret ถูกซ่อนเพื่อความปลอดภัย — แก้ไขได้ที่ไฟล์ .env บนเซิร์ฟเวอร์เท่านั้น</div>'
       + '</div>';
-    return heroBar("🎮 OroPlay · ตั้งค่า", "ข้อมูลเชื่อมต่อ Agent + เปิด/ปิดค่ายเกมที่แสดงให้สมาชิก", "oro-settings-refresh", s.busy)
+    var howto = '<div style="margin-bottom:14px;padding:12px 14px;background:#eef6ff;border:1px solid #cfe3fb;border-radius:12px;color:#1e3a5f;font-size:13px;line-height:1.7">'
+      + '<strong>📖 วิธีใช้หน้านี้ (ตั้งค่าเกมส์จริง)</strong><br>'
+      + '• <strong>เปิดอยู่/ปิดอยู่</strong> = ปิดค่ายไหน สมาชิกจะไม่เห็นเกมของค่ายนั้นในหน้าเล่นเลย<br>'
+      + '• <strong>🎲 ดูเกม/อัปรูป</strong> = กดเพื่อเปิดรายชื่อเกมในค่ายนั้น อัปโหลดรูปหน้าปกได้ทีละเกม<br>'
+      + '• <strong>ป้ายบนการ์ดเกม</strong> = ติด 🔥ฮิต / 🆕ใหม่ / 🎉กิจกรรม บนการ์ดเกมของค่ายนั้น (โชว์หน้าสมาชิก)<br>'
+      + '• <strong>🖼️ รูปหน้าปก (ค่าย)</strong> = รูปประจำค่าย ใช้แทนรูปเกมของค่ายที่ไม่มีภาพ/รูปแตก<br>'
+      + '• ทุกอย่าง <strong>บันทึกอัตโนมัติทันที</strong> ที่กด — ไม่ต้องกดปุ่มบันทึกซ้ำ ✅'
+      + '</div>';
+    var srcNote = s.fromDb
+      ? '<div style="margin-bottom:10px;padding:8px 12px;background:#eafff2;border:1px solid #bce9cf;border-radius:10px;color:#1b6b39;font-size:12px;font-weight:700">✅ แสดงเฉพาะค่าย/เกมที่ใช้จริงบนเว็บ PG77 (' + vlist.length + ' ค่าย) — ไม่ใช่ทั้งหมดจาก OroPlay</div>'
+      : '<div style="margin-bottom:10px;padding:8px 12px;background:#fff7e6;border:1px solid #f2d69a;border-radius:10px;color:#a16207;font-size:12px;font-weight:700">⚠️ ยังไม่มีเกมใน DB — แสดงรายชื่อค่ายจาก OroPlay ชั่วคราว (sync เกมก่อนเพื่อใช้งานเต็มรูปแบบ)</div>';
+    return heroBar("🎮 ตั้งค่าเกมส์ (จริง)", "เปิด/ปิดค่าย · ติดป้าย ฮิต/ใหม่/กิจกรรม · อัปโหลดรูปหน้าปก — บันทึกจริงลงระบบ", "oro-settings-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
+      + howto
       + configCard
-      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> จาก ' + vlist.length + ' ค่าย (ปิดแล้วสมาชิกจะไม่เห็นค่ายนั้นในหน้าเล่น)</div>'
+      + srcNote
+      + '<div style="margin-bottom:10px;color:#52607a;font-size:13px">ค่ายที่ปิดใช้งาน: <strong>' + s.disabledVendors.length + '</strong> · ติดป้าย: <strong>' + Object.keys(s.vendorBadges).length + '</strong> · มีรูปหน้าปก: <strong>' + Object.keys(s.vendorCovers).length + '</strong> จาก ' + vlist.length + ' ค่าย</div>'
+      + allLogoBlock()
+      + catTabs
       + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + cards + '</div>'
+      + settingsGamesPanelHtml()
       + '</section>';
+  }
+
+  // Full-width game grid shown below the vendor cards when a vendor is expanded
+  // (settings-page accordion). Per-game cover upload uses the DB game id.
+  function settingsGamesPanelHtml(){
+    var s = st.settings;
+    if (!s.gamesFor) return "";
+    var vendorName = "";
+    (s.vendors || []).forEach(function(v){ var c = v.code || v.vendorCode || v.id || v; if (c === s.gamesFor) vendorName = v.name || v.vendorName || c; });
+    var inner;
+    if (s.gamesBusy) inner = '<div style="color:#52607a;padding:12px">กำลังโหลดเกม...</div>';
+    else {
+      var g = s.games || [];
+      inner = g.length ? ('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">'
+        + g.map(function(x){
+          var gid = x.id || "";
+          var thumb = x.thumbnail || "";
+          var nm = x.name || x.gameName || "-";
+          var imgCell = thumb
+            ? '<img src="' + esc(thumb) + '" style="width:100%;height:90px;object-fit:cover;border-radius:8px 8px 0 0" onerror="this.style.display=\'none\'" />'
+            : '<div style="height:90px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#1b2230,#41586f);color:#fff;border-radius:8px 8px 0 0;font-size:12px">ไม่มีรูป</div>';
+          var btns = gid
+            ? '<div style="display:flex;gap:4px;margin-top:6px">'
+              + '<button class="btn btn-ghost btn-small" data-oro-setg-up="' + esc(gid) + '" style="flex:1" ' + (s.gamesBusy?"disabled":"") + '>🖼️ ' + (thumb?"เปลี่ยน":"อัปรูป") + '</button>'
+              + (thumb ? '<button class="btn btn-danger btn-small" data-oro-setg-del="' + esc(gid) + '" ' + (s.gamesBusy?"disabled":"") + '>ลบ</button>' : "")
+              + '</div>'
+            : '<div style="margin-top:6px;color:#8a94a6;font-size:11px;text-align:center">ยังไม่ sync ลง DB</div>';
+          return '<div style="border:1px solid #d8e2f0;border-radius:10px;overflow:hidden;background:#fff">'
+            + imgCell
+            + '<div style="padding:8px"><strong style="color:#12203a;font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</strong>'
+            + '<div style="color:#8a94a6;font-size:11px">' + esc(x.code || x.gameCode || "-") + '</div>'
+            + btns + '</div></div>';
+        }).join("") + '</div>') : '<div style="text-align:center;color:#8a94a6;padding:16px">ไม่พบเกมในค่ายนี้</div>';
+    }
+    return '<div style="margin-top:14px;padding:12px;background:#f5f8fc;border:1px solid #cfe0f5;border-radius:12px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+      + '<strong style="color:#12203a">🎲 เกมในค่าย ' + esc(vendorName || s.gamesFor) + ' (' + (s.games?s.games.length:0) + ') — อัปหน้าปกได้ทีละเกม</strong>'
+      + '<button class="btn btn-ghost btn-small" data-oro-setgames="' + esc(s.gamesFor) + '">✕ ปิด</button></div>'
+      + inner
+      + '</div>';
   }
 
   // ---------- Vendors & Games ----------
   async function loadVendors(){
     var s = st.vendors; if (!token()){ s.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
     s.busy = true; render();
-    try { var d = await getJson("/admin/oroplay/vendors"); s.vendors = (d && d.vendors) || []; s.disabled = d && d.enabled === false; s.loaded = true; s.msg = ""; }
+    try {
+      // Vendor chips = only vendors with games on PG77 (our DB), same as settings.
+      var dbGames = [];
+      try { var g = await getJson("/admin/games?limit=5000"); dbGames = (g && g.games) || []; } catch(_e){ dbGames = []; }
+      var dbVendors = vendorsFromDbGames(dbGames);
+      if (dbVendors.length){ s.vendors = dbVendors; s.disabled = false; }
+      else { var d = await getJson("/admin/oroplay/vendors"); s.vendors = (d && d.vendors) || []; s.disabled = d && d.enabled === false; }
+      s.loaded = true; s.msg = "";
+    }
     catch(e){ s.msg = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
     s.busy = false; render();
   }
   async function loadGames(vendorCode){
     var s = st.vendors; s.selected = vendorCode; s.games = null; s.gamesBusy = true; render();
-    try { var d = await getJson("/admin/oroplay/games?vendor=" + encodeURIComponent(vendorCode)); s.games = (d && d.games) || []; }
+    try {
+      // Pull from OUR DB catalog (has game.id + thumbnail) so we can edit each
+      // game's cover image, not just view the OroPlay list.
+      var d = await getJson("/admin/games?provider=" + encodeURIComponent(vendorCode) + "&limit=5000");
+      var games = (d && d.games) || [];
+      // Fallback to the live OroPlay list if our DB has no rows for this vendor.
+      if (!games.length){ var d2 = await getJson("/admin/oroplay/games?vendor=" + encodeURIComponent(vendorCode)); games = (d2 && d2.games) || []; }
+      s.games = games;
+    }
     catch(e){ s.msg = "โหลดเกมไม่สำเร็จ: " + String(e && e.message || e); }
     s.gamesBusy = false; render();
+  }
+  // Upload a per-GAME cover image and save via PUT /admin/games/:id/thumbnail.
+  function uploadGameThumb(gameId){
+    if (!token()) { st.vendors.msg = "กรุณาเข้าสู่ระบบแอดมิน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/jpg,image/webp";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { st.vendors.msg = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        st.vendors.gamesBusy = true; st.vendors.msg = "กำลังอัปโหลดรูปเกม..."; render();
+        try {
+          var up = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ dataUrl: reader.result, kind: "game-thumb" }) });
+          var uj = await up.json().catch(function(){ return null; });
+          if (!up.ok) throw new Error((uj && (uj.message || uj.error)) || ("HTTP " + up.status));
+          var url = (uj && (uj.data && uj.data.url || uj.url)) || "";
+          if (!url) throw new Error("no url");
+          var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: url }) });
+          var json = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+          // reflect locally
+          var g = (st.vendors.games || []).filter(function(x){ return x.id === gameId; })[0];
+          if (g) g.thumbnail = url;
+          st.vendors.msg = "อัปโหลดรูปเกมแล้ว ✓";
+        } catch(e){ st.vendors.msg = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); }
+        st.vendors.gamesBusy = false; render();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  async function clearGameThumb(gameId){
+    st.vendors.gamesBusy = true; render();
+    try {
+      var res = await fetch(apiBase() + "/admin/games/" + encodeURIComponent(gameId) + "/thumbnail", { method:"PUT", headers: Object.assign({"Content-Type":"application/json"}, headers()), body: JSON.stringify({ thumbnail: "" }) });
+      if (!res.ok){ var j = await res.json().catch(function(){return null;}); throw new Error((j && (j.message||j.error)) || ("HTTP "+res.status)); }
+      var g = (st.vendors.games || []).filter(function(x){ return x.id === gameId; })[0];
+      if (g) g.thumbnail = "";
+      st.vendors.msg = "ลบรูปเกมแล้ว ✓";
+    } catch(e){ st.vendors.msg = "ลบไม่สำเร็จ: " + String(e && e.message || e); }
+    st.vendors.gamesBusy = false; render();
   }
   function vendorsHtml(){
     var s = st.vendors;
@@ -18209,25 +22453,43 @@ function requireAdminLogin(){
     var vendorCards = vlist.length ? vlist.map(function(v){
       var code = v.code || v.vendorCode || v.id || v;
       var name = v.name || v.vendorName || code;
+      var gc = (typeof v.gameCount === "number") ? v.gameCount : null;
       var active = s.selected === code;
-      return '<button class="btn ' + (active?"btn-blue":"btn-ghost") + ' btn-small" data-oro-vendor="' + esc(code) + '" style="margin:0 6px 6px 0">' + esc(name) + '</button>';
+      return '<button class="btn ' + (active?"btn-blue":"btn-ghost") + ' btn-small" data-oro-vendor="' + esc(code) + '" style="margin:0 6px 6px 0">' + esc(name) + (gc!=null?(' <span style="opacity:.75">('+gc+')</span>'):'') + '</button>';
     }).join("") : '<span style="color:#52607a">' + (s.disabled ? "OroPlay live ปิดอยู่" : "ไม่พบค่ายเกม") + '</span>';
     var gamesTable = "";
     if (s.selected){
       if (s.gamesBusy) gamesTable = '<div style="color:#52607a;padding:12px">กำลังโหลดเกม...</div>';
       else {
         var g = s.games || [];
-        var body = g.length ? g.map(function(x){
-          return '<tr><td>' + esc(x.gameCode || x.code || "-") + '</td><td>' + esc(x.name || x.gameName || "-") + '</td><td>' + esc(x.category || x.type || "-") + '</td></tr>';
-        }).join("") : '<tr><td colspan="3" style="text-align:center;color:#8a94a6;padding:12px">ไม่พบเกมในค่ายนี้</td></tr>';
-        gamesTable = '<div style="margin-top:12px"><strong style="color:#12203a">เกมในค่าย ' + esc(s.selected) + ' (' + (s.games?s.games.length:0) + ')</strong>'
-          + tbl(["รหัสเกม","ชื่อเกม","หมวด"], body) + '</div>';
+        var cards = g.length ? g.map(function(x){
+          var gid = x.id || "";
+          var thumb = x.thumbnail || "";
+          var nm = x.name || x.gameName || "-";
+          var editable = !!gid; // only DB games (have id) can have their cover edited
+          var imgCell = thumb
+            ? '<img src="' + esc(thumb) + '" style="width:100%;height:90px;object-fit:cover;border-radius:8px 8px 0 0" onerror="this.style.display=\'none\'" />'
+            : '<div style="height:90px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#1b2230,#41586f);color:#fff;border-radius:8px 8px 0 0;font-size:12px">ไม่มีรูป</div>';
+          var btns = editable
+            ? '<div style="display:flex;gap:4px;margin-top:6px">'
+              + '<button class="btn btn-ghost btn-small" data-oro-gthumb-up="' + esc(gid) + '" style="flex:1" ' + (s.gamesBusy?"disabled":"") + '>🖼️ ' + (thumb?"เปลี่ยน":"อัปรูป") + '</button>'
+              + (thumb ? '<button class="btn btn-danger btn-small" data-oro-gthumb-del="' + esc(gid) + '" ' + (s.gamesBusy?"disabled":"") + '>ลบ</button>' : "")
+              + '</div>'
+            : '<div style="margin-top:6px;color:#8a94a6;font-size:11px;text-align:center">ยังไม่ sync ลง DB</div>';
+          return '<div style="border:1px solid #d8e2f0;border-radius:10px;overflow:hidden;background:#fff">'
+            + imgCell
+            + '<div style="padding:8px"><strong style="color:#12203a;font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</strong>'
+            + '<div style="color:#8a94a6;font-size:11px">' + esc(x.code || x.gameCode || "-") + '</div>'
+            + btns + '</div></div>';
+        }).join("") : '<div style="text-align:center;color:#8a94a6;padding:16px">ไม่พบเกมในค่ายนี้</div>';
+        gamesTable = '<div style="margin-top:12px"><strong style="color:#12203a">เกมในค่าย ' + esc(s.selected) + ' (' + (s.games?s.games.length:0) + ') — อัปรูปได้ทีละเกม</strong>'
+          + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">' + cards + '</div></div>';
       }
     }
-    return heroBar("🎮 OroPlay · ค่ายเกม & เกม", "รายชื่อค่ายเกมจริงจาก OroPlay — คลิกค่ายเพื่อดูเกมในค่าย", "oro-vendors-refresh", s.busy)
+    return heroBar("🎮 ค่ายเกม & เกม (PG77)", "ค่าย/เกมที่ใช้จริงบนเว็บ PG77 — คลิกค่ายเพื่อดูเกม + อัปหน้าปกทีละเกม", "oro-vendors-refresh", s.busy)
       + '<section class="panel panel-body">'
       + (s.msg ? warn(s.msg) : "")
-      + '<div style="margin-bottom:8px;color:#52607a;font-size:13px">ค่ายเกมทั้งหมด (' + vlist.length + ')</div>'
+      + '<div style="margin-bottom:8px;color:#52607a;font-size:13px">ค่ายเกมที่ใช้บน PG77 (' + vlist.length + ') · ตัวเลขในวงเล็บ = จำนวนเกม</div>'
       + '<div>' + vendorCards + '</div>'
       + gamesTable
       + '</section>';
@@ -18364,10 +22626,31 @@ function requireAdminLogin(){
     return '<div class="page-grid">' + inner + '</div>';
   }
   function mountPoint(){ return document.querySelector("main") || document.querySelector("#content") || document.body; }
+  // On a blanked page (e.g. settings-games) the app keeps rewriting an empty
+  // .page-grid, which wipes any sibling panel we inject into <main>. So when a
+  // blank .page-grid exists we render our content INSIDE it (survives app
+  // re-renders because the mock renderer only ever outputs an empty grid there).
+  function isSettingsGamesReuse(){
+    var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : "";
+    return cp === "settings-games" || (location.hash || "").indexOf("settings-games") >= 0;
+  }
   function render(){
-    var existing = document.getElementById("oroplay-panel");
     var p = currentPage();
+    var existing = document.getElementById("oroplay-panel");
     if (!p){ if (existing) existing.remove(); return; }
+
+    if (isSettingsGamesReuse()){
+      // Render inside the (blanked) page-grid so app re-renders don't wipe us.
+      var grid = document.querySelector(".page-grid");
+      if (grid){
+        var inner = grid.querySelector("#oroplay-panel");
+        if (!inner){ grid.innerHTML = ""; inner = document.createElement("div"); inner.id = "oroplay-panel"; grid.appendChild(inner); }
+        inner.innerHTML = pageHtml();
+        if (existing && existing !== inner) existing.remove(); // remove any stray sibling copy
+        return;
+      }
+    }
+
     var host = mountPoint(); if (!host) return;
     if (!existing){ existing = document.createElement("div"); existing.id = "oroplay-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); }
     existing.innerHTML = pageHtml();
@@ -18388,14 +22671,26 @@ function requireAdminLogin(){
     if (t.closest("[data-oro-stats-refresh]")){ event.preventDefault(); st.stats.loaded=false; loadStats(); return; }
     if (t.closest("[data-oro-settings-refresh]")){ event.preventDefault(); st.settings.loaded=false; loadSettings(); return; }
     var vt = t.closest("[data-oro-vtoggle]"); if (vt){ event.preventDefault(); toggleVendor(vt.getAttribute("data-oro-vtoggle")); return; }
+    var vc = t.closest("[data-oro-cat]"); if (vc){ event.preventDefault(); st.settings.catFilter = vc.getAttribute("data-oro-cat") || ""; render(); return; }
+    var sg = t.closest("[data-oro-setgames]"); if (sg){ event.preventDefault(); loadSettingsGames(sg.getAttribute("data-oro-setgames")); return; }
+    var sgu = t.closest("[data-oro-setg-up]"); if (sgu){ event.preventDefault(); uploadSettingsGameThumb(sgu.getAttribute("data-oro-setg-up")); return; }
+    var sgd = t.closest("[data-oro-setg-del]"); if (sgd){ event.preventDefault(); clearSettingsGameThumb(sgd.getAttribute("data-oro-setg-del")); return; }
+    var cu = t.closest("[data-oro-cover-up]"); if (cu){ event.preventDefault(); uploadCover(cu.getAttribute("data-oro-cover-up")); return; }
+    var cd = t.closest("[data-oro-cover-del]"); if (cd){ event.preventDefault(); removeCover(cd.getAttribute("data-oro-cover-del")); return; }
+    var lu = t.closest("[data-oro-logo-up]"); if (lu){ event.preventDefault(); uploadLogo(lu.getAttribute("data-oro-logo-up")); return; }
+    var ld = t.closest("[data-oro-logo-del]"); if (ld){ event.preventDefault(); removeLogo(ld.getAttribute("data-oro-logo-del")); return; }
+    if (t.closest("[data-oro-alllogo-up]")){ event.preventDefault(); uploadAllLogo(); return; }
+    if (t.closest("[data-oro-alllogo-del]")){ event.preventDefault(); removeAllLogo(); return; }
     if (t.closest("[data-oro-vendors-refresh]")){ event.preventDefault(); st.vendors.loaded=false; st.vendors.selected=""; st.vendors.games=null; loadVendors(); return; }
     var vb = t.closest("[data-oro-vendor]"); if (vb){ event.preventDefault(); loadGames(vb.getAttribute("data-oro-vendor")); return; }
+    var gtu = t.closest("[data-oro-gthumb-up]"); if (gtu){ event.preventDefault(); uploadGameThumb(gtu.getAttribute("data-oro-gthumb-up")); return; }
+    var gtd = t.closest("[data-oro-gthumb-del]"); if (gtd){ event.preventDefault(); clearGameThumb(gtd.getAttribute("data-oro-gthumb-del")); return; }
     if (t.closest("[data-oro-psearch-btn]")){ event.preventDefault(); searchMembers("players"); return; }
     if (t.closest("[data-oro-hsearch-btn]")){ event.preventDefault(); searchMembers("history"); return; }
     var pick = t.closest("[data-oro-pick]"); if (pick){ event.preventDefault(); var parts = pick.getAttribute("data-oro-pick").split(":"); var which = parts[0]; var id = parts[1]; var row = (st[which].results||[]).filter(function(r){ return r.id===id; })[0]; st[which].selected = row; if (which==="players"){ st.players.balance=null; st.players.reclaimMsg=""; } else { st.history.rows=null; st.history.totals=null; loadHistory(); } render(); return; }
     if (t.closest("[data-oro-balance]")){ event.preventDefault(); loadPlayerBalance(); return; }
     if (t.closest("[data-oro-reclaim]")){ event.preventDefault(); reclaimPlayer(); return; }
-    var nav = t.closest('[data-page^="oroplay-"]'); if (nav){ setTimeout(ensureLoaded, 400); }
+    var nav = t.closest('[data-page^="oroplay-"]') || t.closest('[data-page="settings-games"]'); if (nav){ setTimeout(ensureLoaded, 400); }
   });
   document.addEventListener("input", function(event){
     var t = event.target; if (!t || !t.closest) return;
@@ -18406,9 +22701,1378 @@ function requireAdminLogin(){
     var t = event.target; if (!t || !t.closest) return;
     var hd = t.closest("[data-oro-hdays]"); if (hd){ st.history.days = Number(t.value)||1; loadHistory(); return; }
     var sd = t.closest("[data-oro-stats-days]"); if (sd){ st.stats.days = Number(t.value)||7; st.stats.loaded=false; loadStats(); return; }
+    var bd = t.closest("[data-oro-badge]"); if (bd){ setBadge(bd.getAttribute("data-oro-badge"), t.value); return; }
   });
   window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 300); });
   setTimeout(ensureMenu, 1300);
-  setInterval(function(){ try { ensureMenu(); if (currentPage() && !document.getElementById("oroplay-panel")) ensureLoaded(); } catch(_e){} }, 1600);
+  // Re-inject fast if the app's re-render wiped our panel (esp. on the reused
+  // settings-games page where the mock renderer keeps rewriting page-grid).
+  setInterval(function(){ try { ensureMenu(); if (currentPage() && !document.getElementById("oroplay-panel")) render(); } catch(_e){} }, 700);
   setTimeout(ensureLoaded, 2700);
 })();
+
+/* ============================================================================
+ * FULL-SCREEN ADMIN LOGIN GATE
+ * Blocks the whole dashboard behind a dedicated, branded full-screen login
+ * page. Until the admin is authenticated (has a token AND /admin/me resolves),
+ * only the login screen is shown — no blueprint/mock dashboard leaks through.
+ * Reuses the existing backend POST /admin/auth/login + saveAdminAuth/loadAdminMe.
+ * The old modal login (raSetModal('login')) is redirected to this gate so it
+ * never pops over the dashboard again.
+ * ==========================================================================*/
+(function pg77AdminLoginGate(){
+  "use strict";
+  if (window.__pg77AdminLoginGateWired) return;
+  window.__pg77AdminLoginGateWired = true;
+
+  var ROOT_ID = "pg77-admin-login-root";
+  // step: "password" (username+pass) | "twofactor" (6-digit code)
+  var state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: false, challengeToken: "", method: "totp" };
+
+  function esc(v){
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c];
+    });
+  }
+
+  function hasToken(){
+    try { return Boolean(sessionStorage.getItem("pg77_admin_token")); } catch(_e){ return false; }
+  }
+
+  // Logged-in = has a token AND we have resolved the admin profile.
+  function isAuthed(){
+    return hasToken() && appState && appState.realAdmin && appState.realAdmin.admin;
+  }
+
+  function shellEl(){ return document.querySelector(".app-shell"); }
+
+  function view(){
+    var logo = (typeof BRAND_LOGO !== "undefined" && BRAND_LOGO) ? BRAND_LOGO : "";
+    var fallback = (typeof BRAND_LOGO_FALLBACK !== "undefined" && BRAND_LOGO_FALLBACK) ? BRAND_LOGO_FALLBACK : logo;
+    var name = (typeof BRAND_NAME !== "undefined" && BRAND_NAME) ? BRAND_NAME : "ADMIN";
+    var offline = appState && appState.realAdmin && appState.realAdmin.health && appState.realAdmin.health.online === false;
+    var brand = ''
+      + '<div class="pg77-login-brand">'
+      +   (logo ? '<img class="pg77-login-logo" src="' + esc(logo) + '" alt="' + esc(name) + '" onerror="this.onerror=null;this.src=\'' + esc(fallback) + '\'" />' : '')
+      +   '<div class="pg77-login-title">' + esc(name) + '</div>'
+      +   '<div class="pg77-login-sub">' + (state.step === "twofactor" ? 'ยืนยันตัวตน 2 ชั้น · 2FA' : 'ระบบจัดการหลังบ้าน · Backoffice') + '</div>'
+      + '</div>';
+    var offlineHtml = offline ? '<div class="pg77-login-offline">⚠️ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ · โปรดลองใหม่</div>' : '';
+    var errHtml = state.error ? '<div class="pg77-login-error">' + esc(state.error) + '</div>' : '';
+    var foot = '<div class="pg77-login-foot">© ' + new Date().getFullYear() + ' ' + esc(name) + ' — เฉพาะผู้ได้รับอนุญาต</div>';
+
+    var inner;
+    if (state.step === "twofactor"){
+      var hintHtml = state.method === "telegram"
+        ? '✈️ กรอกรหัส 6 หลักที่ส่งไปยัง Telegram ของคุณ<br><span>ตรวจสอบข้อความในแอป Telegram</span>'
+        : '🔐 กรอกรหัส 6 หลักจากแอป Authenticator ของคุณ<br><span>หรือใช้รหัสสำรอง (backup code) 1 ครั้ง</span>';
+      inner = ''
+        + '<form class="pg77-login-form" data-pg77-2fa-form autocomplete="off">'
+        +   '<div class="pg77-2fa-hint">' + hintHtml + '</div>'
+        +   '<label class="pg77-login-field"><span>รหัสยืนยัน</span>'
+        +     '<input type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="14" value="' + esc(state.code) + '" ' + (state.loading ? "disabled" : "") + ' data-pg77-2fa-code autofocus />'
+        +   '</label>'
+        +   errHtml
+        +   '<button type="submit" class="pg77-login-btn" ' + (state.loading ? "disabled" : "") + '>'
+        +     (state.loading ? '<span class="pg77-login-spin"></span> กำลังยืนยัน...' : 'ยืนยัน') + '</button>'
+        +   '<button type="button" class="pg77-login-back" data-pg77-2fa-back ' + (state.loading ? "disabled" : "") + '>← กลับไปหน้าเข้าสู่ระบบ</button>'
+        + '</form>';
+    } else {
+      inner = ''
+        + '<form class="pg77-login-form" data-pg77-login-form autocomplete="on">'
+        +   '<label class="pg77-login-field"><span>ชื่อผู้ใช้</span>'
+        +     '<input type="text" name="username" autocomplete="username" placeholder="username" value="' + esc(state.username) + '" ' + (state.loading ? "disabled" : "") + ' data-pg77-login-user autofocus />'
+        +   '</label>'
+        +   '<label class="pg77-login-field"><span>รหัสผ่าน</span>'
+        +     '<div class="pg77-login-pass-wrap">'
+        +       '<input type="password" name="password" autocomplete="current-password" placeholder="••••••••" ' + (state.loading ? "disabled" : "") + ' data-pg77-login-pass />'
+        +       '<button type="button" class="pg77-login-eye" data-pg77-login-eye tabindex="-1" aria-label="แสดงรหัสผ่าน">👁</button>'
+        +     '</div>'
+        +   '</label>'
+        +   errHtml
+        +   '<button type="submit" class="pg77-login-btn" ' + (state.loading ? "disabled" : "") + '>'
+        +     (state.loading ? '<span class="pg77-login-spin"></span> กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ') + '</button>'
+        + '</form>';
+    }
+    return '<div class="pg77-login-bg"><div class="pg77-login-card">' + brand + offlineHtml + inner + foot + '</div></div>';
+  }
+
+  function mount(){
+    var root = document.getElementById(ROOT_ID);
+    if (!root){
+      root = document.createElement("div");
+      root.id = ROOT_ID;
+      document.body.appendChild(root);
+    }
+    var sh = shellEl();
+    if (sh) sh.style.display = "none";
+    document.body.classList.add("pg77-login-active");
+    // preserve focus/caret across re-renders of the password field
+    var prevPass = root.querySelector("[data-pg77-login-pass]");
+    var passType = prevPass ? prevPass.getAttribute("type") : "password";
+    root.innerHTML = view();
+    var passEl = root.querySelector("[data-pg77-login-pass]");
+    if (passEl){
+      passEl.setAttribute("type", passType);
+      if (state.password) passEl.value = state.password;
+    }
+    var codeEl = root.querySelector("[data-pg77-2fa-code]");
+    if (codeEl && state.code) codeEl.value = state.code;
+    // close any leftover modal layer so it can't overlap the login screen
+    try {
+      if (dom && dom.modalLayer){ dom.modalLayer.classList.remove("open"); dom.modalLayer.innerHTML = ""; }
+      document.body.classList.remove("modal-open");
+    } catch(_e){}
+  }
+
+  function unmount(){
+    var root = document.getElementById(ROOT_ID);
+    if (root) root.remove();
+    var sh = shellEl();
+    if (sh) sh.style.display = "";
+    document.body.classList.remove("pg77-login-active");
+  }
+
+  // ---- Gate: wrap renderLayout so the dashboard never renders while logged out
+  if (typeof renderLayout === "function" && !renderLayout.__pg77Gated){
+    var prevRenderLayout = renderLayout;
+    renderLayout = function(){
+      if (!isAuthed()){
+        mount();
+        if (typeof renderToasts === "function") renderToasts();
+        return;
+      }
+      unmount();
+      return prevRenderLayout.apply(this, arguments);
+    };
+    renderLayout.__pg77Gated = true;
+  }
+
+  // ---- Redirect the old modal login to the full-screen gate
+  if (typeof raSetModal === "function" && !raSetModal.__pg77Redirected){
+    var prevRaSetModal = raSetModal;
+    raSetModal = function(type){
+      if (type === "login"){
+        if (typeof renderLayout === "function") renderLayout();
+        return;
+      }
+      return prevRaSetModal.apply(this, arguments);
+    };
+    raSetModal.__pg77Redirected = true;
+  }
+
+  // ---- Login submit (capture phase; own handler, not the modal one)
+  document.addEventListener("submit", async function(event){
+    var form = event.target.closest("[data-pg77-login-form]");
+    if (!form) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.loading) return;
+    var userEl = form.querySelector("[data-pg77-login-user]");
+    var passEl = form.querySelector("[data-pg77-login-pass]");
+    var username = (userEl && userEl.value || "").trim();
+    var password = (passEl && passEl.value || "");
+    if (!username || !password){
+      state.error = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน";
+      state.username = username; state.password = password;
+      mount();
+      return;
+    }
+    state.loading = true; state.error = ""; state.username = username; state.password = password;
+    mount();
+    try {
+      var auth = await apiPost("/admin/auth/login", { username: username, password: password });
+      // Step 1 OK but 2FA is owed -> switch to the 2FA step (no session yet).
+      if (auth && auth.require2fa){
+        state.step = "twofactor";
+        state.challengeToken = auth.challengeToken || "";
+        state.method = auth.method || "totp";
+        state.code = ""; state.loading = false; state.error = "";
+        mount();
+        return;
+      }
+      saveAdminAuth(auth);
+      await loadAdminMe();
+      // sync the realAdmin login state used elsewhere
+      if (appState.realAdmin) appState.realAdmin.login = { username: "", loading: false, error: "" };
+      state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: true, challengeToken: "", method: "totp" };
+      unmount();
+      renderLayout();
+      if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      if (typeof raLoadPage === "function" && appState.currentPage){
+        try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
+      }
+    } catch(error){
+      try { clearAdminSession(); } catch(_e){}
+      state.loading = false;
+      state.error = (error && error.message) ? String(error.message) : "เข้าสู่ระบบไม่สำเร็จ";
+      mount();
+    }
+  }, true);
+
+  // ---- 2FA verify submit (login step 2)
+  document.addEventListener("submit", async function(event){
+    var form = event.target.closest("[data-pg77-2fa-form]");
+    if (!form) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.loading) return;
+    var codeEl = form.querySelector("[data-pg77-2fa-code]");
+    var code = (codeEl && codeEl.value || "").trim();
+    if (!code){ state.error = "กรุณากรอกรหัสยืนยัน"; mount(); return; }
+    state.loading = true; state.error = ""; state.code = code;
+    mount();
+    try {
+      var auth = await apiPost("/admin/auth/2fa/verify", { challengeToken: state.challengeToken, code: code });
+      saveAdminAuth(auth);
+      await loadAdminMe();
+      if (appState.realAdmin) appState.realAdmin.login = { username: "", loading: false, error: "" };
+      state = { step: "password", username: "", password: "", code: "", loading: false, error: "", booted: true, challengeToken: "", method: "totp" };
+      unmount();
+      renderLayout();
+      if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      if (typeof raLoadPage === "function" && appState.currentPage){
+        try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
+      }
+    } catch(error){
+      state.loading = false;
+      var msg = (error && error.message) ? String(error.message) : "รหัสยืนยันไม่ถูกต้อง";
+      // expired/invalid challenge -> send back to password step
+      if (/หมดอายุ|เข้าสู่ระบบใหม่|401/.test(msg)){
+        state.step = "password"; state.challengeToken = ""; state.code = "";
+      }
+      state.error = msg;
+      mount();
+    }
+  }, true);
+
+  // ---- 2FA "back" button -> return to the password step
+  document.addEventListener("click", function(event){
+    var back = event.target.closest("[data-pg77-2fa-back]");
+    if (!back) return;
+    event.preventDefault();
+    if (state.loading) return;
+    state.step = "password"; state.challengeToken = ""; state.code = ""; state.error = ""; state.password = "";
+    mount();
+  }, true);
+
+  // ---- Show/hide password toggle
+  document.addEventListener("click", function(event){
+    var eye = event.target.closest("[data-pg77-login-eye]");
+    if (!eye) return;
+    event.preventDefault();
+    var wrap = eye.closest(".pg77-login-pass-wrap");
+    var input = wrap && wrap.querySelector("[data-pg77-login-pass]");
+    if (!input) return;
+    var showing = input.getAttribute("type") === "text";
+    input.setAttribute("type", showing ? "password" : "text");
+    eye.textContent = showing ? "👁" : "🙈";
+    input.focus();
+  }, true);
+
+  // keep typed values in state so re-render doesn't wipe them
+  document.addEventListener("input", function(event){
+    var u = event.target.closest("[data-pg77-login-user]");
+    if (u){ state.username = u.value; return; }
+    var p = event.target.closest("[data-pg77-login-pass]");
+    if (p){ state.password = p.value; return; }
+    var c = event.target.closest("[data-pg77-2fa-code]");
+    if (c){ state.code = c.value; return; }
+  }, true);
+
+  // ---- Boot: if not authed, show the gate immediately (don't wait for a click)
+  function boot(){
+    if (!isAuthed()) {
+      if (typeof renderLayout === "function") renderLayout();
+    }
+  }
+  if (document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", function(){ setTimeout(boot, 60); });
+  } else {
+    setTimeout(boot, 60);
+  }
+})();
+
+/* ============================================================================
+ * ADMIN 2FA SETTINGS MODAL
+ * A self-service modal (opened from the "🔐 2FA" topbar button) where the
+ * logged-in admin can enable TOTP 2FA (scan QR -> confirm code -> get backup
+ * codes) or disable it. Talks to /admin/auth/2fa/{status,setup,confirm,disable}.
+ * ==========================================================================*/
+(function pg77Admin2faSettings(){
+  "use strict";
+  if (window.__pg77Admin2faWired) return;
+  window.__pg77Admin2faWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  var MODAL_ID = "pg77-2fa-modal";
+  // view: "status" | "setup" (TOTP) | "telegram" | "backup"
+  var s = { open:false, view:"status", loading:false, error:"", status:null, qr:"", manualKey:"", code:"", backupCodes:[], tgBotUrl:"", tgPolling:false };
+  var tgPollTimer = null;
+
+  function token(){ try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch(_e){ return ""; } }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(v){
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c];
+    });
+  }
+  async function api(path, method, body){
+    var res = await fetch(path, { method: method || "GET", headers: headers(), body: body ? JSON.stringify(body) : undefined });
+    var payload = null;
+    try { payload = await res.json(); } catch(_e){}
+    if (!res.ok || (payload && payload.success === false)){
+      var msg = (payload && (payload.message || payload.error)) || ("HTTP " + res.status);
+      throw new Error(msg);
+    }
+    return payload && payload.data !== undefined ? payload.data : payload;
+  }
+
+  function overlay(inner){
+    return '<div class="pg77-2fa-overlay" data-pg77-2fa-overlay><div class="pg77-2fa-card">' + inner + '</div></div>';
+  }
+  function head(title){
+    return '<div class="pg77-2fa-head"><h3>' + esc(title) + '</h3><button class="pg77-2fa-x" data-pg77-2fa-close>×</button></div>';
+  }
+  function errHtml(){ return s.error ? '<div class="pg77-2fa-err">' + esc(s.error) + '</div>' : ''; }
+
+  function view(){
+    if (s.view === "backup"){
+      var list = (s.backupCodes || []).map(function(c){ return '<code>' + esc(c) + '</code>'; }).join("");
+      return overlay(
+        head("รหัสสำรอง (Backup Codes)")
+        + '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-ok">✅ เปิดใช้งาน 2FA สำเร็จ</div>'
+        + '<p class="pg77-2fa-warn">เก็บรหัสเหล่านี้ไว้ในที่ปลอดภัย ใช้เข้าสู่ระบบได้เมื่อไม่มีแอป Authenticator (แต่ละรหัสใช้ได้ครั้งเดียว)</p>'
+        + '<div class="pg77-2fa-codes">' + list + '</div>'
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-copy>คัดลอกทั้งหมด</button>'
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-done>เสร็จสิ้น</button>'
+        + '</div>'
+      );
+    }
+    if (s.view === "setup"){
+      return overlay(
+        head("เปิดใช้งาน 2FA")
+        + '<div class="pg77-2fa-body">'
+        + '<ol class="pg77-2fa-steps"><li>เปิดแอป <b>Google / Microsoft Authenticator</b></li><li>สแกน QR ด้านล่าง</li><li>กรอกรหัส 6 หลักที่ได้</li></ol>'
+        + (s.qr ? '<div class="pg77-2fa-qr"><img src="' + esc(s.qr) + '" alt="QR 2FA" /></div>' : '<div class="pg77-2fa-qr">กำลังสร้าง QR...</div>')
+        + (s.manualKey ? '<div class="pg77-2fa-manual">คีย์สำรอง (กรอกมือ): <code>' + esc(s.manualKey) + '</code></div>' : '')
+        + '<input class="pg77-2fa-input" inputmode="numeric" maxlength="6" placeholder="123456" value="' + esc(s.code) + '" data-pg77-2fa-input />'
+        + errHtml()
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-confirm ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังยืนยัน...':'ยืนยันเปิดใช้งาน') + '</button>'
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-status>ยกเลิก</button>'
+        + '</div>'
+      );
+    }
+    // telegram bind view
+    if (s.view === "telegram"){
+      return overlay(
+        head("เปิดใช้งาน 2FA ผ่าน Telegram")
+        + '<div class="pg77-2fa-body">'
+        + '<ol class="pg77-2fa-steps"><li>กดปุ่มด้านล่างเพื่อเปิดบอท Telegram</li><li>กด <b>START</b> ในแชท</li><li>ระบบจะผูกบัญชีให้อัตโนมัติ</li></ol>'
+        + (s.tgBotUrl ? '<a class="pg77-2fa-btn" href="' + esc(s.tgBotUrl) + '" target="_blank" rel="noopener">✈️ เปิด Telegram และกด START</a>' : '<div class="pg77-2fa-qr">กำลังเตรียมลิงก์...</div>')
+        + '<p class="pg77-2fa-note">' + (s.tgPolling ? '⏳ รอตรวจสอบการกด START...' : 'กดปุ่มด้านบนแล้วกด START') + '</p>'
+        + errHtml()
+        + '<button class="pg77-2fa-btn ghost" data-pg77-2fa-status>ยกเลิก</button>'
+        + '</div>'
+      );
+    }
+    // status view
+    var st = s.status || {};
+    var on = Boolean(st.enabled);
+    var methodLabel = st.method === "telegram" ? "Telegram" : "TOTP (Authenticator)";
+    var body;
+    if (s.loading && !s.status){
+      body = '<div class="pg77-2fa-body">กำลังโหลด...</div>';
+    } else if (on){
+      body = '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-state on">🟢 เปิดใช้งานอยู่ · ' + esc(methodLabel) + '</div>'
+        + (st.method === "telegram"
+            ? '<p class="pg77-2fa-note">ระบบจะส่งรหัส 6 หลักเข้า Telegram ทุกครั้งที่เข้าสู่ระบบ</p>'
+            : '<p class="pg77-2fa-note">รหัสสำรองที่เหลือ: <b>' + esc(st.backupRemaining || 0) + '</b> รหัส</p>')
+        + errHtml()
+        + '<button class="pg77-2fa-btn danger" data-pg77-2fa-disable ' + (s.loading?'disabled':'') + '>' + (s.loading?'กำลังปิด...':'ปิดใช้งาน 2FA') + '</button>'
+        + '</div>';
+    } else {
+      body = '<div class="pg77-2fa-body">'
+        + '<div class="pg77-2fa-state off">⚪ ยังไม่ได้เปิดใช้งาน</div>'
+        + '<p class="pg77-2fa-note">เพิ่มความปลอดภัยอีกชั้น — เลือกวิธียืนยันตัวตน</p>'
+        + errHtml()
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-setup ' + (s.loading?'disabled':'') + '>🔐 ใช้แอป Authenticator (TOTP)</button>'
+        + '<button class="pg77-2fa-btn" data-pg77-2fa-tgsetup ' + (s.loading?'disabled':'') + ' style="background:linear-gradient(135deg,#2aa7e0,#1b87c4)">✈️ ใช้ Telegram</button>'
+        + '</div>';
+    }
+    return overlay(head("ความปลอดภัย 2 ชั้น (2FA)") + body);
+  }
+
+  function render(){
+    var el = document.getElementById(MODAL_ID);
+    if (!s.open){ if (el) el.remove(); return; }
+    if (!el){ el = document.createElement("div"); el.id = MODAL_ID; document.body.appendChild(el); }
+    var prevInput = el.querySelector("[data-pg77-2fa-input]");
+    var caret = prevInput ? prevInput.selectionStart : null;
+    el.innerHTML = view();
+    var input = el.querySelector("[data-pg77-2fa-input]");
+    if (input){ input.value = s.code; try { if (caret!=null) input.setSelectionRange(caret, caret); input.focus(); } catch(_e){} }
+  }
+
+  async function loadStatus(){
+    s.loading = true; s.error = ""; render();
+    try { s.status = await api("/admin/auth/2fa/status"); }
+    catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function startSetup(){
+    s.loading = true; s.error = ""; s.view = "setup"; s.qr=""; s.manualKey=""; s.code=""; render();
+    try {
+      var d = await api("/admin/auth/2fa/setup", "POST");
+      s.qr = d.qrDataUrl || ""; s.manualKey = d.manualKey || "";
+    } catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function confirmSetup(){
+    if (!/^\d{6}$/.test(String(s.code).trim())){ s.error = "กรุณากรอกรหัส 6 หลัก"; render(); return; }
+    s.loading = true; s.error = ""; render();
+    try {
+      var d = await api("/admin/auth/2fa/confirm", "POST", { code: String(s.code).trim() });
+      s.backupCodes = (d && d.backupCodes) || [];
+      s.view = "backup"; s.code = "";
+    } catch(e){ s.error = String(e && e.message || e); }
+    s.loading = false; render();
+  }
+  async function disable(){
+    if (!window.confirm("ปิดใช้งาน 2FA? การเข้าสู่ระบบจะใช้แค่รหัสผ่านอย่างเดียว")) return;
+    s.loading = true; s.error = ""; render();
+    try { await api("/admin/auth/2fa/disable", "POST"); await loadStatus(); s.view="status"; }
+    catch(e){ s.error = String(e && e.message || e); s.loading = false; render(); }
+  }
+
+  function stopTgPoll(){ if (tgPollTimer){ clearInterval(tgPollTimer); tgPollTimer = null; } s.tgPolling = false; }
+
+  async function startTelegramSetup(){
+    s.loading = true; s.error = ""; s.view = "telegram"; s.tgBotUrl = ""; render();
+    try {
+      var d = await api("/admin/auth/2fa/telegram/setup", "POST");
+      s.tgBotUrl = d.botUrl || "";
+      s.loading = false; s.tgPolling = true; render();
+      // poll every 2.5s until bound (or modal closes / view changes)
+      stopTgPoll();
+      tgPollTimer = setInterval(async function(){
+        if (!s.open || s.view !== "telegram"){ stopTgPoll(); return; }
+        try {
+          var st = await api("/admin/auth/2fa/telegram/status");
+          if (st && st.bound){
+            stopTgPoll();
+            if (typeof showToast === "function") showToast("ผูก Telegram สำเร็จ · เปิด 2FA แล้ว");
+            s.view = "status"; s.error=""; render(); loadStatus();
+          }
+        } catch(_e){ /* keep polling */ }
+      }, 2500);
+    } catch(e){ s.error = String(e && e.message || e); s.loading = false; render(); }
+  }
+
+  function openModal(){ s.open = true; s.view = "status"; s.error=""; s.status=null; render(); loadStatus(); }
+  function closeModal(){ stopTgPoll(); s.open = false; render(); }
+
+  document.addEventListener("click", function(event){
+    if (event.target.closest("[data-pg77-2fa-open]")){ event.preventDefault(); event.stopImmediatePropagation(); openModal(); return; }
+    if (!s.open) return;
+    if (event.target.closest("[data-pg77-2fa-close]") || event.target.closest("[data-pg77-2fa-overlay]") === event.target){ event.preventDefault(); closeModal(); return; }
+    if (event.target.closest("[data-pg77-2fa-setup]")){ event.preventDefault(); startSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-tgsetup]")){ event.preventDefault(); startTelegramSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-confirm]")){ event.preventDefault(); confirmSetup(); return; }
+    if (event.target.closest("[data-pg77-2fa-status]")){ event.preventDefault(); stopTgPoll(); s.view="status"; s.error=""; render(); loadStatus(); return; }
+    if (event.target.closest("[data-pg77-2fa-disable]")){ event.preventDefault(); disable(); return; }
+    if (event.target.closest("[data-pg77-2fa-done]")){ event.preventDefault(); s.view="status"; s.backupCodes=[]; render(); loadStatus(); return; }
+    if (event.target.closest("[data-pg77-2fa-copy]")){
+      event.preventDefault();
+      try { navigator.clipboard.writeText((s.backupCodes||[]).join("\n")); if (typeof showToast==="function") showToast("คัดลอกรหัสสำรองแล้ว"); } catch(_e){}
+      return;
+    }
+  }, true);
+
+  document.addEventListener("input", function(event){
+    var i = event.target.closest("[data-pg77-2fa-input]");
+    if (i){ s.code = i.value.replace(/\D/g, "").slice(0,6); }
+  }, true);
+})();
+
+/* =====================================================================
+ * wireRealAvatarGallery()
+ * Admin uploads a set of ready-made profile avatars; members pick one for their
+ * profile (no member upload). Stored in activity-config "avatar_gallery"
+ * { enabled, name, avatars:[{id,url,enabled}] }. Uploads reuse the shared
+ * /admin/uploads/image endpoint (kind=avatar). Panel #avatargallery-panel on the
+ * settings-website page. Members read GET /site/avatars and set via
+ * POST /member/avatar (validated against this gallery).
+ * ===================================================================== */
+(function wireRealAvatarGallery(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", avatars:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/avatar_gallery", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "รูปโปรไฟล์สำเร็จรูป (ให้สมาชิกเลือก)";
+      state.avatars = Array.isArray(v.avatars) ? v.avatars.map(function(a,i){ return { id:a.id||(i+1), url:a.url||"", enabled:a.enabled!==false }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var avatars = state.avatars
+        .map(function(a,i){ return { id: a.id || (i+1), url: String(a.url||"").trim(), enabled: a.enabled !== false }; })
+        .filter(function(a){ return a.url; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, avatars: avatars } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/avatar_gallery", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกรูปโปรไฟล์สำเร็จ ✓ (สมาชิกเลือกได้ทันที)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  // Upload an image (base64 data URL) to /admin/uploads/image (kind=avatar),
+  // then push it as a new gallery item.
+  function uploadAvatar(){
+    if (!token()) { state.message = "กรุณาเข้าสู่ระบบก่อน"; render(); return; }
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.onchange = function(){
+      var file = input.files && input.files[0]; if (!file) return;
+      if (file.size > 5*1024*1024){ state.message = "ไฟล์ใหญ่เกิน 5MB"; render(); return; }
+      var reader = new FileReader();
+      reader.onload = async function(){
+        state.busy = true; state.message = "กำลังอัปโหลดรูป..."; render();
+        try{
+          var res = await fetch(apiBase() + "/admin/uploads/image", { method:"POST", headers: headers(), body: JSON.stringify({ dataUrl: reader.result, kind: "avatar" }) });
+          var j = await res.json().catch(function(){ return null; });
+          if (!res.ok) throw new Error((j && (j.message || j.error)) || ("HTTP " + res.status));
+          var url = (j && j.data && j.data.url) || "";
+          var maxId = state.avatars.reduce(function(m,a){ return Math.max(m, Number(a.id)||0); }, 0);
+          if (url) state.avatars.push({ id: maxId+1, url: url, enabled: true });
+          state.busy = false; state.message = "อัปโหลดรูปสำเร็จ ✓ (อย่าลืมกดบันทึก)"; render();
+        }catch(e){ state.busy = false; state.message = "อัปโหลดไม่สำเร็จ: " + String(e && e.message || e); render(); }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+
+  function delAvatar(idx){ state.avatars.splice(idx, 1); render(); }
+
+  function gridHtml(){
+    if (!state.avatars.length) return '<div style="padding:14px;text-align:center;color:#8a94a6">ยังไม่มีรูปโปรไฟล์ กด "⬆️ อัปโหลดรูป" เพื่อเพิ่มชุดให้สมาชิกเลือก (แนะนำรูปสี่เหลี่ยมจัตุรัส 256×256px)</div>';
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px">'
+      + state.avatars.map(function(a, i){
+          return '<div class="panel panel-soft" style="padding:8px;text-align:center">'
+            + '<img src="' + esc(a.url) + '" alt="avatar" style="width:84px;height:84px;object-fit:cover;border-radius:50%;border:2px solid #2a3346;background:#0d1420" onerror="this.style.opacity=0.25" />'
+            + '<label style="display:flex;align-items:center;justify-content:center;gap:5px;color:#cfd6e4;font-size:12px;margin-top:6px"><input type="checkbox" data-av-i="' + i + ':enabled" ' + (a.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> แสดง</label>'
+            + '<button class="btn btn-danger btn-small" style="margin-top:5px;width:100%" data-av-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button>'
+            + '</div>';
+        }).join("")
+      + '</div>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🖼️ รูปโปรไฟล์สำเร็จรูป</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🖼️ รูปโปรไฟล์สำเร็จรูป (จาก Admin API)</h3><div class="meta">อัปโหลดชุดรูปให้สมาชิกเลือกใช้เป็นรูปโปรไฟล์ (สมาชิกเลือกได้เท่านั้น อัปเองไม่ได้ — ประหยัดพื้นที่)</div></div><button class="btn btn-ghost btn-small" data-av-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-av-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดให้สมาชิกเลือกรูปโปรไฟล์ (ปิด = ซ่อนทั้งหมด)</label></div>'
+      + gridHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-av-upload ' + (state.busy?"disabled":"") + '>⬆️ อัปโหลดรูป</button><button class="btn btn-green" data-av-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-website" || location.hash.indexOf("settings-website") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("avatargallery-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "avatargallery-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-av-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-av-upload]")){ uploadAvatar(); return; }
+    if (t.closest && t.closest("[data-av-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    var dl = t.closest && t.closest("[data-av-del]");
+    if (dl){ delAvatar(Number(dl.getAttribute("data-av-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-av-enabled]")){ state.enabled = t.checked; return; }
+    var f = t.closest && t.closest("[data-av-i]");
+    if (f){ var p = f.getAttribute("data-av-i").split(":"); var idx = Number(p[0]); if (state.avatars[idx]){ state.avatars[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3200);
+  // Re-inject guard: settings-website mock may redraw .page-grid.
+  setInterval(function(){ if (isPage() && !document.getElementById("avatargallery-panel")) ensureLoaded(); }, 1600);
+})();
+
+/* =====================================================================
+ * wireRegisterSources()
+ * Admin manages "ช่องทางการสมัคร" (how the member heard about us). The member
+ * register form shows these in the "รู้จักเราจากช่องทางไหน" dropdown and stores
+ * the chosen key as user.referralSource (shown in member detail "สมัครมาจาก").
+ * Stored in activity-config "register_sources" { enabled, name,
+ * sources:[{id,key,name,enabled}] }. Panel #regsources-panel on settings-register.
+ * Members read GET /site/register-sources. NO migration.
+ * ===================================================================== */
+(function wireRegisterSources(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", sources:[] };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/register_sources", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "ช่องทางการสมัคร";
+      state.sources = Array.isArray(v.sources) ? v.sources.map(function(s,i){ return { id:s.id||(i+1), key:s.key||"", name:s.name||"", enabled:s.enabled!==false }; }) : [];
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var sources = state.sources
+        .map(function(s,i){ return { id: s.id || (i+1), key: String(s.key||"").trim().toUpperCase().replace(/\s+/g,"_"), name: String(s.name||"").trim(), enabled: s.enabled !== false }; })
+        .filter(function(s){ return s.name && s.key; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, sources: sources } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/register_sources", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกช่องทางการสมัครสำเร็จ ✓ (สมาชิกเห็นในฟอร์มสมัครทันที)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function addRow(){ var maxId = state.sources.reduce(function(m,s){ return Math.max(m, Number(s.id)||0); }, 0); state.sources.push({ id: maxId+1, key:"", name:"", enabled:true }); render(); }
+  function delRow(idx){ state.sources.splice(idx, 1); render(); }
+
+  function rowsHtml(){
+    if (!state.sources.length) return '<div style="padding:12px;text-align:center;color:#8a94a6">ยังไม่มีช่องทาง กด "+ เพิ่มช่องทาง"</div>';
+    return '<table class="table" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'
+      + '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">ชื่อที่แสดง</th>'
+      + '<th style="text-align:left;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">คีย์ (เก็บใน DB)</th>'
+      + '<th style="text-align:center;padding:8px 6px;border-bottom:2px solid #d8e2f0;color:#52607a">แสดง</th>'
+      + '<th style="padding:8px 6px;border-bottom:2px solid #d8e2f0"></th></tr></thead><tbody>'
+      + state.sources.map(function(s, i){
+          return '<tr>'
+            + '<td style="padding:5px 6px"><input class="search-input" style="width:100%" data-rs-i="' + i + ':name" value="' + esc(s.name) + '" placeholder="เช่น เพื่อนแนะนำมา" ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px"><input class="search-input" style="width:100%" data-rs-i="' + i + ':key" value="' + esc(s.key) + '" placeholder="เช่น AFFILIATE" ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px;text-align:center"><input type="checkbox" data-rs-i="' + i + ':enabled" ' + (s.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /></td>'
+            + '<td style="padding:5px 6px;text-align:right"><button class="btn btn-danger btn-small" data-rs-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button></td>'
+            + '</tr>';
+        }).join("")
+      + '</tbody></table>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>📝 ช่องทางการสมัคร</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>📝 ช่องทางการสมัคร (จาก Admin API)</h3><div class="meta">รายการ "รู้จักเราจากช่องทางไหน" ที่สมาชิกเลือกตอนสมัคร (เก็บเป็น สมัครมาจาก ในข้อมูลสมาชิก)</div></div><button class="btn btn-ghost btn-small" data-rs-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-rs-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานช่องทางการสมัคร (ปิด = สมาชิกไม่ต้องเลือก)</label></div>'
+      + rowsHtml()
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-blue btn-small" data-rs-add ' + (state.busy?"disabled":"") + '>+ เพิ่มช่องทาง</button><button class="btn btn-green" data-rs-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-register" || location.hash.indexOf("settings-register") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("regsources-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "regsources-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rs-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-rs-add]")){ addRow(); return; }
+    if (t.closest && t.closest("[data-rs-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    var dl = t.closest && t.closest("[data-rs-del]");
+    if (dl){ delRow(Number(dl.getAttribute("data-rs-del"))); return; }
+    var nav = t.closest && t.closest('[data-page="settings-register"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-rs-i]");
+    if (f){ var p = f.getAttribute("data-rs-i").split(":"); var idx = Number(p[0]); if (state.sources[idx]){ state.sources[idx][p[1]] = f.value; } }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-rs-enabled]")){ state.enabled = t.checked; return; }
+    var f = t.closest && t.closest("[data-rs-i]");
+    if (f){ var p = f.getAttribute("data-rs-i").split(":"); var idx = Number(p[0]); if (state.sources[idx]){ state.sources[idx][p[1]] = (t.type === "checkbox") ? t.checked : t.value; } }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3300);
+  setInterval(function(){ if (isPage() && !document.getElementById("regsources-panel")) ensureLoaded(); }, 1600);
+})();
+
+/* =====================================================================
+ * wireDepositPoints()
+ * "ฝากรับแต้ม" (deposit-earns-points, demowebs-style). Admin sets: earn N points
+ * per M baht deposited, apply to bonus/no-bonus/both, optional lifetime cap.
+ * Stored in activity-config "deposit_points". The award happens in
+ * deposit.service.approveDeposit. Panel #deppoints-panel on settings-system.
+ * ===================================================================== */
+(function wireDepositPoints(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  var state = { loaded:false, busy:false, message:"", enabled:false, form:{ perAmount:1, pointsPer:1, bonusMode:"both", maxPerUser:0, rules:"" } };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/deposit_points", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false && d.enabled !== undefined ? d.enabled !== false : (v && Object.keys(v).length ? d.enabled !== false : false);
+      state.enabled = d.enabled === true;
+      state.form = {
+        perAmount: Number(v.perAmount != null ? v.perAmount : 1),
+        pointsPer: Number(v.pointsPer != null ? v.pointsPer : 1),
+        bonusMode: ["both","bonus","nobonus"].indexOf(v.bonusMode) >= 0 ? v.bonusMode : "both",
+        maxPerUser: Number(v.maxPerUser || 0),
+        rules: v.rules || ""
+      };
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var f = state.form;
+      var body = { enabled: !!state.enabled, value: {
+        name: "ฝากรับแต้ม",
+        perAmount: Math.max(0, Number(f.perAmount) || 0),
+        pointsPer: Math.max(0, Number(f.pointsPer) || 0),
+        bonusMode: f.bonusMode,
+        maxPerUser: Math.max(0, Number(f.maxPerUser) || 0),
+        rules: String(f.rules || "")
+      }};
+      var res = await fetch(apiBase() + "/admin/activity-configs/deposit_points", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกฝากรับแต้มสำเร็จ ✓ (มีผลกับรายการฝากที่อนุมัติหลังจากนี้)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function field(label, key, hint){
+    return '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">' + esc(label) + '</span>'
+      + '<input class="search-input" style="width:100%" type="number" min="0" data-dp-f="' + key + '" value="' + esc(state.form[key]) + '" ' + (state.busy?"disabled":"") + ' />'
+      + (hint ? '<span style="display:block;color:#8a94a6;font-size:11px;margin-top:2px">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>⭐ ฝากรับแต้ม</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var f = state.form;
+    var preview = (Number(f.perAmount) > 0 && Number(f.pointsPer) > 0)
+      ? ('ตัวอย่าง: ฝาก ' + (Number(f.perAmount) * 100).toLocaleString() + ' บาท ได้ ' + (Number(f.pointsPer) * 100).toLocaleString() + ' แต้ม')
+      : 'ตั้งค่าจำนวนบาท + แต้มเพื่อดูตัวอย่าง';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>⭐ ฝากรับแต้ม (จาก Admin API)</h3><div class="meta">สมาชิกฝากเงินแล้วได้แต้มสะสมอัตโนมัติเมื่อแอดมินอนุมัติรายการฝาก</div></div><button class="btn btn-ghost btn-small" data-dp-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:6px;color:#cfd6e4"><input type="checkbox" data-dp-enabled ' + (state.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานฝากรับแต้ม</label></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">'
+      + field("ทุกๆ ยอดฝาก (บาท)", "perAmount", "เช่น 1 = ทุก 1 บาท")
+      + field("ได้รับแต้ม", "pointsPer", "เช่น 1 = ได้ 1 แต้ม")
+      + '<label style="display:block"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ใช้กับการฝาก</span><select class="search-input" style="width:100%" data-dp-bonusmode ' + (state.busy?"disabled":"") + '>'
+        + '<option value="both"' + (f.bonusMode==="both"?" selected":"") + '>รับโบนัสและไม่รับโบนัส</option>'
+        + '<option value="bonus"' + (f.bonusMode==="bonus"?" selected":"") + '>เฉพาะรับโบนัส</option>'
+        + '<option value="nobonus"' + (f.bonusMode==="nobonus"?" selected":"") + '>เฉพาะไม่รับโบนัส</option>'
+        + '</select></label>'
+      + field("แต้มสะสมสูงสุด/ยูสเซอร์ (0 = ไม่จำกัด)", "maxPerUser", "จำกัดแต้มรวมที่ได้จากฟีเจอร์นี้")
+      + '</div>'
+      + '<div style="margin-top:10px;padding:10px 12px;background:#f5f8fc;border:1px solid #d8e2f0;border-radius:10px;color:#1b4d9b;font-weight:600;font-size:13px">' + esc(preview) + '</div>'
+      + '<div class="lineprov-actions" style="margin-top:12px"><button class="btn btn-green" data-dp-save ' + (state.busy?"disabled":"") + '>💾 บันทึก</button></div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-system" || location.hash.indexOf("settings-system") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("deppoints-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "deppoints-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-dp-refresh]")){ state.loaded=false; load(); return; }
+    if (t.closest && t.closest("[data-dp-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    var nav = t.closest && t.closest('[data-page="settings-system"]');
+    if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target;
+    var f = t.closest && t.closest("[data-dp-f]");
+    if (f){ state.form[f.getAttribute("data-dp-f")] = f.value; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-dp-enabled]")){ state.enabled = t.checked; return; }
+    if (t.closest && t.closest("[data-dp-bonusmode]")){ state.form.bonusMode = t.value; return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setTimeout(ensureLoaded, 3400);
+  setInterval(function(){ if (isPage() && !document.getElementById("deppoints-panel")) ensureLoaded(); }, 1600);
+})();
+
+/* =====================================================================
+ * pg77PortraitGate() — backoffice is LANDSCAPE-ONLY on phones.
+ * Injects a full-screen "please rotate" overlay and toggles a body class
+ * whenever a small screen is held in portrait. CSS in style.css shows the
+ * overlay + hides the app while portrait. No-op on tablets/desktops.
+ * ===================================================================== */
+(function pg77PortraitGate(){
+  "use strict";
+  function ensureGate(){
+    if (document.getElementById("pg77-rotate-gate")) return;
+    var g = document.createElement("div");
+    g.id = "pg77-rotate-gate";
+    g.innerHTML = '<div class="rg-phone">📱</div>'
+      + '<div class="rg-title">กรุณาหมุนหน้าจอเป็นแนวนอน</div>'
+      + '<div class="rg-sub">ระบบจัดการหลังบ้านออกแบบสำหรับจอกว้าง<br>โปรดหมุนโทรศัพท์เป็นแนวนอนเพื่อใช้งาน</div>';
+    document.body.appendChild(g);
+  }
+  function isPhonePortrait(){
+    var narrow = Math.min(window.innerWidth, window.innerHeight) <= 820;
+    var portrait = window.matchMedia ? window.matchMedia("(orientation:portrait)").matches
+      : (window.innerHeight >= window.innerWidth);
+    return narrow && portrait;
+  }
+  function apply(){
+    ensureGate();
+    document.body.classList.toggle("pg77-portrait-lock", isPhonePortrait());
+  }
+  window.addEventListener("resize", apply);
+  window.addEventListener("orientationchange", function(){ setTimeout(apply, 150); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
+  else apply();
+})();
+
+/* =====================================================================
+ * wireFeatureFlags()
+ * Per-site FEATURE FLAGS — turn whole features on/off for THIS site from the
+ * backoffice (multi-tenant: sell a base package + upsell features per site).
+ * Stored in activity-config "feature_flags" { enabled, name, flags:{...} }.
+ * Panel #feature-flags-panel on the settings-website page. Members read the
+ * flags from /site/config .features.flags and hide disabled features. Backend
+ * guards call activityConfig.isFeatureEnabled(siteId,key). NO migration.
+ * ===================================================================== */
+(function wireFeatureFlags(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrapOne(p){ return (p && p.data) ? p.data : (p || {}); }
+
+  // Feature list: key + Thai label + short note (what turning it off does).
+  var FEATURES = [
+    ["affiliate", "ระบบแนะนำเพื่อน / พันธมิตร", "ซ่อนเมนูแนะนำเพื่อน + หยุดจ่ายโบนัสแนะนำ"],
+    ["commission", "คอมมิชชั่น (ดาวน์ไลน์)", "ซ่อน + หยุดจ่ายคอมมิชชั่น"],
+    ["cashback", "คืนยอดเสีย (Cashback)", "ซ่อน + หยุดคืนยอดเสีย"],
+    ["wheel", "กงล้อเสี่ยงโชค", "ซ่อนกงล้อ"],
+    ["checkin", "เช็คอินประจำวัน", "ซ่อนเช็คอิน"],
+    ["shop", "ร้านค้า / แลกของ", "ซ่อนร้านค้า"],
+    ["mysteryBox", "กล่องสุ่ม", "ซ่อนกล่องสุ่ม"],
+    ["freeCredit", "เครดิตฟรี", "ซ่อนเครดิตฟรี"],
+    ["coupon", "คูปอง / Code Center", "ซ่อนช่องกรอกโค้ด"],
+    ["ranking", "แรงกิ้ง / VIP", "ซ่อนแรงกิ้ง"],
+    ["tournament", "ทัวร์นาเมนต์", "ซ่อนทัวร์นาเมนต์"],
+    ["promotion", "โปรโมชั่น", "ซ่อนโปรโมชั่น"]
+  ];
+
+  var state = { loaded:false, busy:false, message:"", enabled:true, name:"", flags:{} };
+
+  async function load(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try{
+      var res = await fetch(apiBase() + "/admin/activity-configs/feature_flags", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrapOne(json); var v = d.value || {};
+      state.enabled = d.enabled !== false;
+      state.name = v.name || "เปิด/ปิดฟีเจอร์ของเว็บนี้";
+      state.flags = (v.flags && typeof v.flags === "object") ? v.flags : {};
+      state.loaded = true; state.message = "";
+    }catch(e){ state.message = "โหลดข้อมูลไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy) return;
+    state.busy = true; state.message = "กำลังบันทึก..."; render();
+    try{
+      var flags = {};
+      FEATURES.forEach(function(f){ flags[f[0]] = state.flags[f[0]] !== false; });
+      var body = { enabled: !!state.enabled, value: { name: state.name, flags: flags } };
+      var res = await fetch(apiBase() + "/admin/activity-configs/feature_flags", { method:"PUT", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกฟีเจอร์สำเร็จ ✓ (สมาชิกเห็นผลเมื่อโหลดหน้าใหม่)"; await load(); return;
+    }catch(e){ state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  function toggle(key){ state.flags[key] = state.flags[key] === false ? true : false; render(); }
+
+  function rowsHtml(){
+    return FEATURES.map(function(f){
+      var on = state.flags[f[0]] !== false;
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #e2ecf8;border-radius:10px;margin-bottom:8px;background:' + (on?"#f2fbf5":"#fbf3f4") + '">'
+        + '<div><div style="font-weight:600;color:#17324d">' + esc(f[1]) + '</div><div style="font-size:11px;color:#5c7089">ปิด = ' + esc(f[2]) + '</div></div>'
+        + '<button class="btn btn-small ' + (on?"btn-green":"btn-ghost") + '" data-ff-toggle="' + esc(f[0]) + '" ' + (state.busy?"disabled":"") + '>' + (on?"เปิด ✓":"ปิด") + '</button>'
+        + '</div>';
+    }).join("");
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body" style="margin-bottom:16px"><div class="section-head"><div><h3>🧩 เปิด/ปิดฟีเจอร์เว็บนี้</h3></div></div><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน (ปุ่ม Login มุมขวาบน)</div></section>';
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>🧩 เปิด/ปิดฟีเจอร์เว็บนี้ (Feature Flags)</h3><div class="meta">ปิดฟีเจอร์ที่ยังไม่ขายให้เว็บนี้ · โค้ดมีครบทุกเว็บ เปิดเมื่อพร้อม</div></div>'
+      + '<button class="btn btn-green btn-small" data-ff-save ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังบันทึก...":"💾 บันทึก") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px 16px">' + rowsHtml() + '</div>'
+      + '</section>';
+  }
+
+  function isPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "settings-website" || location.hash.indexOf("settings-website") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("feature-flags-panel"); if (!isPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "feature-flags-panel"; host.insertBefore ? host.insertBefore(existing, host.firstChild) : host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isPage()){ render(); return; } render(); if (!state.loaded && token()) await load(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-ff-save]")){ (window.pg77ConfirmSave?window.pg77ConfirmSave("ยืนยันบันทึกการเปลี่ยนแปลง?",save):save()); return; }
+    var tg = t.closest && t.closest("[data-ff-toggle]"); if (tg){ toggle(tg.getAttribute("data-ff-toggle")); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]'); if (nav){ setTimeout(ensureLoaded, 500); }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (isPage() && !document.getElementById("feature-flags-panel")){ render(); if (!state.loaded && token()) load(); } }catch(_e){} }, 1500);
+  setTimeout(ensureLoaded, 3100);
+})();
+
+/* ============================================================================
+ * wireRealPromptpayConfig()
+ * "PromptPay QR (ไม่ง้อ Gateway)" admin panel on the ธนาคาร (bank) page. Manage
+ * multiple PromptPay IDs (เบอร์/บัตร ปชช.) + merchant name + countdown timer +
+ * note + enable. Receiving IDs rotate least-recently-used at member checkout.
+ * Includes a SITE picker so the owner can configure ANY site (not just PG77) by
+ * switching the X-Site-Code header. GET/POST /admin/deposits/promptpay/config.
+ * ==========================================================================*/
+(function wireRealPromptpayConfig(){
+  "use strict";
+  if (window.__pg77PromptpayCfgWired) return;
+  window.__pg77PromptpayCfgWired = true;
+
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+  function apiBase(){ return (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : ""; }
+  function unwrap(p){ return (p && p.data != null) ? p.data : p; }
+
+  // state.site = the X-Site-Code we configure (default PG77). state.sites = list.
+  var state = { loaded:false, busy:false, message:"", site:"PG77", sites:null, cfg:null };
+  function headers(){ var h = { "Accept":"application/json", "X-Site-Code": state.site || "PG77", "Content-Type":"application/json" }; var t = token(); if (t) h.Authorization = "Bearer " + t; return h; }
+
+  async function loadSites(){
+    if (state.sites) return;
+    try {
+      var res = await fetch(apiBase() + "/admin/senior/overview", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (res.ok) { var d = unwrap(json); state.sites = ((d && d.systems) || []).map(function(s){ return { code: s.code, name: s.brandName || s.name || s.code }; }); }
+      else state.sites = [{ code: "PG77", name: "PG77" }];
+    } catch(_e){ state.sites = [{ code: "PG77", name: "PG77" }]; }
+  }
+
+  async function loadConfig(){
+    if (!token()){ state.message = "กรุณาเข้าสู่ระบบแอดมินก่อน"; render(); return; }
+    state.busy = true; render();
+    try {
+      await loadSites();
+      var res = await fetch(apiBase() + "/admin/deposits/promptpay/config", { headers: headers() });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      var d = unwrap(json);
+      state.cfg = {
+        enabled: d.enabled !== false,
+        merchantName: d.merchantName || "",
+        note: d.note || "",
+        timerSeconds: Number(d.timerSeconds) || 600,
+        ids: Array.isArray(d.ids) ? d.ids.map(function(x){ return { id: x.id || "", label: x.label || "" }; }) : [],
+      };
+      state.loaded = true; state.message = "";
+    } catch(e){ state.message = "โหลดไม่สำเร็จ: " + String(e && e.message || e); }
+    state.busy = false; render();
+  }
+
+  async function save(){
+    if (!token() || state.busy || !state.cfg) return;
+    var c = state.cfg;
+    var cleanIds = c.ids.map(function(x){ return { id: String(x.id||"").replace(/[^0-9]/g,""), label: String(x.label||"").trim() }; }).filter(function(x){ return x.id; });
+    state.busy = true; state.saved = false; state.message = "กำลังบันทึก..."; render();
+    try {
+      var body = { enabled: !!c.enabled, merchantName: c.merchantName, note: c.note, timerSeconds: Number(c.timerSeconds) || 600, ids: cleanIds };
+      var res = await fetch(apiBase() + "/admin/deposits/promptpay/config", { method:"POST", headers: headers(), body: JSON.stringify(body) });
+      var json = await res.json().catch(function(){ return null; });
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || ("HTTP " + res.status));
+      state.message = "บันทึกแล้ว ✓ (สมาชิกเห็นเมื่อโหลดหน้าฝากใหม่)";
+      state.saved = true; // makes the save button flash green "✓ บันทึกแล้ว!"
+      try { if (typeof showToast === "function") showToast("บันทึกตั้งค่า PromptPay แล้ว ✓", "success"); } catch(_e){}
+      state.loaded = false; await loadConfig();
+      window.setTimeout(function(){ state.saved = false; try { render(); } catch(_e){} }, 1800);
+      return;
+    } catch(e){
+      state.message = "บันทึกไม่สำเร็จ: " + String(e && e.message || e);
+      try { if (typeof showToast === "function") showToast("บันทึกไม่สำเร็จ: " + String(e && e.message || e), "error"); } catch(_e){}
+    }
+    state.busy = false; render();
+  }
+
+  function addId(){ if (!state.cfg) return; state.cfg.ids.push({ id: "", label: "" }); render(); }
+  function delId(i){ if (!state.cfg) return; state.cfg.ids.splice(i, 1); render(); }
+
+  function sitePicker(){
+    var opts = (state.sites || [{ code:"PG77", name:"PG77" }]).map(function(s){ return '<option value="' + esc(s.code) + '"' + (s.code === state.site ? " selected" : "") + '>' + esc(s.name) + ' (' + esc(s.code) + ')</option>'; }).join("");
+    return '<label style="display:block;margin-bottom:12px"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">🌐 ตั้งค่าให้เว็บไหน</span><select class="search-input" data-pp-site style="max-width:260px">' + opts + '</select></label>';
+  }
+
+  function idsHtml(){
+    var c = state.cfg;
+    var rows = c.ids.length ? c.ids.map(function(x, i){
+      return '<div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:8px">'
+        + '<label style="flex:1"><span style="display:block;color:#8a94a6;font-size:11px;margin-bottom:2px">เบอร์ / บัตร ปชช. (พร้อมเพย์)</span><input class="search-input" data-pp-id="' + i + '" value="' + esc(x.id) + '" placeholder="0812345678 หรือ เลขบัตร 13 หลัก" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<label style="flex:1"><span style="display:block;color:#8a94a6;font-size:11px;margin-bottom:2px">ชื่อเรียก (ไม่บังคับ)</span><input class="search-input" data-pp-label="' + i + '" value="' + esc(x.label) + '" placeholder="เช่น พร้อมเพย์หลัก" ' + (state.busy?"disabled":"") + ' /></label>'
+        + '<button class="btn btn-danger btn-small" data-pp-del="' + i + '" ' + (state.busy?"disabled":"") + '>ลบ</button></div>';
+    }).join("") : '<div style="color:#8a94a6;padding:8px 0;font-size:13px">ยังไม่มีพร้อมเพย์ — กด "+ เพิ่มพร้อมเพย์"</div>';
+    return rows + '<button class="btn btn-blue btn-small" data-pp-add ' + (state.busy?"disabled":"") + '>+ เพิ่มพร้อมเพย์</button>';
+  }
+
+  function panelHtml(){
+    if (!token()) return '<section class="panel panel-body"><h3>▣ ตั้งค่า PromptPay QR</h3><div class="bo-warning-note">กรุณาเข้าสู่ระบบแอดมิน</div></section>';
+    var c = state.cfg;
+    return '<section class="panel panel-body" style="margin-bottom:16px">'
+      + '<div class="section-head"><div><h3>▣ ตั้งค่า PromptPay QR (ไม่ง้อ Gateway)</h3><div class="meta">สร้าง QR เอง ฟรี · ใส่พร้อมเพย์หลายอัน ระบบสุ่มบัญชีรับ · ตั้งเวลานับถอยหลัง</div></div>'
+      + '<button class="btn btn-ghost btn-small" data-pp-refresh ' + (state.busy?"disabled":"") + '>' + (state.busy?"กำลังโหลด...":"รีเฟรช") + '</button></div>'
+      + (state.message ? '<div class="bo-warning-note" style="margin-bottom:10px">' + esc(state.message) + '</div>' : "")
+      + sitePicker()
+      + (c ? (''
+          + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#cfd6e4;font-size:14px"><input type="checkbox" data-pp-enabled ' + (c.enabled?"checked":"") + ' ' + (state.busy?"disabled":"") + ' /> เปิดใช้งานฝากผ่าน PromptPay QR</label>'
+          + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px">'
+          + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ชื่อร้าน/เว็บ (โชว์ใต้ QR)</span><input class="search-input" data-pp-merchant value="' + esc(c.merchantName) + '" placeholder="เช่น FLING PAY" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">เวลานับถอยหลัง (วินาที)</span><input class="search-input" type="number" min="30" max="7200" data-pp-timer value="' + esc(String(c.timerSeconds)) + '" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '<label style="grid-column:1/-1"><span style="display:block;color:#8a94a6;font-size:12px;margin-bottom:3px">ข้อความใต้ QR</span><input class="search-input" data-pp-note value="' + esc(c.note) + '" placeholder="สแกน QR เพื่อโอน แล้วรอระบบยืนยัน" ' + (state.busy?"disabled":"") + ' /></label>'
+          + '</div>'
+          + '<div style="color:#cfd6e4;font-size:13px;font-weight:600;margin-bottom:6px">📱 พร้อมเพย์รับเงิน (ใส่ได้หลายอัน — ระบบสุ่มออกทีละอัน)</div>'
+          + idsHtml()
+          + '<div class="lineprov-actions" style="margin-top:14px"><button class="btn ' + (state.saved?"btn-green pp-saved-flash":"btn-green") + '" data-pp-save ' + (state.busy?"disabled":"") + '>' + (state.busy?"⏳ กำลังบันทึก...":(state.saved?"✓ บันทึกแล้ว!":"💾 บันทึกตั้งค่า PromptPay")) + '</button></div>'
+        ) : '<div style="color:#8a94a6;padding:16px;text-align:center">กำลังโหลด...</div>')
+      + '</section>';
+  }
+
+  function isBankPage(){ var cp = (typeof appState !== "undefined") ? String(appState.currentPage || "") : ""; return cp === "bank" || cp.indexOf("bank") === 0 || location.hash.indexOf("#bank") >= 0; }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+  function render(){ var existing = document.getElementById("promptpay-cfg-panel"); if (!isBankPage()){ if (existing) existing.remove(); return; } var host = mountPoint(); if (!host) return; if (!existing){ existing = document.createElement("div"); existing.id = "promptpay-cfg-panel"; host.appendChild(existing); } existing.innerHTML = panelHtml(); }
+  async function ensureLoaded(){ if (!isBankPage()){ render(); return; } render(); if (!state.loaded && token() && !state.busy) await loadConfig(); }
+
+  document.addEventListener("click", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-pp-refresh]")){ event.preventDefault(); state.loaded = false; loadConfig(); return; }
+    if (t.closest("[data-pp-save]")){ event.preventDefault(); save(); return; }
+    if (t.closest("[data-pp-add]")){ event.preventDefault(); addId(); return; }
+    var del = t.closest("[data-pp-del]"); if (del){ event.preventDefault(); delId(Number(del.getAttribute("data-pp-del"))); return; }
+    var nav = t.closest('[data-page="bank"]'); if (nav){ setTimeout(ensureLoaded, 400); }
+  });
+  document.addEventListener("input", function(event){
+    var t = event.target; if (!t || !t.closest || !state.cfg) return;
+    if (t.closest("[data-pp-merchant]")){ state.cfg.merchantName = t.value; return; }
+    if (t.closest("[data-pp-timer]")){ state.cfg.timerSeconds = Number(t.value) || 600; return; }
+    if (t.closest("[data-pp-note]")){ state.cfg.note = t.value; return; }
+    var idEl = t.closest("[data-pp-id]"); if (idEl){ var i = Number(idEl.getAttribute("data-pp-id")); if (state.cfg.ids[i]) state.cfg.ids[i].id = t.value; return; }
+    var lbEl = t.closest("[data-pp-label]"); if (lbEl){ var j = Number(lbEl.getAttribute("data-pp-label")); if (state.cfg.ids[j]) state.cfg.ids[j].label = t.value; return; }
+  });
+  document.addEventListener("change", function(event){
+    var t = event.target; if (!t || !t.closest) return;
+    if (t.closest("[data-pp-enabled]") && state.cfg){ state.cfg.enabled = t.checked; return; }
+    if (t.closest("[data-pp-site]")){ state.site = t.value; state.loaded = false; loadConfig(); return; }
+  });
+  window.addEventListener("hashchange", function(){ setTimeout(ensureLoaded, 400); });
+  setInterval(function(){ try{ if (isBankPage() && !document.getElementById("promptpay-cfg-panel")){ render(); if (!state.loaded && token()) loadConfig(); } }catch(_e){} }, 1500);
+  setTimeout(ensureLoaded, 3200);
+})();
+
+/* =====================================================================
+ * Bank SMS Phase 2 — REAL "สเตทเม้น SMS" (bank-sms-statement) page wiring.
+ * Replaces the mock renderer with live data from /api/admin/bank-sms/*:
+ *   - events (SMS Flow A + generic webhook Flow B) with approve / reject
+ *   - per-account auto/manual toggle (matchMode)
+ *   - generic webhook (Flow B) token management: create / rotate / revoke
+ * ===================================================================== */
+(function wireRealBankSmsStatement(){
+  "use strict";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(x){ return (typeof safeText === "function") ? safeText(x, "-") : String(x == null ? "-" : x); }
+  function money(x){ return (typeof formatMoney === "function") ? formatMoney(x) : String(x); }
+  function toast(m, t){ if (typeof showToast === "function") showToast(m, t); }
+
+  var state = { loaded:false, busy:false, events:[], summary:{}, webhooks:[], accounts:[], filter:"" };
+
+  async function getJson(path){
+    var res = await fetch(path, { headers: headers() });
+    var payload = await res.json().catch(function(){ return {}; });
+    if (!res.ok || (payload && payload.success === false)) throw new Error((payload && payload.message) || ("HTTP " + res.status));
+    return payload.data != null ? payload.data : payload;
+  }
+  async function send(method, path, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(path, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    if (!res.ok || (payload && payload.success === false)) throw new Error((payload && payload.message) || ("HTTP " + res.status));
+    return payload.data != null ? payload.data : payload;
+  }
+
+  async function loadAll(){
+    if (!token()) { state.loaded = false; return; }
+    state.busy = true;
+    try {
+      var ev = await getJson("/api/admin/bank-sms/events?limit=200");
+      state.events = (ev && ev.rows) || [];
+      state.summary = (ev && ev.summary) || {};
+    } catch (_e) { state.events = []; state.summary = {}; }
+    try { var wh = await getJson("/api/admin/bank-sms/webhooks"); state.webhooks = (wh && wh.rows) || []; } catch (_e) { state.webhooks = []; }
+    try { var ac = await getJson("/api/admin/bank-sms/accounts"); state.accounts = (ac && ac.rows) || []; } catch (_e) { state.accounts = []; }
+    state.busy = false; state.loaded = true;
+    if (isPage()) renderPage();
+  }
+
+  function isPage(){ return safeText(appState.currentPage, "") === "bank-sms-statement"; }
+
+  var STATUS_LABEL = {
+    PENDING:"รอตรวจ", MATCHED:"จับคู่แล้ว", NO_MATCH:"ไม่พบคู่", AMBIGUOUS:"หลายรายการ",
+    SPOOF:"น่าสงสัย", AWAIT_APPROVAL:"รออนุมัติ", SHADOW:"ทดสอบ",
+  };
+  function statusChip(s){
+    var cls = (s === "MATCHED") ? "success" : (s === "SPOOF" || s === "NO_MATCH") ? "danger" : (s === "AWAIT_APPROVAL" || s === "AMBIGUOUS") ? "warn" : "muted";
+    return '<span class="status-chip ' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function eventRow(row){
+    var canApprove = row.status === "AWAIT_APPROVAL" || row.status === "AMBIGUOUS" || row.status === "PENDING" || row.status === "NO_MATCH";
+    var actions = "";
+    if (canApprove) {
+      actions = '<div class="action-icon-row">'
+        + '<button class="btn btn-blue btn-small" data-bsms-approve="' + esc(row.id) + '">อนุมัติ</button>'
+        + '<button class="btn btn-ghost btn-small" data-bsms-reject="' + esc(row.id) + '">ปฏิเสธ</button>'
+        + '</div>';
+    } else if (row.matchedDepositId) {
+      actions = '<span class="meta">→ ' + esc(row.matchedDepositId) + '</span>';
+    } else { actions = '<span class="meta">-</span>'; }
+    var text = esc(row.rawText || row.redactedBody || "-");
+    return '<tr>'
+      + '<td>' + esc(row.createdAt) + '</td>'
+      + '<td>' + esc(row.source || "SMS") + '</td>'
+      + '<td>' + esc(row.bankCode) + '</td>'
+      + '<td>' + esc(row.sender) + '</td>'
+      + '<td>' + (row.amount != null ? money(row.amount) : "-") + '</td>'
+      + '<td>' + esc(row.accountLast4 || "-") + '</td>'
+      + '<td>' + statusChip(row.status) + '</td>'
+      + '<td style="max-width:280px;white-space:normal;word-break:break-word">' + text + '</td>'
+      + '<td>' + actions + '</td>'
+      + '</tr>';
+  }
+
+  function webhookRow(w){
+    var active = w.status === "ACTIVE";
+    return '<tr>'
+      + '<td>' + esc(w.label) + '</td>'
+      + '<td><code style="font-size:12px">' + esc(w.url) + '</code></td>'
+      + '<td>' + esc(w.matchMode === "auto" ? "อัตโนมัติ" : "ตรวจเอง") + '</td>'
+      + '<td><span class="status-chip ' + (active ? "success" : "muted") + '">' + (active ? "เปิด" : "ปิด") + '</span></td>'
+      + '<td>' + esc(w.lastSeen || "-") + '</td>'
+      + '<td><div class="action-icon-row">'
+        + '<button class="btn btn-ghost btn-small" data-bsms-wh-copy="' + esc(w.url) + '">คัดลอก URL</button>'
+        + '<button class="btn btn-ghost btn-small" data-bsms-wh-rotate="' + esc(w.id) + '">สร้าง Token ใหม่</button>'
+        + '<button class="btn btn-danger btn-small" data-bsms-wh-del="' + esc(w.id) + '">ลบ</button>'
+      + '</div></td>'
+      + '</tr>';
+  }
+
+  function accountRow(a){
+    var auto = a.matchMode === "auto";
+    return '<tr>'
+      + '<td>' + esc(a.bankCode) + '</td>'
+      + '<td>' + esc(a.accountAlias) + '</td>'
+      + '<td>x' + esc(a.accountLast4) + '</td>'
+      + '<td>' + esc(a.status) + '</td>'
+      + '<td><button class="btn ' + (auto ? "btn-green" : "btn-ghost") + ' btn-small" data-bsms-acc-mode="' + esc(a.id) + ':' + (auto ? "manual" : "auto") + '">'
+        + (auto ? "อัตโนมัติ (auto)" : "ตรวจเอง (manual)") + '</button></td>'
+      + '</tr>';
+  }
+
+  function render(){
+    var summaryChips = Object.keys(state.summary || {}).filter(function(k){ return k !== "total"; })
+      .map(function(k){ return '<span class="badge">' + esc(STATUS_LABEL[k] || k) + ': ' + esc(state.summary[k]) + '</span>'; }).join(" ");
+    var events = state.events || [];
+    var q = String(state.filter || "").trim().toLowerCase();
+    if (q) events = events.filter(function(r){ return JSON.stringify(r).toLowerCase().indexOf(q) >= 0; });
+
+    var eventsTable = events.length
+      ? renderReportTable({ headers:["วันที่","ที่มา","ธนาคาร","ผู้ส่ง","ยอด","เลขบัญชี","สถานะ","ข้อความ","จัดการ"], rows:events, rowRenderer:eventRow })
+      : renderEmptyState("ยังไม่มีข้อมูลสเตทเม้น SMS/Webhook");
+
+    var webhookTable = (state.webhooks && state.webhooks.length)
+      ? renderReportTable({ headers:["ชื่อ","URL รับข้อความ","โหมด","สถานะ","ล่าสุด","จัดการ"], rows:state.webhooks, rowRenderer:webhookRow })
+      : renderEmptyState("ยังไม่มี Webhook (สร้างเพื่อรับข้อความจากแอปธนาคาร/LINE/ตัวส่งต่อ SMS)");
+
+    var accountsTable = (state.accounts && state.accounts.length)
+      ? renderReportTable({ headers:["ธนาคาร","ชื่อบัญชี","เลขบัญชี","สถานะ","โหมดจับคู่"], rows:state.accounts, rowRenderer:accountRow })
+      : renderEmptyState("ยังไม่มีบัญชี SMS");
+
+    return '<div class="page-grid">'
+      + (typeof renderBankHeader === "function" ? renderBankHeader() : "")
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>ข้อมูลสเตทเม้นธนาคารบัญชีฝาก SMS</h3>'
+        + '<div class="meta">ข้อมูลจริงจากอุปกรณ์ SMS (Flow A) และ Webhook ทั่วไป (Flow B) · ทุกรายการ Webhook ต้องอนุมัติด้วยมือ ไม่เติมเครดิตอัตโนมัติ</div></div>'
+        + '<div class="topbar-actions"><button class="btn btn-ghost btn-small" data-bsms-refresh>รีเฟรช</button></div></div>'
+        + (state.busy ? '<div class="info-chip">กำลังโหลด...</div>' : "")
+        + '<div class="toolbar toolbar-wrap">' + summaryChips
+        + '<input class="search-input" data-bsms-search value="' + esc(state.filter) + '" placeholder="ค้นหา" /></div>'
+        + eventsTable
+      + '</section>'
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>โหมดจับคู่ต่อบัญชี (auto / manual)</h3>'
+        + '<div class="meta">auto = จับคู่ยอดตรงแล้วเติมเครดิตทันที · manual = จับคู่แล้วรอแอดมินอนุมัติ</div></div></div>'
+        + accountsTable
+      + '</section>'
+      + '<section class="panel panel-body stack-block">'
+        + '<div class="section-head"><div><h3>Webhook รับข้อความ (Flow B)</h3>'
+        + '<div class="meta">ใช้กับแอปธนาคารใดก็ได้ / LINE / แอปส่งต่อ SMS — POST ข้อความดิบมาที่ URL ด้านล่าง (ไม่ต้องมี HMAC, Token คือกุญแจ)</div></div>'
+        + '<div class="topbar-actions"><button class="btn btn-blue btn-small" data-bsms-wh-add>+ สร้าง Webhook</button></div></div>'
+        + webhookTable
+      + '</section>'
+      + '</div>';
+  }
+
+  // Install the real renderer (overrides the mock registered earlier).
+  if (typeof pageRenderers !== "undefined") pageRenderers["bank-sms-statement"] = render;
+
+  async function approve(id){
+    var depositId = window.prompt("กรอกรหัสรายการฝาก (deposit id) ที่จะอนุมัติ\nเว้นว่างเพื่อใช้คู่ที่ระบบจับไว้ให้:", "");
+    if (depositId === null) return;
+    try { await send("POST", "/api/admin/bank-sms/events/" + encodeURIComponent(id) + "/review", { action:"APPROVE", depositId: depositId.trim() || undefined }); toast("อนุมัติและเติมเครดิตแล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function reject(id){
+    try { await send("POST", "/api/admin/bank-sms/events/" + encodeURIComponent(id) + "/review", { action:"REJECT" }); toast("ปฏิเสธรายการแล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function setMode(id, mode){
+    try { await send("PUT", "/api/admin/bank-sms/accounts/" + encodeURIComponent(id), { matchMode: mode }); toast("เปลี่ยนโหมดเป็น " + mode + " แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function addWebhook(){
+    var label = window.prompt("ชื่อ Webhook (เช่น 'LINE แจ้งเตือน KBANK'):", "Webhook");
+    if (label === null) return;
+    try { await send("POST", "/api/admin/bank-sms/webhooks", { label: label || "Webhook", matchMode:"manual" }); toast("สร้าง Webhook แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function rotateWebhook(id){
+    if (!window.confirm("สร้าง Token ใหม่? URL เดิมจะใช้ไม่ได้ทันที")) return;
+    try { await send("PUT", "/api/admin/bank-sms/webhooks/" + encodeURIComponent(id), { rotateToken:true }); toast("สร้าง Token ใหม่แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  async function delWebhook(id){
+    if (!window.confirm("ลบ Webhook นี้?")) return;
+    try { await send("DELETE", "/api/admin/bank-sms/webhooks/" + encodeURIComponent(id)); toast("ลบ Webhook แล้ว"); await loadAll(); }
+    catch (e) { toast(String(e && e.message || e), "error"); }
+  }
+  function copyUrl(url){
+    try { navigator.clipboard.writeText(url); toast("คัดลอก URL แล้ว"); } catch (_e) { window.prompt("คัดลอก URL:", url); }
+  }
+
+  document.addEventListener("click", function(event){
+    if (!event.target.closest) return;
+    var el;
+    if ((el = event.target.closest("[data-bsms-refresh]"))) { loadAll(); return; }
+    if ((el = event.target.closest("[data-bsms-approve]"))) { approve(el.getAttribute("data-bsms-approve")); return; }
+    if ((el = event.target.closest("[data-bsms-reject]"))) { reject(el.getAttribute("data-bsms-reject")); return; }
+    if ((el = event.target.closest("[data-bsms-acc-mode]"))) { var p = el.getAttribute("data-bsms-acc-mode").split(":"); setMode(p[0], p[1]); return; }
+    if ((el = event.target.closest("[data-bsms-wh-add]"))) { addWebhook(); return; }
+    if ((el = event.target.closest("[data-bsms-wh-rotate]"))) { rotateWebhook(el.getAttribute("data-bsms-wh-rotate")); return; }
+    if ((el = event.target.closest("[data-bsms-wh-del]"))) { delWebhook(el.getAttribute("data-bsms-wh-del")); return; }
+    if ((el = event.target.closest("[data-bsms-wh-copy]"))) { copyUrl(el.getAttribute("data-bsms-wh-copy")); return; }
+    var nav = event.target.closest('[data-page="bank-sms-statement"]');
+    if (nav) setTimeout(loadAll, 300);
+  });
+  document.addEventListener("input", function(event){
+    if (!event.target.closest) return;
+    var s = event.target.closest("[data-bsms-search]");
+    if (s) { state.filter = s.value; if (isPage()) { var pos = s.selectionStart; renderPage(); var again = document.querySelector("[data-bsms-search]"); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (_e) {} } } }
+  });
+
+  function boot(){ if (isPage() && token()) loadAll(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function(){ setTimeout(boot, 900); });
+  else setTimeout(boot, 900);
+})();
+
+

@@ -7,6 +7,27 @@ const prisma = require("../config/prisma");
 // backoffice fields so behaviour is consistent before an admin edits anything.
 
 const DEFAULTS = {
+  // Per-site FEATURE FLAGS. Turn whole features on/off for THIS site without a
+  // code change (multi-tenant: sell a base package + upsell features per site).
+  // Default ON for every flag = existing sites behave exactly as before.
+  feature_flags: {
+    enabled: true,
+    name: "เปิด/ปิดฟีเจอร์ของเว็บนี้",
+    flags: {
+      affiliate: true,     // ระบบแนะนำเพื่อน / พันธมิตร
+      commission: true,    // คอมมิชชั่น (ดาวน์ไลน์)
+      cashback: true,      // คืนยอดเสีย
+      wheel: true,         // กงล้อเสี่ยงโชค
+      checkin: true,       // เช็คอินประจำวัน
+      shop: true,          // ร้านค้า / แลกของ
+      mysteryBox: true,    // กล่องสุ่ม
+      freeCredit: true,    // เครดิตฟรี
+      coupon: true,        // คูปอง / Code Center
+      ranking: true,       // แรงกิ้ง / VIP
+      tournament: true,    // ทัวร์นาเมนต์
+      promotion: true,     // โปรโมชั่น
+    },
+  },
   // Progressive-profiling gates. When a gate is true, the member must complete
   // their profile (phone + bank) before using that feature. Set false to allow
   // the feature without a profile. Admin-editable from the backoffice.
@@ -54,6 +75,15 @@ const DEFAULTS = {
     amount: 5, // THB per day
     dailyLimit: 1,
   },
+  // One-time welcome bonus for signing in with LINE for the first time
+  // ("แคมเปญ login ผ่าน LINE +เครดิต"). Granted once per member (idempotent via
+  // the wallet ledger, referenceType "line_login_bonus") into the bonus pocket
+  // (turnover-locked). Admin-editable amount + on/off.
+  line_login_bonus: {
+    enabled: true,
+    name: "โบนัสล็อกอินผ่าน LINE (ครั้งแรก)",
+    amount: 10, // THB credited to the bonus wallet on first LINE login
+  },
   // Commission (คอมมิชชั่น). A referrer earns commissionPercent of their
   // downline's turnover (ยอดเล่น) or loss (ยอดเสีย) over a period. minPayout =
   // minimum commission to be claimable. One claim per referrer per period.
@@ -98,20 +128,100 @@ const DEFAULTS = {
     maxPerReferrer: 0, // 0 = unlimited rewarded referrals per referrer
     rules:
       "📣 ชวนเพื่อนมาสมัคร รับโบนัสทันที!\nเพื่อนสมัครผ่านลิงก์ของคุณ และฝากเงินขั้นต่ำ 100 บาท\nคุณจะได้รับเครดิตฟรี 50 บาท ต่อเพื่อน 1 คน",
+    // ---- TAB 1 "เงื่อนไขการคำนวณ" (demowebs-style) — all optional/back-compat.
+    // The simple single-tier bonusAmount above still works when tiers is empty.
+    calcMode: "realtime", // realtime | manual — how commission is computed
+    depositType: "both", // bonus | nobonus | both — which referred deposits count
+    calcBasis: "deposit", // deposit | loss | play — what the % is applied to
+    // ระดับขั้นแนะนำเพื่อน — multi-tier commission %. Each downline level pays
+    // tiers[i].percent of the referred member's calcBasis. rank 1 = direct.
+    tiers: [
+      { rank: 1, percent: 1, enabled: true },
+    ],
+    // เงื่อนไขปลดล็อค — a referrer unlocks a rank once the referred member
+    // reaches the loss/deposit/play thresholds. 0 = no requirement for that metric.
+    unlockConditions: [
+      { rank: 1, loss: 0, deposit: 0, play: 0, message: "", enabled: true },
+    ],
+    // ---- TAB 2 "กระเป๋าแนะนำเพื่อน" — the referral wallet's own withdraw rules,
+    // with two independent modes: ถอนเครดิต (credit) + ถอนเงินสด (cash).
+    wallet: {
+      credit: {
+        enabled: false,
+        minWithdraw: 100, maxWithdraw: 500,
+        turnover: 0, withdrawCap: 0, // 0 = ไม่กำหนด/ไม่อั้น
+        calcType: "all", // all | slot | casino ... (ประเภทการคำนวณ)
+        games: [],   // ประเภทเกมส์ที่เล่นได้ (empty = ทุกประเภท)
+        vendors: [], // ค่ายเกมส์ที่เล่นได้ (empty = ทุกค่าย)
+      },
+      cash: {
+        enabled: false,
+        minWithdraw: 100, maxWithdraw: 500,
+        turnover: 0, withdrawCap: 0,
+        calcType: "all", games: [], vendors: [],
+      },
+    },
+    // ---- TAB 3 "แนะนำเพื่อนรับเครดิตฟรี" — a referral free-credit campaign.
+    freeCredit: {
+      enabled: false,
+      bonusName: "แนะนำเพื่อน พารวย",
+      startAt: null, endAt: null,
+      rounds: 1, // รับได้กี่รอบ
+      creditInstant: 0, // เครดิตที่แจก (สมัครแล้วได้เลย)
+      creditConditional: 50, // เครดิตที่แจก (ตามเงื่อนไข)
+      creditMax: 100, // เครดิตที่แจก (สูงสุด)
+      withdrawCap: 0, // อั้นถอน (เท่า)
+      turnover: 1, // ทำเทิร์น (เท่า)
+      turnoverMethod: "credit", // credit | overturn
+      games: [], vendors: [],
+      // เงื่อนไขสำหรับคนแนะนำ
+      referrer: {
+        calcFrom: "deposit", // deposit(รายการฝาก) | ...
+        calcBasis: "total", // total(ยอดฝากทั้งหมด) | ...
+        depositBonus: 100, // ยอดฝากแบบรับโบนัส
+        depositNoBonus: 100, // ยอดฝากแบบไม่รับโบนัส
+        perDeposit: 1, // จำนวนคนแนะนำต่อยอดฝาก
+      },
+      // เงื่อนไขสำหรับคนถูกแนะนำ
+      referred: {
+        mustDeposit: 100, // ยอดเงินที่เพื่อนต้องฝาก
+        percent: 20, // คิดตามเปอร์เซ็นต์ x ยอดฝากเพื่อน
+        depositType: "any", // any(ไม่มีเงื่อนไข) | ...
+      },
+      rules: "แนะนำเพื่อน พารวย",
+    },
   },
   // VIP tier system. Members are placed into a tier based on lifetime/monthly
   // deposit, turnover (play) and loss thresholds. Highest matched tier wins.
   ranking: {
     enabled: true,
     name: "ระบบแรงกิ้ง VIP",
+    // PG77 "activity-style" ranking. A member's POWER score blends three inputs
+    // by weight: lifetime deposit, lifetime play (turnover), and accumulated
+    // activity points (check-in / wheel / code / box / manual). Each tier has a
+    // `power` threshold; the member sits at the highest tier whose power target
+    // they have reached. `mode` selects how ranking is decided:
+    //   - "power"   : combined weighted power vs tier.power  (สายกิจกรรม, default)
+    //   - "deposit" : legacy — highest tier whose deposit (and play) is met
+    mode: "power",
+    // How much each baht/point contributes to the power score.
+    weights: { deposit: 1, play: 0.2, activity: 5 },
+    // Points granted per gamified action, feeding the "activity" input.
+    activityPoints: {
+      checkin: 50,   // complete a daily check-in
+      wheel: 20,     // spin the lucky wheel
+      code: 15,      // redeem a free-credit / promo code
+      box: 25,       // open a random / mystery box
+      referral: 100, // refer a friend who signs up
+    },
     tiers: [
-      { id: 1, name: "Supreme", deposit: 1000000, play: 5000000, loss: 0 },
-      { id: 2, name: "Diamond", deposit: 500000, play: 2500000, loss: 0 },
-      { id: 3, name: "Platinum", deposit: 100000, play: 750000, loss: 0 },
-      { id: 4, name: "Gold", deposit: 10000, play: 150000, loss: 5000 },
-      { id: 5, name: "Silver", deposit: 5000, play: 80000, loss: 3000 },
-      { id: 6, name: "Bronze", deposit: 1000, play: 0, loss: 1000 },
-      { id: 7, name: "Starter", deposit: 300, play: 0, loss: 0 },
+      { id: 1, name: "Supreme", deposit: 1000000, play: 5000000, loss: 0, power: 1200000 },
+      { id: 2, name: "Diamond", deposit: 500000, play: 2500000, loss: 0, power: 700000 },
+      { id: 3, name: "Platinum", deposit: 100000, play: 750000, loss: 0, power: 250000 },
+      { id: 4, name: "Gold", deposit: 10000, play: 150000, loss: 5000, power: 50000 },
+      { id: 5, name: "Silver", deposit: 5000, play: 80000, loss: 3000, power: 20000 },
+      { id: 6, name: "Bronze", deposit: 1000, play: 0, loss: 1000, power: 3000 },
+      { id: 7, name: "Starter", deposit: 300, play: 0, loss: 0, power: 0 },
     ],
   },
   // Point-reward activities (กิจกรรมแจกแต้ม). Each row grants points/diamonds
@@ -183,6 +293,47 @@ const DEFAULTS = {
       { id: "hot-break", name: "เกมแตก", icon: "💥", enabled: true, order: 5, lobbyCategory: "slot", games: [] },
     ],
   },
+  // Avatar gallery. Admin uploads a set of ready-made avatar images (via the
+  // shared /admin/uploads/image endpoint); members pick one for their profile.
+  // Each item: { id, url, enabled }. Only enabled items with a real url are
+  // shown to members, and a member can only set an avatar whose url is in this
+  // gallery (the member endpoint validates against it — no free-form upload,
+  // so no per-member storage cost or XSS surface).
+  avatar_gallery: {
+    enabled: true,
+    name: "รูปโปรไฟล์สำเร็จรูป (ให้สมาชิกเลือก)",
+    avatars: [],
+  },
+  // "ช่องทางการสมัคร" (how the member heard about us). Admin manages the list;
+  // the member picks one on the register form ("รู้จักเราจากช่องทางไหน"), and it's
+  // stored as user.referralSource (shown in the member detail "สมัครมาจาก"). Each
+  // item: { id, key, name, enabled }. key = the stored code (e.g. FACEBOOK).
+  register_sources: {
+    enabled: true,
+    name: "ช่องทางการสมัคร (รู้จักเราจากช่องทางไหน)",
+    sources: [
+      { id: 1, key: "YOUTUBE", name: "YOUTUBE", enabled: true },
+      { id: 2, key: "AFFILIATE", name: "เพื่อนแนะนำมา", enabled: true },
+      { id: 3, key: "ADVERTISEMENT", name: "ป้ายโฆษณาตามเว็บ", enabled: true },
+      { id: 4, key: "FACEBOOK", name: "FACEBOOK", enabled: true },
+      { id: 5, key: "GOOGLE", name: "GOOGLE", enabled: true },
+      { id: 6, key: "LINE", name: "LINE", enabled: true },
+    ],
+  },
+  // Deposit-earns-points ("ฝากรับแต้ม" from demowebs). When a deposit is approved,
+  // the member earns `pointsPer` points for every `perAmount` baht deposited.
+  // e.g. perAmount=1, pointsPer=1 => 1 point per 1 baht. bonusMode controls whether
+  // it applies to deposits with a bonus, without, or both. maxPerUser caps lifetime
+  // accrual from this feature (0 = no cap). Awarded in deposit.service.approveDeposit.
+  deposit_points: {
+    enabled: false, // off by default; admin turns it on
+    name: "ฝากรับแต้ม",
+    perAmount: 1, // per this many baht deposited
+    pointsPer: 1, // earn this many points
+    bonusMode: "both", // both | bonus | nobonus  (apply to deposits w/ bonus, w/o, or both)
+    maxPerUser: 0, // lifetime cap of points earnable via this feature (0 = unlimited)
+    rules: "",
+  },
 };
 
 function defaultFor(key) {
@@ -191,7 +342,15 @@ function defaultFor(key) {
 
 // Read a config for a site, falling back to defaults (and persisting the
 // default row so the admin UI has something to edit).
-async function get(siteId, key) {
+// Strip internal bookkeeping (version history) so callers/members never see it.
+function stripInternal(value) {
+  if (!value || typeof value !== "object") return value;
+  const { __history, ...rest } = value;
+  return rest;
+}
+
+// Raw get: keeps the internal __history marker (used by set/rollback).
+async function getRaw(siteId, key) {
   let row = await prisma.activityConfig.findUnique({
     where: { siteId_key: { siteId, key } },
   });
@@ -204,16 +363,71 @@ async function get(siteId, key) {
   return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
 }
 
-async function set(siteId, key, { enabled, value }) {
-  const current = await get(siteId, key);
-  const nextValue = value && typeof value === "object" ? { ...current.value, ...value } : current.value;
+// Resolve the effective enabled state given an optional schedule window in the
+// config value (effectiveFrom / effectiveTo ISO strings). Outside the window the
+// config is treated as disabled; scheduleStatus tells the UI which case it is.
+function resolveSchedule(enabled, value) {
+  const v = value && typeof value === "object" ? value : {};
+  const now = Date.now();
+  const from = v.effectiveFrom ? Date.parse(v.effectiveFrom) : NaN;
+  const to = v.effectiveTo ? Date.parse(v.effectiveTo) : NaN;
+  let status = "active";
+  let effectiveEnabled = enabled;
+  if (Number.isFinite(from) && now < from) { status = "scheduled"; effectiveEnabled = false; }
+  else if (Number.isFinite(to) && now >= to) { status = "expired"; effectiveEnabled = false; }
+  return { effectiveEnabled, scheduleStatus: status };
+}
+
+async function get(siteId, key) {
+  const row = await getRaw(siteId, key);
+  const clean = stripInternal(row.value);
+  const sched = resolveSchedule(row.enabled, clean);
+  return { key: row.key, enabled: sched.effectiveEnabled, configuredEnabled: row.enabled, scheduleStatus: sched.scheduleStatus, value: clean, updatedAt: row.updatedAt };
+}
+
+const MAX_HISTORY = 10;
+
+async function set(siteId, key, { enabled, value, actor }) {
+  const current = await getRaw(siteId, key);
+  const currentValue = current.value && typeof current.value === "object" ? current.value : {};
+  const prevHistory = Array.isArray(currentValue.__history) ? currentValue.__history : [];
+  // Snapshot the CURRENT (pre-change) config so it can be rolled back to.
+  const snapshot = {
+    at: new Date().toISOString(),
+    enabled: current.enabled,
+    value: stripInternal(currentValue),
+    by: (actor && (actor.username || actor.id)) || "admin",
+  };
+  const nextHistory = [snapshot, ...prevHistory].slice(0, MAX_HISTORY);
+  const merged = value && typeof value === "object" ? { ...currentValue, ...value } : currentValue;
+  const nextValue = { ...merged, __history: nextHistory };
   const nextEnabled = typeof enabled === "boolean" ? enabled : current.enabled;
   const row = await prisma.activityConfig.upsert({
     where: { siteId_key: { siteId, key } },
     update: { enabled: nextEnabled, value: nextValue },
     create: { siteId, key, enabled: nextEnabled, value: nextValue },
   });
-  return { key: row.key, enabled: row.enabled, value: row.value, updatedAt: row.updatedAt };
+  return { key: row.key, enabled: row.enabled, value: stripInternal(row.value), updatedAt: row.updatedAt };
+}
+
+// Version history for a config (most recent first, without the internal marker).
+async function getHistory(siteId, key) {
+  const current = await getRaw(siteId, key);
+  const v = current.value && typeof current.value === "object" ? current.value : {};
+  return Array.isArray(v.__history) ? v.__history : [];
+}
+
+// Roll back a config to a snapshot taken at `at` (ISO string). Records the
+// rollback itself as a new history entry so it, too, is reversible.
+async function rollback(siteId, key, at, actor) {
+  const history = await getHistory(siteId, key);
+  const target = history.find((h) => h.at === at);
+  if (!target) {
+    const error = new Error("ไม่พบเวอร์ชันที่ต้องการย้อนกลับ");
+    error.statusCode = 404;
+    throw error;
+  }
+  return set(siteId, key, { enabled: target.enabled, value: { ...target.value }, actor });
 }
 
 async function list(siteId) {
@@ -223,4 +437,18 @@ async function list(siteId) {
   return out;
 }
 
-module.exports = { get, set, list, DEFAULTS, defaultFor };
+// Is a per-site feature flag ON? Reads the "feature_flags" config. Fails OPEN
+// (returns true) so a missing/broken config never accidentally disables a
+// feature — flags are an opt-OUT switch, not a gate. Backend guards call this.
+async function isFeatureEnabled(siteId, flagKey) {
+  try {
+    const row = await get(siteId, "feature_flags");
+    if (row.enabled === false) return true; // whole flag system off -> nothing blocked
+    const flags = (row.value && row.value.flags) || {};
+    return flags[flagKey] !== false; // default true
+  } catch (_e) {
+    return true;
+  }
+}
+
+module.exports = { get, set, list, DEFAULTS, defaultFor, getHistory, rollback, isFeatureEnabled };

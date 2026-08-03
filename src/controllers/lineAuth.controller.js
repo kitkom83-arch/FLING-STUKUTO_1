@@ -9,6 +9,7 @@ const { rotateAndSignMemberToken } = require("../services/session.service");
 const authProviderService = require("../services/authProvider.service");
 const identityService = require("../services/identity.service");
 const authEventLog = require("../services/authEventLog.service");
+const lineLoginBonus = require("../services/lineLoginBonus.service");
 const lineProvider = require("../auth/providers/line/LineAuthProvider");
 
 const PROVIDER = "line";
@@ -52,10 +53,47 @@ function makePkce() {
   return { verifier, challenge };
 }
 
+// Canonical production origin + the exact member-portal callback registered in
+// the LINE Developers Console. The LINE OAuth redirect_uri MUST match one of the
+// console's Callback URLs byte-for-byte, so we pin a single canonical form.
+const CANONICAL_SITE_ORIGIN = "https://maha1.duckdns.org";
+const CANONICAL_HOST = "maha1.duckdns.org";
+const CANONICAL_MEMBER_CALLBACK = "https://maha1.duckdns.org/member/";
+
+// Normalise the stored LINE callback to the single canonical form that is
+// whitelisted in the LINE console, so authorize + token-exchange always use an
+// identical, valid redirect_uri regardless of what the admin DB holds:
+//   - empty / unparseable            -> the canonical member callback
+//   - old staging host (bn9/onrender) -> rewrite origin to maha1
+//   - maha1 host at /member(/)         -> pin to ".../member/" (with slash)
+// so a trailing-slash mismatch with the console can never break login.
+function canonicalizeCallback(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return CANONICAL_MEMBER_CALLBACK;
+  let u;
+  try {
+    u = new URL(raw);
+  } catch (_e) {
+    return CANONICAL_MEMBER_CALLBACK; // not a parseable URL
+  }
+  if (/(^|\.)bn9\.one$/i.test(u.hostname) || /onrender\.com$/i.test(u.hostname)) {
+    const c = new URL(CANONICAL_SITE_ORIGIN);
+    u.protocol = c.protocol;
+    u.host = c.host;
+  }
+  // Pin the member-portal callback to the exact registered form (trailing slash).
+  if (u.host === CANONICAL_HOST && /^\/member\/?$/.test(u.pathname)) {
+    return CANONICAL_MEMBER_CALLBACK;
+  }
+  return u.toString();
+}
+
 // Resolve the LINE provider's public config (channelId, callbackUrl, ...).
 async function lineConfig(siteId) {
   const cfg = await authProviderService.getConfig(siteId, PROVIDER);
-  return cfg.publicConfig || {};
+  const pub = cfg.publicConfig || {};
+  if (pub.callbackUrl) pub.callbackUrl = canonicalizeCallback(pub.callbackUrl);
+  return pub;
 }
 
 // Find an existing LINE-linked member, or create a lightweight account on first
@@ -65,6 +103,16 @@ async function findOrCreateLineMember(siteId, subject, profile) {
   let user = await identityService.findUserByIdentity(siteId, PROVIDER, subject);
   let created = false;
   if (!user) {
+    // 1 email = 1 user: block if this LINE email already belongs to another member.
+    const email = (profile && profile.email) || null;
+    if (email) {
+      const ownerId = await identityService.findUserIdByEmail(siteId, email);
+      if (ownerId) {
+        const e = new Error("อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว (1 อีเมล = 1 ผู้ใช้)");
+        e.statusCode = 409;
+        throw e;
+      }
+    }
     user = await prisma.$transaction(async (tx) => {
       return tx.user.create({
         data: {
@@ -115,6 +163,11 @@ async function start(req, res) {
   putState(state, { siteId, nonce, codeVerifier: pkce ? pkce.verifier : null });
 
   const scopes = pub.requestEmail ? ["profile", "openid", "email"] : ["profile", "openid"];
+  // On desktop there is no LINE app to open, so default LINE to the QR-code
+  // login (scan with the phone LINE app + approve in one tap) instead of the
+  // email/password form. On phones we leave it default so LINE can open the app.
+  const ua = String((req.headers && req.headers["user-agent"]) || "");
+  const isMobile = /android|iphone|ipad|ipod|iemobile|blackberry|line\//i.test(ua);
   const authorizeUrl = lineProvider.buildAuthorizeUrl({
     channelId: pub.channelId,
     redirectUri: pub.callbackUrl,
@@ -122,6 +175,7 @@ async function start(req, res) {
     nonce,
     scopes,
     codeChallenge: pkce ? pkce.challenge : undefined,
+    initialAmrDisplay: isMobile ? undefined : "lineqr",
   });
 
   await authEventLog.record({ siteId, event: "line_login_start", status: "success", provider: PROVIDER, ip: clientIp(req) });
@@ -185,6 +239,15 @@ async function callback(req, res) {
   const { user, created } = await findOrCreateLineMember(siteId, verified.subject, verified.profile);
   const fullUser = await prisma.user.findUnique({ where: { id: user.id }, include: { site: true } });
 
+  // First-login welcome bonus ("แคมเปญ login ผ่าน LINE +เครดิต"). Idempotent per
+  // member and non-blocking: only new LINE accounts are considered, and the grant
+  // itself can never fail the login. The wallet summary is fetched afterwards so
+  // the response already reflects the credited bonus.
+  let loginBonus = null;
+  if (created) {
+    loginBonus = await lineLoginBonus.grantIfEligible(fullUser.id, siteId);
+  }
+
   await authEventLog.record({
     siteId, event: "line_login", status: "success", provider: PROVIDER,
     detail: created ? "created" : "linked", ip: clientIp(req),
@@ -195,6 +258,9 @@ async function callback(req, res) {
     user: publicUser(fullUser),
     wallet: await getWalletSummary(fullUser.id, siteId),
     created,
+    loginBonus: loginBonus && loginBonus.granted
+      ? { granted: true, amount: loginBonus.amount }
+      : { granted: false },
   });
 }
 

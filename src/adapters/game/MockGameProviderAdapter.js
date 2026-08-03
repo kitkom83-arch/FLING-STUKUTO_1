@@ -2,8 +2,37 @@ const crypto = require("crypto");
 const prisma = require("../../config/prisma");
 const { assertPositiveAmount, toDecimal } = require("../../utils/money");
 const { transactionId } = require("../../utils/ids");
-const { createWalletMovement } = require("../../services/wallet.service");
+const {
+  createWalletMovement,
+  ensureWallet,
+  forfeitBonus,
+  unfreezeAllCash,
+} = require("../../services/wallet.service");
+const turnoverService = require("../../services/turnover.service");
 const GameProviderAdapter = require("./GameProviderAdapter");
+
+// While a promotion is in effect, game funding/settlement flows through the
+// bonus wallet; otherwise it uses the free cash wallet.
+async function resolvePlayWalletKind(tx, userId, siteId) {
+  const inPromo = await turnoverService.hasActivePromotion(userId, siteId, tx);
+  return inPromo ? "bonus" : "cash";
+}
+
+// Rule: when the bonus wallet drops below 1 baht while turnover is still unmet,
+// the promotion is lost — forfeit the dust, clear the turnover, and release the
+// frozen cash so the member returns to a free (bonus-free) state.
+async function settleBustIfBonusEmpty(tx, user, siteId) {
+  const unmet = await turnoverService.hasUnmetTurnover(user.id, siteId, tx);
+  if (!unmet) return { busted: false };
+  const wallet = await ensureWallet(user.id, tx, siteId);
+  if (toDecimal(wallet.bonusBalance).gte(1)) return { busted: false };
+
+  const ref = { referenceType: "promotion_bust", referenceId: `${user.id}:${Date.now()}` };
+  await forfeitBonus({ tx, userId: user.id, siteId, ...ref, note: "Bonus emptied before turnover met" });
+  await unfreezeAllCash({ tx, userId: user.id, siteId, ...ref, note: "Release frozen cash after promo lost" });
+  const cleared = await turnoverService.clearPromotion(user.id, siteId, tx, "failed");
+  return { busted: true, cleared };
+}
 
 const PROVIDERS = [
   { code: "PG", name: "PG Soft" },
@@ -88,12 +117,14 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         },
       });
 
+      const walletKind = await resolvePlayWalletKind(tx, user.id, resolvedSiteId);
       const movement = await createWalletMovement({
         tx,
         userId: user.id,
         siteId: resolvedSiteId,
         type: "game_debit_mock",
         amount: transferAmount,
+        walletKind,
         referenceType: "game_transfer",
         referenceId: transfer.id,
         createdByType: "system",
@@ -170,12 +201,14 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         },
       });
 
+      const walletKind = await resolvePlayWalletKind(tx, user.id, resolvedSiteId);
       const movement = await createWalletMovement({
         tx,
         userId: user.id,
         siteId: resolvedSiteId,
         type: "game_credit_mock",
         amount: transferAmount,
+        walletKind,
         referenceType: "game_transfer",
         referenceId: transfer.id,
         createdByType: "system",
@@ -190,7 +223,14 @@ class MockGameProviderAdapter extends GameProviderAdapter {
         },
       });
 
-      return { transfer: updatedTransfer, wallet: movement.wallet, ledger: movement.ledger, gameBalance };
+      // Coming out of the game: if the bonus wallet is emptied before turnover
+      // is met, the promotion is lost — settle the bust here.
+      let bust = { busted: false };
+      if (walletKind === "bonus") {
+        bust = await settleBustIfBonusEmpty(tx, user, resolvedSiteId);
+      }
+
+      return { transfer: updatedTransfer, wallet: bust.busted ? await ensureWallet(user.id, tx, resolvedSiteId) : movement.wallet, ledger: movement.ledger, gameBalance, promotion: bust };
     });
   }
 
@@ -222,6 +262,9 @@ class MockGameProviderAdapter extends GameProviderAdapter {
           roundId: transactionId("GRD"),
         },
       });
+      // Accrue real bet volume toward any active turnover requirement. No-op
+      // when the member has no active promotion.
+      await turnoverService.addTurnover(user.id, resolvedSiteId, betAmount, tx);
       const balance = await tx.gameBalance.findUnique({
         where: { siteId_userId_provider: { siteId: resolvedSiteId, userId: user.id, provider } },
       });

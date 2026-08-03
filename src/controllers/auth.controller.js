@@ -10,6 +10,9 @@ const { signMemberToken, rotateAndSignMemberToken } = require("../services/sessi
 const authPolicyService = require("../services/authPolicy.service");
 const otpService = require("../services/otp.service");
 const authEventLog = require("../services/authEventLog.service");
+const activityConfig = require("../services/activityConfig.service");
+const identityService = require("../services/identity.service");
+const { assertSiteNotSeniorLocked } = require("../middleware/seniorLock");
 
 const bankCodeSchema = z
   .string()
@@ -17,13 +20,27 @@ const bankCodeSchema = z
   .toUpperCase()
   .regex(/^[A-Z][A-Z0-9_]{1,19}$/, "bank_code must be an uppercase bank code");
 
+// Anti-garbage gates for sign-up (กันสายมั่ว). Strip spaces/dashes first, then
+// enforce real Thai formats so junk like "abcdef" / "1" / "." can't get in.
+const phoneSchema = z.string()
+  .transform((v) => String(v || "").replace(/[\s-]/g, ""))
+  .refine((v) => /^0[0-9]{9}$/.test(v), "เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0");
+const bankAccountNumberSchema = z.string()
+  .transform((v) => String(v || "").replace(/[\s-]/g, ""))
+  .refine((v) => /^[0-9]{10,15}$/.test(v), "เลขบัญชีต้องเป็นตัวเลข 10-15 หลัก");
+const bankAccountNameSchema = z.string()
+  .transform((v) => String(v || "").trim().replace(/\s+/g, " "))
+  // must contain at least 2 Thai/Latin words (ชื่อ + นามสกุล) and no digits.
+  .refine((v) => !/[0-9]/.test(v) && /^[\u0E00-\u0E7Fa-zA-Z]+(?:\s[\u0E00-\u0E7Fa-zA-Z]+)+$/.test(v),
+    "กรุณากรอกชื่อ-นามสกุลจริง (ตัวอักษรเท่านั้น เว้นวรรคระหว่างชื่อกับนามสกุล)");
+
 const registerSchema = z.object({
-  phone: z.string().min(6),
+  phone: phoneSchema,
   username: z.string().optional().nullable(),
-  password: z.string().min(6),
+  password: z.string().min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร"),
   bank_code: bankCodeSchema,
-  bank_account_number: z.string().min(1),
-  bank_account_name: z.string().min(1),
+  bank_account_number: bankAccountNumberSchema,
+  bank_account_name: bankAccountNameSchema,
   referral_source: z.string().optional().nullable(),
   referral_code: z.string().optional().nullable(),
   accept_bonus: z.boolean().default(false),
@@ -59,6 +76,7 @@ function clientIp(req) {
 }
 
 async function register(req, res) {
+  assertSiteNotSeniorLocked(req);
   const data = registerSchema.parse(req.body);
 
   // Enforce the tenant's sign-up policy (admin-controlled, not user's choice).
@@ -87,6 +105,18 @@ async function register(req, res) {
       error.statusCode = 400;
       throw error;
     }
+  }
+
+  // Reject a duplicate phone up-front with a clear message (instead of a raw
+  // unique-constraint error) — กันสมัครซ้ำเบอร์เดิม.
+  const existing = await prisma.user.findFirst({
+    where: { siteId: req.siteId, phone: data.phone },
+    select: { id: true },
+  });
+  if (existing) {
+    const error = new Error("เบอร์โทรนี้ถูกใช้สมัครแล้ว กรุณาเข้าสู่ระบบ หรือใช้เบอร์อื่น");
+    error.statusCode = 409;
+    throw error;
   }
 
   const passwordHash = await hashPassword(data.password);
@@ -162,6 +192,7 @@ async function register(req, res) {
 }
 
 async function login(req, res) {
+  assertSiteNotSeniorLocked(req);
   const data = loginSchema.parse(req.body);
 
   // Password login is only allowed when the tenant's login mode permits it.
@@ -221,10 +252,23 @@ async function me(req, res) {
     where: { id: req.user.id },
     include: { bankAccounts: true },
   });
+  const contact = await identityService.getContactIdentities(req.siteId, req.user.id);
   return success(res, {
-    user: publicUser(fullUser || req.user),
+    user: { ...publicUser(fullUser || req.user), email: contact.email, telegramId: contact.telegramId },
     wallet: await getWalletSummary(req.user.id, req.siteId),
   });
+}
+
+// Record the logout time. The client also clears its token locally; this just
+// stamps lastLogoutAt so the member/admin history has an accurate sign-out time.
+async function logout(req, res) {
+  try {
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { lastLogoutAt: new Date() },
+    });
+  } catch (_e) { /* best-effort: never block logout */ }
+  return success(res, { loggedOut: true });
 }
 
 const completeProfileSchema = z.object({
@@ -281,6 +325,54 @@ async function completeProfile(req, res) {
     user: publicUser(updated),
     wallet: await getWalletSummary(req.user.id, req.siteId),
   });
+}
+
+// Set the member's profile avatar. The member may ONLY choose an avatar whose
+// url is in the site's admin-managed avatar gallery (activity-config
+// "avatar_gallery"). This prevents free-form image URLs / uploads from members
+// (no per-member storage, no XSS surface). The chosen url is stored in
+// user.metadata.avatarUrl. Passing an empty/null url clears the avatar.
+const setAvatarSchema = z.object({
+  url: z.string().max(600).optional().nullable(),
+});
+
+async function setAvatar(req, res) {
+  const data = setAvatarSchema.parse(req.body || {});
+  const requested = String(data.url || "").trim();
+
+  // Load the gallery and build the set of allowed urls.
+  const cfg = await activityConfig.get(req.siteId, "avatar_gallery");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.avatars) ? value.avatars : [];
+  const allowed = new Set(
+    enabled
+      ? list
+          .filter((a) => a && a.enabled !== false)
+          .map((a) => String(a.url || "").trim())
+          .filter(Boolean)
+      : []
+  );
+
+  // Empty url = clear. Otherwise it must be one of the gallery avatars.
+  if (requested && !allowed.has(requested)) {
+    const error = new Error("รูปโปรไฟล์ที่เลือกไม่ถูกต้อง");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const current = await prisma.user.findUnique({ where: { id: req.user.id } });
+  const meta = current && current.metadata && typeof current.metadata === "object" ? { ...current.metadata } : {};
+  if (requested) meta.avatarUrl = requested;
+  else delete meta.avatarUrl;
+
+  const updated = await prisma.user.update({
+    where: { id: req.user.id },
+    data: { metadata: meta },
+    include: { bankAccounts: true },
+  });
+
+  return success(res, { user: publicUser(updated) });
 }
 
 // ---------------------------------------------------------------------------
@@ -395,8 +487,10 @@ async function loginOtpVerify(req, res) {
 module.exports = {
   register,
   login,
+  logout,
   me,
   completeProfile,
+  setAvatar,
   publicConfig,
   signupOtpStart,
   signupOtpVerify,

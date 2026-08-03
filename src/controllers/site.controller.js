@@ -1,8 +1,11 @@
+const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
+const env = require("../config/env");
 const { success } = require("../utils/response");
 const activityConfig = require("../services/activityConfig.service");
 const authProviderService = require("../services/authProvider.service");
 const articleService = require("../services/article.service");
+const promptpayService = require("../services/promptpayDeposit.service");
 
 // Only allow http/https URLs to prevent javascript: and data: injection.
 function safeUrl(value) {
@@ -65,6 +68,11 @@ async function webAlerts(req, res) {
         title: String(it.title || ""),
         detail: String(it.detail || ""),
         url: safeUrl(it.url),
+        image: safeImg(it.image),
+        // เมนูด่วน: when true, the member site pops this alert full-screen on
+        // load (takeover). takeoverFreq controls how often: always|daily|once.
+        quickTakeover: !!it.quickTakeover,
+        takeoverFreq: (it.takeoverFreq === "daily" || it.takeoverFreq === "once") ? it.takeoverFreq : "always",
       })),
   });
 }
@@ -162,12 +170,13 @@ async function config(req, res) {
   const extraColors = (site.theme && site.theme.customCss && typeof site.theme.customCss === "object") ? site.theme.customCss : {};
   // Admin-managed home banners (metadata.banners) and SEO (metadata.seo).
   const banners = (Array.isArray(meta.banners) ? meta.banners : [])
-    .filter((b) => b && b.enabled !== false && (b.title || b.imageUrl))
+    .filter((b) => b && b.enabled !== false && (b.title || b.imageUrl || b.imageUrlMobile))
     .map((b) => ({
       id: b.id,
       title: String(b.title || ""),
       text: String(b.text || ""),
       imageUrl: safeImg(b.imageUrl),
+      imageUrlMobile: safeImg(b.imageUrlMobile),
       linkUrl: safeUrl(b.linkUrl),
     }));
   const seo = (meta.seo && typeof meta.seo === "object") ? {
@@ -196,6 +205,15 @@ async function config(req, res) {
       youtubeUrl: safeUrl(s.youtubeUrl),
       startTime: Number(s.startTime) || 0,
     }));
+
+  // Per-site feature flags (default all-on). Best-effort: a config error must
+  // not break /site/config, so fall back to an empty object (front treats
+  // missing as enabled).
+  let featureFlags = {};
+  try {
+    const ff = await activityConfig.get(req.siteId, "feature_flags");
+    featureFlags = (ff && ff.value && ff.value.flags) || {};
+  } catch (_e) { featureFlags = {}; }
 
   return success(res, {
     site: {
@@ -231,6 +249,8 @@ async function config(req, res) {
     music,
     features: {
       maintenanceMode: Boolean(site.setting && site.setting.maintenanceMode),
+      // Per-site feature flags so the member frontend can hide disabled features.
+      flags: featureFlags,
     },
     system: (function () {
       const sys = (meta.system && typeof meta.system === "object") ? meta.system : {};
@@ -244,6 +264,7 @@ async function config(req, res) {
         openTime: String(sys.openTime || ""),
         csNote: String(sys.csNote || ""),
         maintenanceMessage: String(sys.maintenanceMessage || ""),
+        maintenanceImage: safeImg(sys.maintenanceImage) || "",
       };
     })(),
     providers: site.gameProviderConfigs.map(publicProvider),
@@ -294,9 +315,57 @@ async function depositConfig(req, res) {
   // Only expose active accounts flagged showOnWebsite; never leak internal
   // mock balances/capital. Members use these to know where to transfer.
   const bankAccounts = await listPublicBankAccounts(req.siteId);
+
+  // Slip anti-duplicate: if the logged-in member already has a slip deposit
+  // still awaiting review (admin hasn't cleared it yet), block a second slip so
+  // they can't spam. The member frontend disables the slip submit when true.
+  // This route is PUBLIC (no auth middleware), so softly decode the token here
+  // to know who is asking — never throw if it's missing/invalid.
+  let hasPendingSlip = false;
+  let uid = req.userId || (req.user && req.user.id) || null;
+  if (!uid) {
+    try {
+      const header = req.headers.authorization || "";
+      const [scheme, token] = header.split(" ");
+      if (scheme === "Bearer" && token) {
+        const payload = jwt.verify(token, env.jwtSecret);
+        if (payload && payload.type === "member" && (!payload.siteId || payload.siteId === req.siteId)) {
+          uid = payload.sub;
+        }
+      }
+    } catch (_e) { /* anonymous — leave uid null */ }
+  }
+  if (uid) {
+    try {
+      const pending = await prisma.depositTransaction.findFirst({
+        where: {
+          siteId: req.siteId,
+          userId: uid,
+          channel: { contains: "สลิป" },
+          status: { in: ["pending", "checking"] },
+        },
+        select: { id: true },
+      });
+      hasPendingSlip = Boolean(pending);
+    } catch (_e) { /* non-fatal */ }
+  }
+
+  // PromptPay QR (no-gateway) — expose enabled + timer + note (never the IDs list).
+  let promptpayQr = false;
+  let promptpayTimerSeconds = 600;
+  let promptpayNote = null;
+  try {
+    const pp = await promptpayService.getConfig(req.siteId);
+    promptpayQr = !!pp.enabled;
+    promptpayTimerSeconds = pp.timerSeconds;
+    promptpayNote = pp.note;
+  } catch (_e) { /* not configured */ }
+
   return success(res, {
     slipAuto, truemoney, truemoneyMobile, truemoneyWebhook,
     truemoneyWebhookMobile, omise, omisePublicKey, bankAccounts,
+    hasPendingSlip,
+    promptpayQr, promptpayTimerSeconds, promptpayNote,
   });
 }
 
@@ -335,10 +404,15 @@ async function listPublicBankAccounts(siteId) {
           bankCode: r.bankCode || "",
           bankName: r.bankName || "",
           accountName: r.accountName || "",
+          // Show the FULL account number to members (per product decision) so
+          // they can copy it exactly. `masked` kept for any legacy caller.
           accountNumber: r.accountNumber || "",
-          masked: maskAccountNumber(r.accountNumber),
+          masked: r.accountNumber || "",
           phone: r.phone || null,
           isDefault: Boolean(r.isDefault),
+          // Uploaded bank logo (from backoffice). Member card shows this image
+          // when set, else falls back to the color+initials chip.
+          logoUrl: typeof meta.logoUrl === "string" ? meta.logoUrl : "",
           depositMode,
           // Optional instruction shown to the member (e.g. "โอนแล้วแจ้งแอดมิน").
           note: typeof meta.depositNote === "string" ? meta.depositNote : "",
@@ -360,6 +434,41 @@ async function profileGates(req, res) {
   return success(res, { enabled, gates: out });
 }
 
+// Public avatar gallery. Admin uploads a set of ready-made avatars; members
+// pick one for their profile. Returns only enabled items with a valid image
+// url. The member "set avatar" endpoint validates the chosen url against this
+// same list, so members can never point their avatar at an arbitrary URL.
+async function avatars(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "avatar_gallery");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.avatars) ? value.avatars : [];
+  const out = enabled
+    ? list
+        .filter((a) => a && a.enabled !== false)
+        .map((a) => ({ id: String(a.id || ""), url: safeImg(a.url) }))
+        .filter((a) => a.url)
+    : [];
+  return success(res, { enabled, avatars: out });
+}
+
+// Public "ช่องทางการสมัคร" (register sources) list. The member register form
+// shows these in the "รู้จักเราจากช่องทางไหน" dropdown. Admin-managed via
+// activity-config "register_sources". Returns only enabled items with a name.
+async function registerSources(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "register_sources");
+  const value = cfg && cfg.value ? cfg.value : {};
+  const enabled = cfg.enabled !== false;
+  const list = Array.isArray(value.sources) ? value.sources : [];
+  const out = enabled
+    ? list
+        .filter((s) => s && s.enabled !== false)
+        .map((s) => ({ key: String(s.key || s.name || "").trim(), name: String(s.name || s.key || "").trim() }))
+        .filter((s) => s.name)
+    : [];
+  return success(res, { enabled, sources: out });
+}
+
 // Public articles (CMS) - published only. Members read these in the news feed.
 async function articles(req, res) {
   return success(res, await articleService.listPublic({ siteId: req.siteId, query: req.query }));
@@ -375,6 +484,8 @@ module.exports = {
   webAlerts,
   featuredSections,
   profileGates,
+  avatars,
+  registerSources,
   depositConfig,
   articles,
   articleBySlug,

@@ -21,8 +21,11 @@ function hashToken(siteId, userId, token) {
   return crypto.createHash("sha256").update(`${siteId}:${userId}:${token}`).digest("hex");
 }
 
+const CANONICAL_SITE_URL = "https://maha1.duckdns.org";
 function baseUrl() {
-  return String(process.env.OROPLAY_LOBBY_URL || process.env.PUBLIC_API_BASE_URL || "").replace(/\/member\/?$/, "").replace(/\/$/, "");
+  let base = String(process.env.OROPLAY_LOBBY_URL || process.env.PUBLIC_API_BASE_URL || "").replace(/\/member\/?$/, "").replace(/\/$/, "");
+  if (!base || /bn9\.one|onrender\.com/i.test(base)) base = CANONICAL_SITE_URL;
+  return base;
 }
 
 /**

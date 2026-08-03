@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="sexyBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4a0d1f"/>
+      <stop offset="1" stop-color="#a01235"/>
+    </linearGradient>
+    <linearGradient id="sexyGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7a8"/>
+      <stop offset="1" stop-color="#e0aa3e"/>
+    </linearGradient>
+    <filter id="sexyShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="200" height="200" rx="34" fill="url(#sexyBg)"/>
+  <g filter="url(#sexyShadow)">
+    <text x="100" y="98" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-style="italic" font-weight="700" fill="url(#sexyGold)">S</text>
+  </g>
+  <text x="100" y="150" text-anchor="middle" font-family="Kanit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="3" fill="#ffffff">SEXY</text>
+  <text x="100" y="176" text-anchor="middle" font-family="Kanit, Arial, sans-serif" font-size="15" font-weight="500" fill="#ffd9a0">เกมมิ่ง คาสิโนสด</text>
+</svg>

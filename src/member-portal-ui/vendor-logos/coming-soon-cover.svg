@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="Coming Soon">
+  <defs>
+    <linearGradient id="csRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4b3e"/>
+      <stop offset="1" stop-color="#e01b12"/>
+    </linearGradient>
+    <pattern id="csStripes" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(0)">
+      <rect width="10" height="10" fill="url(#csRed)"/>
+      <rect width="10" height="5" fill="#f5352b" opacity="0.55"/>
+    </pattern>
+    <radialGradient id="csHole" cx="50%" cy="52%" r="42%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.82" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#fbe9e7"/>
+    </radialGradient>
+    <filter id="csShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#8a0d07" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#csStripes)"/>
+
+  <!-- torn white hole -->
+  <path filter="url(#csShadow)" fill="url(#csHole)" d="
+    M 240 118
+    C 300 92 360 104 402 96
+    C 452 86 520 96 566 120
+    C 604 140 588 176 604 210
+    C 620 246 604 300 566 330
+    C 520 366 452 356 400 360
+    C 344 364 292 360 250 336
+    C 214 316 210 280 196 244
+    C 180 204 196 150 240 118 Z"/>
+
+  <!-- torn edge highlight -->
+  <path fill="none" stroke="#ffd9d4" stroke-width="6" opacity="0.7" d="
+    M 240 118
+    C 300 92 360 104 402 96
+    C 452 86 520 96 566 120
+    C 604 140 588 176 604 210
+    C 620 246 604 300 566 330
+    C 520 366 452 356 400 360
+    C 344 364 292 360 250 336
+    C 214 316 210 280 196 244
+    C 180 204 196 150 240 118 Z"/>
+
+  <text x="400" y="215" text-anchor="middle" font-family="Arial, 'Helvetica Neue', sans-serif" font-weight="900" font-size="88" letter-spacing="2" fill="#e01b12">COMING</text>
+  <text x="400" y="300" text-anchor="middle" font-family="Arial, 'Helvetica Neue', sans-serif" font-weight="900" font-size="88" letter-spacing="4" fill="#e01b12">SOON</text>
+</svg>

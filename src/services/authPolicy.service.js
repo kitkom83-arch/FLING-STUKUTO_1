@@ -111,6 +111,23 @@ async function getPublicConfig(siteId) {
     }
   }
 
+  // Google Sign-In: expose the public Client ID so the member portal can load
+  // Google Identity Services and render the button. Only surfaced when the
+  // provider is enabled + ACTIVE + has a clientId configured.
+  let google = false;
+  let googleClientId = null;
+  if (p.googleEnabled) {
+    try {
+      const cfg = await authProvider.getConfig(siteId, "google");
+      if (cfg.status === "ACTIVE") {
+        googleClientId = (cfg.publicConfig && cfg.publicConfig.clientId) || null;
+        google = Boolean(googleClientId);
+      }
+    } catch (_e) {
+      /* provider not configured yet */
+    }
+  }
+
   return {
     phoneSignup: {
       enabled: p.phoneSignupEnabled,
@@ -120,12 +137,13 @@ async function getPublicConfig(siteId) {
       mode: p.phoneLoginMode, // PASSWORD | OTP | PASSWORD_OR_OTP
     },
     providers: {
-      google: p.googleEnabled,
+      google,
       line,
       telegram,
     },
     telegram: telegram ? { botUsername: telegramBotUsername } : null,
     lineConfig: line ? { channelId: lineChannelId } : null,
+    googleConfig: google ? { clientId: googleClientId } : null,
   };
 }
 

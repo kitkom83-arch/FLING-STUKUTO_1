@@ -9,7 +9,9 @@ const ALLOWED_FIELDS = [
   "bonusType",
   "bonusValue",
   "turnoverMultiplier",
+  "turnoverMethod",
   "maxWithdraw",
+  "maxWithdrawMultiplier",
   "startAt",
   "endAt",
 ];
@@ -20,6 +22,7 @@ const NUMERIC_FIELDS = new Set([
   "bonusValue",
   "turnoverMultiplier",
   "maxWithdraw",
+  "maxWithdrawMultiplier",
 ]);
 
 const RISK_TAGS = {
@@ -31,7 +34,9 @@ const RISK_TAGS = {
   bonusType: ["bonus", "ledger"],
   bonusValue: ["bonus", "ledger"],
   turnoverMultiplier: ["turnover"],
+  turnoverMethod: ["turnover"],
   maxWithdraw: ["withdraw"],
+  maxWithdrawMultiplier: ["withdraw"],
   startAt: ["eligibility", "window"],
   endAt: ["eligibility", "window"],
 };
@@ -192,7 +197,7 @@ function validatePromotionAdminWriteDryRun(input) {
   }
 
   const riskyFieldChanged = changedFields.some((field) =>
-    ["bonusType", "bonusValue", "turnoverMultiplier", "maxWithdraw"].includes(field)
+    ["bonusType", "bonusValue", "turnoverMultiplier", "turnoverMethod", "maxWithdraw", "maxWithdrawMultiplier"].includes(field)
   );
   if (riskyFieldChanged && input.riskAcknowledgement !== true) {
     errors.push("riskAcknowledgement must be true when bonus, turnover, or maxWithdraw changes");
@@ -208,8 +213,8 @@ function validatePromotionAdminWriteDryRun(input) {
     diff,
     riskSummary: {
       hasBonusRisk: changedFields.some((field) => ["bonusType", "bonusValue"].includes(field)),
-      hasTurnoverRisk: changedFields.includes("turnoverMultiplier"),
-      hasWithdrawRisk: changedFields.includes("maxWithdraw"),
+      hasTurnoverRisk: changedFields.some((field) => ["turnoverMultiplier", "turnoverMethod"].includes(field)),
+      hasWithdrawRisk: changedFields.some((field) => ["maxWithdraw", "maxWithdrawMultiplier"].includes(field)),
       hasEligibilityRisk: changedFields.some((field) =>
         ["title", "type", "status", "minDeposit", "maxDeposit", "startAt", "endAt"].includes(field)
       ),

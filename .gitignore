@@ -6,6 +6,8 @@ dist
 .server.out.log
 .server.*.log
 *.log
+.s.err
+.s.out
 test-results/
 playwright-report/
 playwright/.auth/
@@ -25,6 +27,13 @@ logs_dev.txt
 
 # App binaries (APK) - deploy to VPS downloads/ manually, don't commit
 downloads/*.apk
+
+# Android/TWA build artifacts + secrets (never commit) — keep source only
+mobile/**/build/
+mobile/**/.gradle/
+mobile/**/local.properties
+mobile/**/*.keystore
+mobile/**/*.jks
 
 # Uploaded images - runtime user content, keep dir but not files
 uploads/*

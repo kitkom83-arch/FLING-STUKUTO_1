@@ -502,7 +502,7 @@ function normalizeHistory(payload) {
   const rows = normalizeListPayload(payload);
   return rows.map((row) => {
     // OroPlay /betting/history/by-date-v2 rows carry both betAmount AND winAmount
-    // (confirmed live: betAmount=10.00, winAmount=0.00, beforeBalance, afterBalance,
+    // (confirmed live: e.g. betAmount=1.00, winAmount=1.75, beforeBalance, afterBalance,
     // status). winAmount was previously dropped here, so the admin Winlose report
     // always rolled up win=0 / profit=bet. Extract it (with common field variants).
     const betAmount = Number(firstDefined(row && row.betAmount, row && row.bet_amount, row && row.validBet, row && row.valid_bet, row && row.stake, row && row.turnover, row && row.amount) || 0);

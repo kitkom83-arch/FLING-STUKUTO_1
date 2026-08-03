@@ -10,6 +10,7 @@ function publicUser(user) {
   const isSocialPlaceholderPhone = String(user.phone || "").startsWith("tg:");
   const hasBank = Array.isArray(user.bankAccounts) && user.bankAccounts.length > 0;
   const needsProfile = isSocialPlaceholderPhone || (user.bankAccounts !== undefined && !hasBank);
+  const meta = user.metadata && typeof user.metadata === "object" ? user.metadata : {};
   return {
     id: user.id,
     siteId: user.siteId,
@@ -21,9 +22,12 @@ function publicUser(user) {
     status: user.status,
     rank: user.rank,
     points: user.points,
+    avatarUrl: typeof meta.avatarUrl === "string" ? meta.avatarUrl : "",
     needsProfile,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    lastLoginAt: user.lastLoginAt,
+    lastLogoutAt: user.lastLogoutAt,
   };
 }
 
@@ -36,9 +40,12 @@ async function listMembers(query = {}, siteId = null) {
     where.OR = [
       { username: { contains: search, mode: "insensitive" } },
       { phone: { contains: search, mode: "insensitive" } },
+      // also match a linked email (google/line) or Telegram id (providerSubject)
+      { authIdentities: { some: { providerEmail: { contains: search, mode: "insensitive" } } } },
+      { authIdentities: { some: { providerSubject: { contains: search } } } },
     ];
   }
-  return prisma.user.findMany({
+  const members = await prisma.user.findMany({
     where,
     orderBy: { createdAt: "desc" },
     skip,
@@ -46,8 +53,48 @@ async function listMembers(query = {}, siteId = null) {
     include: {
       walletAccount: true,
       bankAccounts: true,
+      authIdentities: { select: { provider: true, providerEmail: true, providerSubject: true } },
     },
   });
+  // Flatten linked identities into per-row email + telegramId (for admin display/search).
+  for (const m of members) {
+    const ids = Array.isArray(m.authIdentities) ? m.authIdentities : [];
+    const tg = ids.find((i) => i.provider === "telegram");
+    const mail = ids.find((i) => i.providerEmail);
+    m.email = mail ? mail.providerEmail : "";
+    m.telegramId = tg ? tg.providerSubject : "";
+  }
+
+  // Attach "online 7 วันล่าสุด" activity to each member (demowebs-style). We
+  // DON'T track per-day logins in a separate table; instead we derive the days a
+  // member was ACTIVE from their wallet-ledger movements (deposit/withdraw/play/
+  // bonus all write a ledger row) over the last 7 days. ONE grouped query for the
+  // whole page (no N+1). activeDays7 = array of "YYYY-MM-DD" the member was active.
+  try {
+    const ids = members.map((m) => m.id).filter(Boolean);
+    if (ids.length) {
+      const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const ledgers = await prisma.walletLedger.findMany({
+        where: { siteId: members[0].siteId, userId: { in: ids }, createdAt: { gte: since } },
+        select: { userId: true, createdAt: true },
+        take: 20000,
+      });
+      const byUser = new Map();
+      for (const l of ledgers) {
+        const day = new Date(l.createdAt).toISOString().slice(0, 10);
+        let set = byUser.get(l.userId);
+        if (!set) { set = new Set(); byUser.set(l.userId, set); }
+        set.add(day);
+      }
+      for (const m of members) {
+        const set = byUser.get(m.id);
+        m.activeDays7 = set ? Array.from(set).sort() : [];
+      }
+    }
+  } catch (_e) {
+    for (const m of members) m.activeDays7 = m.activeDays7 || [];
+  }
+  return members;
 }
 
 async function getMember(id, siteId = null) {
@@ -58,6 +105,7 @@ async function getMember(id, siteId = null) {
       bankAccounts: true,
       deposits: { orderBy: { createdAt: "desc" }, take: 20 },
       withdrawals: { orderBy: { createdAt: "desc" }, take: 20 },
+      authIdentities: { select: { provider: true, providerEmail: true, providerSubject: true } },
     },
   });
   if (!member) {
@@ -65,6 +113,12 @@ async function getMember(id, siteId = null) {
     error.statusCode = 404;
     throw error;
   }
+  // Flatten to email + telegramId for the admin detail card.
+  const ids = Array.isArray(member.authIdentities) ? member.authIdentities : [];
+  const tg = ids.find((i) => i.provider === "telegram");
+  const mail = ids.find((i) => i.providerEmail);
+  member.email = mail ? mail.providerEmail : "";
+  member.telegramId = tg ? tg.providerSubject : "";
   return member;
 }
 
@@ -209,6 +263,7 @@ async function getMemberHistory(id, query = {}, siteId = null) {
       createdAt: true,
       updatedAt: true,
       lastLoginAt: true,
+      lastLogoutAt: true,
     },
   });
   if (!member) {
@@ -397,6 +452,66 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     ...promotionClaims.map(publicPromotionClaim),
   ]).slice(0, take);
 
+  // Lifetime totals (aggregate over the WHOLE table, not just the last N rows)
+  // so the operator sees true ยอดฝากตลอดชีพ / ยอดถอนตลอดชีพ / กำไร like demowebs.
+  // Only approved/paid money counts. Commission/Cashback/referral are summed too.
+  const approvedDepositStatuses = ["approved", "auto_approved", "success", "completed"];
+  const paidWithdrawStatuses = ["approved", "paid", "success", "completed"];
+  const [depAgg, wdAgg, commAgg, rebAgg, refAgg] = await Promise.all([
+    prisma.depositTransaction.aggregate({
+      where: { ...memberWhere, status: { in: approvedDepositStatuses } },
+      _sum: { amount: true },
+    }),
+    prisma.withdrawTransaction.aggregate({
+      where: { ...memberWhere, status: { in: paidWithdrawStatuses } },
+      _sum: { amount: true },
+    }),
+    prisma.commissionClaim.aggregate({ where: memberWhere, _sum: { commissionAmount: true } }),
+    prisma.rebateClaim.aggregate({ where: memberWhere, _sum: { rebateAmount: true } }),
+    prisma.referral.aggregate({ where: { siteId: member.siteId, referrerId: member.id }, _sum: { bonusAmount: true } }),
+  ]);
+  const lifeDeposit = Number((depAgg._sum && depAgg._sum.amount) || 0);
+  const lifeWithdraw = Number((wdAgg._sum && wdAgg._sum.amount) || 0);
+  const lifetimeTotals = {
+    deposit: lifeDeposit,
+    withdraw: lifeWithdraw,
+    profit: lifeDeposit - lifeWithdraw, // house profit = ฝาก - ถอน (บวก = เว็บได้)
+    commission: Number((commAgg._sum && commAgg._sum.commissionAmount) || 0),
+    cashback: Number((rebAgg._sum && rebAgg._sum.rebateAmount) || 0),
+    referralEarned: Number((refAgg._sum && refAgg._sum.bonusAmount) || 0),
+  };
+
+  // Top games (most-played) + a day-of-week x hour play heatmap, like demowebs'
+  // "ลูกค้าเล่นเกม (10 เกมล่าสุด)" + "ช่วงเวลาเล่นเกม". Both from GameBetHistoryMock
+  // over the last 90 days (cap rows so it stays light). Best-effort; on any error
+  // returns empty so the member detail never breaks.
+  let topGames = [];
+  const gameHourHeatmap = { days: Array.from({ length: 7 }, () => new Array(24).fill(0)), max: 0, total: 0 };
+  try {
+    const since90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const betsForHeat = await prisma.gameBetHistoryMock.findMany({
+      where: { ...memberWhere, playedAt: { gte: since90 } },
+      select: { gameCode: true, provider: true, playedAt: true },
+      take: 5000,
+    });
+    const gameCount = new Map();
+    for (const b of betsForHeat) {
+      const key = (b.provider || "") + "::" + (b.gameCode || "");
+      const g = gameCount.get(key) || { provider: b.provider || "-", gameCode: b.gameCode || "-", count: 0 };
+      g.count += 1;
+      gameCount.set(key, g);
+      const d = new Date(b.playedAt);
+      const dow = d.getDay(); // 0=Sun..6=Sat
+      const hour = d.getHours();
+      if (dow >= 0 && dow < 7 && hour >= 0 && hour < 24) {
+        gameHourHeatmap.days[dow][hour] += 1;
+        gameHourHeatmap.total += 1;
+        if (gameHourHeatmap.days[dow][hour] > gameHourHeatmap.max) gameHourHeatmap.max = gameHourHeatmap.days[dow][hour];
+      }
+    }
+    topGames = Array.from(gameCount.values()).sort((a, b) => b.count - a.count).slice(0, 10);
+  } catch (_e) { /* best-effort: leave topGames empty + zero heatmap */ }
+
   return {
     member: publicUser(member),
     deposits,
@@ -415,6 +530,9 @@ async function getMemberHistory(id, query = {}, siteId = null) {
     // a member's credit went, step by step.
     walletLedgerRows: walletLedgers,
     gameTransferRows: gameTransfers.map(publicGameTransfer),
+    lifetimeTotals,
+    topGames,
+    gameHourHeatmap,
     sources: {
       readOnly: true,
       noWriteActions: true,

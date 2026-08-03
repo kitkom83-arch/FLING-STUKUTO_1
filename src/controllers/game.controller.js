@@ -7,6 +7,7 @@ const OroplayProductionReadOnlyCatalogAdapter = require("../adapters/game/Oropla
 const OroplayControlledLaunchCheckAdapter = require("../adapters/game/OroplayControlledLaunchCheckAdapter");
 const oroplayLiveGame = require("../services/oroplayLiveGame.service");
 const oroplayAdmin = require("../services/oroplayAdmin.service");
+const codeCenter = require("../services/codeCenter.service");
 
 const adapter = new MockGameProviderAdapter();
 let productionReadOnlyAdapter = null;
@@ -55,7 +56,7 @@ const transferSchema = z.object({
 
 const playMockSchema = z.object({
   provider: z.string().default("PG"),
-  game_code: z.string().min(1),
+  game_code: z.string().min(1, "กรุณาเลือกเกม"),
   bet_amount: z.union([z.string(), z.number()]),
 });
 
@@ -82,16 +83,30 @@ async function games(req, res) {
   return success(res, adapter.listGames(req.params.provider));
 }
 
-function safeCatalogGame(game) {
+function safeCatalogGame(game, badges, covers, logos) {
+  const vc = game.vendorCode || game.provider;
+  const badge = (badges && vc && badges[vc]) ? badges[vc] : "";
+  // Admin-uploaded provider cover: used as a FALLBACK (via vendorCover) when the
+  // real game art is missing/broken — keeps the real art first, cover as backup.
+  const cover = (covers && vc && covers[vc]) ? covers[vc] : "";
+  const logo = (logos && vc && logos[vc]) ? logos[vc] : "";
+  // "__all__" logo = the image for the lobby "ทั้งหมด" chip (same for every game).
+  const allLogo = (logos && logos.__all__) ? logos.__all__ : "";
+  const gameThumb = game.thumbnail && !String(game.thumbnail).includes("game-art.svg") ? game.thumbnail : "";
   return {
     vendorCode: game.vendorCode,
     gameCode: game.gameCode || game.code,
     gameName: game.gameName || game.name,
     provider: game.provider || game.vendorCode,
-    thumbnail: game.thumbnail || "",
+    // Prefer the real game art; if none, use the admin cover right away.
+    thumbnail: gameThumb || cover || "",
+    vendorCover: cover, // fallback used by the member card when the art fails to load
+    vendorLogo: logo, // provider logo shown on the lobby vendor rail
+    allLogo, // logo for the "ทั้งหมด" chip (carried on every game)
     category: game.category || "other",
     isNew: Boolean(game.isNew),
     underMaintenance: Boolean(game.underMaintenance || game.launchable === false),
+    badge, // "hit" | "new" | "event" | "" (admin per-vendor badge)
     catalogMode: game.catalogMode || "mock-local-test",
   };
 }
@@ -124,12 +139,18 @@ async function catalog(req, res) {
   // Vendors turned OFF by the admin (OroPlay settings) must not appear in the
   // member lobby. disabledVendors is a list of vendorCodes.
   let disabled = [];
+  let badges = {};
+  let covers = {};
+  let logos = {};
   try {
     if (req && req.siteId) {
       const cfg = await oroplayAdmin.getVendorSettings(req.siteId);
       disabled = (cfg && cfg.disabledVendors) || [];
+      badges = (cfg && cfg.vendorBadges) || {};
+      covers = (cfg && cfg.vendorCovers) || {};
+      logos = (cfg && cfg.vendorLogos) || {};
     }
-  } catch (_e) { disabled = []; }
+  } catch (_e) { disabled = []; badges = {}; covers = {}; logos = {}; }
   const isOff = (g) => disabled.length && disabled.indexOf(g.vendorCode || g.provider) >= 0;
 
   // Production read-only catalog mode uses its dedicated adapter, but only when the
@@ -137,13 +158,13 @@ async function catalog(req, res) {
   // catalog below so the member lobby keeps working instead of returning a 503.
   if (usingProductionReadOnlyCatalog() && productionReadOnlyCatalogReady()) {
     const games = await memberGameAdapter().listCatalog();
-    return success(res, games.filter((g) => !isOff(g)).map(safeCatalogGame));
+    return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers, logos)));
   }
   // Everywhere else (including live transfer mode) the catalog source of truth
   // is the DB, which already holds the synced OroPlay games. This keeps the full
   // 3000+ game catalog visible even when OROPLAY_ENABLED=1 for live launches.
   const games = await listDbCatalog();
-  return success(res, games.filter((g) => !isOff(g)).map(safeCatalogGame));
+  return success(res, games.filter((g) => !isOff(g)).map((g) => safeCatalogGame(g, badges, covers, logos)));
 }
 
 function controlledLaunchLoopbackOnly(req, _res, next) {
@@ -178,6 +199,19 @@ async function controlledLaunch(req, res) {
 async function launch(req, res) {
   const data = publicLaunchSchema.parse(req.body);
 
+  // Seeded placeholder rooms ("<vendor>-lobby": Evolution/Sexy/Sportsbook) have NO
+  // real launch URL yet (waiting on OroPlay creds) -> friendly 409 COMING SOON.
+  // NOTE: a BARE "lobby" gameCode is DIFFERENT — the live-casino vendors
+  // (SA/Dream/Micro/PlayAce/Poker) DO launch via gameCode="lobby" (verified live:
+  // OroPlay returns a real SA/Dream entry URL), so it must fall through to the
+  // real launch path below, NOT be blocked here.
+  const gc = String(data.gameCode || "");
+  if (/-lobby$/.test(gc)) {
+    const error = new Error("เกมนี้กำลังเปิดให้บริการเร็ว ๆ นี้ ขออภัยในความไม่สะดวก");
+    error.statusCode = 409;
+    throw error;
+  }
+
   // --- REAL OroPlay launch (transfer wallet -> OroPlay -> real game URL) ---
   if (oroplayLiveGame.liveLaunchEnabled()) {
     await requireActiveProvider(req.siteId, data.vendorCode);
@@ -195,6 +229,14 @@ async function launch(req, res) {
       error.statusCode = 409;
       throw error;
     }
+    // Enforce free-credit game lock: if the member holds an active free credit
+    // that restricts which games it may be played on, block launching a game
+    // outside that allow-list.
+    await codeCenter.assertGameLaunchAllowed({
+      siteId: req.siteId,
+      userId: req.user && req.user.id,
+      game: { id: dbGame.id, category: dbGame.category, providerCode: dbGame.providerCode },
+    });
     const result = await oroplayLiveGame.launchLiveGame({
       user: req.user,
       siteId: req.siteId,
@@ -264,6 +306,29 @@ async function launch(req, res) {
     error.statusCode = 409;
     throw error;
   }
+  // Enforce free-credit game lock (same as the live path). The catalog item may
+  // not carry id/category, so fall back to the DB game row when needed.
+  {
+    let lockGame = {
+      id: game.id,
+      category: game.category,
+      providerCode: game.providerCode || game.vendorCode || data.vendorCode,
+    };
+    if (!lockGame.category || !lockGame.id) {
+      const dbGame = await prisma.game.findUnique({
+        where: { providerCode_code: { providerCode: data.vendorCode, code: data.gameCode } },
+      }).catch(() => null);
+      if (dbGame) {
+        lockGame = { id: dbGame.id, category: dbGame.category, providerCode: dbGame.providerCode };
+      }
+    }
+    await codeCenter.assertGameLaunchAllowed({
+      siteId: req.siteId,
+      userId: req.user && req.user.id,
+      game: lockGame,
+    });
+  }
+  if (!usingOroplayTest()) await requireActiveProvider(req.siteId, data.vendorCode);
   const launched = await gameAdapter.launchGame(req.user, game.gameCode || game.code, data.vendorCode, req.siteId);
   return success(res, { launchUrl: launched.launch_url, openMode: "same-tab" });
 }

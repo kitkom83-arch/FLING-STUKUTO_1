@@ -130,8 +130,71 @@ async function addTurnover(userId, siteId, betAmount, tx = prisma) {
   return { applied: amount.minus(remainingToApply).toFixed(2), completedIds };
 }
 
+/**
+ * Is the member currently under a promotion "wallet regime"? True while any
+ * turnover requirement is still active (unmet) OR completed-but-unsettled
+ * (turnover met, winnings not yet withdrawn). While true, all game funding and
+ * settlement flows through the bonus wallet and cash stays frozen.
+ */
+async function hasActivePromotion(userId, siteId, tx = prisma) {
+  const row = await tx.turnoverRequirement.findFirst({
+    where: { userId, siteId, status: { in: ["active", "completed"] } },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+/**
+ * Does the member still have an unmet (active) turnover requirement?
+ * Used to decide a bust (bonus emptied before turnover met).
+ */
+async function hasUnmetTurnover(userId, siteId, tx = prisma) {
+  const row = await tx.turnoverRequirement.findFirst({
+    where: { userId, siteId, status: "active" },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+/**
+ * Withdraw context for a member: whether a promotion is in effect and, if so,
+ * the most restrictive resolved withdraw cap (in baht, null = ไม่อั้น). Used by
+ * withdraw.service to compute a promo cash-out payout = min(bonus, cap).
+ */
+async function getPromotionWithdrawState(userId, siteId, tx = prisma) {
+  const rows = await tx.turnoverRequirement.findMany({
+    where: { userId, siteId, status: { in: ["active", "completed"] } },
+    select: { maxWithdrawCap: true },
+  });
+  if (rows.length === 0) return { inPromo: false, cap: null };
+  let cap = null;
+  for (const row of rows) {
+    if (row.maxWithdrawCap == null) continue;
+    const c = toDecimal(row.maxWithdrawCap);
+    cap = cap === null || c.lt(cap) ? c : cap;
+  }
+  return { inPromo: true, cap };
+}
+
+/**
+ * Terminate the current promotion: move every active/completed requirement to a
+ * terminal status ("failed" on bust, "paid" on successful withdraw). Returns the
+ * number of requirements settled.
+ */
+async function clearPromotion(userId, siteId, tx = prisma, status = "failed") {
+  const result = await tx.turnoverRequirement.updateMany({
+    where: { userId, siteId, status: { in: ["active", "completed"] } },
+    data: { status },
+  });
+  return result.count;
+}
+
 module.exports = {
   turnoverSummary,
   assertWithdrawAllowed,
   addTurnover,
+  hasActivePromotion,
+  hasUnmetTurnover,
+  clearPromotion,
+  getPromotionWithdrawState,
 };

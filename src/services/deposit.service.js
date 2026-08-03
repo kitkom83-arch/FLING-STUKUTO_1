@@ -1,5 +1,5 @@
 const prisma = require("../config/prisma");
-const { assertPositiveAmount } = require("../utils/money");
+const { assertPositiveAmount, toDecimal } = require("../utils/money");
 const { transactionId } = require("../utils/ids");
 const { createWalletMovement } = require("./wallet.service");
 const { logAdminAction } = require("./adminLog.service");
@@ -21,6 +21,19 @@ async function getDepositLimits(siteId) {
 
 async function createDeposit(userId, siteId, data) {
   const amount = assertPositiveAmount(data.amount);
+
+  // The member must have at least one APPROVED bank account before depositing
+  // (slip / QR / any channel): a pending account means the name/phone are not
+  // yet verified, so an incoming transfer can't be reliably matched.
+  const approvedAcct = await prisma.userBankAccount.count({
+    where: { userId, siteId, status: "approved" },
+  });
+  if (approvedAcct < 1) {
+    const error = new Error("บัญชีของคุณยังรอแอดมินอนุมัติ กรุณารอการอนุมัติก่อนทำรายการฝาก");
+    error.statusCode = 403;
+    throw error;
+  }
+
   // Enforce admin-configured deposit min/max (server-side, can't be bypassed).
   const dlimits = await getDepositLimits(siteId);
   const amtNum = Number(amount);
@@ -52,6 +65,22 @@ async function createDeposit(userId, siteId, data) {
     if (!promotion) {
       const error = new Error("Promotion not found");
       error.statusCode = 404;
+      throw error;
+    }
+  }
+
+  // SLIP anti-duplicate: a member may not submit a NEW slip deposit while a
+  // previous one is still awaiting review (admin hasn't cleared it). This stops
+  // slip spam. Detected by the Thai word "สลิป" in the channel + pending status.
+  const isSlipChannel = String(data.channel || "").includes("สลิป");
+  if (isSlipChannel) {
+    const existing = await prisma.depositTransaction.findFirst({
+      where: { siteId, userId, channel: { contains: "สลิป" }, status: { in: ["pending", "checking"] } },
+      select: { id: true },
+    });
+    if (existing) {
+      const error = new Error("มีรายการแนบสลิปที่รอตรวจสอบอยู่แล้ว กรุณารอแอดมินตรวจสอบก่อนแนบใหม่");
+      error.statusCode = 409;
       throw error;
     }
   }
@@ -121,6 +150,24 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       throw error;
     }
 
+    // For a PromptPay QR deposit, never approve one whose QR has already expired
+    // (the member's QR is dead / they cancelled). Guards the "กดยกเลิกแล้วยัง
+    // approve ได้" bug: an expired/cancelled QR must not credit.
+    if (before.channel === "promptpay-qr") {
+      let marker = null;
+      try { marker = JSON.parse(before.note || "{}"); } catch (_e) { marker = null; }
+      const exp = marker && marker.expiresAt ? new Date(marker.expiresAt).getTime() : 0;
+      if (exp && exp < Date.now()) {
+        await tx.depositTransaction.update({
+          where: { id: before.id },
+          data: { status: "auto_rejected", rejectReason: "หมดเวลาชำระ (QR expired) — อนุมัติไม่ได้" },
+        });
+        const error = new Error("QR หมดเวลาแล้ว อนุมัติไม่ได้ (ให้สมาชิกสร้างยอดใหม่)");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
     const movement = await createWalletMovement({
       tx,
       userId: before.userId,
@@ -170,6 +217,63 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       referralResult = null;
     }
 
+    // ฝากรับแต้ม (deposit-earns-points). If enabled, the member earns points for
+    // this approved deposit. Written directly in this tx (like the referral hook)
+    // so it's atomic with the deposit + never opens a nested transaction.
+    let depositPointsResult = null;
+    try {
+      const activityConfig = require("./activityConfig.service");
+      const cfg = await activityConfig.get(before.siteId, "deposit_points");
+      const v = (cfg && cfg.value) || {};
+      const enabled = cfg && cfg.enabled !== false;
+      if (enabled) {
+        const perAmount = Math.max(0, Number(v.perAmount || 0));
+        const pointsPer = Math.max(0, Number(v.pointsPer || 0));
+        const bonusMode = ["both", "bonus", "nobonus"].includes(v.bonusMode) ? v.bonusMode : "both";
+        // Did this deposit carry a bonus? (promotion applied above.)
+        const hadBonus = Boolean(before.promotionId) || Boolean(promoResult && promoResult.bonusAmount);
+        const modeOk = bonusMode === "both" || (bonusMode === "bonus" && hadBonus) || (bonusMode === "nobonus" && !hadBonus);
+        if (perAmount > 0 && pointsPer > 0 && modeOk) {
+          let earn = Math.floor((Number(before.amount) / perAmount)) * pointsPer;
+          const maxPerUser = Math.max(0, Number(v.maxPerUser || 0));
+          if (earn > 0 && maxPerUser > 0) {
+            // Cap lifetime accrual from this feature (referenceType deposit_points).
+            const prior = await tx.pointLedger.aggregate({
+              where: { userId: before.userId, siteId: before.siteId, referenceType: "deposit_points" },
+              _sum: { amount: true },
+            });
+            const already = Number((prior._sum && prior._sum.amount) || 0);
+            const remaining = maxPerUser - already;
+            if (remaining <= 0) earn = 0;
+            else if (earn > remaining) earn = remaining;
+          }
+          if (earn > 0) {
+            const u = await tx.user.findFirst({ where: { id: before.userId } });
+            const beforePts = toDecimal(u.points);
+            const afterPts = beforePts.plus(earn);
+            await tx.user.update({ where: { id: before.userId }, data: { points: afterPts } });
+            await tx.pointLedger.create({
+              data: {
+                userId: before.userId,
+                siteId: before.siteId,
+                before: beforePts,
+                amount: earn,
+                after: afterPts,
+                reason: `ฝากรับแต้ม (${before.transactionId})`,
+                referenceType: "deposit_points",
+                referenceId: before.id,
+                createdByType: "system",
+                createdById: admin.id,
+              },
+            });
+            depositPointsResult = { earned: earn };
+          }
+        }
+      }
+    } catch (_e) {
+      depositPointsResult = null; // fail-soft: never block a deposit approval
+    }
+
     await logAdminAction({
       tx,
       admin,
@@ -177,7 +281,7 @@ async function approveDeposit({ id, admin, req, note, siteId = null }) {
       targetType: "deposit",
       targetId: id,
       before,
-      after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult },
+      after: { deposit: after, ledger: movement.ledger, promotion: promoResult, referral: referralResult, depositPoints: depositPointsResult },
       metadata: { reason: note || null },
       req,
       siteId: before.siteId,

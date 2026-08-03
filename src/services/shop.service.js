@@ -56,6 +56,13 @@ async function redeem(userId, siteId, shopItemId) {
       error.statusCode = 409;
       throw error;
     }
+    // Guard against a mis-configured 0-point item being farmed for free.
+    if (!(Number(item.pricePoints) > 0)) {
+      const error = new Error("สินค้านี้ยังไม่ได้ตั้งราคาแต้ม กรุณาติดต่อผู้ดูแล");
+      error.statusCode = 400;
+      error.code = "SHOP_ITEM_PRICE_UNSET";
+      throw error;
+    }
 
     const user = await tx.user.findFirst({ where: { id: userId, siteId } });
     if (!user) {

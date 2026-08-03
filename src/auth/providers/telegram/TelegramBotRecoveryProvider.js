@@ -13,16 +13,18 @@
 
 const DEFAULT_API_BASE = "https://api.telegram.org";
 
-async function sendMessage({ botToken, chatId, text, apiBase = DEFAULT_API_BASE }) {
+async function sendMessage({ botToken, chatId, text, replyMarkup, apiBase = DEFAULT_API_BASE }) {
   if (!botToken) return { ok: false, reason: "missing_bot_token" };
   if (!chatId) return { ok: false, reason: "missing_chat_id" };
 
   const url = `${apiBase}/bot${botToken}/sendMessage`;
   try {
+    const payload = { chat_id: chatId, text, disable_web_page_preview: true };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      body: JSON.stringify(payload),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.ok) {

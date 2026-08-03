@@ -3,7 +3,7 @@ const { success } = require("../utils/response");
 const withdrawService = require("../services/withdraw.service");
 
 const createSchema = z.object({
-  user_bank_account_id: z.string().min(1),
+  user_bank_account_id: z.string().min(1, "กรุณาเลือกบัญชีธนาคารสำหรับรับเงิน"),
   amount: z.union([z.string(), z.number()]),
   note: z.string().optional(),
 });

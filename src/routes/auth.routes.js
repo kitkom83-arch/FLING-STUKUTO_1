@@ -2,13 +2,17 @@ const express = require("express");
 const authController = require("../controllers/auth.controller");
 const telegramAuthController = require("../controllers/telegramAuth.controller");
 const lineAuthController = require("../controllers/lineAuth.controller");
+const googleAuthController = require("../controllers/googleAuth.controller");
 const recoveryController = require("../controllers/recovery.controller");
+const auth = require("../middleware/auth");
 const { asyncHandler } = require("../middleware/errorHandler");
 
 const router = express.Router();
 
 router.post("/register", asyncHandler(authController.register));
 router.post("/login", asyncHandler(authController.login));
+// Stamp the sign-out time (best-effort). Client still clears its token locally.
+router.post("/logout", auth, asyncHandler(authController.logout));
 
 // Phone sign-up OTP (only used when the tenant's signupOtpMode = REQUIRED).
 router.post("/phone/register/start", asyncHandler(authController.signupOtpStart));
@@ -37,5 +41,10 @@ router.post("/recovery/telegram/verify", asyncHandler(recoveryController.verifyR
 // redirects back to the frontend callback page -> frontend posts code+state here.
 router.post("/line/start", asyncHandler(lineAuthController.start));
 router.post("/line/callback", asyncHandler(lineAuthController.callback));
+
+// Google Sign-In (Google Identity Services). The frontend gets an ID token
+// (credential) client-side, then posts it here; we verify it with Google's
+// public keys and log the member in / create the account.
+router.post("/google", asyncHandler(googleAuthController.verify));
 
 module.exports = router;

@@ -23,6 +23,7 @@ const referralService = require("../services/referral.service");
 const rebateService = require("../services/rebate.service");
 const commissionService = require("../services/commission.service");
 const promotionService = require("../services/promotion.service");
+const adminTwoFactorService = require("../services/adminTwoFactor.service");
 const { logAdminAction, listAdminLogs } = require("../services/adminLog.service");
 const {
   auditLoginBlockedOutsideSchedule,
@@ -87,6 +88,26 @@ function signAdminToken(admin, options = {}) {
     env.jwtSecret,
     { expiresIn: env.jwtExpiresIn }
   );
+}
+
+// Short-lived token that proves step-1 (password) passed and 2FA is still owed.
+// It is NOT an admin session token — it only unlocks POST /admin/auth/2fa/verify.
+function signTwoFactorChallenge(admin, siteId) {
+  return jwt.sign(
+    { sub: admin.id, type: "admin-2fa-challenge", siteId, username: admin.username },
+    env.jwtSecret,
+    { expiresIn: "5m" }
+  );
+}
+
+function verifyTwoFactorChallenge(challengeToken) {
+  try {
+    const payload = jwt.verify(String(challengeToken || ""), env.jwtSecret);
+    if (!payload || payload.type !== "admin-2fa-challenge") return null;
+    return payload;
+  } catch (_e) {
+    return null;
+  }
 }
 
 function safeAdminLoginError(error) {
@@ -213,6 +234,34 @@ async function login(req, res) {
     throw error;
   }
 
+  // --- Two-factor gate (step 1 passed). If this real admin has 2FA enabled,
+  // do NOT issue a session token yet: return a short-lived challenge so the
+  // client must complete step 2 via POST /admin/auth/2fa/verify.
+  if (!localAdminDemoLogin && admin.twoFactorEnabled) {
+    // For Telegram 2FA, push a fresh login code to the admin's bound chat now.
+    let telegramSent = null;
+    if (admin.twoFactorMethod === "telegram") {
+      const sent = await adminTwoFactorService.sendTelegramLoginCode(admin, req.siteId);
+      telegramSent = Boolean(sent && sent.ok);
+    }
+    await logAdminAction({
+      admin,
+      action: "admin.login.2fa_required",
+      targetType: "admin",
+      targetId: admin.id,
+      before: null,
+      after: { adminId: admin.id, method: admin.twoFactorMethod, result: "password_ok_2fa_required", telegramSent },
+      req,
+      siteId: req.siteId,
+    });
+    return success(res, {
+      require2fa: true,
+      method: admin.twoFactorMethod || "totp",
+      telegramSent,
+      challengeToken: signTwoFactorChallenge(admin, req.siteId),
+    });
+  }
+
   const updated = localAdminDemoLogin
     ? { ...admin, lastLoginAt: now }
     : await prisma.admin.update({
@@ -248,6 +297,138 @@ async function me(req, res) {
   return success(res, publicAdmin(req.admin));
 }
 
+// ===========================================================================
+// TWO-FACTOR AUTHENTICATION (2FA / TOTP)
+// ===========================================================================
+
+const twoFactorVerifySchema = z.object({
+  challengeToken: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+});
+const twoFactorCodeSchema = z.object({
+  code: z.string().trim().min(1),
+});
+
+// Login step 2: exchange a valid challengeToken + 2FA code for a real session.
+async function verifyTwoFactor(req, res) {
+  const parsed = twoFactorVerifySchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, "\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e44\u0e21\u0e48\u0e04\u0e23\u0e1a", 400);
+  const payload = verifyTwoFactorChallenge(parsed.data.challengeToken);
+  if (!payload) return fail(res, "\u0e40\u0e0b\u0e2a\u0e0a\u0e31\u0e19\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e2b\u0e21\u0e14\u0e2d\u0e32\u0e22\u0e38 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e02\u0e49\u0e32\u0e2a\u0e39\u0e48\u0e23\u0e30\u0e1a\u0e1a\u0e43\u0e2b\u0e21\u0e48", 401);
+
+  const admin = await prisma.admin.findUnique({ where: { id: payload.sub } });
+  if (!admin || admin.status !== "active") return fail(res, "\u0e44\u0e21\u0e48\u0e1e\u0e1a\u0e1a\u0e31\u0e0d\u0e0a\u0e35\u0e41\u0e2d\u0e14\u0e21\u0e34\u0e19", 401);
+
+  // Verify against whichever 2FA method the admin enabled.
+  const result = admin.twoFactorMethod === "telegram"
+    ? await adminTwoFactorService.verifyLoginTelegram(admin, parsed.data.code)
+    : await adminTwoFactorService.verifyLoginTotp(admin, parsed.data.code);
+  if (!result.ok) {
+    return fail(res, "\u0e23\u0e2b\u0e31\u0e2a\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e44\u0e21\u0e48\u0e16\u0e39\u0e01\u0e15\u0e49\u0e2d\u0e07", 400);
+  }
+
+  // Re-attach the site captured at step 1 (challenge carries siteId).
+  if (payload.siteId) req.siteId = payload.siteId;
+
+  const updated = await prisma.admin.update({
+    where: { id: admin.id },
+    data: { lastLoginAt: new Date() },
+  });
+
+  await logAdminAction({
+    admin: updated,
+    action: "admin.login.2fa_success",
+    targetType: "admin",
+    targetId: updated.id,
+    before: null,
+    after: { adminId: updated.id, method: result.method, result: "success" },
+    req,
+    siteId: req.siteId,
+  });
+
+  return success(res, {
+    token: signAdminToken(updated),
+    admin: publicAdmin(updated),
+    twoFactor: result.method,
+  });
+}
+
+// Settings: 2FA status for the logged-in admin.
+async function getTwoFactorStatus(req, res) {
+  return success(res, await adminTwoFactorService.getStatus(req.admin));
+}
+
+// Settings: begin TOTP enrolment (returns QR to scan).
+async function setupTwoFactor(req, res) {
+  const data = await adminTwoFactorService.setupTotp(req.admin);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.setup_started",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "totp" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: confirm the first TOTP code -> enable 2FA + return backup codes.
+async function confirmTwoFactor(req, res) {
+  const parsed = twoFactorCodeSchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, "\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e23\u0e2b\u0e31\u0e2a 6 \u0e2b\u0e25\u0e31\u0e01", 400);
+  const data = await adminTwoFactorService.confirmTotp(req.admin, parsed.data.code);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.enabled",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "totp" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: turn 2FA off.
+async function disableTwoFactor(req, res) {
+  const data = await adminTwoFactorService.disableTotp(req.admin);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.disabled",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { result: "disabled" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: begin Telegram 2FA binding (returns a deep-link to press START).
+async function setupTelegramTwoFactor(req, res) {
+  const data = await adminTwoFactorService.setupTelegram(req.admin, req.siteId);
+  await logAdminAction({
+    admin: req.admin,
+    action: "admin.2fa.telegram_bind_started",
+    targetType: "admin",
+    targetId: req.admin.id,
+    before: null,
+    after: { method: "telegram" },
+    req,
+    siteId: req.siteId,
+  });
+  return success(res, data);
+}
+
+// Settings: poll whether Telegram is now bound (admin pressed START).
+async function telegramTwoFactorStatus(req, res) {
+  return success(res, await adminTwoFactorService.getTelegramBindStatus(req.admin));
+}
+
 async function listMembers(req, res) {
   return success(res, await memberService.listMembers(req.query, req.siteId));
 }
@@ -275,6 +456,60 @@ async function deleteMember(req, res) {
   return success(res, await memberService.deleteMember({ id: req.params.id, reason, admin: req.admin, req, siteId: req.siteId }));
 }
 
+// POST /admin/members/:id/impersonate — "เข้าสู่ระบบแทนสมาชิก" (login as member).
+// Issues a member JWT the admin can use to open the member frontend and see
+// exactly what the customer sees (troubleshooting). SAFETY: does NOT rotate the
+// member's tokenVersion, so the customer's own active session is NOT kicked out.
+// The token carries imp:true + the acting admin id so it can be audited/flagged.
+// Every use is written to the admin audit log with a reason.
+async function impersonateMember(req, res) {
+  const { reason } = reasonSchema.parse(req.body);
+  const member = await prisma.user.findFirst({
+    where: { id: req.params.id, siteId: req.siteId },
+    include: { site: true },
+  });
+  if (!member) {
+    const error = new Error("Member not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (member.status === "deleted") {
+    const error = new Error("สมาชิกถูกลบแล้ว");
+    error.statusCode = 400;
+    throw error;
+  }
+  // Sign a member token WITHOUT bumping tokenVersion (keep the customer's session
+  // alive). Add imp/impBy claims + a short 30-min expiry for the impersonation.
+  const token = jwt.sign(
+    {
+      sub: member.id,
+      type: "member",
+      phone: member.phone,
+      siteId: member.siteId,
+      siteCode: member.site && member.site.code,
+      tv: Number(member.tokenVersion || 0),
+      imp: true,
+      impBy: req.admin && req.admin.id,
+    },
+    env.jwtSecret,
+    { expiresIn: "30m" }
+  );
+  await logAdminAction({
+    admin: req.admin,
+    action: "member.impersonate",
+    targetType: "user",
+    targetId: member.id,
+    metadata: { reason, username: member.username, phone: member.phone },
+    req,
+  });
+  return success(res, {
+    token,
+    member: { id: member.id, username: member.username, phone: member.phone },
+    siteCode: (member.site && member.site.code) || req.siteCode || "PG77",
+    expiresInMinutes: 30,
+  });
+}
+
 // Load a member (with the site relation) so OroPlay live-game helpers can build
 // the deterministic playerCode. 404 if not found in this site.
 async function loadMemberForGame(req) {
@@ -295,7 +530,7 @@ async function loadMemberForGame(req) {
 async function checkMemberGameBalance(req, res) {
   const member = await loadMemberForGame(req);
   const siteCode = (member.site && member.site.code) || req.siteCode || "PG77";
-  const result = await oroplayLiveGame.checkLiveBalance({ user: member, siteCode });
+  const result = await oroplayLiveGame.checkLiveBalance({ user: member, siteId: member.siteId || req.siteId, siteCode });
   return success(res, result);
 }
 
@@ -374,15 +609,20 @@ async function oroplayGetSettings(req, res) {
   return success(res, await oroplayAdmin.getVendorSettings(req.siteId));
 }
 async function oroplaySetSettings(req, res) {
-  const schema = z.object({ disabledVendors: z.array(z.string()).default([]) });
-  const { disabledVendors } = schema.parse(req.body);
-  const result = await oroplayAdmin.setVendorSettings(req.siteId, disabledVendors);
+  const schema = z.object({
+    disabledVendors: z.array(z.string()).default([]),
+    vendorBadges: z.record(z.string(), z.string()).optional(),
+    vendorCovers: z.record(z.string(), z.string()).optional(),
+    vendorLogos: z.record(z.string(), z.string()).optional(),
+  });
+  const { disabledVendors, vendorBadges, vendorCovers, vendorLogos } = schema.parse(req.body);
+  const result = await oroplayAdmin.setVendorSettings(req.siteId, disabledVendors, vendorBadges, vendorCovers, vendorLogos);
   await logAdminAction({
     admin: req.admin,
     action: "oroplay.vendor_settings",
     targetType: "site",
     targetId: req.siteId,
-    metadata: { disabledVendors },
+    metadata: { disabledVendors, vendorBadges: vendorBadges || {}, vendorCovers: vendorCovers || {}, vendorLogos: vendorLogos || {} },
     req,
     siteId: req.siteId,
   }).catch(() => {});
@@ -517,6 +757,22 @@ async function reportWalletLedger(req, res) {
   return success(res, await reportService.walletLedger(req.query, req.siteId));
 }
 
+async function reportReconciliation(req, res) {
+  return success(res, await reportService.reconciliation(req.query, req.siteId));
+}
+
+async function reportOverview(req, res) {
+  return success(res, await reportService.overview(req.query, req.siteId));
+}
+
+async function reportRetention(req, res) {
+  return success(res, await reportService.retention(req.query, req.siteId));
+}
+
+async function reportTopPlayers(req, res) {
+  return success(res, await reportService.topPlayers(req.query, req.siteId));
+}
+
 async function listReferrals(req, res) {
   return success(res, await referralService.listAdminReferrals({ siteId: req.siteId, query: req.query }));
 }
@@ -546,12 +802,20 @@ async function systemLogs(req, res) {
 module.exports = {
   login,
   me,
+  verifyTwoFactor,
+  getTwoFactorStatus,
+  setupTwoFactor,
+  confirmTwoFactor,
+  disableTwoFactor,
+  setupTelegramTwoFactor,
+  telegramTwoFactorStatus,
   listMembers,
   getMember,
   getMemberHistory,
   blockMember,
   unblockMember,
   deleteMember,
+  impersonateMember,
   checkMemberGameBalance,
   reclaimMemberGameCredit,
   oroplayDashboard,
@@ -571,6 +835,10 @@ module.exports = {
   reportDeposits,
   reportWithdrawals,
   reportWalletLedger,
+  reportReconciliation,
+  reportOverview,
+  reportRetention,
+  reportTopPlayers,
   listReferrals,
   listRebateClaims,
   listCommissionClaims,

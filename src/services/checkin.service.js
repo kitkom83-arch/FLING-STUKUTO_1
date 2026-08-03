@@ -4,6 +4,7 @@ const { Prisma } = require("@prisma/client");
 const prisma = require("../config/prisma");
 const activityConfig = require("./activityConfig.service");
 const { createWalletMovement } = require("./wallet.service");
+const rankingActivity = require("./rankingActivity.service");
 
 // Deposit-gated streak check-in (matches the blueprint backoffice settings).
 // Rule: deposit >= minDeposit each qualifying day. Check-in requires a
@@ -16,30 +17,49 @@ const FALLBACK = {
   credit: 60,
   hold: 600,
   turn: 1,
+  turnMethod: "เทิร์นโอเวอร์",
+  depositType: "ไม่รับโบนัส",
+  calcFrom: "ยอดฝาก",
+  receiveMode: "รับภายในวันนี้",
   minDeposit: 100,
   everyDays: 4,
   monthlyLimit: 10,
+  creditReceiveEnabled: true,
+  cashReceiveEnabled: false,
 };
+
+function pickStr(value, fallback) {
+  const s = typeof value === "string" ? value.trim() : "";
+  return s || fallback;
+}
 
 async function getConfig(siteId) {
   try {
     const cfg = await activityConfig.get(siteId, "checkin");
     if (cfg && cfg.value) {
+      const v = cfg.value;
       return {
-        enabled: cfg.enabled !== false && cfg.value.enabled !== false,
-        credit: Number(cfg.value.credit) || FALLBACK.credit,
-        hold: Number(cfg.value.hold) || FALLBACK.hold,
-        turn: Number(cfg.value.turn) || FALLBACK.turn,
-        minDeposit: Number(cfg.value.minDeposit) || FALLBACK.minDeposit,
-        everyDays: Number(cfg.value.everyDays) || FALLBACK.everyDays,
-        monthlyLimit: Number(cfg.value.monthlyLimit) || FALLBACK.monthlyLimit,
-        name: cfg.value.name || "เช็คอินประจำวัน",
-        rules: cfg.value.rules || "",
-        games: Array.isArray(cfg.value.games) ? cfg.value.games : [],
+        enabled: cfg.enabled !== false && v.enabled !== false,
+        credit: Number(v.credit) || FALLBACK.credit,
+        hold: Number(v.hold) || FALLBACK.hold,
+        turn: Number(v.turn) || FALLBACK.turn,
+        turnMethod: pickStr(v.turnMethod, FALLBACK.turnMethod),
+        depositType: pickStr(v.depositType, FALLBACK.depositType),
+        calcFrom: pickStr(v.calcFrom, FALLBACK.calcFrom),
+        receiveMode: pickStr(v.receiveMode, FALLBACK.receiveMode),
+        minDeposit: Number(v.minDeposit) || FALLBACK.minDeposit,
+        everyDays: Number(v.everyDays) || FALLBACK.everyDays,
+        monthlyLimit: Number(v.monthlyLimit) || FALLBACK.monthlyLimit,
+        creditReceiveEnabled: v.creditReceiveEnabled !== false,
+        cashReceiveEnabled: v.cashReceiveEnabled === true,
+        name: v.name || "เช็คอินประจำวัน",
+        rules: v.rules || "",
+        games: Array.isArray(v.games) ? v.games : [],
+        vendors: Array.isArray(v.vendors) ? v.vendors : [],
       };
     }
   } catch (_e) { /* fall through */ }
-  return { ...FALLBACK, name: "เช็คอินประจำวัน", rules: "", games: [] };
+  return { ...FALLBACK, name: "เช็คอินประจำวัน", rules: "", games: [], vendors: [] };
 }
 
 function todayStr() {
@@ -69,17 +89,23 @@ function monthStartUtc() {
 }
 
 // Did the member make a qualifying deposit (approved, >= minDeposit) on a date?
-async function hasQualifyingDeposit(tx, userId, siteId, dateStr, minDeposit) {
+// depositType narrows which deposits count (matches the backoffice condition):
+//   "รับโบนัส"   -> only deposits that claimed a promotion (promotionId set)
+//   "ไม่รับโบนัส" -> only deposits without a promotion
+//   otherwise    -> both (default)
+async function hasQualifyingDeposit(tx, userId, siteId, dateStr, minDeposit, depositType) {
   const { startUtc, endUtc } = bkkDayRange(dateStr);
-  const dep = await tx.depositTransaction.findFirst({
-    where: {
-      userId,
-      siteId,
-      status: "approved",
-      amount: { gte: new Prisma.Decimal(minDeposit) },
-      createdAt: { gte: startUtc, lte: endUtc },
-    },
-  });
+  const where = {
+    userId,
+    siteId,
+    status: "approved",
+    amount: { gte: new Prisma.Decimal(minDeposit) },
+    createdAt: { gte: startUtc, lte: endUtc },
+  };
+  const dt = typeof depositType === "string" ? depositType : "";
+  if (dt === "รับโบนัส") where.promotionId = { not: null };
+  else if (dt === "ไม่รับโบนัส") where.promotionId = null;
+  const dep = await tx.depositTransaction.findFirst({ where });
   return Boolean(dep);
 }
 
@@ -105,7 +131,7 @@ async function getStatus(userId, siteId) {
     else currentDay = 1;
   }
 
-  const qualifiedToday = await hasQualifyingDeposit(prisma, userId, siteId, today, cfg.minDeposit);
+  const qualifiedToday = await hasQualifyingDeposit(prisma, userId, siteId, today, cfg.minDeposit, cfg.depositType);
   const monthCompletions = await prisma.checkinRecord.count({
     where: { userId, siteId, dayIndex: cfg.everyDays, createdAt: { gte: monthStartUtc() } },
   });
@@ -116,12 +142,19 @@ async function getStatus(userId, siteId) {
     credit: cfg.credit,
     hold: cfg.hold,
     turn: cfg.turn,
+    turnMethod: cfg.turnMethod,
+    depositType: cfg.depositType,
+    calcFrom: cfg.calcFrom,
+    receiveMode: cfg.receiveMode,
+    creditReceiveEnabled: cfg.creditReceiveEnabled,
+    cashReceiveEnabled: cfg.cashReceiveEnabled,
     minDeposit: cfg.minDeposit,
     everyDays: cfg.everyDays,
     monthlyLimit: cfg.monthlyLimit,
     monthCompletions,
     rules: cfg.rules,
     games: cfg.games,
+    vendors: cfg.vendors,
     today,
     checkedInToday: checkedToday,
     currentDay,
@@ -132,6 +165,12 @@ async function getStatus(userId, siteId) {
 }
 
 async function checkin(userId, siteId) {
+  // Site-level feature flag: operator can disable daily check-in per-site.
+  if (!(await activityConfig.isFeatureEnabled(siteId, "checkin"))) {
+    const error = new Error("กิจกรรมเช็คอินปิดอยู่");
+    error.statusCode = 409;
+    throw error;
+  }
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) {
     const error = new Error("กิจกรรมเช็คอินปิดอยู่");
@@ -141,7 +180,7 @@ async function checkin(userId, siteId) {
   const today = todayStr();
   const yesterday = dateStrOffset(-1);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.checkinRecord.findUnique({
       where: { userId_checkinDate: { userId, checkinDate: today } },
     });
@@ -151,10 +190,13 @@ async function checkin(userId, siteId) {
       throw error;
     }
 
-    // Require a qualifying deposit today.
-    const qualified = await hasQualifyingDeposit(tx, userId, siteId, today, cfg.minDeposit);
+    // Require a qualifying deposit today (respecting the depositType condition).
+    const qualified = await hasQualifyingDeposit(tx, userId, siteId, today, cfg.minDeposit, cfg.depositType);
     if (!qualified) {
-      const error = new Error(`ต้องฝากขั้นต่ำ ${cfg.minDeposit} บาทวันนี้ก่อนเช็คอิน`);
+      let depositHint = "";
+      if (cfg.depositType === "รับโบนัส") depositHint = " (แบบรับโบนัส)";
+      else if (cfg.depositType === "ไม่รับโบนัส") depositHint = " (แบบไม่รับโบนัส)";
+      const error = new Error(`ต้องฝากขั้นต่ำ ${cfg.minDeposit} บาทวันนี้${depositHint}ก่อนเช็คอิน`);
       error.statusCode = 400;
       throw error;
     }
@@ -179,6 +221,11 @@ async function checkin(userId, siteId) {
     }
 
     const completed = dayIndex === cfg.everyDays;
+    // Payout channel from the backoffice "รูปแบบการรับกิจกรรม" toggles:
+    //   creditReceiveEnabled -> credit into wallet (turnover-locked)
+    //   cashReceiveEnabled   -> cash (immediately withdrawable, no turnover)
+    // If neither is on, fall back to credit (never silently drop the reward).
+    const payAsCash = completed && cfg.cashReceiveEnabled === true && cfg.creditReceiveEnabled !== true;
     const rewardAmount = completed ? new Prisma.Decimal(cfg.credit) : new Prisma.Decimal(0);
 
     const record = await tx.checkinRecord.create({
@@ -187,7 +234,7 @@ async function checkin(userId, siteId) {
         userId,
         checkinDate: today,
         dayIndex,
-        rewardType: completed ? "credit" : "streak",
+        rewardType: completed ? (payAsCash ? "cash" : "credit") : "streak",
         rewardAmount,
       },
     });
@@ -198,18 +245,23 @@ async function checkin(userId, siteId) {
         tx,
         userId,
         siteId,
-        type: "bonus",
+        // Cash payout lands in the withdrawable cash pocket; credit payout lands
+        // in the turnover-locked bonus pocket.
+        type: payAsCash ? "deposit" : "bonus",
+        walletKind: payAsCash ? "cash" : "bonus",
         amount: cfg.credit,
         referenceType: "checkin_reward",
         referenceId: record.id,
         createdByType: "system",
         createdById: null,
-        note: `เช็คอินครบ ${cfg.everyDays} วัน รับเครดิต ${cfg.credit} บาท`,
+        note: `เช็คอินครบ ${cfg.everyDays} วัน รับ${payAsCash ? "เงินสด" : "เครดิต"} ${cfg.credit} บาท`,
         transactionPrefix: "CKIN",
       });
       walletBalance = movement.wallet.balance;
 
-      if (cfg.turn > 0) {
+      // Cash payout is free to withdraw; credit payout carries the turnover +
+      // withdraw-hold (อั้นถอน) recorded in the requirement note.
+      if (!payAsCash && cfg.turn > 0) {
         await tx.turnoverRequirement.create({
           data: {
             userId,
@@ -217,6 +269,13 @@ async function checkin(userId, siteId) {
             requiredAmount: new Prisma.Decimal(cfg.credit).mul(cfg.turn),
             currentAmount: new Prisma.Decimal(0),
             status: "active",
+            note: JSON.stringify({
+              kind: "checkin",
+              turnMethod: cfg.turnMethod,
+              hold: cfg.hold,
+              creditAmount: cfg.credit,
+              checkinRecordId: record.id,
+            }),
           },
         });
       }
@@ -228,9 +287,21 @@ async function checkin(userId, siteId) {
       completed,
       everyDays: cfg.everyDays,
       rewardCredit: completed ? cfg.credit : 0,
+      rewardChannel: completed ? (payAsCash ? "cash" : "credit") : null,
       walletBalance,
+      recordId: record.id,
     };
   });
+
+  // Ranking activity power: reward each successful daily check-in (best-effort,
+  // never blocks the check-in flow).
+  await rankingActivity.award(siteId, userId, "checkin", {
+    refType: "checkin",
+    refId: result.recordId,
+    note: `เช็คอินวันที่ ${result.day}`,
+  });
+
+  return result;
 }
 
 // Admin: check-in history across all members.

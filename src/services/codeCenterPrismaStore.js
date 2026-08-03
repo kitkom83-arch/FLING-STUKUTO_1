@@ -19,6 +19,8 @@ function campaignFromDb(row) {
     name: row.name,
     status: row.status,
     reward: rewardFromCampaign(row),
+    conditions:
+      (row.rewardPayload && row.rewardPayload.metadata && row.rewardPayload.metadata.conditions) || null,
     startsAt: row.startsAt,
     expiresAt: row.expiresAt,
     maxRedemptions: row.maxRedemptions,
@@ -139,6 +141,8 @@ function createCodeCenterPrismaStore(prisma) {
       const campaignRow = campaignFromDb(campaign);
       const count = Math.min(Math.max(Number(body.count || 1), 1), 100);
       const prefix = codeCenterService.normalizeCode(body.prefix || campaignRow.name.slice(0, 4) || "CODE").slice(0, 12) || "CODE";
+      // Batch label (ชื่อชุด) stored inside createdBy JSON — no migration needed.
+      const batch = String(body.batch || "").trim().slice(0, 60) || null;
       const created = [];
       for (let index = 0; index < count; index += 1) {
         let codeValue = "";
@@ -155,7 +159,7 @@ function createCodeCenterPrismaStore(prisma) {
                 status: "active",
                 maxRedemptions: 1,
                 redeemedCount: 0,
-                createdBy: admin ? { id: admin.id, username: admin.username } : null,
+                createdBy: { id: admin ? admin.id : null, username: admin ? admin.username : null, batch: batch },
               },
             });
           } catch (err) {
@@ -194,7 +198,12 @@ function createCodeCenterPrismaStore(prisma) {
           memberRedeems,
         });
 
+        // Measurable eligibility (registration date / deposit / turnover). Uses
+        // the SAME transaction client so the reads are consistent with the redeem.
+        await codeCenterService.assertEligible({ siteId, userId, campaign: campaignRow, tx });
+
         const reward = campaignRow.reward;
+        const isCredit = reward.type === "credit";
         const redeemLock = await tx.codeCenterCode.updateMany({
           where: { id: codeRow.id, status: "active" },
           data: {
@@ -206,6 +215,43 @@ function createCodeCenterPrismaStore(prisma) {
         });
         if (redeemLock.count !== 1) {
           throw codeCenterService.error("Code is not redeemable", 409, { codeStatus: "redeemed" });
+        }
+
+        // "credit" reward: credit the member's REAL wallet + open a turnover
+        // requirement (via applyCreditReward, reusing THIS transaction so it
+        // stays atomic). Does NOT create a reward-wallet entry.
+        if (isCredit) {
+          const logId = `redeem_${crypto.randomUUID()}`;
+          const log = await tx.codeRedeemLog.create({
+            data: {
+              id: logId,
+              siteId,
+              campaignId: campaign.id,
+              codeId: codeRow.id,
+              code: codeRow.code,
+              memberId: userId,
+              status: "success",
+              result: "credit_wallet_credited",
+              rewardType: reward.type,
+              rewardPayload: memberRewardWallet.sanitize(reward),
+              rewardEntryId: null,
+            },
+          });
+
+          const credit = await codeCenterService.applyCreditReward({
+            siteId,
+            userId,
+            campaign: campaignRow,
+            log: { id: logId },
+            tx,
+          });
+
+          return {
+            redeem: codeCenterService.publicRedeemLog(logFromDb(log)),
+            reward: null,
+            credit,
+            cashWalletMutation: true,
+          };
         }
 
         const rewardEntry = await tx.memberRewardWalletEntry.create({
@@ -270,8 +316,18 @@ function createCodeCenterPrismaStore(prisma) {
       const where = { siteId };
       const memberId = query.memberId || query.member_id || null;
       if (memberId) where.memberId = memberId;
+      const campaignId = query.campaignId || query.campaign_id || null;
+      if (campaignId) where.campaignId = campaignId;
       const rows = await prisma.codeRedeemLog.findMany({ where, orderBy: { createdAt: "desc" } });
       return { redeemLogs: rows.map((row) => codeCenterService.publicRedeemLog(logFromDb(row))) };
+    },
+
+    async listCodes({ siteId, campaignId }) {
+      const rows = await prisma.codeCenterCode.findMany({
+        where: { siteId, campaignId },
+        orderBy: { createdAt: "desc" },
+      });
+      return { codes: rows.map((row) => codeCenterService.publicCode(codeFromDb(row))) };
     },
 
     async resetForSmoke({ siteIdPrefix = "site_code_center_persist" } = {}) {

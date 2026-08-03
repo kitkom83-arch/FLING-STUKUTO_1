@@ -15,8 +15,17 @@ const {
 } = require("./controllers/oroplayCallbackStub.controller");
 const siteResolver = require("./middleware/siteResolver");
 const { asyncHandler, notFound, errorHandler } = require("./middleware/errorHandler");
+const { createRateLimit } = require("./middleware/rateLimit");
 
 const app = express();
+
+// Rate limiters (in-memory, per-IP). Trust the proxy so req.ip / X-Forwarded-For
+// reflect the real client behind nginx/Cloudflare.
+app.set("trust proxy", 1);
+// Auth endpoints: strict, to blunt brute-force login / OTP / register abuse.
+const authLimiter = createRateLimit({ windowMs: 60 * 1000, max: 12, keyPrefix: "auth", message: "พยายามเข้าสู่ระบบถี่เกินไป กรุณารอสักครู่" });
+// General API: loose, to blunt floods without disturbing real users.
+const apiLimiter = createRateLimit({ windowMs: 60 * 1000, max: 240, keyPrefix: "api" });
 const adminUiDir = path.join(__dirname, "admin-ui");
 const adminPortalUiDir = path.join(__dirname, "admin-portal-ui");
 const adminWheelUiDir = path.join(__dirname, "admin-wheel-ui");
@@ -32,6 +41,8 @@ const flingHomeUiDir = path.join(__dirname, "fling-home-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
 const memberGameLobbyUiDir = path.join(__dirname, "member-game-lobby");
 const memberLuckyWheelUiDir = path.join(__dirname, "..", "apps", "lucky-wheel-game", "dist");
+// Public app-download landing page (share this link with customers).
+const downloadLandingDir = path.join(__dirname, "download-landing");
 // APK / app downloads (e.g. the Bank SMS collector app). Drop the .apk here.
 const downloadsDir = path.join(__dirname, "..", "downloads");
 // Admin-uploaded images (site logo/banner/background) land here, served at /uploads.
@@ -45,19 +56,27 @@ function corsOrigin(origin, callback) {
 }
 
 app.disable("x-powered-by");
+// gzip/brotli-style compression for text assets (app.js, style.css, JSON, HTML).
+// Loaded defensively so a VPS that pulls code before `npm install` still boots.
+let compression = null;
+try { compression = require("compression"); } catch (_e) { compression = null; }
+if (compression) {
+  app.use(compression({ threshold: 1024 }));
+}
 app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
         "img-src": ["'self'", "data:", "https:", "blob:"],
-        // Allow the Telegram Login Widget: its script is loaded from
-        // telegram.org, it opens an auth popup/iframe on oauth.telegram.org,
-        // and it shows the user's profile photo from t.me / telegram cdn.
-        "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
+        // Allow the Telegram Login Widget + Google Identity Services (GIS).
+        // - Telegram: script from telegram.org, auth popup/iframe on oauth.telegram.org.
+        // - Google Sign-In: script from accounts.google.com/gsi + gstatic, the
+        //   account chooser iframe on accounts.google.com, and token/API calls.
+        "script-src": ["'self'", "https://telegram.org", "https://*.telegram.org", "https://accounts.google.com", "https://apis.google.com", "https://www.gstatic.com"],
         "script-src-attr": ["'unsafe-inline'"], // widget uses data-onauth inline callback
-        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org", "https://www.youtube.com", "https://www.youtube-nocookie.com"],
-        "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org"],
+        "frame-src": ["'self'", "https://oauth.telegram.org", "https://telegram.org", "https://www.youtube.com", "https://www.youtube-nocookie.com", "https://accounts.google.com"],
+        "connect-src": ["'self'", "https://telegram.org", "https://*.telegram.org", "https://accounts.google.com"],
       },
     },
   })
@@ -143,6 +162,19 @@ function sendFlingHomeUi(_req, res) {
   res.sendFile(path.join(flingHomeUiDir, "index.html"));
 }
 
+// Cache options for versioned SPA assets (app.js/style.css/png carry a ?v= query,
+// so we can cache the files hard while keeping index.html always-fresh).
+const spaAssetCache = {
+  index: "index.html",
+  setHeaders: (res, filePath) => {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "no-cache");
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+    }
+  },
+};
+
 function staticGetHead(route, dir, options) {
   const middleware = express.static(dir, options);
   app.use(route, (req, res, next) => {
@@ -151,7 +183,7 @@ function staticGetHead(route, dir, options) {
   });
 }
 
-app.post("/admin/auth/login", asyncHandler(adminController.login));
+app.post("/admin/auth/login", authLimiter, asyncHandler(adminController.login));
 
 // Admin JSON API requests (GET or write) are routed through siteResolver + adminRoutes.
 // Static admin UI GET requests (browser navigation for HTML/CSS/JS) fall through to the
@@ -208,8 +240,21 @@ staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
 staticGetHead("/admin-login", adminLoginUiDir, { index: "index.html" });
 staticGetHead("/fling-home", flingHomeUiDir, { index: "index.html" });
-staticGetHead("/member", memberPortalUiDir, { index: "index.html" });
-staticGetHead("/admin", adminPortalUiDir, { index: "index.html" });
+// PWA: service worker + manifest must NOT be hard-cached (so updates land) and
+// need correct MIME types. Serve them explicitly before the /member static mount.
+app.get("/member/sw.js", (_req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Service-Worker-Allowed", "/member/");
+  return res.sendFile(path.join(memberPortalUiDir, "sw.js"));
+});
+app.get("/member/manifest.webmanifest", (_req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  return res.sendFile(path.join(memberPortalUiDir, "manifest.webmanifest"));
+});
+staticGetHead("/member", memberPortalUiDir, spaAssetCache);
+staticGetHead("/admin", adminPortalUiDir, spaAssetCache);
 // Bank SMS collector app download. Serves the APK (if present) with the correct
 // mime type + attachment header so the phone downloads it directly. Also a small
 // info endpoint the admin panel calls to know if the APK is available + its size.
@@ -245,6 +290,61 @@ app.get("/downloads/bank-sms/app.apk", (_req, res) => {
   });
 });
 
+// ===== PG77 member app (TWA/APK) — โหลดตรงเหมือนแอปดัก SMS =====
+const PG77_APK_FILENAME = "pg77-app.apk";
+app.get("/downloads/pg77-app/info", (_req, res) => {
+  const apkPath = path.join(downloadsDir, PG77_APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.json({ success: true, data: { available: false, filename: PG77_APK_FILENAME } });
+    }
+    return res.json({
+      success: true,
+      data: {
+        available: true,
+        filename: PG77_APK_FILENAME,
+        sizeBytes: stat.size,
+        sizeMB: Math.round((stat.size / (1024 * 1024)) * 10) / 10,
+        updatedAt: stat.mtime,
+        url: "/downloads/pg77-app/app.apk",
+      },
+    });
+  });
+});
+app.get("/downloads/pg77-app/app.apk", (_req, res) => {
+  const apkPath = path.join(downloadsDir, PG77_APK_FILENAME);
+  fs.stat(apkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.status(404).json({ success: false, message: "ยังไม่มีไฟล์แอป PG77 (APK)" });
+    }
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", `attachment; filename="${PG77_APK_FILENAME}"`);
+    return res.sendFile(apkPath);
+  });
+});
+
+// หน้าแลนดิ้งดาวน์โหลดแอป (ส่งลิงก์นี้ให้ลูกค้า/เพื่อน) — /app และ /download
+app.get(["/app", "/download", "/app/", "/download/"], (_req, res) => {
+  res.sendFile(path.join(downloadLandingDir, "index.html"));
+});
+staticGetHead("/app", downloadLandingDir, { index: "index.html" });
+staticGetHead("/download", downloadLandingDir, { index: "index.html" });
+
+// Digital Asset Links — ยืนยันว่าแอป com.pg77.app เป็นเจ้าของโดเมนนี้
+// ทำให้ TWA เปิดเว็บแบบเต็มจอ ไม่มีแถบ URL. ต้องเข้าถึงได้ที่
+// https://<host>/.well-known/assetlinks.json
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  const linkPath = path.join(downloadsDir, "assetlinks.json");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  fs.stat(linkPath, (err, stat) => {
+    if (err || !stat || !stat.isFile()) {
+      return res.status(404).json({ success: false, message: "assetlinks.json not found" });
+    }
+    return res.sendFile(linkPath);
+  });
+});
+
 // Serve admin-uploaded images (logo/banner/background). Read-only static, GET/HEAD.
 try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch (_e) { /* exists */ }
 staticGetHead("/uploads", uploadsDir, { maxAge: "7d", index: false });
@@ -254,6 +354,11 @@ app.use("/api/oroplay", oroplayCallbackStubRoutes);
 // ORO-5S: public aliases reuse the existing fail-closed no-mutation handlers.
 app.post('/api/balance', handleOroplayBalanceStub);
 app.post('/api/transaction', handleOroplayTransactionStub);
+// Strict limit on member auth surfaces (login/register/OTP/social) to blunt
+// brute-force + signup abuse. Applied BEFORE the general /api limiter.
+app.use(["/api/auth", "/api/admin/auth"], authLimiter);
+// General flood protection for the rest of the API (health already answered above).
+app.use("/api", apiLimiter);
 app.use("/api", routes);
 app.use(notFound);
 app.use(errorHandler);

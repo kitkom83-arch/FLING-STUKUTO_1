@@ -38,7 +38,8 @@
     "test:safety:admin-credit": "node src/safety-tests/admin-credit.safety-test.js",
     "test:safety:provider-callback": "node src/safety-tests/provider-callback.safety-test.js",
     "test:safety:oroplay-betting-history": "node src/safety-tests/oroplay-betting-history.safety-test.js",
-    "test:safety:all": "npm run test:safety:wallet && npm run test:safety:deposit && npm run test:safety:withdraw && npm run test:safety:admin-credit && npm run test:safety:provider-callback && npm run test:safety:oroplay-betting-history",
+    "test:safety:two-wallet": "node src/safety-tests/two-wallet.safety-test.js",
+    "test:safety:all": "npm run test:safety:wallet && npm run test:safety:deposit && npm run test:safety:withdraw && npm run test:safety:admin-credit && npm run test:safety:provider-callback && npm run test:safety:oroplay-betting-history && npm run test:safety:two-wallet",
     "test:db:safety:dry-run": "node src/db-safety-tests/dbSafetyDryRun.js",
     "test:db:safety": "node src/db-safety-tests/dbSafetyGuard.js && node src/db-safety-tests/dbBackedSafetySuite.js",
     "test:local:money-flow": "node src/local-smoke-tests/moneyFlowSmoke.js",
@@ -517,17 +518,21 @@
   "dependencies": {
     "@prisma/client": "^6.7.0",
     "bcrypt": "6.0.0",
+    "compression": "^1.8.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "4.22.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "otplib": "^13.4.1",
+    "qrcode": "^1.5.4",
+    "web-push": "^3.6.7",
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "nodemon": "^3.1.9",
-    "prisma": "^6.7.0",
-    "@playwright/test": "^1.61.1"
+    "prisma": "^6.7.0"
   },
   "engines": {
     "node": ">=18.18.0"

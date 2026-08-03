@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>ดาวน์โหลดแอป PG77 — ฝาก-ถอนไว เล่นเต็มจอ</title>
+<meta name="description" content="ดาวน์โหลดแอป PG77 ลงมือถือ Android ฟรี ฝาก-ถอนอัตโนมัติ เล่นเกมเต็มจอ ลื่นไหล ติดตั้งง่ายใน 1 นาที" />
+<meta name="theme-color" content="#0a1420" />
+<meta property="og:title" content="ดาวน์โหลดแอป PG77" />
+<meta property="og:description" content="แอปมือถือ PG77 — ฝาก-ถอนไว เล่นเต็มจอ ติดตั้งง่ายใน 1 นาที" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="/member/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/member/icons/icon-192.png" />
+<style>
+  :root{
+    --bg:#070d15; --card:#0e1a28; --card2:#12223444; --line:rgba(255,255,255,.08);
+    --brand:#a7d93b; --brand-2:#7CFC9E; --accent:#5cc8ff; --txt:#e8eef7; --muted:#9fb0c9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Segoe UI",Roboto,"Noto Sans Thai",system-ui,sans-serif;
+    background:
+      radial-gradient(1100px 520px at 50% -8%, rgba(167,217,59,.14), transparent 60%),
+      radial-gradient(800px 480px at 90% 20%, rgba(92,200,255,.10), transparent 55%),
+      var(--bg);
+    color:var(--txt); min-height:100vh; line-height:1.6;
+    padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 32px);
+    display:flex; flex-direction:column; align-items:center;
+  }
+  .wrap{width:100%;max-width:520px;margin:0 auto}
+  .top{display:flex;align-items:center;gap:12px;justify-content:center;padding:28px 0 18px}
+  .logo{width:56px;height:56px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  .top h1{font-size:22px;font-weight:800;letter-spacing:.5px}
+  .top h1 span{color:var(--brand)}
+
+  .hero{
+    background:linear-gradient(160deg,#10233a,#0b1626);
+    border:1px solid var(--line); border-radius:20px; padding:26px 22px;
+    box-shadow:0 20px 60px rgba(0,0,0,.45); text-align:center; position:relative; overflow:hidden;
+  }
+  .hero::before{content:"";position:absolute;inset:-40% -20% auto auto;width:280px;height:280px;
+    background:radial-gradient(circle,rgba(167,217,59,.22),transparent 60%);pointer-events:none}
+  .badge{display:inline-block;font-size:12px;font-weight:700;color:#0a1420;background:var(--brand);
+    padding:5px 14px;border-radius:999px;margin-bottom:14px;position:relative;z-index:1}
+  .hero h2{font-size:26px;font-weight:800;margin-bottom:8px;position:relative;z-index:1}
+  .hero p.sub{color:var(--muted);font-size:15px;margin-bottom:20px;position:relative;z-index:1}
+
+  .app-icon{width:96px;height:96px;border-radius:22px;margin:6px auto 16px;display:block;
+    box-shadow:0 12px 30px rgba(0,0,0,.5);position:relative;z-index:1}
+
+  .btn{
+    display:flex;align-items:center;justify-content:center;gap:10px;width:100%;
+    padding:16px;border-radius:14px;border:none;cursor:pointer;font-size:17px;font-weight:800;
+    text-decoration:none;position:relative;z-index:1;transition:transform .12s ease,filter .12s ease;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn-dl{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#0a1420;
+    box-shadow:0 10px 26px rgba(167,217,59,.35)}
+  .btn-dl:hover{filter:brightness(1.05)}
+  .btn-copy{background:#182a3f;color:var(--txt);border:1px solid var(--line);margin-top:10px;font-size:15px}
+  .btn-copy:hover{background:#1e3450}
+  .meta{color:var(--muted);font-size:13px;margin-top:14px;position:relative;z-index:1}
+  .meta b{color:var(--txt)}
+
+  .link-box{
+    display:flex;align-items:center;gap:8px;margin-top:16px;background:#0a1524;
+    border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px;position:relative;z-index:1;
+  }
+  .link-box input{flex:1;background:transparent;border:none;color:var(--accent);font-size:13px;
+    font-family:monospace;outline:none;min-width:0}
+  .link-box button{flex:0 0 auto;background:var(--brand);color:#0a1420;border:none;border-radius:8px;
+    padding:9px 14px;font-weight:800;font-size:13px;cursor:pointer}
+
+  .section{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .section h3{font-size:16px;font-weight:800;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .steps{list-style:none;counter-reset:step}
+  .steps li{counter-increment:step;position:relative;padding:10px 0 10px 44px;border-bottom:1px dashed var(--line)}
+  .steps li:last-child{border-bottom:none}
+  .steps li::before{content:counter(step);position:absolute;left:0;top:9px;width:30px;height:30px;
+    background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#0a1420;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+  .steps li b{color:var(--brand-2)}
+  .steps li small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+
+  .feats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .feat{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .feat .ic{font-size:20px}
+  .feat .t{font-weight:700;font-size:13.5px;margin-top:4px}
+  .feat .d{color:var(--muted);font-size:11.5px}
+
+  .warn{margin-top:16px;background:rgba(255,209,102,.08);border:1px solid rgba(255,209,102,.28);
+    border-radius:12px;padding:12px 14px;font-size:13px;color:#ffe4a1}
+  .warn b{color:#ffd166}
+
+  .alt{margin-top:20px;text-align:center;color:var(--muted);font-size:13px}
+  .alt a{color:var(--accent);text-decoration:none;font-weight:700}
+
+  .foot{text-align:center;color:#5c6b82;font-size:12px;margin-top:26px}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+    background:#0f2a1a;border:1px solid var(--brand-2);color:var(--brand-2);padding:12px 20px;
+    border-radius:12px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;
+    transition:.3s;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <img class="logo" src="/member/icons/icon-192.png" alt="PG77" />
+      <h1><span>PG77</span> APP</h1>
+    </div>
+
+    <section class="hero">
+      <div class="badge">📱 แอปมือถือ Android</div>
+      <img class="app-icon" src="/member/icons/icon-512.png" alt="PG77 App" />
+      <h2>ดาวน์โหลดแอป PG77</h2>
+      <p class="sub">ฝาก-ถอนไว เล่นเกมเต็มจอ ลื่นไหล<br>ติดตั้งง่ายใน 1 นาที ไม่ต้องผ่าน Play Store</p>
+
+      <a class="btn btn-dl" id="dlBtn" href="/downloads/pg77-app/app.apk" download>
+        ⬇️ ดาวน์โหลดเลย <span id="dlSize"></span>
+      </a>
+      <button class="btn btn-copy" id="copyBtn">🔗 คัดลอกลิงก์ส่งให้เพื่อน</button>
+
+      <div class="link-box">
+        <input id="shareLink" type="text" readonly />
+        <button id="copyLink2">คัดลอก</button>
+      </div>
+
+      <div class="meta">
+        ขนาดไฟล์ <b id="sizeTxt">~2.4 MB</b> · Android 5.0 ขึ้นไป · อัปเดตล่าสุด <b id="dateTxt">-</b>
+      </div>
+    </section>
+
+    <section class="section">
+      <h3>✨ ทำไมต้องติดตั้งแอป?</h3>
+      <div class="feats">
+        <div class="feat"><div class="ic">⚡</div><div class="t">เปิดไว</div><div class="d">กดไอคอนเข้าเลย ไม่ต้องพิมพ์ลิงก์</div></div>
+        <div class="feat"><div class="ic">🖥️</div><div class="t">เต็มจอ</div><div class="d">ไม่มีแถบเบราว์เซอร์กวนใจ</div></div>
+        <div class="feat"><div class="ic">💸</div><div class="t">ฝาก-ถอนไว</div><div class="d">ทำรายการได้รวดเร็ว</div></div>
+        <div class="feat"><div class="ic">🔔</div><div class="t">ไม่พลาดโปร</div><div class="d">เข้าถึงโปรโมชั่นทันที</div></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h3>📖 วิธีติดตั้ง (ทำครั้งเดียว)</h3>
+      <ol class="steps">
+        <li><b>กดปุ่ม "ดาวน์โหลดเลย"</b> ด้านบน
+          <small>ไฟล์ pg77-app.apk จะเริ่มโหลดลงเครื่อง</small></li>
+        <li><b>เปิดไฟล์ที่โหลดเสร็จ</b>
+          <small>แตะที่แจ้งเตือนดาวน์โหลด หรือเปิดจากแอป "ไฟล์ของฉัน" > Download</small></li>
+        <li><b>อนุญาตติดตั้งจากแหล่งนี้</b>
+          <small>ถ้าเครื่องเตือน ให้กด "ตั้งค่า" แล้วเปิด "อนุญาตจากแหล่งนี้" (ทำครั้งเดียว)</small></li>
+        <li><b>กด "ติดตั้ง"</b> แล้วรอสักครู่
+          <small>เสร็จแล้วจะมีไอคอน PG77 บนหน้าจอ</small></li>
+        <li><b>เปิดแอป เข้าเล่นได้เลย</b>
+          <small>ล็อกอินด้วยบัญชีเดิม ใช้งานได้ทันที</small></li>
+      </ol>
+    </section>
+
+    <div class="warn">
+      ⚠️ <b>หมายเหตุ:</b> แอปนี้ติดตั้งนอก Play Store (เหมือนแอปทั่วไปที่โหลดตรง)
+      หากมือถือเตือน "ไฟล์อาจเป็นอันตราย" ให้กด "ดาวน์โหลดต่อไป / ติดตั้งอยู่ดี" ได้เลย ปลอดภัย 100%
+    </div>
+
+    <div class="alt">
+      หรือใช้งานผ่านเว็บได้ทันทีที่ <a href="/member/">maha1.duckdns.org/member</a>
+    </div>
+
+    <div class="foot">© PG77 · ดาวน์โหลดและใช้งานฟรี</div>
+  </div>
+
+  <div class="toast" id="toast">✅ คัดลอกลิงก์แล้ว</div>
+
+<script src="/app/app.js"></script>
+</body>
+</html>

@@ -22,8 +22,8 @@ const DEMO_MEMBER_PROFILE = {
   username: "ima00180",
   phone: "0800000000",
   email: "demo@pg77.local",
-  ranking: "นางเงือกสาว",
-  rank: "นางเงือกสาว",
+  ranking: "ไดมอนด์",
+  rank: "ไดมอนด์",
   points: 47,
   balance: 0
 };
@@ -99,6 +99,9 @@ function clearAuth() {
   localStorage.removeItem(DEMO_LOGIN_STORAGE_KEY);
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   clearLegacyAuth();
+  // Reset the one-shot post-login reload guard so the NEXT login reloads once too.
+  try { sessionStorage.removeItem("pg77_post_login_reloaded"); } catch (_e) {}
+  try { sessionStorage.removeItem("pg77_impersonation"); } catch (_e) {}
   try { if (typeof stopIdleTimer === "function") stopIdleTimer(); } catch (_e) {}
 }
 
@@ -109,25 +112,22 @@ function isLoggedIn() {
 const mock = {
   user: {
     username: "ima00180",
-    ranking: "นางเงือกสาว",
-    level: "นางเงือกสาว",
+    ranking: "ไดมอนด์",
+    level: "ไดมอนด์",
     diamonds: 47,
     creditDisplay: 0,
     balance: 0,
+    cashBalance: 0,
+    bonusBalance: 0,
+    frozenCashBalance: 0,
     commission: 0,
     turnoverCurrent: 0,
     turnoverTarget: 20,
     promotion: "ไม่รับโปรโมชั่น"
   },
-  newsText: "ประกาศ : PG77 รวมสล็อตอันดับหนึ่ง สมาชิกใหม่ฝากง่าย ถอนเร็ว ระบบ static mock ทั้งหมด",
-  notifications: [
-    { id: "new-member-bonus", title: "โปรสมาชิกใหม่", summary: "สมาชิกใหม่รับโบนัสเพิ่มสำหรับทดลองหน้าโปรโมชันวันนี้", date: "07/05/2026", tag: "โปรโมชั่น", type: "promotion", unread: true, broadcast: true, cover: "NEW MEMBER", body: ["สมัครสมาชิกใหม่วันนี้ รับโบนัสต้อนรับแบบ mock เพื่อทดสอบหน้าโปรโมชันและการแจ้งเตือน", "รายการนี้ไม่มีการเชื่อมต่อ payment หรือ API จริง และใช้สำหรับเดโม่ static เท่านั้น"], cta: "ไปยังโปรโมชั่น" },
-    { id: "weekly-lossback", title: "คืนยอดเสียประจำสัปดาห์", summary: "คืนยอดเสียทุกวันศุกร์สำหรับสมาชิกที่มีสิทธิ์ตามเงื่อนไข mock", date: "06/05/2026", tag: "VIP", type: "promotion", unread: true, broadcast: true, cover: "LOSSBACK", body: ["ระบบคืนยอดเสียรายสัปดาห์จะแสดงตัวอย่างสิทธิ์ในหน้าเดโม่", "ยอดและสถานะทั้งหมดเป็น mock data เพื่อทดสอบ UI เท่านั้น"], cta: "ดูต่อ" },
-    { id: "maintenance", title: "แจ้งปิดปรับปรุงระบบ", summary: "ปิดปรับปรุงระบบคืนนี้ 02:00-03:00 เพื่อทดสอบประกาศสำคัญ", date: "07/05/2026", tag: "ระบบ", type: "system", unread: true, broadcast: true, cover: "SYSTEM", body: ["ระบบเดโม่จะแสดงประกาศปิดปรับปรุงเป็นตัวอย่าง โดยไม่มี downtime จริง", "ผู้ใช้ยังสามารถกดดู flow mock เดิมได้ตามปกติ"], cta: "ดูต่อ" },
-    { id: "friend-campaign", title: "แคมเปญชวนเพื่อน", summary: "แชร์ลิงก์แนะนำเพื่อนและดูรายได้เครือข่ายในโหมด mock", date: "05/05/2026", tag: "กิจกรรม", type: "campaign", unread: false, broadcast: false, cover: "FRIEND", body: ["ชวนเพื่อนผ่านลิงก์แนะนำแบบ mock และตรวจสอบหน้าสร้างรายได้", "ไม่มีการสร้างบัญชีหรือบันทึกข้อมูลจริง"], cta: "ดูต่อ" },
-    { id: "free-code", title: "รับโค้ดเครดิตฟรี", summary: "กรอก CODE100 หรือ DIAMOND20 เพื่อทดสอบผลลัพธ์เครดิตฟรี/เพชร", date: "04/05/2026", tag: "โปรโมชั่น", type: "promotion", unread: false, broadcast: false, cover: "FREE CODE", body: ["ใช้โค้ดตัวอย่างในหน้าเดโม่เพื่อทดสอบ coupon result", "รางวัลและประวัติทั้งหมดเป็น mock data"], cta: "ไปยังโปรโมชั่น" },
-    { id: "shop-wheel", title: "แจ้งกิจกรรมร้านค้า/กงล้อ", summary: "ร้านค้า กล่องสุ่ม กงล้อ และเช็คอินเปิดให้ทดสอบแบบ static mock", date: "03/05/2026", tag: "กิจกรรม", type: "campaign", unread: false, broadcast: false, cover: "WHEEL", body: ["ทดลองเมนูกิจกรรมสมาชิก เช่น ร้านค้า กล่องสุ่ม กงล้อ และเช็คอิน", "ทุก interaction อยู่ในหน้าเดโม่และไม่เชื่อมต่อ provider จริง"], cta: "ดูต่อ" }
-  ],
+  newsText: "ยินดีต้อนรับสู่ PG77 — ศูนย์ข่าวสารและโปรโมชันอัปเดตจากทีมงานโดยตรง",
+  // ข่าวสารทั้งหมดมาจาก CMS จริง (/site/articles) ผ่าน loadArticles() — ไม่มี mock อีกต่อไป
+  notifications: [],
   banners: [
     { title: "เครดิตฟรี 100", text: "สมาชิกใหม่รับโบนัส ฝากง่าย ใช้งานเดโม่ได้ครบทุกเมนู", tag: "PG77 BONUS", bg: "linear-gradient(135deg, #0f1720 0%, #23405a 42%, #d7a12b 100%)" },
     { title: "สมาชิกใหม่รับโบนัส", text: "หน้า Home โทนคาสิโนพรีเมียม พร้อม modal และ drawer ฝั่งสมาชิก", tag: "NEW MEMBER", bg: "linear-gradient(135deg, #1a1918 0%, #6f131a 38%, #d7a12b 100%)" },
@@ -165,11 +165,12 @@ const mock = {
     qrQuickAmounts: ["100", "200", "300", "400", "500"],
     walletAccount: { phone: "080-xxx-9999", name: "PG77 Wallet Mock", min: 10, max: 5000 },
     depositMethods: [
-      { id: "auto", label: "ฝากเงินออโต้", icon: "🏦", badge: "ยอดนิยม", text: "ฝากไวผ่านบัญชีธนาคาร", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
+      { id: "promptpay-qr", label: "PromptPay QR", icon: "▣", badge: "สแกนจ่าย", text: "สร้างยอด สแกน QR แล้วรอยืนยัน", status: "เปิดใช้งาน", accounts: [] },
+      { id: "auto", label: "ฝากออโต้ ฝากไว", icon: "🏦", badge: "ยอดนิยม", text: "ฝากจากธนาคาร เครดิตเข้าไว", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "decimal", label: "ฝากทศนิยม", icon: "💯", badge: "แม่นยำ", text: "ใช้ยอดทศนิยมตรวจฝาก", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "qr-pay", label: "QR PAY", icon: "▣", badge: "ฝากเร็ว 1 วิ", text: "สแกน QR แล้วรอเครดิต", status: "Mock", accounts: ["qr"] },
       { id: "truemoney-wallet", label: "TrueMoney Wallet", icon: "◉", badge: "Wallet", text: "ฝากผ่านวอลเล็ต", status: "Mock", accounts: [] },
-      { id: "slip", label: "ฝากแนบสลิป", icon: "🧾", badge: "Manual", text: "ธนาคารมีปัญหาใช้ช่องทางนี้", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
+      { id: "slip", label: "แนบสลิป", icon: "🧾", badge: "กรณียอดไม่เข้า", text: "ใช้เมื่อฝากแล้วเครดิตไม่เข้า", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] },
       { id: "true-wallet-gift", label: "True Wallet Gift", icon: "🎁", badge: "ซองของขวัญ", text: "วางลิงก์ซองของขวัญ", status: "Mock", accounts: [] },
       { id: "confirm-deposit", label: "ยืนยันยอดฝาก", icon: "✓", badge: "ตรวจสอบ", text: "แจ้งยอดฝากไม่เข้า", status: "เปิดใช้งาน", accounts: ["kbank", "scb"] }
     ],
@@ -249,7 +250,7 @@ const mock = {
       { id: "couponCode", label: "กรอกโค้ด", icon: "🎟️" },
       { id: "randomBox", label: "กล่องสุ่ม", icon: "📦" },
       { id: "wheel", label: "กงล้อ", icon: "🎡" },
-      { id: "ranking", label: "Ranking", icon: "🧜‍♀️" },
+      { id: "ranking", label: "Ranking", icon: "🏆" },
       { id: "income", label: "สร้างรายได้", icon: "💼" },
       { id: "cashback", label: "รับยอดเสีย", icon: "🪙" },
       { id: "checkin", label: "เช็คอิน", icon: "📅" },
@@ -352,6 +353,8 @@ const mock = {
     balance: 47,
     costPerSpin: 10,
     credit: 0,
+    remainingToday: null,
+    dailyLimit: null,
     prizes: ["ได้รับเครดิตฟรี 20.00", "ได้รับเครดิตฟรี 50.00", "ได้รับเพชร 5.00", "ได้รับคูปองโบนัส", "ได้รับฝาหอยเพิ่ม", "ได้รับ Mystery Gift"],
     histories: [
       { datetime: "28/04/2026 13:52", reward: "ได้รับเครดิตฟรี 20.00", status: "สำเร็จ" },
@@ -373,9 +376,9 @@ const mock = {
     ]
   },
   ranking: {
-    levels: ["นางเงือกน้อย", "นางเงือกสาว", "นางเงือกราชินี"],
-    currentLevel: "นางเงือกสาว",
-    nextLevel: "นางเงือกราชินี",
+    levels: ["ซิลเวอร์", "ไดมอนด์", "เลเจนด์"],
+    currentLevel: "ไดมอนด์",
+    nextLevel: "มาสเตอร์",
     progress: [
       { label: "ฝากสะสมตลอดชีพ", current: 100, target: 1000 },
       { label: "ยอดเล่นสะสมตลอดชีพ", current: 100, target: 1000 },
@@ -391,11 +394,36 @@ const mock = {
   }
 };
 
+// --- Home layout skins (re-arrange only; buttons/actions unchanged) ---
+// V1 ships TWO home models only: classic (template 1) + pg77plus (template 2).
+// The 3 experimental skins (modern / compact / sidebar) were removed on
+// 2026-07-31 to lock the V1 lineup. Classic is LOCKED — do not restructure.
+const LAYOUT_SKINS = [
+  { id: "classic", name: "คลาสสิก", icon: "▦" },
+  { id: "pg77plus", name: "PG77+ ม่วง-ทอง", icon: "◆" },
+  { id: "flingneo", name: "FLING Neo ม่วง-ไลม์", icon: "✦" },
+  { id: "fling", name: "FLING77 ไลม์-ทอง", icon: "✵" }
+];
+const LAYOUT_SKIN_KEY = "pg77_layout_skin";
+function loadLayoutSkin() {
+  try {
+    const v = localStorage.getItem(LAYOUT_SKIN_KEY);
+    return LAYOUT_SKINS.some((s) => s.id === v) ? v : "classic";
+  } catch (_e) { return "classic"; }
+}
+function saveLayoutSkin(id) {
+  try { localStorage.setItem(LAYOUT_SKIN_KEY, id); } catch (_e) { /* ignore */ }
+}
+function hasSavedLayoutSkin() {
+  try { return LAYOUT_SKINS.some((s) => s.id === localStorage.getItem(LAYOUT_SKIN_KEY)); } catch (_e) { return false; }
+}
+
 const state = {
   loggedIn: isLoggedIn(),
   apiStatus: "checking",
   apiMessage: "กำลังตรวจ Backend...",
   loading: {},
+  pushSubscribed: false,
   member: isLoggedIn() ? { ...DEMO_MEMBER_PROFILE } : {},
   walletLedger: [],
   gameHistory: [],
@@ -417,9 +445,22 @@ const state = {
   shopItems: null,
   mysteryBoxes: null,
   boxOpenResult: "",
+  selectedBoxId: "",
+  selectedBoxCell: 0,
+  boxRevealOn: false,
+  boxRevealPrize: "",
+  boxRevealTone: "win",
+  boxRevealBig: false,
+  boxRevealIcon: "💰",
   helpLinks: null,
   helpLinkView: null,
   featuredSections: null,
+  // Admin-managed ready-made profile avatars the member can choose from.
+  siteAvatars: [],
+  avatarPickerOpen: false,
+  savingAvatar: false,
+  // Admin-managed "ช่องทางการสมัคร" list (รู้จักเราจากช่องทางไหน). Each: {key,name}.
+  registerSources: [],
   playMessage: "",
   playUrl: "",
   drawerOpen: false,
@@ -434,13 +475,27 @@ const state = {
   lobbyCategory: null,
   lobbyProvider: "",
   lobbyLimit: 60,
+  providerView: false,
+  providerViewSearch: "",
   activeBanner: 0,
+  // Member-selectable home layout skin (classic|pg77plus). Only re-arranges the
+  // layout via CSS; buttons/actions are unchanged. Persisted in localStorage.
+  // siteLayoutMode = admin-locked default per-site; layoutSkinUserSet = the user
+  // tapped the 🎛️ switcher (their choice then wins over the site default).
+  layoutSkin: loadLayoutSkin(),
+  siteLayoutMode: "",
+  layoutSkinUserSet: hasSavedLayoutSkin(),
+  layoutSwitcherOpen: false,
   quickMenuOpen: false,
+  walletPanelOpen: false,
   newsOpen: false,
   suppressNews: false,
   notificationFilter: "all",
   selectedNotificationId: "",
-  notificationRead: {},
+  notificationRead: loadNotificationRead(),
+  favorites: loadFavorites(),
+  promoPopup: null,
+  quickTakeover: null,
   toasts: [],
   sharePopupOpen: false,
   promotionDetailId: "",
@@ -458,8 +513,22 @@ const state = {
   revenueView: "main",
   revenueMetricType: "deposit",
   selectedPromotionId: "",
-  selectedDepositMethod: "auto",
+  activePromotionId: "",
+  hasActivePromotion: false,
+  promotionConfirm: null,
+  comingSoon: null, // { title, provider } -> shows the COMING SOON popup
+  selectedDepositMethod: "slip",
   selectedDepositAccount: "kbank",
+  // PromptPay QR (no-gateway) deposit state.
+  promptpayEnabled: false,
+  promptpayTimerSeconds: 600,
+  promptpayNote: "",
+  promptpaySourceBank: "",      // member's registered UserBankAccount id (source)
+  promptpayAmount: "",          // decimal amount input
+  promptpayQr: null,            // { qrDataUrl, payload, amount, expiresAt, promptPayId, merchantName }
+  promptpayStatus: "",          // pending | approved | auto_rejected | ""
+  promptpayCreating: false,
+  promptpayNow: Date.now(),     // ticked by the countdown timer
   selectedWithdrawAccount: "bio",
   // Collapsible deposit sections (method/account pickers). key -> collapsed bool.
   depositCollapse: {},
@@ -483,6 +552,23 @@ const state = {
   couponSubmitted: false,
   wheelSubmitted: false,
   wheelSpinning: false,
+  // Whether the in-page alignment panel is open (toggled by a button on the wheel).
+  wheelTunerOpen: false,
+  // Nudge step size (px) for the alignment panel.
+  wheelTuneStep: 2,
+  // Per-device alignment offsets for the wheel pointer/stand (px). PC and mobile
+  // are stored separately so tuning one never shifts the other. Adjustable live in
+  // the on-screen panel; saved to localStorage so each device stays fixed, then the
+  // reported values get baked into the CSS defaults for everyone.
+  wheelTune: (function () {
+    const def = { pc: { dx: 0, dy: 0 }, mobile: { dx: 0, dy: 0 } };
+    const ok = (o) => o && typeof o.dx === "number" && typeof o.dy === "number";
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("pg77WheelTune3") || "null");
+      if (saved && ok(saved.pc) && ok(saved.mobile)) return saved;
+    } catch (e) {}
+    return def;
+  })(),
   wheelResult: null,
   // Real wheel state: rewards[] from backend (each {label,displayValue,segmentColor}),
   // current wheel rotation in degrees (accumulates so it always spins forward),
@@ -493,16 +579,65 @@ const state = {
   form: {
     loginPhone: "", loginPassword: "", loginRemember: true, loginReveal: false,
     registerPhone: "", registerEmail: "", registerPassword: "", registerConfirmPassword: "", registerReveal: false, registerBank: "", registerAccount: "", registerName: "", registerSource: "", registerBonus: "รับโบนัส", registerAccepted: false,
-    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipTime: "", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
-    revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
+    depositPromo: "ไม่รับโปรโมชั่น", promotionSelect: "ไม่รับโปรโมชั่น", depositAmount: "", walletAmount: "", qrPayment: "", qrAccount: "", qrAmount: "", giftCode: "", slipOwnBank: "", slipTargetBank: "", slipAmount: "", slipBaht: "", slipSatang: "", slipDate: "", slipTime: "", slipAmPm: "AM", slipUploaded: false, slipImageData: "", confirmOwnBank: "", confirmTargetBank: "", confirmAmount: "", confirmDate: "2026-04-30", withdrawAccount: "BIO", withdrawAmount: "", withdrawNote: "", withdrawDemoPass: false,
+    revenueWithdrawAmount: "", couponCode: "", wheelExchangeAmount: "", shopSearch: "", shopHistorySearch: "", shopCreditPoints: "", shopCreditAmount: "", shopCashPoints: "", shopCashAmount: "", providerSearch: "", addBank: "", addBankAccount: "", addBankName: "", musicEnabled: mock.settingsState.musicEnabled, volume: mock.settingsState.volume, musicType: mock.settingsState.musicType, chatPopupEnabled: mock.settingsState.chatPopupEnabled
   },
-  errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "" }
+  errors: { login: {}, register: {}, depositAmount: "", walletAmount: "", qr: "", slip: {}, gift: "", confirm: {}, withdraw: "", coupon: "", shopCredit: "", shopCash: "", shopReward: "", addBank: {} }
 };
 
 window.resetDemoNewsPreference = () => { state.newsOpen = true; state.activeModal = "notifications"; state.suppressNews = false; render(); };
 
 function readNewsPreference() { return false; }
 function saveNewsPreference() { return; }
+// Persist which news items the member has read, so the bell badge/unread state
+// survives a page refresh (per-browser). DB per-user sync can come later.
+function loadNotificationRead() {
+  try { const raw = localStorage.getItem("pg77_notif_read"); const obj = raw ? JSON.parse(raw) : null; return obj && typeof obj === "object" ? obj : {}; } catch (_e) { return {}; }
+}
+function saveNotificationRead() {
+  try { localStorage.setItem("pg77_notif_read", JSON.stringify(state.notificationRead || {})); } catch (_e) {}
+}
+// Favorite games (per-device, localStorage). Key = "vendorCode|gameCode".
+function loadFavorites() {
+  try { const raw = localStorage.getItem("pg77_fav_games"); const arr = raw ? JSON.parse(raw) : null; return Array.isArray(arr) ? arr : []; } catch (_e) { return []; }
+}
+function saveFavorites() {
+  try { localStorage.setItem("pg77_fav_games", JSON.stringify(state.favorites || [])); } catch (_e) {}
+}
+function gameFavKey(game) {
+  return `${game.vendorCode || game.provider || ""}|${game.gameCode || game.code || game.name || ""}`;
+}
+function isFavorite(game) {
+  return (state.favorites || []).indexOf(gameFavKey(game)) >= 0;
+}
+function toggleFavorite(game) {
+  const key = gameFavKey(game);
+  const list = state.favorites || (state.favorites = []);
+  const i = list.indexOf(key);
+  if (i >= 0) list.splice(i, 1); else list.unshift(key);
+  saveFavorites();
+}
+function favoriteGames() {
+  const set = new Set(state.favorites || []);
+  return (mock.games || []).filter((g) => set.has(gameFavKey(g)));
+}
+// Map an internal CTA target key (set in the admin CMS) to a real in-app action.
+const NOTIF_CTA_ACTION = {
+  promotions: "open-promotions", deposit: "open-deposit-page", withdraw: "home-v2-open-withdraw",
+  wallet: "open-wallet", rebates: "open-rebates", tournaments: "open-tournaments",
+  revenue: "open-revenue", shop: "home-v2-shop", games: "home-v2-focus-games",
+  contact: "open-contact", home: "bottom-home"
+};
+// Safe mini rich-text: supports **bold**, *italic*, and [text](https url). We
+// HTML-escape first (via text()), then tokenize, so no raw markup can inject.
+function renderRichText(raw) {
+  let html = text(raw);
+  // [label](url) — url only http/https. After escaping, & became &amp; which is fine in href.
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  return html.split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+}
 function text(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
 function money(value) { const parsed = Number(value); return (Number.isFinite(parsed) ? parsed : 0).toFixed(2); }
 // Admin-configured deposit/withdraw limits (from ตั้งค่าระบบ). 0 = no limit.
@@ -525,9 +660,11 @@ function checkAmountLimit(amount, min, max, label) {
 }
 function brandLogoHtml(className = "site-logo") {
   const logo = state.siteLogo ? String(state.siteLogo) : "";
+  // Fallback text = the site's real name (from /site/config), not a hardcoded brand.
+  const brand = text(state.siteName || "");
   const inner = logo
-    ? `<img src="${text(logo)}" alt="logo" loading="lazy" onerror="this.style.display='none';this.parentNode.querySelector('.brand-logo-fallback').style.display='';"><span class="brand-logo-fallback" style="display:none">T78</span>`
-    : `<span class="brand-logo-fallback">T78</span>`;
+    ? `<img src="${text(logo)}" alt="logo" loading="lazy" onerror="this.style.display='none';this.parentNode.querySelector('.brand-logo-fallback').style.display='';"><span class="brand-logo-fallback" style="display:none">${brand}</span>`
+    : `<span class="brand-logo-fallback">${brand}</span>`;
   return `<span class="brand-logo ${text(className)}">${inner}</span>`;
 }
 function focusedFormControl() {
@@ -568,10 +705,24 @@ function updateApiStatusPills() {
     pill.textContent = apiStatusLabel();
   });
 }
+// Map known backend (English) messages to friendly Thai copy so members see a
+// clear reason instead of a raw error or a silent no-op.
+var API_ERROR_TH = {
+  "daily spin limit reached": "วันนี้คุณหมุนกงล้อครบโควต้าแล้ว พรุ่งนี้ (รีเซ็ต 07:00 น.) มาหมุนใหม่นะ",
+  "monthly spin limit reached": "เดือนนี้คุณหมุนกงล้อครบโควต้าแล้ว",
+  "not enough points": "แต้มไม่พอสำหรับหมุนกงล้อ",
+  "not enough tickets": "ตั๋วไม่พอสำหรับหมุนกงล้อ",
+  "not enough mock credit": "เครดิตไม่พอสำหรับหมุนกงล้อ",
+  "no rewards available": "ยังไม่มีรางวัลให้หมุนในขณะนี้ กรุณาลองใหม่ภายหลัง",
+  "campaign not active": "กิจกรรมกงล้อปิดอยู่ในขณะนี้",
+  "selected reward is no longer available": "รางวัลนี้เพิ่งหมด กรุณาลองหมุนใหม่อีกครั้ง",
+};
 function apiErrorMessage(error) {
   if (!error) return "เกิดข้อผิดพลาด";
   if (error.code === "BACKEND_OFFLINE") return "Backend Offline";
-  if (String(error.message || "").toLowerCase().includes("authentication required")) return "กรุณาเข้าสู่ระบบใหม่";
+  const lc = String(error.message || "").toLowerCase().trim();
+  if (API_ERROR_TH[lc]) return API_ERROR_TH[lc];
+  if (lc.includes("authentication required")) return "กรุณาเข้าสู่ระบบใหม่";
   if (error.errors) {
     const first = Array.isArray(error.errors) ? error.errors[0] : Object.values(error.errors).flat().find(Boolean);
     if (first) return typeof first === "string" ? first : "ข้อมูลไม่ถูกต้อง";
@@ -580,7 +731,14 @@ function apiErrorMessage(error) {
 }
 function isAuthExpiredError(error) {
   const message = String(error && error.message || "").toLowerCase();
-  return error && (error.status === 401 || error.status === 403 || message.includes("authentication required") || message.includes("unauthorized"));
+  // 401 = token missing/expired -> real logout. 403 must NOT force logout: it
+  // means "logged in but this action is refused" (e.g. launching a lobby-only
+  // room, or a maintenance/read-only block) — logging out there kicked members
+  // out of their session when they tapped a not-yet-playable game.
+  if (!error) return false;
+  if (error.status === 401) return true;
+  if (error.status === 403) return false;
+  return message.includes("authentication required") || message.includes("unauthorized");
 }
 function handleAuthExpired(message) {
   stopIdleTimer();
@@ -651,8 +809,20 @@ function displayDate(value) {
   if (!value) return "-";
   const date = new Date(value);
   if (date.getTime() !== date.getTime()) return String(value);
-  const pad = (item) => String(item).padStart(2, "0");
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  // Always render in Asia/Bangkok + Buddhist year (พ.ศ.) so history matches the
+  // backend regardless of the member's device timezone.
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(date).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+    const be = Number(parts.year) + 543;
+    return `${parts.day}/${parts.month}/${be} ${parts.hour}:${parts.minute}`;
+  } catch (_e) {
+    const pad = (item) => String(item).padStart(2, "0");
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear() + 543} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
 }
 function pickAmount(value, fallback = 0) {
   const parsed = Number(value);
@@ -674,6 +844,20 @@ function bankStatusLabel(status) {
   if (value === "rejected") return "rejected";
   if (value === "pending") return "pending";
   return status || "-";
+}
+function bankStatusThai(status) {
+  const value = String(status || "").toLowerCase();
+  if (value === "approved") return "อนุมัติแล้ว";
+  if (value === "rejected") return "ไม่อนุมัติ";
+  if (value === "pending") return "รออนุมัติ";
+  return status || "-";
+}
+// Count accounts that use up a member's 3-account slot (pending + approved).
+function activeBankAccountCount() {
+  return (state.bankAccounts || []).filter((account) => {
+    const value = String(account.rawStatus || account.status || "").toLowerCase();
+    return value === "pending" || value === "approved";
+  }).length;
 }
 function promotionLabel(item) {
   if (!item) return "ไม่รับโปรโมชั่น";
@@ -699,6 +883,10 @@ function syncMemberToMock(data = {}) {
   const pointBalance = points.balance ?? wallet.points ?? wallet.pointBalance ?? user.points ?? user.pointBalance ?? mock.user.diamonds;
   mock.user.balance = pickAmount(balance);
   mock.user.creditDisplay = pickAmount(balance);
+  // Two-wallet breakdown (cash = เงินสดถอนได้, bonus = ติดเทิร์น, frozen = ล็อกระหว่างติดโปร)
+  if (wallet.cashBalance !== undefined && wallet.cashBalance !== null) mock.user.cashBalance = pickAmount(wallet.cashBalance);
+  if (wallet.bonusBalance !== undefined && wallet.bonusBalance !== null) mock.user.bonusBalance = pickAmount(wallet.bonusBalance);
+  if (wallet.frozenCashBalance !== undefined && wallet.frozenCashBalance !== null) mock.user.frozenCashBalance = pickAmount(wallet.frozenCashBalance);
   mock.walletQuickMenu.balance = pickAmount(balance);
   mock.depositWithdrawData.balance = pickAmount(balance);
   mock.walletQuickMenu.turnoverCurrent = pickAmount(mock.user.turnoverCurrent);
@@ -746,12 +934,23 @@ function normalizePromotion(item, index) {
   const bonus = item.bonusType === "percent" ? `รับโบนัส ${money(item.bonusValue).replace(".00", "")}%` : item.bonusValue ? `รับโบนัส ${money(item.bonusValue)}` : "ตามเงื่อนไข";
   const imageUrl = meta.image || meta.imageUrl || "";
   const arr = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : [];
+  // Customer-group targeting (from metadata.customerGroup / conditions) — used
+  // to show a "เฉพาะกลุ่ม" badge; the backend claim endpoint is the hard gate.
+  const customerGroup = meta.customerGroup || (meta.conditions && meta.conditions.customerGroup) || "any";
+  const CUSTOMER_GROUP_LABEL = {
+    new_member: "เฉพาะสมาชิกใหม่",
+    deposit_today: "ต้องฝากวันนี้",
+    no_deposit: "ยังไม่เคยฝาก",
+    has_deposit: "เคยฝากแล้ว",
+    line_member: "เชื่อม LINE",
+  };
   return {
     id: item.id || item.code || `promotion-${index}`,
     title: item.title || item.name || `โปรโมชั่น ${index + 1}`,
     min: money(min),
     max: (maxBonusRaw === "-" || maxBonusRaw == null || maxBonusRaw === "") ? "-" : money(maxBonusRaw),
     detail: meta.description || item.description || item.detail || item.conditions || "ไม่มีรายละเอียดเพิ่มเติม",
+    detailHtml: meta.description || "",
     imageUrl,
     image: item.code || `PROMO ${index + 1}`,
     badge: normalizeStatus(item.status || "active"),
@@ -763,6 +962,9 @@ function normalizePromotion(item, index) {
     days: arr(meta.days),
     games: arr(meta.games),
     brands: arr(meta.brands),
+    customerGroup,
+    customerGroupLabel: (customerGroup && customerGroup !== "any") ? (CUSTOMER_GROUP_LABEL[customerGroup] || "") : "",
+    requireDepositBeforeWithdraw: meta.requireDepositBeforeWithdraw === true,
     startAt: item.startAt || "",
     endAt: item.endAt || "",
     status: normalizeStatus(item.status || "active")
@@ -853,6 +1055,7 @@ const CATALOG_CATEGORY_TH = {
   fishing: "ยิงปลา",
   card: "โต๊ะ",
   lotto: "หวย",
+  sport: "กีฬา",
   other: "เกมโปรด",
 };
 const CATALOG_CARD_GRADIENTS = [
@@ -871,12 +1074,18 @@ const CATALOG_BADGE_BY_CATEGORY = {
   fishing: "ยิงปลา",
   card: "โต๊ะ",
   lotto: "หวย",
+  sport: "⚽ กีฬา",
   other: "ฮิต",
 };
+
+// Admin per-vendor badge (from OroPlay settings) -> Thai label. Overrides the
+// default category badge when the admin has tagged the provider.
+const CATALOG_ADMIN_BADGE_TH = { hit: "🔥 ฮิต", "new": "🆕 ใหม่", event: "🎉 กิจกรรม" };
 
 function normalizeCatalogGame(item, index) {
   const category = String(item.category || "other").toLowerCase();
   const thumb = String(item.thumbnail || "").trim();
+  const adminBadge = CATALOG_ADMIN_BADGE_TH[String(item.badge || "").toLowerCase()] || "";
   return {
     name: item.gameName || item.gameCode || "-",
     category: CATALOG_CATEGORY_TH[category] || "เกมโปรด",
@@ -886,13 +1095,20 @@ function normalizeCatalogGame(item, index) {
     gameCode: item.gameCode || "",
     // Real game art from OroPlay (skip the placeholder svg).
     thumbnail: thumb && !thumb.includes("game-art.svg") ? thumb : "",
-    badge: item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต"),
+    // Admin-uploaded provider cover (fallback when the real art fails to load).
+    vendorCover: String(item.vendorCover || "").trim(),
+    // Admin-uploaded provider logo (shown on the lobby vendor rail).
+    vendorLogo: String(item.vendorLogo || "").trim(),
+    allLogo: String(item.allLogo || "").trim(),
+    // Admin vendor badge wins; else "เกมใหม่" for new; else category default.
+    badge: adminBadge || (item.isNew ? "เกมใหม่" : (CATALOG_BADGE_BY_CATEGORY[category] || "ฮิต")),
+    adminBadge, // set when the provider is admin-tagged (for optional styling)
     underMaintenance: Boolean(item.underMaintenance),
     bg: CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length],
   };
 }
 
-async function loadCatalog(silent = false) {
+async function loadCatalog(silent = false, attempt = 0) {
   try {
     const data = await apiGet("/games/catalog");
     const list = asArray(data)
@@ -908,6 +1124,12 @@ async function loadCatalog(silent = false) {
     }
   } catch (_error) {
     // Keep the existing mock.games fallback if the catalog is unavailable.
+  }
+  // The first paint uses the mock list (no thumbnails). If the catalog fetch
+  // failed or came back empty, retry a couple of times so real game art appears
+  // without the member having to reload the page.
+  if (attempt < 2) {
+    window.setTimeout(() => { loadCatalog(true, attempt + 1); }, 1500 * (attempt + 1));
   }
   if (!silent) render();
 }
@@ -928,7 +1150,8 @@ async function loadFeaturedSections(silent = false) {
         lobbyCategory: String(s.lobbyCategory || "").trim(),
         games: (Array.isArray(s.games) ? s.games : []).map((g, i) => normalizeCatalogGame({
           gameName: g.gameName, gameCode: g.gameCode, vendorCode: g.vendorCode,
-          provider: g.provider, category: g.category, thumbnail: g.thumbnail,
+          provider: g.provider, category: g.category, thumbnail: g.thumbnail, badge: g.badge,
+          vendorCover: g.vendorCover,
         }, i)),
       })).filter((s) => s.games.length > 0 || s.lobbyCategory);
       if (!silent) render();
@@ -987,7 +1210,7 @@ function completeDemoLogin(message = "เข้าสู่ระบบสำเ
   state.errors.login = {};
   state.form.loginPassword = "";
   addToast(message);
-  render();
+  forceFullRerenderAfterLogin();
 }
 function registerMethodLabel(method = state.registerMethod) {
   return ({ phone: "เบอร์โทรศัพท์", line: "LINE", telegram: "Telegram", email: "Email" })[method] || "ยังไม่ได้เลือก";
@@ -1005,7 +1228,11 @@ function registerStepErrors(step = state.registerStep) {
     if (!state.registerMethod) errors.method = "กรุณาเลือกวิธีสมัคร";
   }
   if (step === 2) {
-    if (state.registerMethod === "phone" && !state.form.registerPhone.trim()) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
+    if (state.registerMethod === "phone") {
+      const phone = state.form.registerPhone.replace(/[\s-]/g, "");
+      if (!phone) errors.phone = "กรุณากรอกเบอร์โทรศัพท์";
+      else if (!/^0[0-9]{9}$/.test(phone)) errors.phone = "เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0";
+    }
     if (state.registerMethod === "email") {
       const email = state.form.registerEmail.trim();
       if (!email) errors.email = "กรุณากรอก Email";
@@ -1019,8 +1246,12 @@ function registerStepErrors(step = state.registerStep) {
   }
   if (step === 3) {
     if (!state.form.registerBank.trim()) errors.bank = "กรุณาเลือกธนาคาร";
-    if (!state.form.registerAccount.trim()) errors.account = "กรุณากรอกเลขบัญชีธนาคาร";
-    if (!state.form.registerName.trim()) errors.name = "กรุณากรอกชื่อ - นามสกุล";
+    const account = state.form.registerAccount.replace(/[\s-]/g, "");
+    if (!account) errors.account = "กรุณากรอกเลขบัญชีธนาคาร";
+    else if (!/^[0-9]{10,15}$/.test(account)) errors.account = "เลขบัญชีต้องเป็นตัวเลข 10-15 หลัก";
+    const name = state.form.registerName.trim().replace(/\s+/g, " ");
+    if (!name) errors.name = "กรุณากรอกชื่อ - นามสกุล";
+    else if (/[0-9]/.test(name) || !/^[\u0E00-\u0E7Fa-zA-Z]+(?:\s[\u0E00-\u0E7Fa-zA-Z]+)+$/.test(name)) errors.name = "กรอกชื่อ-นามสกุลจริง (ตัวอักษร เว้นวรรคระหว่างชื่อกับนามสกุล)";
     if (!state.form.registerSource.trim()) errors.source = "กรุณาเลือกช่องทางที่รู้จักเรา";
     if (!state.form.registerAccepted) errors.accepted = "กรุณายอมรับเงื่อนไข";
   }
@@ -1029,7 +1260,7 @@ function registerStepErrors(step = state.registerStep) {
 function registerErrors() { return { ...registerStepErrors(1), ...registerStepErrors(2), ...registerStepErrors(3) }; }
 function resetRegisterWizard() { state.registerStep = 1; state.registerMethod = ""; state.registerLineConnected = false; state.registerTelegramConnected = false; state.errors.register = {}; }
 function setModal(name) { state.activeModal = name; render(); }
-function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
+function closeModal() { if (state.activeModal === "telegram-otp") { state.telegramOtp = null; try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {} } if (state.activeModal === "recovery") { state.recovery = {}; if (recoveryPollTimer) clearInterval(recoveryPollTimer); } state.activeModal = ""; state.newsOpen = false; state.sharePopupOpen = false; state.checkinCelebration = null; state.promotionDetailId = ""; state.commissionDetailId = ""; state.selectedNotificationId = ""; state.revenueView = "main"; state.revenueMetricType = "deposit"; state.modalTabs.revenueMetric = "overview"; state.modalTabs.depositView = "main"; state.modalTabs.freebies = "credits"; state.modalTabs.shop = "rewards"; state.modalTabs.provider = "ทั้งหมด"; state.selectedProviderId = ""; state.selectedBoxReward = ""; state.boxOpening = false; state.couponSubmitted = false; state.wheelSubmitted = false; state.wheelSpinning = false; state.form.slipUploaded = false; state.form.slipImageData = ""; state.form.slipDate = ""; state.form.slipTime = ""; state.form.slipAmount = ""; state.form.slipBaht = ""; state.form.slipSatang = ""; state.errors.shopCredit = ""; state.errors.shopCash = ""; render(); }
 function closeDrawer() { state.drawerOpen = false; render(); }
 function openAuth(tab) { state.drawerOpen = false; state.modalTabs.auth = tab; if (tab === "register" && state.activeModal !== "auth") resetRegisterWizard(); setModal("auth"); }
 function requireLogin(action) { if (state.loggedIn) { action(); return; } addToast("กรุณาเข้าสู่ระบบก่อน"); openAuth("login"); }
@@ -1220,6 +1451,13 @@ async function refreshTurnoverDisplay() {
         mock.walletQuickMenu.turnoverCurrent = current;
         mock.walletQuickMenu.turnoverTarget = required;
       }
+      // Track which promotion the member currently has an ACTIVE turnover for,
+      // so its card button locks ("รับแล้ว") while other cards stay clickable
+      // (they just show a "you already have a promo" toast on click).
+      const reqs = Array.isArray(t.requirements) ? t.requirements : [];
+      const activePromo = reqs.find((r) => r && r.status === "active" && r.promotionId);
+      state.activePromotionId = activePromo ? activePromo.promotionId : "";
+      state.hasActivePromotion = Boolean(activePromo);
     }
   } catch (error) {
     /* turnover is optional; ignore if unavailable */
@@ -1311,15 +1549,58 @@ async function refreshHistory() {
   else addToast(state.apiMessage || "โหลดประวัติไม่สำเร็จ");
   render();
 }
+// คัดลอกแบบทนทาน: ลอง Clipboard API ก่อน ถ้าไม่ได้ (insecure context / permission)
+// ค่อย fallback ไป execCommand('copy') ที่ทำงานได้ทุกเบราว์เซอร์
+function copyToClipboardRobust(textValue) {
+  return new Promise((resolve) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(textValue).then(() => resolve(true)).catch(() => resolve(fallbackCopy(textValue)));
+      return;
+    }
+    resolve(fallbackCopy(textValue));
+  });
+}
+function fallbackCopy(textValue) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = textValue;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, textValue.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_e) { return false; }
+}
 function copyTextToClipboard(value, message) {
   const textValue = String(value || "").trim();
   if (!textValue || textValue === "-") {
     addToast("ไม่มีข้อมูลให้คัดลอก");
     return;
   }
-  if (navigator.clipboard) navigator.clipboard.writeText(textValue).catch(() => {});
-  addToast(message);
+  copyToClipboardRobust(textValue).then((ok) => {
+    addToast(ok ? message : "คัดลอกไม่สำเร็จ กรุณากดค้างเพื่อคัดลอก");
+  });
 }
+// คัดลอกเลขบัญชีฝาก — เรียกตรงจากปุ่มในการ์ด (onclick) เพราะปุ่มอยู่ในการ์ดที่มี
+// data-action="select-deposit-account" และต้อง stopPropagation กันไม่ให้ไปเลือก
+// การ์ด ซึ่งทำให้ event ไม่ถึง delegated handler ที่ document. จึงคัดลอกเองตรงนี้.
+window.pg77CopyAccount = function (accountId) {
+  try {
+    const pool = (typeof depositAccountPool === "function") ? depositAccountPool() : [];
+    const account = pool.find((item) => item.id === accountId) || null;
+    const number = account ? String(account.number || account.masked || "").replace(/[^0-9]/g, "") : "";
+    if (!number) { addToast("ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้"); return; }
+    copyToClipboardRobust(number).then((ok) => {
+      addToast(ok ? ("คัดลอกเลขบัญชีแล้ว: " + number) : "คัดลอกไม่สำเร็จ กรุณากดค้างที่เลขบัญชีเพื่อคัดลอก");
+    });
+  } catch (_e) { addToast("คัดลอกไม่สำเร็จ"); }
+};
 async function submitLogin(phone, password) {
   if (state.loading.login) return;
   state.loading.login = true;
@@ -1344,6 +1625,11 @@ async function submitLogin(phone, password) {
     state.errors.login = {};
     state.form.loginPassword = "";
     addToast("เข้าสู่ระบบสำเร็จ");
+    // หลังล็อกอิน: บังคับรีเฟรชหน้า 1 รอบให้สมบูรณ์ — โหลด banner/โลโก้/เมนูจริง
+    // (siteConfig) + ค่ายเกม แล้ว "รีเซ็ต view" ด้วยการล้าง render cache +
+    // renderNow. แก้อาการ banner เดโมค้าง และปุ่มกดไม่ติดจนกว่าจะรีเฟรชเอง.
+    forceFullRerenderAfterLogin();
+    return;
   } catch (error) {
     clearAuth();
     state.loggedIn = false;
@@ -1351,6 +1637,43 @@ async function submitLogin(phone, password) {
   }
   state.loading.login = false;
   render();
+}
+
+// One-shot post-login refresh. We do a single, guaranteed page reload right
+// after a successful login so the member lands on a fully-hydrated home (real
+// banners/logo/menus + working buttons) exactly as if they had refreshed once
+// themselves. A sessionStorage flag prevents any reload loop: it is set just
+// before reloading and consumed on the next boot.
+async function forceFullRerenderAfterLogin() {
+  state.loading.login = false;
+  // Immediate soft repaint so the UI switches to the member layout instantly
+  // (the reload below then finishes the hydration cleanly).
+  invalidateRenderCache();
+  renderNow();
+  try {
+    // Prefetch real banners/menus + providers so the post-reload paint is instant.
+    await Promise.allSettled([
+      (typeof loadSiteConfig === "function" ? loadSiteConfig() : Promise.resolve()),
+      (typeof loadProviders === "function" ? loadProviders() : Promise.resolve()),
+    ]);
+  } catch (_e) { /* best-effort */ }
+  // Guaranteed single reset: reload once (guarded so it never loops).
+  try {
+    if (!sessionStorage.getItem("pg77_post_login_reloaded")) {
+      sessionStorage.setItem("pg77_post_login_reloaded", "1");
+      window.location.reload();
+      return;
+    }
+  } catch (_e) { /* sessionStorage unavailable -> just repaint */ }
+  invalidateRenderCache();
+  renderNow();
+}
+
+// Drop the diff cache so the next renderNow() always rewrites the DOM. Used
+// after login (and anywhere a guaranteed full repaint is required).
+function invalidateRenderCache() {
+  _lastAppHtml = "";
+  _lastOverlayHtml = "";
 }
 // Load the tenant's public auth config (which sign-up / login methods are on).
 // Drives the OTP steps in the register/login modals. Silent + best-effort.
@@ -1610,27 +1933,28 @@ async function handleTelegramLoginSuccess(data) {
   // requireProfile(). This avoids friction for people just browsing.
   state.activeModal = "";
   addToast("✅ เข้าสู่ระบบด้วย Telegram สำเร็จ");
-  render();
+  forceFullRerenderAfterLogin();
 }
 
-// --- LINE login (OAuth 2.0 / OIDC) ---------------------------------------
-// Ask the backend for a LINE authorize URL (it stashes the CSRF state + nonce
-// server-side), then redirect the whole tab to LINE. LINE sends the member back
-// to our page with ?code&state, handled by handleLineCallback() on load.
+// --- LINE OA entry --------------------------------------------------------
+// Business flow: the "LINE" button opens our LINE Official Account (add-friend
+// link). Inside the OA chat the customer taps the LINE Login link we pinned,
+// which then runs the real LINE OAuth. So the on-site button just deep-links to
+// the OA instead of starting OAuth directly.
+//
+// The OA link is admin-editable: หลังบ้าน > ตั้งค่าเว็บไซต์ > 💬 LINE (URL).
+// It arrives via /site/config -> contact.lineUrl (state.siteContact.lineUrl).
+// A hardcoded default keeps the button working if the admin field is empty.
+const PG77_LINE_OA_URL_DEFAULT = "https://lin.ee/T3Guebw";
+function pg77LineOaUrl() {
+  const c = state.siteContact || {};
+  const url = (c.lineUrl && String(c.lineUrl).trim()) || "";
+  return url || PG77_LINE_OA_URL_DEFAULT;
+}
 async function startLineLogin() {
-  if (state.loading.lineLogin) return;
-  state.loading.lineLogin = true; render();
-  try {
-    const data = await apiRequest("POST", "/auth/line/start", {}, { auth: false });
-    const url = data && (data.authorizeUrl || (data.data && data.data.authorizeUrl));
-    if (!url) throw new Error("no_authorize_url");
-    // Remember we started a LINE login so the callback can show a clean state.
-    try { localStorage.setItem("pg77_line_pending", "1"); } catch (_e) {}
-    window.location.assign(url); // full-page redirect to LINE
-  } catch (error) {
-    state.loading.lineLogin = false;
-    addToast("❌ " + (apiErrorMessage(error) || "เปิด LINE ไม่สำเร็จ"));
-    render();
+  const target = pg77LineOaUrl();
+  try { window.open(target, "_blank", "noopener,noreferrer"); } catch (_e) {
+    try { window.location.assign(target); } catch (_e2) {}
   }
 }
 
@@ -1691,7 +2015,152 @@ async function handleLineLoginSuccess(data) {
   state.drawerOpen = false;
   state.activeModal = "";
   addToast("✅ เข้าสู่ระบบด้วย LINE สำเร็จ");
+  // First-login LINE welcome bonus: celebrate the credited amount so the
+  // "login ผ่าน LINE +เครดิต" campaign is visible to the member.
+  const bonus = data && data.loginBonus;
+  if (bonus && bonus.granted && Number(bonus.amount) > 0) {
+    addToast("🎁 รับโบนัสล็อกอิน LINE +" + money(bonus.amount) + " เครดิต");
+  }
+  forceFullRerenderAfterLogin();
+}
+
+// --- Google Sign-In (Google Identity Services) --------------------------------
+// Loads Google's GIS script once, then triggers the One-Tap / popup flow. When
+// the member picks a Google account we receive an ID token (credential) which we
+// POST to /auth/google; the backend verifies it and logs the member in / creates
+// the account. Same progressive-profiling as LINE/Telegram (ask phone+bank later).
+let _gisLoaded = false;
+function loadGoogleScript() {
+  return new Promise(function (resolve, reject) {
+    if (_gisLoaded && window.google && window.google.accounts) return resolve();
+    if (document.getElementById("gis-script")) {
+      // already loading — wait for it
+      var t = setInterval(function () {
+        if (window.google && window.google.accounts) { clearInterval(t); _gisLoaded = true; resolve(); }
+      }, 100);
+      setTimeout(function () { clearInterval(t); if (!(window.google && window.google.accounts)) reject(new Error("โหลด Google ไม่สำเร็จ")); }, 8000);
+      return;
+    }
+    var s = document.createElement("script");
+    s.id = "gis-script";
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.defer = true;
+    s.onload = function () { _gisLoaded = true; resolve(); };
+    s.onerror = function () { reject(new Error("โหลด Google ไม่สำเร็จ")); };
+    document.head.appendChild(s);
+  });
+}
+async function startGoogleLogin() {
+  if (state.loading.googleLogin) return;
+  var cfg = (state.authConfig && state.authConfig.googleConfig) || null;
+  var clientId = cfg && cfg.clientId;
+  if (!clientId) { addToast("❌ ยังไม่ได้ตั้งค่า Google Client ID"); return; }
+  state.loading.googleLogin = true; render();
+  try {
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: function (resp) { onGoogleCredential(resp); },
+      ux_mode: "popup",
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      use_fedcm_for_prompt: false,
+    });
+    // Show the official Google button immediately (a real click -> popup account
+    // chooser). This is far more reliable than One-Tap, which silently fails when
+    // the browser has no Google session (the "ทำไม่ได้" the owner hit).
+    renderGoogleButtonFallback(clientId);
+  } catch (err) {
+    state.loading.googleLogin = false;
+    addToast("❌ " + (apiErrorMessage(err) || "เปิด Google ไม่สำเร็จ"));
+    render();
+  }
+}
+// Fallback: render Google's official button into a small overlay so the member
+// can click it (used when One-Tap is suppressed by the browser/user).
+function renderGoogleButtonFallback(clientId) {
+  var host = document.getElementById("google-btn-fallback");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "google-btn-fallback";
+    // Dark backdrop so it reads as a real dialog; click backdrop = cancel.
+    host.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(6,8,20,.6);display:flex;align-items:center;justify-content:center";
+    var card = document.createElement("div");
+    card.style.cssText = "background:#fff;padding:22px 24px;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:12px;min-width:280px";
+    var title = document.createElement("div");
+    title.textContent = "เข้าสู่ระบบด้วย Google";
+    title.style.cssText = "color:#17324d;font-weight:800;font-size:16px";
+    var hint = document.createElement("div");
+    hint.className = "g-fallback-hint";
+    hint.textContent = "กดปุ่มด้านล่างเพื่อเลือกบัญชี Google ของคุณ";
+    hint.style.cssText = "color:#68819f;font-size:12.5px;text-align:center";
+    card.appendChild(title); card.appendChild(hint);
+    var slot = document.createElement("div"); slot.id = "google-btn-slot";
+    // Give the slot an explicit size so Google's renderButton iframe isn't 0x0
+    // (a race where the container has no layout box yields an invisible button).
+    slot.style.cssText = "min-width:260px;min-height:44px;display:flex;justify-content:center";
+    card.appendChild(slot);
+    var close = document.createElement("button");
+    close.textContent = "ยกเลิก";
+    close.style.cssText = "margin-top:2px;padding:8px 18px;border:1px solid #d9e6f5;border-radius:9px;background:#f4f8ff;color:#17324d;cursor:pointer;font-weight:600";
+    close.onclick = function () { host.remove(); state.loading.googleLogin = false; render(); };
+    card.appendChild(close);
+    host.appendChild(card);
+    host.onclick = function (e) { if (e.target === host) { host.remove(); state.loading.googleLogin = false; render(); } };
+    document.body.appendChild(host);
+  }
+  // GIS renderButton needs the target to have a real layout box (width>0) at the
+  // moment it runs, or it produces a 0x0 invisible iframe (the blank-card bug).
+  // Poll until the slot has width, then render; verify it painted and retry once,
+  // finally fall back to the One-Tap prompt so the member is never stuck.
+  var attempts = 0;
+  function tryRender() {
+    var target = document.getElementById("google-btn-slot");
+    if (!target) return;
+    if (target.offsetWidth < 40 && attempts < 20) { attempts += 1; requestAnimationFrame(tryRender); return; }
+    target.innerHTML = "";
+    try {
+      window.google.accounts.id.renderButton(target, { type: "standard", theme: "filled_blue", size: "large", width: 260, text: "signin_with", shape: "pill", logo_alignment: "left" });
+    } catch (_e) { /* ignore */ }
+    setTimeout(function () {
+      var ifr = target.querySelector("iframe");
+      var painted = ifr && (ifr.offsetWidth > 20 && ifr.offsetHeight > 10);
+      if (painted) return;
+      if (attempts < 22) { attempts += 1; requestAnimationFrame(tryRender); return; }
+      // Still 0x0 after retries -> fall back to One-Tap so the user can pick an account.
+      var hint = document.querySelector("#google-btn-fallback .g-fallback-hint");
+      if (hint) hint.textContent = "กำลังเปิดหน้าต่างเลือกบัญชี Google...";
+      try { window.google.accounts.id.prompt(); } catch (_e2) { /* ignore */ }
+    }, 700);
+  }
+  requestAnimationFrame(function () { requestAnimationFrame(tryRender); });
+}
+async function onGoogleCredential(resp) {
+  var credential = resp && resp.credential;
+  var host = document.getElementById("google-btn-fallback");
+  if (host) host.remove();
+  if (!credential) { state.loading.googleLogin = false; addToast("❌ ไม่ได้รับข้อมูลจาก Google"); render(); return; }
+  try {
+    const data = await apiRequest("POST", "/auth/google", { credential }, { auth: false });
+    await handleGoogleLoginSuccess(data && (data.data || data));
+  } catch (err) {
+    addToast("❌ " + (apiErrorMessage(err) || "เข้าสู่ระบบด้วย Google ไม่สำเร็จ"));
+  }
+  state.loading.googleLogin = false;
   render();
+}
+async function handleGoogleLoginSuccess(data) {
+  const token = extractAuthToken(data);
+  if (!token) { addToast("API ไม่ได้ส่ง token กลับมา"); return; }
+  saveAuth(token);
+  state.loggedIn = true;
+  syncMemberToMock({ user: extractUserData(data), wallet: data.wallet || {} });
+  await Promise.all([loadCurrentUser(), loadWallet(), loadBankAccounts(true)]);
+  state.drawerOpen = false;
+  state.activeModal = "";
+  addToast("✅ เข้าสู่ระบบด้วย Google สำเร็จ");
+  forceFullRerenderAfterLogin();
 }
 
 // Gate for actions that need a completed profile (phone + approved bank account).
@@ -1704,6 +2173,14 @@ function requireProfile(feature) {
   const gateOn = feature ? gates[feature] !== false : true;
   if (!gateOn) return true;
   if (!memberNeedsProfile(state.member || {})) return true;
+  // If they already added a bank account that is just awaiting admin approval,
+  // don't reopen the (already-filled) profile form — tell them to wait instead.
+  const banks = state.bankAccounts || [];
+  const hasPending = Array.isArray(banks) && banks.some((b) => String(b.rawStatus || b.status || "").toLowerCase() === "pending");
+  if (hasPending) {
+    addToast("บัญชีของคุณกำลังรอแอดมินอนุมัติ กรุณารอสักครู่ก่อนทำรายการ");
+    return false;
+  }
   state.completeProfile = { returnFeature: feature || "" };
   state.activeModal = "complete-profile";
   addToast("กรอกข้อมูลบัญชีก่อนใช้บริการนี้");
@@ -1732,12 +2209,13 @@ function resumeAfterProfile(feature) {
 // A member needs to complete their profile if the backend says so (needsProfile),
 // their phone is a placeholder (tg:/tg_<id>), or they have no bank account yet.
 function memberNeedsProfile(user) {
-  if (user && user.needsProfile === true) return true;
-  if (user && user.needsProfile === false) return false;
   const phone = String((user && user.phone) || "");
   if (!phone || phone.startsWith("tg:") || phone.startsWith("tg_")) return true;
+  // Must have at least one APPROVED bank account: a pending (รออนุมัติ) account
+  // is not enough to deposit, because the name/phone aren't verified yet.
   const banks = state.bankAccounts || [];
-  return !(Array.isArray(banks) && banks.length > 0);
+  const hasApproved = Array.isArray(banks) && banks.some((b) => String(b.rawStatus || b.status || "").toLowerCase() === "approved");
+  return !hasApproved;
 }
 
 // Send a sign-up OTP to the phone the member entered. Shows the code entry step.
@@ -1837,7 +2315,8 @@ async function submitRegisterMember() {
     state.otp = null;
     state.loading.register = false;
     addToast("สมัครสมาชิกสำเร็จ");
-    render();
+    forceFullRerenderAfterLogin();
+    return;
   } catch (error) {
     // Map backend validation errors to the exact fields so they turn red.
     const mapped = mapRegisterServerErrors(error);
@@ -1904,6 +2383,13 @@ function registerStepErrorsFrom(errors, step) {
   return out;
 }
 function logoutMember() {
+  // Best-effort: stamp the sign-out time on the server while we still hold the
+  // token (fire-and-forget; never block the local logout on it).
+  try {
+    if (localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
+      apiPost("/auth/logout").catch(() => {});
+    }
+  } catch (_e) {}
   clearAuth();
   state.loggedIn = false;
   state.member = {};
@@ -2020,37 +2506,113 @@ function announcementItems() { return mock.notifications.filter((item) => item.b
 function announcementHtml() { const items = announcementItems(); const clickable = items.length ? items.map((item) => `<button class="announcement-item" data-action="open-announcement-detail" data-id="${text(item.id)}">${text(item.summary)}</button>`).join("<span class=\"announcement-dot\">•</span>") : `<span class="announcement-empty">${text(mock.newsText)}</span>`; const repeat = items.length ? items.map((item) => `<span class="announcement-item ghost">${text(item.summary)}</span>`).join("<span class=\"announcement-dot\">•</span>") : ""; return `<section class="announcement-strip"><div class="announcement-label">ประกาศ</div><div class="announcement-marquee"><div class="announcement-track">${clickable}<span class="announcement-dot">•</span>${repeat}</div></div></section>`; }
 function isLegacyHome() { return new URLSearchParams(location.search).get("home") === "legacy"; }
 function isHomeV2() { return !isLegacyHome(); }
+// Detect a real handheld device. Width alone is unreliable: when the member
+// returns from the Telegram app the tab can momentarily report a desktop-wide
+// innerWidth, which flipped the mobile lobby to the PC layout ("เด้งเป็นหน้า PC").
+// If the device is actually a phone (UA / coarse touch pointer), we lock to the
+// mobile layout regardless of the reported width.
+function isHandheldDevice() {
+  try {
+    const ua = String(navigator.userAgent || navigator.vendor || "");
+    if (/Android|iPhone|iPod|Windows Phone|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+    // iPadOS 13+ reports as Mac but is touch-capable.
+    if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1)) return true;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(max-width: 900px)").matches) return true;
+  } catch (_e) {}
+  return false;
+}
 function homeV2ModeClass() {
   const width = window.innerWidth || document.documentElement.clientWidth || 1024;
+  if (isHandheldDevice()) return "home-v2-mobile";
   if (width <= 768) return "home-v2-mobile";
   if (width >= 1024) return "home-v2-desktop";
   return "home-v2-tablet";
 }
-function homeV2Categories() { return ["เกมโปรด", "เกมใหม่", "เกมแตก", "สล็อต", "คาสิโน", "กีฬา", "ยิงปลา", "หวย", "โต๊ะ"]; }
+// Hide real game-type tabs that currently have zero games in the catalog (e.g.
+// กีฬา/โต๊ะ when nothing is synced) so members don't tap into an empty lobby.
+// Highlight tabs (เกมโปรด/เกมใหม่/เกมแตก) always show.
+function homeV2Categories() {
+  const HIGHLIGHT = ["เกมโปรด", "เกมใหม่", "เกมแตก"];
+  const GAME_TABS = ["สล็อต", "คาสิโน", "กีฬา", "ยิงปลา", "หวย", "โต๊ะ"];
+  const games = Array.isArray(mock.games) ? mock.games : [];
+  const hasGames = (tab) => {
+    const raws = LOBBY_CATEGORY_RAW[tab] || [];
+    return raws.length ? games.some((g) => raws.includes(g.rawCategory)) : true;
+  };
+  // Before the catalog loads (empty), show all so the UI isn't blank on first paint.
+  const filtered = games.length ? GAME_TABS.filter(hasGames) : GAME_TABS;
+  return HIGHLIGHT.concat(filtered);
+}
 function homeV2Banners() {
-  // Prefer real admin-managed banners (from ตั้งค่าเว็บไซต์ > แบนเนอร์).
+  // Polished default hero slides shown when no real admin banner is set up yet.
+  // Brand prefix comes from the site config (siteName) so each tenant shows its
+  // own name, not a hardcoded "PG77".
+  const brand = String(state.siteName || "").trim().toUpperCase();
+  const defaults = [
+    { eyebrow: `${brand} BONUS`.trim(), title: "เครดิตฟรี 100", text: "หน้าเดโมโทนพรีเมียม สมัครง่าย ดูโปรชัด เล่นต่อได้ไว", primaryLabel: "เริ่มใช้งาน", primaryAction: state.loggedIn ? "home-v2-focus-games" : "open-register", secondaryLabel: "ดูโปร", secondaryAction: "open-promotions", tone: "bonus", accent: "#f4c85d", bg: "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)" },
+    { eyebrow: `${brand} MEMBER`.trim(), title: "ฝาก ถอน กระเป๋า", text: "จัดเมนูสมาชิกให้กดง่าย มองยอดเงินและแต้มได้ทันที", primaryLabel: "ฝากเงิน", primaryAction: state.loggedIn ? "open-deposit-page" : "open-login", secondaryLabel: "กระเป๋า", secondaryAction: state.loggedIn ? "open-wallet" : "open-register", tone: "wallet", accent: "#39d5c8", bg: "linear-gradient(135deg, #050d16 0%, #0e3448 48%, #239f9a 112%)" },
+    { eyebrow: `${brand} GAME LOBBY`.trim(), title: "รวมค่ายเกมยอดนิยม", text: "จัดหมวดเกม ค่ายเกม และการค้นหาให้อยู่เป็นสัดส่วน", primaryLabel: "ดูค่ายเกม", primaryAction: "open-provider", secondaryLabel: "เล่นเกม", secondaryAction: "home-v2-focus-games", tone: "lobby", accent: "#64d6ff", bg: "linear-gradient(135deg, #06101a 0%, #163d55 50%, #c49736 100%)" }
+  ];
+  // Prefer real admin-managed banners (from ตั้งค่าเว็บไซต์ > แบนเนอร์), but only
+  // keep ones that actually have content (image or text). Empty placeholder
+  // banners are dropped so the slider never shows blank/unfinished slides.
   if (Array.isArray(state.siteBanners) && state.siteBanners.length) {
-    return state.siteBanners.map((b, i) => ({
+    // จอมือถือ (≤768px) ใช้รูปแบนเนอร์มือถือ (imageUrlMobile) ถ้าแอดมินตั้งไว้;
+    // ถ้าเว้นว่างจะใช้รูป PC (imageUrl) แทน. จอใหญ่ใช้รูป PC เสมอ.
+    var isMobileScreen = (window.innerWidth || document.documentElement.clientWidth || 1024) <= 768;
+    var pickImg = function(b){
+      var pc = (b.imageUrl && String(b.imageUrl).trim()) || "";
+      var mo = (b.imageUrlMobile && String(b.imageUrlMobile).trim()) || "";
+      return isMobileScreen ? (mo || pc) : pc;
+    };
+    const usable = state.siteBanners.filter((b) => b && (
+      (b.imageUrl && String(b.imageUrl).trim()) ||
+      (b.imageUrlMobile && String(b.imageUrlMobile).trim()) ||
+      (b.title && String(b.title).trim()) ||
+      (b.text && String(b.text).trim())
+    ));
+    if (usable.length) {
+      return usable.map((b, i) => {
+        var img = pickImg(b);
+        // ถ้าใช้รูปมือถือแยก (แนวตั้ง/จัตุรัส) ให้ contain เพื่อไม่ตัด; ถ้าใช้รูป PC
+        // บนมือถือ (fallback) ปล่อยให้ CSS จัดการตามปกติ.
+        var usingMobileArt = isMobileScreen && (b.imageUrlMobile && String(b.imageUrlMobile).trim());
+        return {
+          eyebrow: "",
+          title: b.title || "",
+          text: b.text || "",
+          imageUrl: img,
+          usingMobileArt: usingMobileArt,
+          primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
+          primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
+          primaryLink: b.linkUrl || "",
+          linkUrl: b.linkUrl || "",
+          secondaryLabel: "ดูโปร",
+          secondaryAction: "open-promotions",
+          tone: ["bonus", "wallet", "lobby"][i % 3],
+          accent: "#64d6ff",
+          bg: img ? `center/cover no-repeat url("${text(img)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
+        };
+      });
+    }
+    // The admin HAS configured the banner list but every entry is empty
+    // (placeholder rows). In that case DON'T fall back to the 3-slide demo —
+    // that is exactly the "รูปแบบเก่า" the user wants gone. Show a single clean
+    // brand hero instead (no demo art, no fake copy).
+    return [{
       eyebrow: "",
-      title: b.title || "",
-      text: b.text || "",
-      imageUrl: b.imageUrl || "",
-      primaryLabel: b.linkUrl ? "ดูเพิ่มเติม" : "เริ่มใช้งาน",
-      primaryAction: b.linkUrl ? "open-banner-link" : (state.loggedIn ? "home-v2-focus-games" : "open-register"),
-      primaryLink: b.linkUrl || "",
-      linkUrl: b.linkUrl || "",
+      title: state.siteName || "",
+      text: "",
+      primaryLabel: state.loggedIn ? "เล่นเกม" : "สมัครสมาชิก",
+      primaryAction: state.loggedIn ? "home-v2-focus-games" : "open-register",
       secondaryLabel: "ดูโปร",
       secondaryAction: "open-promotions",
-      tone: ["bonus", "wallet", "lobby"][i % 3],
+      tone: "lobby",
       accent: "#64d6ff",
-      bg: b.imageUrl ? `center/cover no-repeat url("${text(b.imageUrl)}")` : "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)"
-    }));
+      bg: "linear-gradient(135deg, #06101a 0%, #163d55 55%, #0e2a3c 100%)"
+    }];
   }
-  return [
-    { eyebrow: "PG77 BONUS", title: "เครดิตฟรี 100", text: "หน้าเดโมโทนพรีเมียม สมัครง่าย ดูโปรชัด เล่นต่อได้ไว", primaryLabel: "เริ่มใช้งาน", primaryAction: state.loggedIn ? "home-v2-focus-games" : "open-register", secondaryLabel: "ดูโปร", secondaryAction: "open-promotions", tone: "bonus", accent: "#f4c85d", bg: "linear-gradient(135deg, #071018 0%, #0f3b4e 46%, #b98522 100%)" },
-    { eyebrow: "PG77 MEMBER", title: "ฝาก ถอน กระเป๋า", text: "จัดเมนูสมาชิกให้กดง่าย มองยอดเงินและแต้มได้ทันที", primaryLabel: "ฝากเงิน", primaryAction: state.loggedIn ? "open-deposit-page" : "open-login", secondaryLabel: "กระเป๋า", secondaryAction: state.loggedIn ? "open-wallet" : "open-register", tone: "wallet", accent: "#39d5c8", bg: "linear-gradient(135deg, #050d16 0%, #0e3448 48%, #239f9a 112%)" },
-    { eyebrow: "PG77 GAME LOBBY", title: "รวมค่ายเกมยอดนิยม", text: "จัดหมวดเกม ค่ายเกม และการค้นหาให้อยู่เป็นสัดส่วน", primaryLabel: "ดูค่ายเกม", primaryAction: "open-provider", secondaryLabel: "เล่นเกม", secondaryAction: "home-v2-focus-games", tone: "lobby", accent: "#64d6ff", bg: "linear-gradient(135deg, #06101a 0%, #163d55 50%, #c49736 100%)" }
-  ];
+  return defaults;
 }
 function bannerCount() { return isHomeV2() ? homeV2Banners().length : mock.banners.length; }
 function setActiveBanner(index) {
@@ -2106,15 +2668,22 @@ function homeV2SearchHtml(extraClass = "") {
 }
 function homeV2HeaderHtml() {
   if (state.loggedIn) {
-    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}</div></header>`;
+    return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>${text(state.siteName || "")}</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions">${homeV2MetricPillHtml("credit", "เครดิต", mock.user.balance)}${homeV2MetricPillHtml("diamond", "แต้ม", mock.user.diamonds)}<button class="home-v2-icon-btn${state.liveGame && state.liveGame.active ? " live-active" : ""}" data-action="refresh-wallet" aria-label="ดึงเครดิตกลับจากเกม" title="${state.liveGame && state.liveGame.active ? "กดเพื่อดึงเครดิตกลับจากเกม" : "รีเฟรสกระเป๋า"}" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${homeV2BellHtml()}<button class="home-v2-profile" data-action="open-profile" aria-label="profile">${homeV2Icon("user")}</button></div></div><div class="home-v2-member-strip${state.walletPanelOpen ? " open" : ""}"><button class="home-v2-wallet-trigger" data-action="toggle-wallet-panel" aria-expanded="${state.walletPanelOpen ? "true" : "false"}"><div class="home-v2-pill cash">💵<span>เงินสด</span><strong>${money(mock.user.cashBalance)}</strong></div><div class="home-v2-pill bonus">🎁<span>โบนัส</span><strong>${money(mock.user.bonusBalance)}</strong></div><span class="home-v2-wallet-caret" aria-hidden="true">⌄</span></button><div class="home-v2-wallet-drop">${homeV2WalletDropHtml()}</div></div></header>`;
   }
-  return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>PG77</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
+  return `<header class="home-v2-header"><div class="home-v2-header-inner"><button class="home-v2-icon-btn" data-action="toggle-drawer" aria-label="menu">${homeV2Icon("menu")}</button><div class="home-v2-brand">${brandLogoHtml("home-v2-logo")}<span>${text(state.siteName || "")}</span></div>${apiStatusPillHtml()}${homeV2SearchHtml("home-v2-header-search")}<div class="home-v2-head-actions guest"><button class="home-v2-login-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="home-v2-register-btn" data-action="open-register">สมัคร</button>${homeV2BellHtml()}</div></div></header>`;
 }
 function homeV2AnnouncementHtml() {
-  // Prefer real admin-managed web alerts; then a single site-wide announcement;
-  // then fall back to the mock defaults.
-  const items = (Array.isArray(state.webAlerts) && state.webAlerts.length)
-    ? state.webAlerts.map((a) => ["webalert-" + a.id, a.title || a.detail || ""])
+  // The marquee bar shows only NON-popup alerts (quickTakeover ones live in the
+  // full-screen popup instead, so the two are separate). Fall back to the site
+  // announcement / mock defaults when there are no marquee alerts.
+  const marqueeAlerts = (Array.isArray(state.webAlerts) ? state.webAlerts : []).filter((a) => a && !a.quickTakeover);
+  const items = marqueeAlerts.length
+    ? marqueeAlerts.map((a) => {
+        const title = (a.title || "").trim();
+        const detail = (a.detail || "").trim();
+        const label = title && detail ? `${title} — ${detail}` : (title || detail || "");
+        return ["webalert-" + a.id, label];
+      })
     : (state.siteAnnouncement
       ? [["site-announcement", state.siteAnnouncement]]
       : [
@@ -2123,9 +2692,25 @@ function homeV2AnnouncementHtml() {
         ["maintenance", "แจ้งปิดปรับปรุงระบบคืนนี้ 02:00-03:00"],
         ["shop-wheel", "โปรโมชันใหม่อัปเดตแล้วที่ PG77"]
       ]);
+  if (!items.length) return "";
   const row = items.map(([id, label]) => `<button data-action="open-announcement-detail" data-id="${text(id)}">${text(label)}</button>`).join('<span class="home-v2-announcement-dot">•</span>');
   return `<section class="home-v2-announcement" data-action="open-announcement-detail" data-id="${text(items[0][0])}"><span>ประกาศ</span><div class="home-v2-announcement-marquee"><div class="home-v2-announcement-track">${row}<span class="home-v2-announcement-dot">•</span>${row}</div></div></section>`;
 }
+// ปรับกรอบแบนเนอร์มือถือให้พอดีสัดส่วนภาพจริง (เรียกตอนภาพ mobile-art โหลดเสร็จ).
+// อ่าน naturalWidth/Height ของภาพที่ใหญ่สุดในสไลด์ที่ active แล้วเซ็ต aspect-ratio
+// ของ .home-v2-hero-main ให้ตรง → ภาพเต็มกรอบเป๊ะ ไม่มีขอบว่างบน-ล่าง.
+window.pg77FitMobileBanner = function (imgEl) {
+  try {
+    if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    var isMobile = (window.innerWidth || document.documentElement.clientWidth || 1024) <= 768;
+    if (!isMobile) return;
+    var hero = imgEl.closest(".home-v2-hero-full") && imgEl.closest(".home-v2-hero-full").querySelector(".home-v2-hero-main");
+    if (!hero) return;
+    // ใช้สัดส่วนของภาพ mobile-art (ทุก slide มักสัดส่วนเดียวกัน). เซ็ตให้กรอบตรงภาพ.
+    var ratio = imgEl.naturalWidth / imgEl.naturalHeight;
+    if (ratio > 0.2 && ratio < 6) hero.style.aspectRatio = String(ratio);
+  } catch (_e) { /* ignore */ }
+};
 function homeV2HeroHtml() {
   const banners = homeV2Banners();
   const activeIndex = ((state.activeBanner % banners.length) + banners.length) % banners.length;
@@ -2135,29 +2720,86 @@ function homeV2HeroHtml() {
     // text/buttons on top. Clicking the banner follows its link (if any).
     if (banner.imageUrl) {
       const clickAttr = banner.linkUrl ? ` data-action="open-banner-link" data-link="${text(banner.linkUrl)}" style="cursor:pointer"` : "";
-      return `<div class="home-v2-slide home-v2-slide-image ${active}" style="--banner-bg:${text(banner.bg)}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}></div>`;
+      // Render the admin banner as a real <img> (not a CSS background) so it can
+      // fade in smoothly, keep a locked aspect ratio (no layout shift / "รก"
+      // flashing on load), and hide itself cleanly if the URL ever 404s.
+      const eager = index === activeIndex ? ` fetchpriority="high"` : "";
+      // เมื่อใช้รูปมือถือแยก: พอภาพโหลดเสร็จ อ่านสัดส่วนจริง (naturalWidth/Height)
+      // แล้วเซ็ต aspect-ratio ของกรอบ hero ให้ตรงภาพเป๊ะ → ภาพเต็มกรอบพอดี ไม่มี
+      // ขอบว่างบน-ล่าง ไม่ว่าจะอัปโหลดรูปขนาด/สัดส่วนใดก็ตาม.
+      const fitAttr = banner.usingMobileArt
+        ? ` onload="this.classList.add('loaded');window.pg77FitMobileBanner&&window.pg77FitMobileBanner(this)"`
+        : ` onload="this.classList.add('loaded')"`;
+      const img = `<img class="home-v2-slide-img" alt="" decoding="async" loading="eager"${eager} src="${text(banner.imageUrl)}"${fitAttr} onerror="this.style.display='none'">`;
+      // has-mobile-art = แอดมินตั้งรูปมือถือแยก → กรอบปรับตามสัดส่วนภาพจริง (JS)
+      // + แสดงแบบ cover เต็มกรอบพอดี ไม่มีขอบว่าง.
+      const mobileArtCls = banner.usingMobileArt ? " has-mobile-art" : "";
+      return `<div class="home-v2-slide home-v2-slide-image${mobileArtCls} ${active}" aria-hidden="${index === activeIndex ? "false" : "true"}"${clickAttr}>${img}</div>`;
     }
-    // Fallback demo slide (no admin image yet): keep copy + buttons.
-    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-slide-art" aria-hidden="true"><span></span><i></i><b></b></div><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div><div class="home-v2-hero-actions"><button data-action="${text(banner.primaryAction)}">${text(banner.primaryLabel)}</button><button data-action="${text(banner.secondaryAction)}"${banner.detailId ? ` data-id="${text(banner.detailId)}"` : ""}>${text(banner.secondaryLabel)}</button></div></div>`;
+    // Fallback slide (no admin image yet): clean brand copy only.
+    // The old decorative "แท่งทอง/วงกลม" art (.home-v2-slide-art) AND the two
+    // hero action buttons (เล่นเกม / ดูโปร) were REMOVED — the banner is now a
+    // clean brand hero with no buttons on top.
+    return `<div class="home-v2-slide home-v2-slide-${text(banner.tone)} ${active}" style="--banner-bg:${text(banner.bg)};--banner-accent:${text(banner.accent)}" aria-hidden="${index === activeIndex ? "false" : "true"}"><div class="home-v2-hero-copy"><span>${text(banner.eyebrow)}</span><h1>${text(banner.title)}</h1><p>${text(banner.text)}</p></div></div>`;
   }).join("");
   return `<section class="home-v2-hero home-v2-hero-full"><article class="home-v2-hero-main home-v2-slider" style="--active-index:${activeIndex}"><div class="home-v2-slider-track">${slides}</div><button class="home-v2-hero-nav prev" data-action="banner-prev" aria-label="previous banner">${homeV2Icon("arrowLeft")}</button><button class="home-v2-hero-nav next" data-action="banner-next" aria-label="next banner">${homeV2Icon("arrowRight")}</button><div class="home-v2-dots">${banners.map((banner, index) => `<button class="${index === activeIndex ? "active" : ""}" data-action="banner-${index}" aria-label="home-v2-banner-${index + 1}"></button>`).join("")}</div></article></section>`;
 }
 function homeV2CategoryHtml() {
-  return `<section class="home-v2-category"><div class="home-v2-scroll-row">${homeV2Categories().map((item) => `<button class="${item === state.activeCategory ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>${homeV2SearchHtml()}</section>`;
+  const catBtns = homeV2Categories().map((item) => `<button class="${item === state.activeCategory ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("");
+  const allProvBtn = `<button class="home-v2-allprov-btn" data-action="open-provider">🎰 ค่ายเกมทั้งหมด</button>`;
+  return `<section class="home-v2-category"><div class="home-v2-scroll-row">${catBtns}${allProvBtn}</div>${homeV2SearchHtml()}</section>`;
 }
 function homeV2ProviderHtml() {
   return `<section class="home-v2-section home-v2-provider-section"><div class="home-v2-section-head"><div><h2>ค่ายยอดนิยม</h2><p>ค่ายเกมแนะนำ</p></div><button data-action="open-provider">ทั้งหมด</button></div><div class="home-v2-provider-row">${mock.providers.slice(0, 10).map((provider) => `<button class="home-v2-provider-chip" data-action="open-provider"><strong>${text(provider.name)}</strong><span>${text(provider.category)}</span></button>`).join("")}</div></section>`;
 }
+// Retry a failed game-art image a couple of times (cache-busted) before hiding
+// it so the gradient underneath shows. This recovers first-load CDN misses that
+// previously required a full page reload to fix ("ภาพหน้าปกเกมหาย ต้องรีเซท").
+function gameImgError(img) {
+  try {
+    const tries = parseInt(img.getAttribute("data-retry") || "0", 10);
+    if (tries < 2) {
+      img.setAttribute("data-retry", String(tries + 1));
+      const base = img.getAttribute("data-src") || img.src.split("?")[0];
+      window.setTimeout(() => {
+        img.src = base + (base.indexOf("?") > -1 ? "&" : "?") + "_r=" + Date.now();
+      }, 500 * (tries + 1));
+    } else if (img.getAttribute("data-cover") && img.getAttribute("data-cover-used") !== "1") {
+      // Real game art failed for good — fall back to the admin-uploaded provider
+      // cover image (served from our own /uploads, so it's fast + reliable) before
+      // finally giving up to the gradient placeholder underneath.
+      img.setAttribute("data-cover-used", "1");
+      img.setAttribute("data-retry", "0");
+      img.src = img.getAttribute("data-cover");
+    } else {
+      img.style.display = "none";
+    }
+  } catch (_e) {
+    try { img.style.display = "none"; } catch (_e2) {}
+  }
+}
+if (typeof window !== "undefined") window.gameImgError = gameImgError;
 function homeV2GameCardHtml(game, index) {
   const badge = game.badge || (index % 3 === 0 ? "HOT" : index % 3 === 1 ? "NEW" : "แตกบ่อย");
   const dataAttrs = `${game.vendorCode ? ` data-vendor="${text(game.vendorCode)}"` : ""}${game.gameCode ? ` data-game="${text(game.gameCode)}"` : ""}${game.name ? ` data-name="${text(game.name)}"` : ""}${game.provider ? ` data-provider-name="${text(game.provider)}"` : ""}`;
   const maint = game.underMaintenance ? '<i class="home-v2-card-maint">ปรับปรุง</i>' : "";
   // Use the real game art when available; fall back to the gradient placeholder.
-  const artStyle = game.thumbnail
-    ? `background-image:url('${text(game.thumbnail)}');background-size:cover;background-position:center;`
-    : `background:${text(game.bg)}`;
-  const artClass = game.thumbnail ? "home-v2-card-art has-thumb" : "home-v2-card-art";
-  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}"><span>${text(badge)}</span>${game.thumbnail ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
+  // Always paint the gradient as the base so a slow/failed CDN image never leaves
+  // a blank/black card. The real art is layered on top as an <img> that can retry
+  // and, on permanent failure, hide itself to reveal the gradient underneath.
+  const bg = game.bg || CATALOG_CARD_GRADIENTS[index % CATALOG_CARD_GRADIENTS.length];
+  const artStyle = `background:${text(bg)};`;
+  // Use the real game art when present, else the provider cover (e.g. the COMING
+  // SOON placeholder on not-live lobby rooms). Either one gives the card an image.
+  const primaryArt = game.thumbnail || game.vendorCover || "";
+  const artClass = primaryArt ? "home-v2-card-art has-thumb" : "home-v2-card-art";
+  const coverAttr = game.vendorCover ? ` data-cover="${text(game.vendorCover)}"` : "";
+  const thumbImg = primaryArt
+    ? `<img class="home-v2-card-thumb" loading="lazy" decoding="async" alt="" src="${text(primaryArt)}" data-src="${text(primaryArt)}"${coverAttr} onerror="gameImgError(this)">`
+    : "";
+  const fav = isFavorite(game);
+  const favBtn = `<button class="home-v2-card-fav ${fav ? "is-fav" : ""}" data-action="toggle-fav"${dataAttrs} aria-label="favorite" title="${fav ? "เอาออกจากเกมโปรด" : "เพิ่มเป็นเกมโปรด"}">${fav ? "★" : "☆"}</button>`;
+  return `<article class="home-v2-card" data-action="home-v2-play-game"${dataAttrs}><div class="${artClass}" style="${artStyle}">${thumbImg}${favBtn}<span>${text(badge)}</span>${primaryArt ? "" : `<strong>${String(index + 1).padStart(2, "0")}</strong>`}<em>${text(game.provider)}</em>${maint}</div><div class="home-v2-card-body"><h3>${text(game.name)}</h3><p>${text(game.provider)}</p><button data-action="home-v2-play-game"${dataAttrs}>เล่น</button></div></article>`;
 }
 // Map a raw DB category ("slot"/"live"/...) to the Thai lobby tab name.
 function lobbyRawToThai(raw) {
@@ -2180,8 +2822,36 @@ function homeV2GameSectionHtml(title, subtitle, games, sectionId = "", lobbyCate
   const nextCard = homeV2NextCardHtml(lobbyCategory);
   return `<section class="home-v2-section"${idAttr}><div class="home-v2-section-head"><div><h2>${text(title)}</h2><p>${text(subtitle)}</p></div></div>${list.length ? `<div class="home-v2-grid">${list.map(homeV2GameCardHtml).join("")}${nextCard}</div>` : `<div class="home-v2-grid"><div class="home-v2-empty"><strong>ยังไม่มีเกมในหมวดนี้</strong><span>กด "ดูทั้งหมด" เพื่อเข้าล็อบบี้</span></div>${nextCard}</div>`}</section>`;
 }
+// Two-wallet breakdown cells shared by the home wallet card and the wallet modal.
+// เงินสด = ถอนได้อิสระ · โบนัส = ติดเทิร์นต้องทำยอดก่อนถอน · ล็อกไว้ = เงินสดที่ถูกกันระหว่างติดโปร (โชว์เฉพาะเมื่อมี)
+function walletBreakdownCells() {
+  const frozen = Number(mock.user.frozenCashBalance) || 0;
+  const frozenCell = frozen > 0
+    ? `<div class="wallet-cell-frozen"><span>🔒 เงินล็อก</span><strong>${money(mock.user.frozenCashBalance)}</strong></div>`
+    : "";
+  return `<div class="wallet-cell-cash"><span>💵 เงินสด (ถอนได้)</span><strong>${money(mock.user.cashBalance)}</strong></div>`
+    + `<div class="wallet-cell-bonus"><span>🎁 โบนัส (ติดเทิร์น)</span><strong>${money(mock.user.bonusBalance)}</strong></div>`
+    + `<div><span>แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div>`
+    + `<div><span>โปรโมชั่น</span><strong>${text(mock.user.promotion)}</strong></div>`
+    + `<div><span>เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div>`
+    + frozenCell;
+}
 function homeV2WalletHtml() {
-  return `<section class="home-v2-wallet"><div class="home-v2-wallet-head"><span>Wallet</span><strong>${money(mock.user.balance)}</strong><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-grid"><div><span>เครดิต</span><strong>${money(mock.user.balance)}</strong></div><div><span>แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div><div><span>โปรโมชั่น</span><strong>${text(mock.user.promotion)}</strong></div><div><span>เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div></div><div class="home-v2-wallet-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></section>`;
+  return `<section class="home-v2-wallet"><div class="home-v2-wallet-head"><span>Wallet</span><strong>${money(mock.user.balance)}</strong><button class="mini-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "..." : "รีเฟรช"}</button></div><div class="home-v2-wallet-grid">${walletBreakdownCells()}</div><div class="home-v2-wallet-actions"><button data-action="open-deposit-page">ฝากเงิน</button><button data-action="home-v2-open-withdraw">ถอนเงิน</button><button data-action="open-wallet">กระเป๋า</button></div></section>`;
+}
+// Compact wallet dropdown shown under the mobile header (member-strip).
+// Same content as the wallet card but slides open from the top pills.
+function homeV2WalletDropHtml() {
+  const frozen = Number(mock.user.frozenCashBalance) || 0;
+  const frozenCell = frozen > 0
+    ? `<div class="home-v2-drop-pill"><span>🔒 เงินล็อก</span><strong>${money(mock.user.frozenCashBalance)}</strong></div>`
+    : "";
+  return `<div class="home-v2-wallet-drop-inner"><div class="home-v2-wallet-drop-grid">`
+    + `<div class="home-v2-drop-pill"><span>💎 แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div>`
+    + `<div class="home-v2-drop-pill"><span>🎟️ โปรฯ</span><strong>${text(mock.user.promotion)}</strong></div>`
+    + `<div class="home-v2-drop-pill"><span>🔁 เทิร์น</span><strong>${money(mock.user.turnoverCurrent)} / ${money(mock.user.turnoverTarget)}</strong></div>`
+    + frozenCell
+    + `</div></div>`;
 }
 function homeV2QuickActionsHtml() {
   const actions = [
@@ -2291,9 +2961,80 @@ async function loadWebAlerts() {
     const payload = await res.json().catch(() => ({}));
     if (res.ok && payload.success && payload.data && payload.data.enabled && Array.isArray(payload.data.items) && payload.data.items.length) {
       state.webAlerts = payload.data.items;
+      maybeShowQuickTakeover();
       render();
     }
   } catch (_e) { /* keep mock announcements */ }
+}
+
+// ⚡ "เมนูด่วน" takeover: pop an alert full-screen on page load. The frequency
+// is per-alert (a.takeoverFreq): "always" (every visit/reload — default),
+// "daily" (once per calendar-ish 12h), or "once" (once then never for 12h).
+// "always" only suppresses within the current tab session (so it re-shows on a
+// fresh reload) — this fixes the owner's "เห็นแวบ แล้วรีไม่ขึ้น".
+function takeoverFreqOf(a) { const f = a && a.takeoverFreq; return (f === "daily" || f === "once") ? f : "always"; }
+function quickTakeoverSeen(a) {
+  const id = "webalert-" + a.id;
+  const freq = takeoverFreqOf(a);
+  if (freq === "always") {
+    try { return sessionStorage.getItem("pg77_qtakeover_session_" + id) === "1"; } catch (_e) { return false; }
+  }
+  try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; return m[id] && (Date.now() - m[id]) < 12 * 60 * 60 * 1000; } catch (_e) { return false; }
+}
+function markQuickTakeoverSeen(a) {
+  const id = "webalert-" + a.id;
+  if (takeoverFreqOf(a) === "always") { try { sessionStorage.setItem("pg77_qtakeover_session_" + id, "1"); } catch (_e) {} return; }
+  try { const raw = localStorage.getItem("pg77_qtakeover_seen"); const m = raw ? JSON.parse(raw) : {}; m[id] = Date.now(); localStorage.setItem("pg77_qtakeover_seen", JSON.stringify(m)); } catch (_e) {}
+}
+function maybeShowQuickTakeover() {
+  if (state.quickTakeover) return;
+  const list = Array.isArray(state.webAlerts) ? state.webAlerts : [];
+  const hit = list.find((a) => a && a.quickTakeover && !quickTakeoverSeen(a));
+  if (hit) state.quickTakeover = hit;
+}
+function dismissQuickTakeover() {
+  if (!state.quickTakeover) return;
+  markQuickTakeoverSeen(state.quickTakeover);
+  state.quickTakeover = null;
+  // Remove the node directly (don't rely on the render diff guard, which can be
+  // desynced by background poll re-renders) then force the next render to rewrite.
+  try { const n = document.querySelector(".qtakeover-overlay"); if (n) n.remove(); } catch (_e) {}
+  _lastOverlayHtml = "";
+  render();
+}
+function quickTakeoverHtml() {
+  const a = state.quickTakeover;
+  if (!a) return "";
+  // Template (per owner spec): 4:3 image on top -> title -> detail -> CTA button
+  // (embeds a link) -> ✕ top-right. Any part is optional: image-only, text-only,
+  // or both — the card renders only the parts that have content.
+  // /uploads/... is served at the site root (not under /api), and http(s) URLs
+  // are absolute — use both as-is; only relative paths get the API base.
+  const img = a.image ? (/^(https?:|\/)/.test(a.image) ? a.image : (API_BASE_URL || "") + a.image) : "";
+  const title = (a.title || "").trim();
+  const detail = (a.detail || "").trim();
+  const hasUrl = a.url && /^https?:\/\//i.test(a.url);
+  const heroHtml = img
+    ? `<div class="qtakeover-hero"><img src="${text(img)}" alt="${text(title || "ประกาศ")}" loading="eager" onerror="this.parentElement.style.display='none'"></div>`
+    : "";
+  const hasText = !!(title || detail);
+  const cta = hasUrl ? `<a class="qtakeover-cta" href="${text(a.url)}" target="_blank" rel="noopener" data-action="qtakeover-cta">เปิดดูรายละเอียด</a>` : "";
+  const bodyHtml = (hasText || cta)
+    ? `<div class="qtakeover-body">
+        ${title ? `<h3 class="qtakeover-title">${text(title)}</h3>` : ""}
+        ${detail ? `<p class="qtakeover-detail">${text(detail)}</p>` : ""}
+        <div class="qtakeover-actions">${cta}<button class="qtakeover-ok" data-action="qtakeover-close">รับทราบ</button></div>
+      </div>`
+    : "";
+  // No backdrop action: clicking outside must NOT close the popup — it closes
+  // only via ✕, รับทราบ, or the CTA button (owner's request).
+  return `<div class="qtakeover-overlay">
+    <div class="qtakeover-card${img && !hasText ? " qtakeover-image-only" : ""}" data-stop>
+      <button class="qtakeover-x" data-action="qtakeover-close" aria-label="ปิด">✕</button>
+      ${heroHtml}
+      ${bodyHtml}
+    </div>
+  </div>`;
 }
 
 // Load real site branding (admin "ตั้งค่าเว็บไซต์"): applies the primary color as
@@ -2334,20 +3075,32 @@ function applySiteMusic() {
   }
 }
 
-// Show a fixed maintenance banner at the top of the page when the admin has
-// turned on maintenance mode (ตั้งค่าระบบ). Non-blocking (informational).
+// Full-screen maintenance takeover: when the admin turns on maintenance mode
+// (ตั้งค่าระบบ) the WHOLE site is replaced by the maintenance image + message.
 function applyMaintenanceBanner() {
   if (typeof document === "undefined") return;
-  let bar = document.getElementById("site-maintenance-bar");
-  if (!state.maintenanceOn) { if (bar) bar.remove(); return; }
-  const msg = state.maintenanceMessage || "ระบบกำลังปิดปรับปรุงชั่วคราว ขออภัยในความไม่สะดวก";
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "site-maintenance-bar";
-    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:linear-gradient(90deg,#b91c1c,#f59e0b);color:#fff;font-weight:600;text-align:center;padding:8px 40px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)";
-    document.body.appendChild(bar);
+  let overlay = document.getElementById("site-maintenance-overlay");
+  if (!state.maintenanceOn) {
+    if (overlay) overlay.remove();
+    document.body.classList.remove("maintenance-locked");
+    return;
   }
-  bar.innerHTML = '🚧 ' + text(msg);
+  const msg = state.maintenanceMessage || "ขออภัย กำลังดำเนินการปรับปรุงเว็บไซต์ ! ระบบจะกลับมาให้บริการเร็ว ๆ นี้";
+  const img = (state.maintenanceImage && typeof state.maintenanceImage === "string") ? state.maintenanceImage : "";
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "site-maintenance-overlay";
+    document.body.appendChild(overlay);
+  }
+  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#0e1420;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:auto";
+  const imgHtml = img
+    ? '<img src="' + text(img) + '" alt="ปิดปรับปรุง" style="max-width:min(920px,94vw);width:100%;height:auto;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.5);object-fit:contain" />'
+    : '<div style="font-size:64px;line-height:1;margin-bottom:16px">🚧</div>';
+  overlay.innerHTML =
+    imgHtml +
+    '<div style="margin-top:22px;color:#fff;font-weight:800;font-size:clamp(18px,4.5vw,30px);max-width:820px;line-height:1.4">' + text(msg) + '</div>';
+  // Lock the underlying page (no scroll / interaction leak behind the overlay).
+  document.body.classList.add("maintenance-locked");
 }
 
 async function loadSiteConfig() {
@@ -2373,6 +3126,14 @@ async function loadSiteConfig() {
     // Admin-uploaded site logo (header/footer brand mark).
     const logoUrl = d.theme && d.theme.logoUrl;
     if (logoUrl && typeof logoUrl === "string") state.siteLogo = logoUrl;
+    // Admin-locked home layout skin per-site. When the site sets theme.layoutMode
+    // it OVERRIDES the user's local skin toggle so every member of this site sees
+    // the same layout (the 🎛️ switcher still works after, saved locally as before).
+    const siteSkin = d.theme && d.theme.layoutMode;
+    if (siteSkin && LAYOUT_SKINS.some((s) => s.id === siteSkin)) {
+      state.siteLayoutMode = siteSkin;
+      if (!state.layoutSkinUserSet) state.layoutSkin = siteSkin;
+    }
     // Admin-managed quick menus (home page shortcuts).
     if (Array.isArray(d.menus) && d.menus.length) state.siteMenus = d.menus;
     // Admin-managed background music playlist.
@@ -2382,13 +3143,24 @@ async function loadSiteConfig() {
     if (d.system && typeof d.system === "object") state.siteSystem = d.system;
     state.maintenanceOn = Boolean(d.features && d.features.maintenanceMode);
     state.maintenanceMessage = (d.system && d.system.maintenanceMessage) || "";
+    state.maintenanceImage = (d.system && d.system.maintenanceImage) || "";
     applyMaintenanceBanner();
-    // Apply theme primary color as a CSS custom property on the root.
+    // Apply theme colors as CSS custom properties on the root. primary drives
+    // the brand accent; secondary + background come from Theme Presets (skins).
     try {
-      const primary = d.theme && d.theme.primaryColor;
-      if (primary && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(primary) && typeof document !== "undefined") {
-        document.documentElement.style.setProperty("--brand-primary", primary);
-        document.documentElement.style.setProperty("--home-v2-accent", primary);
+      const isHex = (c) => typeof c === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c);
+      const theme = d.theme || {};
+      if (typeof document !== "undefined") {
+        if (isHex(theme.primaryColor)) {
+          document.documentElement.style.setProperty("--brand-primary", theme.primaryColor);
+          document.documentElement.style.setProperty("--home-v2-accent", theme.primaryColor);
+        }
+        if (isHex(theme.secondaryColor)) {
+          document.documentElement.style.setProperty("--brand-secondary", theme.secondaryColor);
+        }
+        if (isHex(theme.backgroundColor)) {
+          document.documentElement.style.setProperty("--brand-background", theme.backgroundColor);
+        }
       }
     } catch (_e) { /* ignore */ }
     render();
@@ -2401,20 +3173,27 @@ async function loadSiteConfig() {
 function articleToNotification(a) {
   const tagMap = { promotion: "โปรโมชั่น", guide: "วิธีใช้", review: "รีวิว", news: "ข่าวสาร" };
   const dateStr = a.publishedAt || a.createdAt || "";
-  const body = String(a.content || a.summary || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const rawContent = String(a.content || a.summary || "");
+  const body = rawContent.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const ctaType = a.ctaType || "none";
   return {
     id: "article-" + a.id,
     title: a.title,
     summary: a.summary || (body[0] || "").slice(0, 100),
     date: String(dateStr).slice(0, 10),
     tag: tagMap[a.category] || "ข่าวสาร",
-    type: a.category === "promotion" ? "promotion" : "campaign",
+    type: a.category === "promotion" ? "promotion" : (a.category === "news" ? "system" : "campaign"),
     unread: true,
     broadcast: true,
-    cover: (tagMap[a.category] || "ข่าวสาร").toUpperCase(),
+    cover: (a.badge && String(a.badge).trim()) || (tagMap[a.category] || "ข่าวสาร").toUpperCase(),
     coverImage: a.coverImage || "",
     body: body.length ? body : [a.summary || a.title],
-    cta: a.category === "promotion" ? "ไปยังโปรโมชั่น" : "ดูต่อ",
+    content: rawContent,
+    ctaType,
+    ctaLabel: a.ctaLabel || "",
+    ctaTarget: a.ctaTarget || "",
+    ctaUrl: a.ctaUrl || "",
+    popup: !!a.popup,
     isArticle: true,
   };
 }
@@ -2428,8 +3207,39 @@ async function loadArticles() {
       const mapped = payload.data.map(articleToNotification);
       mock.notifications = mapped.concat(mock.notifications);
       render();
+      maybeShowPromoPopup();
     }
   } catch (_e) { /* keep mock news only */ }
+}
+
+// Entry/login promo popup: surface the first CMS article flagged popup=true,
+// at most once per day per browser. Dismissible; CTA reuses the news CTA logic.
+function promoPopupDayKey() { return new Date().toISOString().slice(0, 10); }
+function promoPopupSeenToday() { try { return localStorage.getItem("pg77_promo_popup_seen") === promoPopupDayKey(); } catch (_e) { return false; } }
+function dismissPromoPopup() { try { localStorage.setItem("pg77_promo_popup_seen", promoPopupDayKey()); } catch (_e) {} state.promoPopup = null; render(); }
+function maybeShowPromoPopup() {
+  if (state.promoPopup || promoPopupSeenToday()) return;
+  const item = mock.notifications.find((n) => n.isArticle && n.popup);
+  if (item) { state.promoPopup = item; render(); }
+}
+function promoPopupHtml() {
+  const item = state.promoPopup;
+  if (!item) return "";
+  const hero = item.coverImage
+    ? `<div class="promo-popup-hero" style="background-image:url('${text(item.coverImage)}')"></div>`
+    : `<div class="promo-popup-hero promo-popup-hero-text">${text(item.cover)}</div>`;
+  const cta = (item.ctaType && item.ctaType !== "none") ? notificationCtaButtonHtml(item) : "";
+  return `<div class="promo-popup-overlay show" data-action="close-promo-popup"></div>`
+    + `<div class="promo-popup-wrap"><div class="promo-popup-card">`
+    + `<button class="promo-popup-close" data-action="close-promo-popup" aria-label="ปิด">✕</button>`
+    + hero
+    + `<div class="promo-popup-body">`
+    + `<div class="promo-popup-meta"><span class="notification-tag">${text(item.tag)}</span></div>`
+    + `<h3>${text(item.title)}</h3>`
+    + `<p>${text(item.summary)}</p>`
+    + `<div class="promo-popup-actions">${cta}<button class="promo-popup-more" data-action="open-popup-detail" data-id="${text(item.id)}">อ่านต่อ</button></div>`
+    + `<button class="promo-popup-suppress" data-action="promo-popup-suppress">ไม่แสดงอีกวันนี้</button>`
+    + `</div></div></div>`;
 }
 
 // Load which features require a completed profile (backoffice-configurable).
@@ -2442,13 +3252,70 @@ async function loadProfileGates() {
     }
   } catch (_e) { /* default: all gates on */ }
 }
+// Load the admin-managed ready-made avatar gallery (members pick one).
+async function loadAvatars() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/avatars`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && Array.isArray(payload.data.avatars)) {
+      state.siteAvatars = payload.data.avatars;
+      invalidateRenderCache();
+      renderNow();
+    }
+  } catch (_e) { /* no avatars configured */ }
+}
+// Load the admin-managed "ช่องทางการสมัคร" list for the register form dropdown.
+async function loadRegisterSources() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/site/register-sources`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && Array.isArray(payload.data.sources)) {
+      state.registerSources = payload.data.sources;
+      invalidateRenderCache();
+      renderNow();
+    }
+  } catch (_e) { /* fall back to built-in list */ }
+}
+// Options for the "รู้จักเราจากช่องทางไหน" register dropdown. Prefer the admin-
+// managed list (state.registerSources from /site/register-sources); fall back to a
+// built-in set so the form still works before the config loads / if it's empty.
+function registerSourceOptions() {
+  const list = Array.isArray(state.registerSources) ? state.registerSources : [];
+  const labels = list.map((s) => String((s && s.label) || "").trim()).filter(Boolean);
+  if (labels.length) return labels;
+  return ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE", "Line", "TIKTOK", "อื่นๆ"];
+}
+// Save the member's chosen avatar (must be one from the gallery). Empty = clear.
+async function submitSetAvatar(url) {
+  if (state.savingAvatar) return;
+  state.savingAvatar = true;
+  invalidateRenderCache();
+  renderNow();
+  try {
+    const data = await apiRequest("POST", "/member/avatar", { url: url || "" });
+    if (data && data.user) {
+      state.member = { ...state.member, ...data.user };
+    }
+    state.avatarPickerOpen = false;
+    showToast(url ? "เปลี่ยนรูปโปรไฟล์แล้ว" : "ลบรูปโปรไฟล์แล้ว");
+  } catch (e) {
+    showToast(apiErrorMessage(e) || "บันทึกรูปไม่สำเร็จ");
+  }
+  state.savingAvatar = false;
+  invalidateRenderCache();
+  renderNow();
+}
 // Load whether slip auto-verify (EasySlip) is active, so the slip form can
 // auto-credit instead of always waiting for admin approval.
 async function loadDepositConfig() {
   try {
-    const res = await fetch(`${API_BASE_URL}/site/deposit-config`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    // Send the member token (when logged in) so the backend can report
+    // hasPendingSlip for THIS member (route is public but reads the token softly).
+    const headers = { Accept: "application/json", "X-Site-Code": "PG77", ...getAuthHeaders() };
+    const res = await fetch(`${API_BASE_URL}/site/deposit-config`, { headers });
     const payload = await res.json().catch(() => ({}));
     if (res.ok && payload.success && payload.data) {
+      state.hasPendingSlip = Boolean(payload.data.hasPendingSlip);
       state.slipAutoEnabled = Boolean(payload.data.slipAuto);
       state.truemoneyEnabled = Boolean(payload.data.truemoney);
       state.truemoneyMobile = payload.data.truemoneyMobile || null;
@@ -2458,6 +3325,10 @@ async function loadDepositConfig() {
       state.truemoneyWebhookMobile = payload.data.truemoneyWebhookMobile || null;
       state.omiseEnabled = Boolean(payload.data.omise);
       state.omisePublicKey = payload.data.omisePublicKey || null;
+      // PromptPay QR (no-gateway) — admin enables + configurable timer/note.
+      state.promptpayEnabled = Boolean(payload.data.promptpayQr);
+      state.promptpayTimerSeconds = Number(payload.data.promptpayTimerSeconds) || 600;
+      state.promptpayNote = payload.data.promptpayNote || "";
       // Real receiving bank accounts configured in backoffice.
       state.siteBankAccounts = Array.isArray(payload.data.bankAccounts)
         ? payload.data.bankAccounts.map(normalizeSiteBankAccount)
@@ -2483,6 +3354,7 @@ function normalizeSiteBankAccount(row) {
     masked: row.masked || number,
     badge: row.isDefault ? "แนะนำ" : (depositMode === "manual" ? "โอนเอง" : "รับฝาก"),
     phone: row.phone || null,
+    logoUrl: typeof row.logoUrl === "string" ? row.logoUrl : "",
     depositMode,
     note: typeof row.note === "string" ? row.note : "",
     // Real bank accounts serve the bank-transfer methods.
@@ -2497,7 +3369,7 @@ function homeV2FooterLink(label, action) {
   return `<button data-action="${text(action)}">${text(label)}</button>`;
 }
 function homeV2FooterHtml() {
-  return `<footer class="home-v2-footer"><div class="home-v2-footer-inner"><div class="home-v2-footer-brand">${brandLogoHtml("home-v2-footer-logo")}<strong>PG77</strong><p>Member frontend demo</p><div class="home-v2-footer-badges"><span>18+</span><span>Responsible play mock</span></div></div><div class="home-v2-footer-col"><h3>เมนูหลัก</h3>${homeV2FooterLink("หน้าแรก", "bottom-home")}${homeV2FooterLink("โปรโมชั่น", "open-promotions")}${homeV2FooterLink("ฝากเงิน", "open-deposit-page")}${homeV2FooterLink("ถอนเงิน", "home-v2-open-withdraw")}${homeV2FooterLink("ร้านค้า", "home-v2-shop")}${homeV2FooterLink("ข่าวสาร", "open-notifications")}</div><div class="home-v2-footer-col"><h3>ช่วยเหลือ</h3>${homeV2FooterLink("วิธีสมัครสมาชิก", "footer-guide-register")}${homeV2FooterLink("วิธีฝากถอน", "footer-guide-deposit")}${homeV2FooterLink("ติดต่อเรา", "open-contact")}${homeV2FooterLink("FAQ", "footer-faq")}${homeV2FooterLink("กฎและเงื่อนไข", "rules-toast")}</div><div class="home-v2-footer-col home-v2-footer-contact"><h3>ติดต่อ / Social</h3>${homeV2FooterLink("LINE", "line-toast")}${homeV2FooterLink("Telegram", "tg-toast")}${homeV2FooterLink("Email mock", "footer-email")}${homeV2FooterLink("เวลาให้บริการ 24 ชม.", "service-toast")}<button class="home-v2-footer-admin" data-action="open-contact">ติดต่อแอดมิน</button></div></div><div class="home-v2-footer-bottom"><span>© 2026 PG77</span><span>Static mock only</span><span>หน้าเดโมสำหรับทดสอบ UI</span></div></footer>`;
+  return `<footer class="home-v2-footer"><div class="home-v2-footer-inner"><div class="home-v2-footer-brand">${brandLogoHtml("home-v2-footer-logo")}<strong>${text(state.siteName || "")}</strong><p>Member frontend demo</p><div class="home-v2-footer-badges"><span>18+</span><span>Responsible play mock</span></div></div><div class="home-v2-footer-col"><h3>เมนูหลัก</h3>${homeV2FooterLink("หน้าแรก", "bottom-home")}${homeV2FooterLink("โปรโมชั่น", "open-promotions")}${homeV2FooterLink("ฝากเงิน", "open-deposit-page")}${homeV2FooterLink("ถอนเงิน", "home-v2-open-withdraw")}${homeV2FooterLink("ร้านค้า", "home-v2-shop")}${homeV2FooterLink("ข่าวสาร", "open-notifications")}</div><div class="home-v2-footer-col"><h3>ช่วยเหลือ</h3>${homeV2FooterLink("วิธีสมัครสมาชิก", "footer-guide-register")}${homeV2FooterLink("วิธีฝากถอน", "footer-guide-deposit")}${homeV2FooterLink("ติดต่อเรา", "open-contact")}${homeV2FooterLink("FAQ", "footer-faq")}${homeV2FooterLink("กฎและเงื่อนไข", "rules-toast")}</div><div class="home-v2-footer-col home-v2-footer-contact"><h3>ติดต่อ / Social</h3>${homeV2FooterLink("LINE", "line-toast")}${homeV2FooterLink("Telegram", "tg-toast")}${homeV2FooterLink("Email mock", "footer-email")}${homeV2FooterLink("เวลาให้บริการ 24 ชม.", "service-toast")}<button class="home-v2-footer-admin" data-action="open-contact">ติดต่อแอดมิน</button></div></div><div class="home-v2-footer-bottom"><span>© 2026 PG77</span><span>Static mock only</span><span>หน้าเดโมสำหรับทดสอบ UI</span></div></footer>`;
 }
 function homeV2MobileBottomNavHtml() {
   // Guest (not logged in): center action is LOGIN; member-only actions route to login.
@@ -2523,12 +3395,15 @@ function lobbyCategoryIsFull(category) {
 }
 
 // All games for a lobby category (no 12-item cap), with search + provider filter.
+// When the member is searching, we match ACROSS ALL categories so a game name
+// (e.g. "Aviator", which is a slot) is found even from the "คาสิโน" tab.
 function lobbyGamesFor(category, options = {}) {
   const raws = LOBBY_CATEGORY_RAW[category] || [];
   const query = (options.query || "").trim().toLowerCase();
   const provider = (options.provider || "").trim();
+  const searching = query.length > 0;
   return mock.games.filter((game) => {
-    if (raws.length && !raws.includes(game.rawCategory)) return false;
+    if (!searching && raws.length && !raws.includes(game.rawCategory)) return false;
     if (provider && game.provider !== provider) return false;
     if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
     return true;
@@ -2546,31 +3421,134 @@ function lobbyProvidersFor(category) {
   return Array.from(set.keys()).sort();
 }
 
+// Every provider that actually has games in the catalog, with a game count and
+// the lobby category it belongs to. Powers the "ค่ายเกมทั้งหมด" grid.
+function allProvidersWithGames() {
+  const map = new Map();
+  for (const game of mock.games) {
+    const name = game.provider;
+    if (!name) continue;
+    const cur = map.get(name) || { name, count: 0, rawCategory: game.rawCategory, logo: game.vendorLogo || "", sample: game };
+    cur.count += 1;
+    if (!cur.logo && game.vendorLogo) cur.logo = game.vendorLogo;
+    map.set(name, cur);
+  }
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+// Thai lobby tab for a raw DB category (so tapping a provider opens the right lobby).
+function rawCategoryToThaiTab(raw) {
+  const r = String(raw || "").toLowerCase();
+  const keys = Object.keys(LOBBY_CATEGORY_RAW);
+  for (const k of keys) { if ((LOBBY_CATEGORY_RAW[k] || []).includes(r)) return k; }
+  return "สล็อต";
+}
+
+function homeV2AllProvidersViewHtml() {
+  const provs = allProvidersWithGames();
+  const q = (state.providerViewSearch || "").trim().toLowerCase();
+  const shown = q ? provs.filter((p) => p.name.toLowerCase().includes(q)) : provs;
+  const cards = shown.length
+    ? shown.map((p) => {
+        const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
+        return `<button class="all-prov-card" data-action="open-provider-lobby" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}"><span class="all-prov-logo">${text(initials)}</span><strong>${text(p.name)}</strong><em>${p.count} เกม</em></button>`;
+      }).join("")
+    : `<div class="home-v2-empty"><strong>ไม่พบค่ายเกม</strong><span>ลองค้นด้วยชื่อค่าย</span></div>`;
+  return `<main class="home-v2-main home-v2-lobby-view">
+    <div class="lobby-view-head">
+      <button class="lobby-back-btn" data-action="lobby-back">← กลับหน้าแรก</button>
+      <div class="lobby-view-title"><h1>ค่ายเกมทั้งหมด</h1><span>${provs.length} ค่าย</span></div>
+    </div>
+    <div class="home-v2-search"><span class="home-v2-search-icon">${homeV2Icon("search")}</span><input data-field="providerViewSearch" value="${text(state.providerViewSearch || "")}" placeholder="ค้นหาค่ายเกม"></div>
+    <div class="all-prov-grid">${cards}</div>
+  </main>`;
+}
+
+// All games matching the current lobby state. A selected provider filters ACROSS
+// all categories (the vendor rail is the primary nav); otherwise show the
+// category (default สล็อต). A search query overrides both and matches everything.
+function lobbyGamesForState() {
+  const query = (state.search || "").trim().toLowerCase();
+  const provider = (state.lobbyProvider || "").trim();
+  // Special provider value "__fav__" = the member's favorite games room.
+  const favMode = provider === "__fav__";
+  const base = favMode ? favoriteGames() : mock.games;
+  return base.filter((game) => {
+    if (query && !`${game.name} ${game.provider}`.toLowerCase().includes(query)) return false;
+    if (query) return true;
+    if (favMode) return true;
+    if (provider) return game.provider === provider;
+    const raws = LOBBY_CATEGORY_RAW[state.lobbyCategory] || LOBBY_CATEGORY_RAW["สล็อต"] || [];
+    return !(raws.length && !raws.includes(game.rawCategory));
+  });
+}
+
+// After a re-render rebuilds the vendor rail, put it back where it was so the
+// chip the member tapped stays under their finger. If that chip ended up just
+// off-screen, nudge it into view (centered) instead of jumping to the start.
+function restoreVendorRailScroll(keepScroll, activeProvider) {
+  const rail = document.getElementById("lobby-vendor-rail");
+  if (!rail) return;
+  rail.scrollLeft = keepScroll || 0;
+  const active = rail.querySelector(".lobby-vendor-chip.active");
+  if (!active) return;
+  const railBox = rail.getBoundingClientRect();
+  const chipBox = active.getBoundingClientRect();
+  if (chipBox.left < railBox.left || chipBox.right > railBox.right) {
+    const target = active.offsetLeft - (rail.clientWidth - active.clientWidth) / 2;
+    rail.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }
+}
+
 function homeV2LobbyViewHtml() {
-  const category = state.lobbyCategory;
-  const all = lobbyGamesFor(category, { query: state.search, provider: state.lobbyProvider });
+  const all = lobbyGamesForState();
   const shown = all.slice(0, state.lobbyLimit);
-  const providers = lobbyProvidersFor(category);
-  const providerChips = ['<button class="lobby-prov-chip ' + (state.lobbyProvider ? "" : "active") + '" data-action="lobby-provider" data-provider="">ทั้งหมด</button>']
-    .concat(providers.map((p) => `<button class="lobby-prov-chip ${state.lobbyProvider === p ? "active" : ""}" data-action="lobby-provider" data-provider="${text(p)}">${text(p)}</button>`))
+  // Header rail = every provider that has games, horizontally scrollable, with
+  // an "ทั้งหมด" entry first. Tapping a vendor swaps the games below. Each chip
+  // shows the admin-uploaded logo (full-frame) with name+count overlaid; falls
+  // back to letter initials when no logo is set.
+  const provs = allProvidersWithGames();
+  const chipInner = (logo, initials, name, count, logoClass) => {
+    const media = logo
+      ? `<img class="lobby-vendor-logo-img" loading="lazy" decoding="async" alt="" src="${text(logo)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="lobby-vendor-logo ${logoClass || ""}" style="display:none">${text(initials)}</span>`
+      : `<span class="lobby-vendor-logo ${logoClass || ""}">${text(initials)}</span>`;
+    return `${media}<b>${text(name)}</b><em>${text(count)}</em>`;
+  };
+  const favCount = favoriteGames().length;
+  const favChip = `<button class="lobby-vendor-chip ${state.lobbyProvider === "__fav__" ? "active" : ""}" data-action="lobby-provider" data-provider="__fav__">${chipInner("", "★", "เกมโปรด", String(favCount), "fav")}</button>`;
+  // Admin-uploaded image for the "ทั้งหมด" chip (any game carries it); else ALL text.
+  const allLogo = (mock.games.find((g) => g.allLogo) || {}).allLogo || "";
+  const allChip = `<button class="lobby-vendor-chip ${state.lobbyProvider || state.lobbyProvider === "__fav__" ? "" : "active"}${allLogo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="">${chipInner(allLogo, "ALL", "ทั้งหมด", String(mock.games.length), "all")}</button>`;
+  const vendorRail = [favChip, allChip]
+    .concat(provs.map((p) => {
+      const initials = String(p.name).split(/[\s'-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase();
+      const active = state.lobbyProvider === p.name ? "active" : "";
+      return `<button class="lobby-vendor-chip ${active}${p.logo ? " has-logo" : ""}" data-action="lobby-provider" data-provider="${text(p.name)}" data-raw="${text(p.rawCategory)}">${chipInner(p.logo, initials, p.name, String(p.count))}</button>`;
+    }))
     .join("");
+  const heading = state.search ? "ผลการค้นหา" : (state.lobbyProvider === "__fav__" ? "⭐ เกมโปรดของฉัน" : (state.lobbyProvider || state.lobbyCategory || "เกมทั้งหมด"));
+  const emptyMsg = state.lobbyProvider === "__fav__"
+    ? `<div class="home-v2-empty"><strong>ยังไม่มีเกมโปรด</strong><span>กดรูปดาว ☆ ที่มุมการ์ดเกมเพื่อเพิ่มเข้าห้องนี้</span></div>`
+    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเลือกค่ายอื่นหรือค้นหาด้วยชื่อเกม</span></div>`;
   const grid = shown.length
     ? `<div class="home-v2-grid lobby-grid">${shown.map(homeV2GameCardHtml).join("")}</div>`
-    : `<div class="home-v2-empty"><strong>ไม่พบเกม</strong><span>ลองเปลี่ยนค่ายหรือค้นหาด้วยชื่อเกม</span></div>`;
+    : emptyMsg;
   const more = all.length > shown.length
     ? `<div class="lobby-more"><button data-action="lobby-more">ดูเพิ่ม (${all.length - shown.length})</button></div>`
     : "";
   return `<main class="home-v2-main home-v2-lobby-view">
     <div class="lobby-view-head">
       <button class="lobby-back-btn" data-action="lobby-back">← กลับหน้าแรก</button>
-      <div class="lobby-view-title"><h1>${text(category)}</h1><span>พบ ${all.length} เกม</span></div>
+      <div class="lobby-view-title"><h1>${text(heading)}</h1><span>พบ ${all.length} เกม</span></div>
     </div>
     ${homeV2SearchHtml("lobby-search")}
-    <div class="lobby-category-tabs">${homeV2Categories().filter(lobbyCategoryIsFull).map((item) => `<button class="${item === category ? "active" : ""}" data-action="category-${text(item)}">${text(item)}</button>`).join("")}</div>
-    <div class="lobby-provider-row">${providerChips}</div>
+    <div class="lobby-vendor-rail-wrap">
+      <button class="lobby-rail-arrow prev" data-action="lobby-rail-prev" aria-label="เลื่อนซ้าย">${homeV2Icon("arrowLeft")}</button>
+      <div class="lobby-vendor-rail" id="lobby-vendor-rail">${vendorRail}</div>
+      <button class="lobby-rail-arrow next" data-action="lobby-rail-next" aria-label="เลื่อนขวา">${homeV2Icon("arrowRight")}</button>
+    </div>
     ${grid}
     ${more}
-    ${homeV2FooterHtml()}
   </main>`;
 }
 
@@ -2594,6 +3572,10 @@ function orderedFeaturedSections(sections, activeCategory) {
 }
 
 function homeV2MainHtml() {
+  // "ค่ายเกมทั้งหมด" grid takes priority when opened.
+  if (state.providerView) {
+    return homeV2AllProvidersViewHtml();
+  }
   // When a real category is selected, show the full lobby view for it.
   if (state.lobbyCategory && lobbyCategoryIsFull(state.lobbyCategory)) {
     return homeV2LobbyViewHtml();
@@ -2617,10 +3599,17 @@ function homeV2MainHtml() {
       + homeV2GameSectionHtml("สล็อตยอดนิยม", "เกมสล็อตจริงจากระบบ", slots)
       + homeV2GameSectionHtml("คาสิโนสด", "โต๊ะไลฟ์คาสิโน", live);
   }
-  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}${homeV2FooterHtml()}</main>`;
+  return `<main class="home-v2-main"><div class="home-v2-content"><div class="home-v2-left">${homeV2AnnouncementHtml()}${homeV2HeroHtml()}${homeV2CategoryHtml()}${state.loggedIn ? `<div class="home-v2-member-mobile">${homeV2QuickActionsHtml()}</div>` : `${homeV2QuickActionsHtml()}`}${homeV2SiteMenusHtml()}${sectionsHtml}</div>${homeV2RightPanelHtml()}</div>${homeV2BottomSectionsHtml()}</main>`;
+}
+function homeV2LayoutSwitcherHtml() {
+  const cur = state.layoutSkin || "classic";
+  const open = state.layoutSwitcherOpen ? " open" : "";
+  const options = LAYOUT_SKINS.map((s) => `<button class="home-v2-layout-opt${s.id === cur ? " active" : ""}" data-action="set-layout-skin" data-skin="${text(s.id)}"><span class="home-v2-layout-opt-icon">${text(s.icon)}</span><span>${text(s.name)}</span>${s.id === cur ? '<span class="home-v2-layout-opt-check">✓</span>' : ""}</button>`).join("");
+  return `<div class="home-v2-layout-switcher${open}"><button class="home-v2-layout-fab" data-action="toggle-layout-switcher" title="เปลี่ยนรูปแบบหน้าจอ"><span>🎛️</span></button><div class="home-v2-layout-menu"><div class="home-v2-layout-menu-head">รูปแบบหน้าจอ</div>${options}</div></div>`;
 }
 function homeV2PageHtml() {
-  return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}</div>`;
+  const skin = `home-v2-layout-${state.layoutSkin || "classic"}`;
+  return `<div class="home-v2 home-v2-shell ${homeV2ModeClass()} ${skin} ${state.loggedIn ? "home-v2-member" : "home-v2-guest"}">${homeV2HeaderHtml()}${homeV2MainHtml()}${homeV2MobileBottomNavHtml()}${drawerHtml()}${homeV2LayoutSwitcherHtml()}</div>`;
 }
 function quickMenuHtml() {
   const memberItems = state.loggedIn
@@ -2631,9 +3620,9 @@ function quickMenuHtml() {
 function headerHtml() {
   const menuLabel = state.quickMenuOpen ? "ย่อเมนูด่วน" : "ดูเมนูด่วน";
   if (state.loggedIn) {
-    return `<header class="topbar"><div class="topbar-inner"><div class="topbar-card compact-header"><div class="top-row member-top-row"><button class="icon-btn" data-action="toggle-drawer">☰</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">PG77</span></div>${apiStatusPillHtml()}<div class="member-mini"><span>${text(mock.user.username)}</span><strong>${money(mock.user.balance)}</strong></div><button class="icon-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${bellHtml("top-bell")}</div><div class="header-status-row"><div class="balance-box"><span class="balance-label">เพชร / แต้ม</span><span class="balance-value">${money(mock.user.diamonds)}</span></div><div class="balance-box"><span class="balance-label">เครดิต</span><span class="balance-value">${money(mock.user.creditDisplay)}</span></div><button class="quick-toggle" data-action="toggle-quick-menu">${text(menuLabel)} <span>${state.quickMenuOpen ? "⌃" : "⌄"}</span></button></div>${quickMenuHtml()}</div></div></header>`;
+    return `<header class="topbar"><div class="topbar-inner"><div class="topbar-card compact-header"><div class="top-row member-top-row"><button class="icon-btn" data-action="toggle-drawer">☰</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">${text(state.siteName || "")}</span></div>${apiStatusPillHtml()}<div class="member-mini"><span>${text(mock.user.username)}</span><strong>${money(mock.user.balance)}</strong></div><button class="icon-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>↻</button>${bellHtml("top-bell")}</div><div class="header-status-row"><div class="balance-box"><span class="balance-label">เพชร / แต้ม</span><span class="balance-value">${money(mock.user.diamonds)}</span></div><div class="balance-box"><span class="balance-label">เครดิต</span><span class="balance-value">${money(mock.user.creditDisplay)}</span></div><button class="quick-toggle" data-action="toggle-quick-menu">${text(menuLabel)} <span>${state.quickMenuOpen ? "⌃" : "⌄"}</span></button></div>${quickMenuHtml()}</div></div></header>`;
   }
-  return `<header class="topbar"><div class="topbar-inner"><div class="topbar-card compact-header"><div class="top-row guest-top-row"><button class="icon-btn" data-action="toggle-drawer">☰</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">PG77</span></div>${apiStatusPillHtml()}<button class="secondary-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="primary-btn" data-action="open-register">สมัครสมาชิก</button>${bellHtml("top-bell")}</div><div class="header-status-row guest-status-row"><div class="guest-state-pill">ผู้เยี่ยมชม</div><button class="quick-toggle" data-action="toggle-quick-menu">${text(menuLabel)} <span>${state.quickMenuOpen ? "⌃" : "⌄"}</span></button></div>${quickMenuHtml()}</div></div></header>`;
+  return `<header class="topbar"><div class="topbar-inner"><div class="topbar-card compact-header"><div class="top-row guest-top-row"><button class="icon-btn" data-action="toggle-drawer">☰</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">${text(state.siteName || "")}</span></div>${apiStatusPillHtml()}<button class="secondary-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="primary-btn" data-action="open-register">สมัครสมาชิก</button>${bellHtml("top-bell")}</div><div class="header-status-row guest-status-row"><div class="guest-state-pill">ผู้เยี่ยมชม</div><button class="quick-toggle" data-action="toggle-quick-menu">${text(menuLabel)} <span>${state.quickMenuOpen ? "⌃" : "⌄"}</span></button></div>${quickMenuHtml()}</div></div></header>`;
 }
 
 function bannerHtml() { const item = mock.banners[state.activeBanner]; return `<section class="section"><div class="banner-stage"><div class="banner-slide" style="background:${item.bg}"><div class="banner-content"><div class="banner-tag">${text(item.tag)}</div><h1 class="banner-title">${text(item.title)}</h1><p class="banner-text">${text(item.text)}</p></div><div class="banner-meta"><div class="banner-dots">${mock.banners.map((banner, index) => `<button class="dot-btn ${index === state.activeBanner ? "active" : ""}" data-action="banner-${index}" aria-label="banner-${index + 1}"></button>`).join("")}</div><div class="carousel-nav"><button class="banner-arrow" data-action="banner-prev">←</button><button class="banner-arrow" data-action="banner-next">→</button></div></div></div></div></section>`; }
@@ -2642,7 +3631,7 @@ function categoriesHtml() { return `<section class="section section-card"><div c
 
 function gamesHtml() { const games = currentGames(); return `<section class="section section-card"><div class="section-head"><div><h2 class="section-title">รายการเกม</h2><div class="section-subtitle">${games.length > 0 ? `พบ ${games.length} เกม` : "ไม่พบข้อมูล"}</div></div></div>${games.length > 0 ? `<div class="games-grid">${games.map((game, index) => `<article class="game-card"><div class="game-rank">${index + 1}</div><div class="game-thumb" style="--thumb-bg:${game.bg}"><div class="game-provider">${text(game.provider)}</div><div class="game-badge">${text(game.badge)}</div></div><div class="game-name">${text(game.name)}</div><div class="helper-text">โหมดเดโม่</div><div class="game-actions"><button class="secondary-btn" data-action="mock-toast">รายการโปรด</button><button class="primary-btn" data-action="play-game">เล่นเกม</button></div></article>`).join("")}</div>` : '<div class="empty-box">ไม่พบข้อมูล</div>'}</section>`; }
 
-function guestPanelsHtml() { return `<section class="section section-card guest-home-panel"><div class="section-head"><div><h2 class="section-title">เข้าสู่ PG77 แบบผู้เยี่ยมชม</h2><div class="section-subtitle">ดู lobby เกม โปรโมชัน และข่าวสารได้โดยไม่ต้องเข้าสู่ระบบ</div></div></div><div class="guest-action-grid"><button class="primary-btn" data-action="open-register">สมัครสมาชิก</button><button class="secondary-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="secondary-btn" data-action="open-promotions">ดูโปรโมชั่น</button></div></section>`; }
+function guestPanelsHtml() { return `<section class="section section-card guest-home-panel"><div class="section-head"><div><h2 class="section-title">เข้าสู่ ${text(state.siteName || "เว็บไซต์")} แบบผู้เยี่ยมชม</h2><div class="section-subtitle">ดู lobby เกม โปรโมชัน และข่าวสารได้โดยไม่ต้องเข้าสู่ระบบ</div></div></div><div class="guest-action-grid"><button class="primary-btn" data-action="open-register">สมัครสมาชิก</button><button class="secondary-btn" data-action="open-login">เข้าสู่ระบบ</button><button class="secondary-btn" data-action="open-promotions">ดูโปรโมชั่น</button></div></section>`; }
 function memberPanelsHtml() { return `<div class="page-grid"><section class="section section-card"><div class="section-head"><div><h2 class="section-title">เมนูสมาชิก</h2><div class="section-subtitle">ทุกปุ่มที่ยังไม่ทำงานจริงจะใช้ toast หรือ modal mock</div></div></div><div class="menu-grid"><button class="menu-card" data-action="open-wallet"><div class="menu-title">กระเป๋า</div><div class="menu-desc">ดูเครดิต โปร และเมนูกิจกรรม</div></button><button class="menu-card" data-action="open-settings"><div class="menu-title">ตั้งค่า</div><div class="menu-desc">เสียงเพลง แอนิเมชัน และระดับเสียง</div></button><button class="menu-card" data-action="open-deposit-page"><div class="menu-title">ฝาก - ถอน</div><div class="menu-desc">เปิด flow ฝากเงินและถอนเงิน</div></button><button class="menu-card" data-action="open-promotions"><div class="menu-title">โปรโมชั่น</div><div class="menu-desc">รายการโปรโมชันตัวอย่าง</div></button><button class="menu-card" data-action="open-rebates"><div class="menu-title">รับยอดเสีย / คอมมิชชั่น</div><div class="menu-desc">ดูสิทธิ์รับยอดเสียและคอมมิชชั่น</div></button><button class="menu-card" data-action="open-tournaments"><div class="menu-title">ทัวร์นาเมนต์</div><div class="menu-desc">จัดอันดับแข่งขันชิงรางวัล</div></button><button class="menu-card" data-action="open-revenue"><div class="menu-title">สร้างรายได้</div><div class="menu-desc">ลิงก์แนะนำเพื่อนและรายได้เครือข่าย</div></button></div></section><section class="section section-card"><div class="section-head"><div><h2 class="section-title">สถานะสมาชิก PG77</h2><div class="section-subtitle">ทุกข้อมูลเป็น mock data</div></div></div><div class="wallet-grid"><div class="stat-card"><div class="menu-title">Username</div><div class="menu-desc">${text(mock.user.username)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div><div class="stat-card"><div class="menu-title">เครดิต</div><div class="menu-desc">${money(mock.user.creditDisplay)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div></div></section></div>`; }
 function quickPanelsHtml() { return state.loggedIn ? memberPanelsHtml() : guestPanelsHtml(); }
 
@@ -2668,6 +3657,7 @@ function drawerIcon(label) {
     "เปลี่ยนภาษา": "🌐",
     "คู่มือ": "📘",
     "คู่มือการดาวน์โหลด": "⬇️",
+    "ดาวน์โหลดแอป": "📱",
     "ออกจากระบบ": "🚪",
     "เข้าสู่ระบบ": "🔐",
     "สมัครสมาชิก": "📝",
@@ -2680,9 +3670,9 @@ function drawerSection(title, items) { return `<div class="side-section"><h3 cla
 
 function drawerHtml() {
   if (!state.loggedIn) {
-    return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MENU</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card guest-drawer-card">${brandLogoHtml("modal-logo")}<div class="menu-title">ยังไม่ได้เข้าสู่ระบบ</div><div class="menu-desc">กดเข้าสู่ระบบหรือสมัครสมาชิกเพื่อดูเมนูสมาชิกเต็มรูปแบบ</div></div><div class="side-section"><div class="side-list"><button class="side-link" data-action="open-login"><span class="side-link-icon">🔐</span><span class="side-link-text">เข้าสู่ระบบ</span></button><button class="side-link" data-action="open-register"><span class="side-link-icon">📝</span><span class="side-link-text">สมัครสมาชิก</span></button><button class="side-link" data-action="service-toast"><span class="side-link-icon">🛟</span><span class="side-link-text">ติดต่อบริการ 24 ชั่วโมง</span></button></div></div></div></aside>`;
+    return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">${text(state.siteName || "MENU")} MENU</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card guest-drawer-card">${brandLogoHtml("modal-logo")}<div class="menu-title">ยังไม่ได้เข้าสู่ระบบ</div><div class="menu-desc">กดเข้าสู่ระบบหรือสมัครสมาชิกเพื่อดูเมนูสมาชิกเต็มรูปแบบ</div></div><div class="side-section"><div class="side-list"><button class="side-link" data-action="open-login"><span class="side-link-icon">🔐</span><span class="side-link-text">เข้าสู่ระบบ</span></button><button class="side-link" data-action="open-register"><span class="side-link-icon">📝</span><span class="side-link-text">สมัครสมาชิก</span></button><button class="side-link" data-action="service-toast"><span class="side-link-icon">🛟</span><span class="side-link-text">ติดต่อบริการ 24 ชั่วโมง</span></button><button class="side-link" data-action="open-app-download"><span class="side-link-icon">📱</span><span class="side-link-text">ดาวน์โหลดแอป</span></button></div></div></div></aside>`;
   }
-  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">PG77 MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div><div class="drawer-stats"><div class="drawer-stat"><span>ระดับ</span><strong>${text(mock.user.level)}</strong></div><div class="drawer-stat"><span>เครดิต</span><strong>${money(mock.user.creditDisplay)}</strong></div><div class="drawer-stat"><span>ยอดเงิน</span><strong>${money(mock.user.balance)}</strong></div><div class="drawer-stat"><span>เพชร/แต้ม</span><strong>${money(mock.user.diamonds)}</strong></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
+  return `<aside class="drawer ${state.drawerOpen ? "open" : ""}"><div class="drawer-panel"><div class="drawer-head"><div class="drawer-title">${text(state.siteName || "MEMBER")} MEMBER</div><button class="icon-btn" data-action="close-drawer">✕</button></div><div class="drawer-card member-drawer-card">${brandLogoHtml("modal-logo")}<div class="drawer-user"><div class="avatar-badge">👤</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="menu-desc member-subline">Ranking: ${text(mock.user.ranking)}</div></div></div></div>${drawerSection("เมนูหลัก", ["ฝาก - ถอน", "ข้อมูลโปรไฟล์", "ประวัติการใช้งาน", "โปรโมชั่น"])}${drawerSection("รับรายได้", ["รับยอดเสีย", "สร้างรายได้"])}${drawerSection("กิจกรรมรับโชค", ["รับเครดิตฟรี", "กรอกโค้ด", "กล่องสุ่ม", "กงล้อ", "เช็คอิน", "Ranking", "ร้านค้า"])}${drawerSection("เพิ่มเติม", ["ดาวน์โหลดแอป", "ติดต่อเรา", "เปลี่ยนภาษา", "คู่มือ", "คู่มือการดาวน์โหลด", "ออกจากระบบ"])}</div></aside>`;
 }
 
 function authTabsHtml() { return `<div class="auth-tabs"><button class="auth-toggle ${state.modalTabs.auth === "login" ? "active" : ""}" data-action="auth-login">เข้าสู่ระบบ</button><button class="auth-toggle ${state.modalTabs.auth === "register" ? "active" : ""}" data-action="auth-register">สมัครสมาชิก</button></div>`; }
@@ -2696,7 +3686,15 @@ function authIcon(name) {
   };
   return `<span class="auth-icon auth-icon-${text(name)}" aria-hidden="true">${icons[name] || icons.phone}</span>`;
 }
-function registerField(label, key, value, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
+// Official LINE brand logo (filled glyph) for the real "Log in with LINE" button.
+function lineOfficialIcon() {
+  return '<span class="auth-icon auth-icon-line-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.281.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg></span>';
+}
+// Official Google "G" brand logo (4-colour) for the real "Sign in with Google" button.
+function googleOfficialIcon() {
+  return '<span class="auth-icon auth-icon-google-official" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.26 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z"/></svg></span>';
+}
+function registerField(label, key, value, error, opts) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; const o = opts || {}; const ph = o.placeholder != null ? o.placeholder : label; const extra = `${o.inputmode ? ` inputmode="${text(o.inputmode)}"` : ""}${o.maxlength ? ` maxlength="${text(o.maxlength)}"` : ""}`; const hint = o.hint ? `<div class="field-hint">${text(o.hint)}</div>` : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell${inv}"><input id="${text(id)}" class="field-input" data-field="${key}" value="${text(value)}" placeholder="${text(ph)}"${extra}></div>${hint}${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function registerPasswordField(key = "registerPassword", label = "รหัสผ่าน", error = state.errors.register.password) { const id = `${key}Input`; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="field-shell field-input-wrap"><input id="${text(id)}" class="field-input" type="${state.form.registerReveal ? "text" : "password"}" data-field="${text(key)}" value="${text(state.form[key])}" placeholder="${text(label)}"><button class="field-toggle" type="button" data-action="toggle-register-reveal">${state.form.registerReveal ? "ซ่อน" : "แสดง"}</button></div>${validationText(error)}</div>`; }
 function selectField(label, key, value, options, error) { const id = `${key}Input`; const inv = error ? " field-invalid" : ""; return `<div><label class="field-label" for="${text(id)}">${text(label)}</label><div class="select-shell${inv}"><select id="${text(id)}" class="select-input" data-field="${key}"><option value="">${text(label)}</option>${options.map((item) => `<option value="${text(item)}" ${item === value ? "selected" : ""}>${text(item)}</option>`).join("")}</select></div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณากรอกข้อมูล")}</div>` : ""}</div>`; }
 function amountInputField(label, key, value) { return `<div><label class="field-label">${text(label)}</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="numeric" data-field="${key}" value="${text(value)}" placeholder="${text(label)}"><span class="input-suffix">บาท</span></div></div>`; }
@@ -2711,7 +3709,8 @@ function authErrorSummary(errors) {
 function authRealSocialHtml() {
   const providers = (state.authConfig && state.authConfig.providers) || {};
   const btns = [];
-  if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`);
+  if (providers.google) btns.push(`<button class="auth-social-button google-real" data-action="google-login"${state.loading.googleLogin ? " disabled" : ""}>${googleOfficialIcon()}<span>${state.loading.googleLogin ? "กำลังเปิด Google..." : "เข้าสู่ระบบด้วย Google"}</span></button>`);
+  if (providers.line) btns.push(`<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${lineOfficialIcon()}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "เข้าสู่ระบบด้วย LINE"}</span></button>`);
   if (providers.telegram) btns.push(`<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`);
   if (!btns.length) return "";
   return `<div class="auth-divider"><span>หรือเข้าสู่ระบบด้วย</span></div><div class="auth-social-row">${btns.join("")}</div>`;
@@ -2726,7 +3725,7 @@ function authSocialButtonsHtml(prefix = "login-social") {
     ? `<button class="auth-social-button telegram-real" data-action="telegram-login">${authIcon("telegram")}<span>Telegram</span></button>`
     : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="telegram">${authIcon("telegram")}<span>Telegram</span></button>`;
   const lineBtn = lineReal
-    ? `<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${authIcon("line")}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`
+    ? `<button class="auth-social-button line-real" data-action="line-login"${state.loading.lineLogin ? " disabled" : ""}>${lineOfficialIcon()}<span>${state.loading.lineLogin ? "กำลังเปิด LINE..." : "LINE"}</span></button>`
     : `<button class="auth-social-button" data-action="${text(prefix)}" data-method="line">${authIcon("line")}<span>LINE</span></button>`;
   return `<div class="auth-social-row">${lineBtn}${telegramBtn}<button class="auth-social-button" data-action="${text(prefix)}" data-method="email">${authIcon("email")}<span>Email</span></button></div>`;
 }
@@ -2735,15 +3734,18 @@ function registerStepperHtml() {
   return `<div class="auth-stepper">${steps.map(([index, label]) => `<div class="auth-step ${state.registerStep === Number(index) ? "active" : ""} ${state.registerStep > Number(index) ? "done" : ""}"><span>${text(index)}</span><strong>${text(label)}</strong></div>`).join("")}</div>`;
 }
 function registerMethodsHtml() {
-  const telegramReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.telegram);
-  const lineReal = Boolean(state.authConfig && state.authConfig.providers && state.authConfig.providers.line);
+  const providers = (state.authConfig && state.authConfig.providers) || {};
+  const telegramReal = Boolean(providers.telegram);
+  const lineReal = Boolean(providers.line);
+  const googleReal = Boolean(providers.google);
   const methods = [
     ["phone", "สมัครด้วยเบอร์โทรศัพท์", "ใช้เบอร์โทรและตั้งรหัสผ่าน", "phone"],
+    ["google", "สมัครด้วย Google", googleReal ? "กดครั้งเดียว เข้าผ่าน Google (Email)" : "เชื่อมต่อ Google mock", "google"],
     ["line", "สมัครด้วย LINE", lineReal ? "กดครั้งเดียว เข้าผ่าน LINE" : "เชื่อมต่อ LINE mock", "line"],
-    ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"],
-    ["email", "สมัครด้วย Email", "ใช้อีเมลและตั้งรหัสผ่าน", "email"]
+    ["telegram", "สมัครด้วย Telegram", telegramReal ? "กดครั้งเดียว เข้าผ่าน Telegram" : "เชื่อมต่อ Telegram mock", "telegram"]
   ];
-  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${authIcon(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
+  var iconFor = function (id) { return id === "google" ? googleOfficialIcon() : authIcon(id); };
+  return `<div class="auth-method-grid">${methods.map(([id, title, desc, icon]) => `<button class="auth-method-card ${state.registerMethod === id ? "active" : ""}${id === "telegram" && telegramReal ? " telegram-real-card" : ""}${id === "google" && googleReal ? " google-real-card" : ""}" data-action="register-method" data-method="${text(id)}">${iconFor(icon)}<strong>${text(title)}</strong><span>${text(desc)}</span></button>`).join("")}</div>`;
 }
 function registerConnectBox(method, connected) {
   const label = method === "line" ? "LINE" : "Telegram";
@@ -2760,7 +3762,7 @@ function registerStepTwoHtml() {
       ? registerConnectBox("line", state.registerLineConnected)
       : state.registerMethod === "telegram"
         ? registerConnectBox("telegram", state.registerTelegramConnected)
-        : registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone);
+        : registerField("เบอร์โทรศัพท์ *", "registerPhone", state.form.registerPhone, errors.phone, { placeholder: "เช่น 0812345678", inputmode: "tel", maxlength: 10, hint: "เบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0 (ใช้ยืนยันตัวตน)" });
   return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>ข้อมูลบัญชี</h4><p>ช่องทาง: ${text(registerMethodLabel())}</p></div><div class="auth-form-grid compact">${identity}${registerPasswordField("registerPassword", "รหัสผ่าน *", errors.password)}${registerPasswordField("registerConfirmPassword", "ยืนยันรหัสผ่าน *", errors.confirmPassword)}</div></div>`;
 }
 function registerStepThreeHtml() {
@@ -2772,7 +3774,7 @@ function registerStepThreeHtml() {
     ["ชื่อบัญชี", state.form.registerName || "-"],
     ["โบนัส", state.form.registerBonus || "-"]
   ];
-  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account)}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name)}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, ["YOUTUBE", "เพื่อนแนะนำมา", "ป้ายโฆษณาตามเว็บ", "FACEBOOK", "GOOGLE"], errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>Review summary</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
+  return `<div class="auth-wizard-body">${authErrorSummary(errors)}<div class="auth-step-title"><h4>บัญชีธนาคาร + ยืนยัน</h4><p>ตรวจสอบข้อมูลก่อนสมัครสมาชิก</p></div><div class="auth-form-grid">${selectField("เลือกธนาคารของคุณ *", "registerBank", state.form.registerBank, REGISTRATION_BANK_CODES, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "registerAccount", state.form.registerAccount, errors.account, { placeholder: "เช่น 1234567890", inputmode: "numeric", maxlength: 15, hint: "เลขบัญชี 10-15 หลัก (ตัวเลขเท่านั้น ต้องตรงกับชื่อ)" })}${registerField("ชื่อ - นามสกุล *", "registerName", state.form.registerName, errors.name, { placeholder: "เช่น สมชาย ใจดี", hint: "ชื่อ-นามสกุลจริง ตรงกับบัญชีธนาคาร (ใช้ยืนยันตัวตน)" })}${selectField("รู้จักเราจากช่องทางไหน *", "registerSource", state.form.registerSource, registerSourceOptions(), errors.source)}<div><label class="field-label">รับโบนัส</label><div class="radio-row"><label class="radio-chip ${state.form.registerBonus === "รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="รับโบนัส" ${state.form.registerBonus === "รับโบนัส" ? "checked" : ""}> รับโบนัส</label><label class="radio-chip ${state.form.registerBonus === "ไม่รับโบนัส" ? "active" : ""}"><input type="radio" name="registerBonus" data-field="registerBonus" value="ไม่รับโบนัส" ${state.form.registerBonus === "ไม่รับโบนัส" ? "checked" : ""}> ไม่รับโบนัส</label></div></div><div class="auth-accept-row"><div class="auth-check-line"><input id="registerAccepted" type="checkbox" data-field="registerAccepted" ${state.form.registerAccepted ? "checked" : ""}><label for="registerAccepted">ยอมรับเงื่อนไขในการสมัครสมาชิก *</label></div>${validationText(errors.accepted)}</div></div><div class="auth-review-card"><h4>สรุปข้อมูลสมัคร</h4>${reviewRows.map(([label, value]) => `<div><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}</div></div>`;
 }
 // OTP block shown on the last register step when the tenant requires sign-up OTP.
 function registerOtpBlockHtml() {
@@ -2808,15 +3810,54 @@ function csContactHtml() {
 function authModalHtml() {
   const tabs = authTabsHtml();
   if (state.modalTabs.auth === "login") {
-    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">PG77</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์ / Email</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์หรือ Email"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button>${authRealSocialHtml()}${csContactHtml()}</div>`, { panelClass: "auth-modal-panel" });
+    return modalShell("เข้าสู่ระบบ", `${tabs}<div class="auth-brand">${brandLogoHtml("modal-logo")}<div class="auth-title">${text(state.siteName || "")}</div></div><div class="auth-panel field-stack">${authErrorSummary(state.errors.login)}<div><label class="field-label" for="loginPhoneInput">เบอร์โทรศัพท์ / Email</label><div class="field-shell"><input id="loginPhoneInput" class="field-input" data-field="loginPhone" value="${text(state.form.loginPhone)}" placeholder="กรอกเบอร์โทรศัพท์หรือ Email"></div>${fieldError(state.errors.login, "phone")}</div><div><label class="field-label" for="loginPasswordInput">รหัสผ่าน</label><div class="field-shell field-input-wrap"><input id="loginPasswordInput" class="field-input" type="${state.form.loginReveal ? "text" : "password"}" data-field="loginPassword" value="${text(state.form.loginPassword)}" placeholder="กรอกรหัสผ่าน"><button class="field-toggle" type="button" data-action="toggle-login-reveal">${state.form.loginReveal ? "ซ่อน" : "แสดง"}</button></div>${fieldError(state.errors.login, "password")}</div><div class="checkbox-row"><div class="auth-check-line"><input id="loginRemember" type="checkbox" data-field="loginRemember" ${state.form.loginRemember ? "checked" : ""}><label for="loginRemember">จดจำฉันไว้ในระบบ</label></div><button class="link-btn" type="button" data-action="forgot-password">ลืมรหัสผ่าน?</button></div><button class="${state.loading.login ? "disabled-btn" : "auth-submit"}" data-action="submit-login" ${state.loading.login ? "disabled" : ""}>${state.loading.login ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}</button>${authRealSocialHtml()}${csContactHtml()}</div>`, { panelClass: "auth-modal-panel" });
   }
-  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">PG77</div><div class="helper-text">สมัครสมาชิกใหม่</div></div></div>${registerWizardHtml()}${csContactHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
+  return modalShell("สมัครสมาชิก", `${tabs}<div class="auth-brand auth-brand-compact">${brandLogoHtml("modal-logo")}<div><div class="auth-title">${text(state.siteName || "")}</div><div class="helper-text">สมัครสมาชิกใหม่</div></div></div>${registerWizardHtml()}${csContactHtml()}`, { panelClass: "auth-modal-panel auth-register-panel" });
 }
 
 function depositTabsHtml() { return `<div class="deposit-top-tabs"><button class="auth-toggle ${state.modalTabs.deposit === "deposit" ? "active" : ""}" data-action="deposit-tab">ฝากเงิน</button><button class="auth-toggle ${state.modalTabs.deposit === "withdraw" ? "active" : ""}" data-action="withdraw-tab">ถอนเงิน</button></div>`; }
 function depositPromoField() { const options = [...depositData().promotions]; if (state.selectedPromotionId && !options.includes(state.form.depositPromo)) options.push(state.form.depositPromo); return selectField("โปรโมชั่น", "depositPromo", state.form.depositPromo, options, false); }
 function depositBackAction() { return state.depositEntry === "drawer" ? "deposit-back-drawer" : "close-modal"; }
 function depositMethodTestId(id) { return `deposit-method-${text(id)}`; }
+
+// Bank brand theme: brand color + short label used to render a colored logo
+// chip on each receiving-account card. A real PNG logo is used when present at
+// /admin/assets/banks/<code>.png; otherwise the colored initials chip shows
+// (so it looks good even before logo files are uploaded).
+const BANK_THEME = {
+  KBANK: { color: "#138f2d", label: "KBANK", short: "K" },
+  SCB: { color: "#4e2a84", label: "SCB", short: "SCB" },
+  BBL: { color: "#1e4598", label: "BBL", short: "BBL" },
+  KTB: { color: "#00a4e4", label: "KTB", short: "KTB" },
+  BAY: { color: "#fec20e", label: "BAY", short: "BAY" },
+  TTB: { color: "#1279be", label: "TTB", short: "ttb" },
+  GSB: { color: "#eb198d", label: "GSB", short: "GSB" },
+  BAAC: { color: "#4b9e46", label: "BAAC", short: "ธกส" },
+  UOB: { color: "#005eb8", label: "UOB", short: "UOB" },
+  CIMB: { color: "#7a1e1e", label: "CIMB", short: "CIMB" },
+  KKP: { color: "#635f98", label: "KKP", short: "KKP" },
+  TISCO: { color: "#00408f", label: "TISCO", short: "TIS" },
+  LHB: { color: "#6d6e71", label: "LH BANK", short: "LH" },
+  TRUEWALLET: { color: "#f04e23", label: "TrueMoney", short: "TMN" },
+  TRUEMONEY: { color: "#f04e23", label: "TrueMoney", short: "TMN" },
+};
+function bankThemeFor(code) {
+  const key = String(code || "").toUpperCase().replace(/\s+/g, "");
+  return BANK_THEME[key] || { color: "#2b6cb0", label: key || "BANK", short: (key || "B").slice(0, 3) };
+}
+// Colored bank logo chip. Priority: uploaded logoUrl (from backoffice) > PNG at
+// /admin/assets/banks/<code>.png > colored initials chip (fallback).
+function bankLogoHtml(code, size = 44, logoUrl = "") {
+  const key = String(code || "").toUpperCase().replace(/\s+/g, "");
+  const theme = bankThemeFor(key);
+  const px = Number(size) || 44;
+  const uploaded = String(logoUrl || "").trim();
+  const src = uploaded || `/admin/assets/banks/${text(key.toLowerCase())}.png`;
+  const fallback = `<span class="bank-logo-fallback" style="background:${theme.color}">${text(theme.short)}</span>`;
+  if (!key && !uploaded) return `<span class="bank-logo" style="width:${px}px;height:${px}px">${fallback}</span>`;
+  return `<span class="bank-logo" style="width:${px}px;height:${px}px;background:${theme.color}"><img src="${text(src)}" alt="${text(theme.label)}" onerror="this.style.display='none';this.parentElement.classList.add('bank-logo-noimg');this.parentElement.setAttribute('data-short','${text(theme.short)}')"></span>`;
+}
+
 function normalizeDepositMethodId(id) {
   const aliases = { qr: "qr-pay", wallet: "truemoney-wallet", gift: "true-wallet-gift", confirm: "confirm-deposit" };
   return aliases[id] || id || "auto";
@@ -2850,24 +3891,25 @@ function depositAmountBlock(field, label, error) { return `${amountInputField(la
 // (auto/decimal/slip/confirm) only when real receiving accounts exist. Gateway
 // methods only when that provider is active in backoffice. Hides pure mock.
 function availableDepositMethods() {
-  const hasRealBank = Array.isArray(state.siteBankAccounts) && state.siteBankAccounts.length > 0;
+  // PRODUCT DECISION (2026-07-28): the member deposit page shows ONLY the
+  //   แนบสลิป (slip upload) channel. ฝากออโต้ ฝากไว (auto) และ TrueMoney wallet
+  //   ถูกซ่อนไว้ชั่วคราวตามคำขอ (code kept for future use, not deleted).
   return depositData().depositMethods.filter((m) => {
     switch (m.id) {
-      case "qr-pay": return Boolean(state.omiseEnabled);
-      case "truemoney-wallet": return Boolean(state.truemoneyEnabled || state.truemoneyWebhookEnabled);
-      case "true-wallet-gift": return Boolean(state.truemoneyGiftEnabled);
-      // แนบสลิป: ALWAYS available. Works with or without an auto API — if slip
-      // auto-verify (EasySlip) is on it auto-credits, otherwise it goes to admin
-      // for manual top-up. This is the safety net that keeps deposits open even
-      // when no bank is bound. (Never hidden.)
+      // PromptPay QR (no-gateway): shown when the admin enabled it.
+      case "promptpay-qr": return !!state.promptpayEnabled;
+      // แนบสลิป: the only visible channel for now.
       case "slip": return true;
-      // Bank-transfer flows need a real receiving account.
+      // Hidden channels (temporarily): ฝากออโต้ / TrueMoney / อื่น ๆ
       case "auto":
+      case "truemoney-wallet":
       case "decimal":
+      case "qr-pay":
+      case "true-wallet-gift":
       case "confirm-deposit":
-        return hasRealBank;
+        return false;
       default:
-        return true;
+        return false;
     }
   });
 }
@@ -2888,8 +3930,19 @@ function depositAccountCarouselHtml() {
   if (!accounts.length) return `<section class="deposit-section">${sectionTitle("บัญชี / Payment ที่สะดวกที่สุด", "ตามช่องทางที่เลือก")}<div class="notice-alert danger">ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้</div></section>`;
   const collapsed = isSectionCollapsed("accounts");
   const selected = selectedDepositAccount();
-  const sub = collapsed && selected ? `${selected.bank} · ${selected.masked}` : "เลือกบัญชีรับฝาก";
-  const body = collapsed ? "" : `<div class="account-carousel">${accounts.map((account) => `<article class="account-card ${state.selectedDepositAccount === account.id ? "active" : ""}"><div class="account-card-head"><div><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div><em>${text(account.badge)}</em></div><div class="account-number">${text(account.masked)}</div><div class="account-actions"><button class="secondary-btn" data-action="copy-deposit-account" data-account="${text(account.id)}">คัดลอก</button><button class="primary-btn" data-action="select-deposit-account" data-account="${text(account.id)}">เลือกบัญชีนี้</button></div></article>`).join("")}</div>`;
+  const sub = collapsed && selected ? `${selected.bank} · ${text(selected.number || selected.masked)}` : "แตะการ์ดเพื่อเลือกบัญชี";
+  // Card layout: colored bank logo + owner/bank + FULL account number + copy.
+  // The whole card is the selector (no separate "เลือกบัญชีนี้" button); the
+  // number is shown in full so members can copy it exactly.
+  const body = collapsed ? "" : `<div class="account-carousel">${accounts.map((account) => {
+    const code = account.bankCode || account.bank;
+    const number = account.number || account.masked || "";
+    const isActive = state.selectedDepositAccount === account.id;
+    return `<article class="account-card bank-account-card${isActive ? " active" : ""}" data-action="select-deposit-account" data-account="${text(account.id)}" role="button" tabindex="0" style="--bank-accent:${bankThemeFor(code).color}">
+      <div class="account-card-head">${bankLogoHtml(code, 46, account.logoUrl)}<div class="account-card-name"><span>${text(account.bank)}</span><strong>${text(account.owner)}</strong></div>${isActive ? '<span class="account-selected-check">✓</span>' : `<em>${text(account.badge)}</em>`}</div>
+      <div class="account-number-row"><div class="account-number">${text(number)}</div><button type="button" class="account-copy-btn" data-account="${text(account.id)}" onclick="event.stopPropagation();window.pg77CopyAccount(this.getAttribute('data-account'));return false;">คัดลอก</button></div>
+    </article>`;
+  }).join("")}</div>`;
   return `<section class="deposit-section">${collapsibleSectionHead("accounts", "บัญชี / Payment ที่สะดวกที่สุด", sub)}${body}</section>`;
 }
 
@@ -2974,6 +4027,143 @@ async function pollOmiseCharge(depositId) {
   state.loading.omisePoll = false; render();
 }
 
+// ---- PromptPay QR (no-gateway) member flow ----
+let _ppqrTimer = null;
+let _ppqrPollAt = 0; // last time we polled the backend (throttle)
+function stopPromptpayTimer() { if (_ppqrTimer) { clearInterval(_ppqrTimer); _ppqrTimer = null; } }
+function startPromptpayTimer() {
+  stopPromptpayTimer();
+  _ppqrPollAt = Date.now();
+  _ppqrTimer = setInterval(() => {
+    state.promptpayNow = Date.now();
+    const q = state.promptpayQr;
+    const expired = q && q.expiresAt && new Date(q.expiresAt).getTime() <= state.promptpayNow;
+    // Poll the backend every ~7s while pending so an admin approval shows up
+    // automatically (member no longer has to press "เช็คสถานะ" themselves).
+    if (state.promptpayStatus === "pending" && state.promptpayNow - _ppqrPollAt >= 7000) {
+      _ppqrPollAt = state.promptpayNow;
+      pollPromptpayStatus();
+    }
+    if (!expired) {
+      // Just tick the countdown text in place (no full re-render -> no QR flicker).
+      const el = document.querySelector(".ppqr-timer strong");
+      if (el) el.textContent = promptpayQrCountdownText();
+      else render();
+      return;
+    }
+    // EXPIRED: poll once so the backend marks it auto_rejected, then collapse the
+    // QR view to the "หมดเวลา" result. If the backend is slow, force the client
+    // to auto_rejected after a short grace so the member is never stuck staring
+    // at a dead QR ("ยอดเก่าไม่ยกเลิกเอง").
+    if (state.promptpayStatus === "pending") {
+      pollPromptpayStatus();
+      const overdueMs = state.promptpayNow - new Date(q.expiresAt).getTime();
+      if (overdueMs > 6000) state.promptpayStatus = "auto_rejected";
+    }
+    stopPromptpayTimer();
+    render();
+  }, 1000);
+}
+
+async function createPromptpayQr() {
+  if (!requireProfile("deposit")) return;
+  const amount = Number(state.promptpayAmount || "0");
+  if (!Number.isFinite(amount) || amount <= 0) { addToast("กรอกจำนวนเงินที่ต้องการฝาก"); return; }
+  if (state.promptpayCreating) return;
+  state.promptpayCreating = true; render();
+  try {
+    const data = await apiPost("/deposits/promptpay-qr", { amount, bank_account_id: state.promptpaySourceBank || null });
+    state.promptpayQr = data.qr || null;
+    if (state.promptpayQr) state.promptpayQr.createdAt = state.promptpayQr.createdAt || Date.now();
+    state.promptpayStatus = (data.deposit && data.deposit.status) || "pending";
+    state.promptpayNow = Date.now();
+    addToast("สร้างยอดฝากแล้ว สแกน QR เพื่อโอน 📲");
+    startPromptpayTimer();
+  } catch (error) {
+    addToast(apiErrorMessage(error) || "สร้างยอดฝากไม่สำเร็จ");
+  }
+  state.promptpayCreating = false; render();
+}
+
+async function pollPromptpayStatus() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/deposits/promptpay-qr/status`, { headers: { Accept: "application/json", "X-Site-Code": "PG77", ...getAuthHeaders() } });
+    const payload = await res.json().catch(() => ({}));
+    if (res.ok && payload.success && payload.data && payload.data.deposit) {
+      const dep = payload.data.deposit;
+      state.promptpayStatus = dep.status;
+      if (state.promptpayQr) state.promptpayQr.expiresAt = dep.expiresAt || state.promptpayQr.expiresAt;
+      if (dep.status === "approved") {
+        stopPromptpayTimer();
+        if (state.loggedIn) loadWallet().catch(() => {});
+        addToast("เติมเครดิตสำเร็จ 🎉");
+      } else if (dep.status === "auto_rejected") {
+        stopPromptpayTimer();
+      }
+      render();
+    }
+  } catch (_e) { /* ignore */ }
+}
+
+// Draw the QR onto a canvas with the amount + PromptPay id + created date-time
+// burned in (dark grey) so the DOWNLOADED image also shows when it was made.
+function downloadPromptpayQr() {
+  const q = state.promptpayQr;
+  if (!q || !q.qrDataUrl) { addToast("ยังไม่มี QR ให้ดาวน์โหลด"); return; }
+  const doPlainDownload = () => {
+    try {
+      const a = document.createElement("a");
+      a.href = q.qrDataUrl; a.download = `promptpay-${q.amount || "qr"}.png`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      addToast("ดาวน์โหลด QR แล้ว");
+    } catch (_e) { addToast("ดาวน์โหลดไม่สำเร็จ"); }
+  };
+  try {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const pad = 24, footer = 92;
+        const size = img.naturalWidth || 512;
+        const cv = document.createElement("canvas");
+        cv.width = size + pad * 2;
+        cv.height = size + pad + footer;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, pad, pad, size, size);
+        // burned-in caption (dark grey)
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#333a44";
+        ctx.font = "bold " + Math.round(size * 0.058) + "px Kanit, sans-serif";
+        ctx.fillText("฿" + money(q.amount) + "  ·  " + (q.promptPayId || ""), cv.width / 2, size + pad + 30);
+        ctx.fillStyle = "#5a6675";
+        ctx.font = Math.round(size * 0.042) + "px Kanit, sans-serif";
+        ctx.fillText("สร้างเมื่อ " + promptpayCreatedStampText(q), cv.width / 2, size + pad + 62);
+        const out = cv.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = out; a.download = `promptpay-${q.amount || "qr"}.png`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        addToast("ดาวน์โหลด QR แล้ว");
+      } catch (_e) { doPlainDownload(); }
+    };
+    img.onerror = doPlainDownload;
+    img.src = q.qrDataUrl;
+  } catch (_e) { doPlainDownload(); }
+}
+
+// Cancel the current pending QR on the BACKEND too (so an admin can no longer
+// approve it after the member pressed ยกเลิก), then clear the client view.
+async function cancelPromptpayQr() {
+  stopPromptpayTimer();
+  const wasPending = state.promptpayStatus === "pending";
+  state.promptpayQr = null; state.promptpayStatus = ""; state.promptpayAmount = "";
+  render();
+  if (wasPending) {
+    try { await apiPost("/deposits/promptpay-qr/cancel", {}); addToast("ยกเลิกรายการแล้ว"); }
+    catch (_e) { /* client already cleared; ignore */ }
+  }
+}
+
 function walletUnavailableFormHtml() {
   // When TrueMoney auto-deposit is active, show a real "declare transfer" form:
   // the member transfers to our wallet number, enters the exact amount, and the
@@ -3027,20 +4217,49 @@ function slipTargetOptions() {
 }
 
 function slipFormHtml() {
-  const autoOn = Boolean(state.slipAutoEnabled);
-  const headNote = autoOn
-    ? '<div class="notice-alert">แนบสลิปเพื่อฝากอัตโนมัติ — ระบบตรวจสลิปและเข้าเครดิตให้ทันทีเมื่อถูกต้อง</div>'
-    : '<div class="notice-alert warning">แนบสลิปได้ตลอด แม้ไม่ได้เชื่อมระบบอัตโนมัติ — โอนแล้วแนบสลิป แอดมินจะตรวจสอบและเติมเครดิตให้</div>';
-  // Amount accepts decimals (e.g. 12.50). Time is what's printed on the slip (e.g. 10:25).
-  const amountField = `<div><label class="field-label">จำนวนเงินตามสลิป (ใส่ทศนิยมได้ เช่น 12.50)</label><div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="slipAmount" value="${text(state.form.slipAmount)}" placeholder="เช่น 12.50"><span class="input-suffix">บาท</span></div></div>${validationText(state.errors.slip.amount)}`;
-  const timeField = `<div><label class="field-label">เวลาที่โอนตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="เช่น 10:25 น."><span class="input-suffix">น.</span></div></div>${validationText(state.errors.slip.time)}`;
+  // Anti-duplicate: if a previous slip is still awaiting admin review, block a
+  // new one. Show a clear notice + disable the form until the admin clears it.
+  if (state.hasPendingSlip) {
+    return `<div class="slip-pending-block">
+      <div class="slip-pending-icon">⏳</div>
+      <h4>มีสลิปรอตรวจสอบอยู่</h4>
+      <p>คุณได้แนบสลิปไว้แล้ว และแอดมินกำลังตรวจสอบ<br>กรุณารอให้แอดมินยืนยันรายการก่อน จึงจะแนบสลิปใหม่ได้</p>
+      <button class="secondary-btn" data-action="refresh-deposit-config">รีเฟรชสถานะ</button>
+    </div>`;
+  }
+  // Product copy: slip is a SAFETY NET only — use it when a deposit is late.
+  const headNote = '<div class="notice-alert warning slip-head-note">แนบสลิปใช้เพียงกรณีฝากเงินเกิน 5 นาที แล้วเครดิตไม่เข้าเท่านั้น</div>';
+  // จำนวนเงิน — แยกช่อง บาท : สตางค์ ให้อยู่แนวเดียวกับช่องเวลา (HH:MM)
+  const amountField = `<div class="slip-field"><label class="field-label">💰 จำนวนเงินตามสลิป <span class="field-hint">(บาท : สตางค์)</span></label>
+    <div class="slip-amount-row">
+      <div class="field-shell field-input-wrap slip-amount-baht"><input class="field-input" inputmode="numeric" data-field="slipBaht" value="${text(state.form.slipBaht)}" placeholder="0"></div>
+      <span class="slip-amount-colon">:</span>
+      <div class="field-shell field-input-wrap slip-amount-satang"><input class="field-input" inputmode="numeric" maxlength="2" data-field="slipSatang" value="${text(state.form.slipSatang)}" placeholder="00"></div>
+      <span class="input-suffix slip-amount-suffix">บาท</span>
+    </div>${validationText(state.errors.slip.amount)}</div>`;
+  // วันที่ตามสลิป — ใช้ date picker ในตัวเบราว์เซอร์ (แตะแล้วมีปฏิทินเลือก)
+  const dateField = `<div class="slip-field"><label class="field-label">📅 วันที่ตามสลิป</label><div class="field-shell field-input-wrap"><input class="field-input slip-date-input" type="date" data-field="slipDate" value="${text(state.form.slipDate)}"></div>${validationText(state.errors.slip.date)}</div>`;
+  // เวลาตามสลิป — HH:MM + AM/PM ตามตัวอย่างที่ผู้ใช้ส่งมา
+  const timeField = `<div class="slip-field"><label class="field-label">⏰ เวลาตามสลิป <span class="field-hint">(ชั่วโมง:นาที)</span></label>
+    <div class="slip-time-row">
+      <div class="field-shell field-input-wrap slip-time-hhmm"><input class="field-input" type="time" data-field="slipTime" value="${text(state.form.slipTime)}" placeholder="HH:MM"></div>
+      <div class="select-shell slip-time-ampm">${selectField("", "slipAmPm", state.form.slipAmPm || "AM", ["AM", "PM"], false)}</div>
+    </div>${validationText(state.errors.slip.time)}</div>`;
   // Preview: show the uploaded slip image inline so the member can double-check
   // before submitting (no need to re-open the picker).
   const preview = state.form.slipUploaded && state.form.slipImageData
-    ? `<div class="slip-preview" style="margin-top:8px;border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;background:#0b121c"><img src="${text(state.form.slipImageData)}" alt="สลิป" style="display:block;width:100%;max-height:260px;object-fit:contain"></div>`
+    ? `<div class="slip-preview"><img src="${text(state.form.slipImageData)}" alt="สลิป"></div>`
     : "";
-  const uploadBoxText = state.form.slipUploaded ? "แนบสลิปแล้ว ✓ (แตะปุ่มด้านล่างเพื่อเปลี่ยนรูป)" : "แตะปุ่ม \"เลือกรูปสลิป\" ด้านล่างเพื่อแนบ";
-  return `${headNote}<div>${selectField("เลือกบัญชีธนาคารของท่าน", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div><div>${selectField("เลือกบัญชีที่โอนเข้า", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>${amountField}${timeField}<div><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div><div class="inline-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
+  const uploadBoxText = state.form.slipUploaded ? "แนบสลิปแล้ว ✓ แตะปุ่มด้านล่างเพื่อเปลี่ยนรูป" : "แตะปุ่ม \"เลือกรูปสลิป\" ด้านล่างเพื่อแนบ";
+  const uploadState = state.form.slipUploaded ? " is-uploaded" : "";
+  return `${headNote}
+    <div class="slip-field"><label class="field-label">บัญชีธนาคารของท่าน (ต้นทาง)</label>${selectField("", "slipOwnBank", state.form.slipOwnBank, depositData().banks, false)}${validationText(state.errors.slip.ownBank)}</div>
+    <div class="slip-field"><label class="field-label">บัญชีที่โอนเข้า (ปลายทาง)</label>${selectField("", "slipTargetBank", state.form.slipTargetBank, slipTargetOptions(), false)}${validationText(state.errors.slip.targetBank)}</div>
+    ${amountField}
+    ${dateField}
+    ${timeField}
+    <div class="slip-field"><label class="field-label">อัปโหลดสลิป</label><div class="upload-shell${uploadState}">${uploadBoxText}</div>${preview}${validationText(state.errors.slip.file)}</div>
+    <div class="inline-actions slip-actions"><button class="secondary-btn" data-action="upload-slip">${state.form.slipUploaded ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิป"}</button><button class="${state.loading.depositSubmit ? "disabled-btn" : "auth-submit"}" data-action="submit-slip" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "ยืนยันยอดฝาก"}</button></div>`;
 }
 
 function confirmFormHtml() {
@@ -3049,12 +4268,95 @@ function confirmFormHtml() {
 
 function depositFormPanelHtml() {
   const method = currentDepositMethod();
-  const form = method.id === "qr-pay" ? depositQrFormHtml() : method.id === "truemoney-wallet" ? walletUnavailableFormHtml() : method.id === "true-wallet-gift" ? giftFormHtml() : method.id === "slip" ? slipFormHtml() : method.id === "confirm-deposit" ? confirmFormHtml() : depositAutoFormHtml(method);
+  const form = method.id === "promptpay-qr" ? promptpayFormHtml() : method.id === "qr-pay" ? depositQrFormHtml() : method.id === "truemoney-wallet" ? walletUnavailableFormHtml() : method.id === "true-wallet-gift" ? giftFormHtml() : method.id === "slip" ? slipFormHtml() : method.id === "confirm-deposit" ? confirmFormHtml() : depositAutoFormHtml(method);
   return `<section class="deposit-section">${sectionTitle(`ฟอร์มฝากเงิน: ${method.label}`, method.text)}<div class="deposit-form-panel field-stack">${form}</div></section>`;
 }
 
+// PromptPay QR (no-gateway): source bank picker + round quick-amount buttons +
+// decimal input -> "สร้างยอดฝาก" -> QR + countdown timer + download.
+function PROMPTPAY_QUICK() { return ["100", "300", "500", "1000", "2000", "5000"]; }
+
+function promptpaySourceBankOptions() {
+  const accts = Array.isArray(state.bankAccounts) ? state.bankAccounts : [];
+  return accts.map((a) => {
+    const bank = a.bankCode || a.bank || a.bankName || "บัญชี";
+    const num = a.accountNumber || a.number || "";
+    return { value: a.id, label: `${bank} ${num ? "•" + String(num).slice(-4) : ""}`.trim() };
+  });
+}
+
+function promptpayQrCountdownText() {
+  const q = state.promptpayQr;
+  if (!q || !q.expiresAt) return "";
+  const ms = new Date(q.expiresAt).getTime() - state.promptpayNow;
+  if (ms <= 0) return "หมดเวลา";
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60), s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+// The faint "created at" stamp shown under the QR (Thai date + HH:MM). Derives
+// the time from the QR's createdAt (set on create); falls back to now.
+function promptpayCreatedStampText(q) {
+  try {
+    const ms = (q && q.createdAt) ? Number(q.createdAt) : Date.now();
+    const d = new Date(ms);
+    if (!isFinite(d.getTime())) return "";
+    return d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " น.";
+  } catch (_e) { return ""; }
+}
+
+function promptpayFormHtml() {
+  const q = state.promptpayQr;
+  const st = state.promptpayStatus;
+  // Result states (after a QR was created).
+  if (q) {
+    if (st === "approved") {
+      return `<div class="ppqr-result ok"><div class="ppqr-result-icon">✅</div><h4>เติมเครดิตสำเร็จ</h4><p>ยอด ฿${money(q.amount)} เข้าเครดิตแล้ว</p><button class="secondary-btn" data-action="ppqr-reset">สร้างยอดใหม่</button></div>`;
+    }
+    if (st === "auto_rejected") {
+      return `<div class="ppqr-result expired"><div class="ppqr-result-icon">⌛</div><h4>หมดเวลาชำระ</h4><p>QR หมดอายุแล้ว กรุณาสร้างยอดฝากใหม่</p><button class="auth-submit" data-action="ppqr-reset">สร้างยอดใหม่</button></div>`;
+    }
+    const countdown = promptpayQrCountdownText();
+    const expired = countdown === "หมดเวลา";
+    const stamp = promptpayCreatedStampText(q);
+    return `<div class="ppqr-box">
+      <div class="ppqr-timer ${expired ? "is-expired" : ""}">⏱ เหลือเวลา <strong>${text(countdown)}</strong></div>
+      <div class="ppqr-qr-wrap">${q.qrDataUrl ? `<img class="ppqr-img" src="${text(q.qrDataUrl)}" alt="PromptPay QR" />` : `<div class="ppqr-img placeholder">กำลังสร้าง QR...</div>`}</div>
+      <div class="ppqr-amount">฿${money(q.amount)}</div>
+      <div class="ppqr-payto">พร้อมเพย์: ${text(q.promptPayId || "-")}${q.merchantName ? " · " + text(q.merchantName) : ""}</div>
+      ${stamp ? `<div class="ppqr-stamp">สร้างเมื่อ ${text(stamp)}</div>` : ""}
+      <p class="ppqr-note">${text(state.promptpayNote || "สแกน QR เพื่อโอนผ่านแอปธนาคาร แล้วรอระบบยืนยัน")}</p>
+      <div class="ppqr-actions">
+        ${q.qrDataUrl ? `<button class="secondary-btn" data-action="ppqr-download">⬇️ ดาวน์โหลด QR</button>` : ""}
+        <button class="secondary-btn" data-action="ppqr-refresh">🔄 เช็คสถานะ</button>
+        <button class="link-btn" data-action="ppqr-reset">ยกเลิก / สร้างใหม่</button>
+      </div>
+      <div class="ppqr-hint">โอนตามยอดนี้เป๊ะ แล้วแจ้งยอดจะเข้าหลังบ้านให้แอดมินยืนยันทันที</div>
+    </div>`;
+  }
+  // Create form.
+  const sources = promptpaySourceBankOptions();
+  const sourceOptionsHtml = `<option value="">— เลือกบัญชีต้นทาง —</option>` + sources.map((o) => `<option value="${text(o.value)}" ${o.value === state.promptpaySourceBank ? "selected" : ""}>${text(o.label)}</option>`).join("");
+  const sourceField = sources.length
+    ? `<div class="ppqr-field"><label class="field-label">โอนมาจากบัญชีไหน</label><div class="select-shell"><select class="select-input" data-field="promptpaySourceBank">${sourceOptionsHtml}</select></div></div>`
+    : `<div class="notice-alert warning">ยังไม่มีบัญชีที่ลงทะเบียน — เพิ่มบัญชีในโปรไฟล์ก่อนได้ (ไม่บังคับ)</div>`;
+  const quick = PROMPTPAY_QUICK();
+  const amountVal = state.promptpayAmount || "";
+  const canCreate = Number(amountVal) > 0 && !state.promptpayCreating;
+  return `${sourceField}
+    <div class="ppqr-field"><label class="field-label">💰 จำนวนเงินที่ต้องการฝาก <span class="field-hint">(กรอกเศษได้)</span></label>
+      <div class="field-shell field-input-wrap"><input class="field-input" inputmode="decimal" data-field="promptpayAmount" value="${text(amountVal)}" placeholder="0.00"><span class="input-suffix">บาท</span></div>
+    </div>
+    <div class="ppqr-quick">${quick.map((v) => `<button type="button" class="ppqr-chip ${amountVal === v ? "active" : ""}" data-action="ppqr-amount" data-value="${v}">${Number(v).toLocaleString("en-US")}</button>`).join("")}</div>
+    <button class="${canCreate ? "auth-submit" : "disabled-btn"}" data-action="ppqr-create" ${canCreate ? "" : "disabled"}>${state.promptpayCreating ? "กำลังสร้างยอด..." : "สร้างยอดฝาก + รับ QR"}</button>`;
+}
+
 function depositMainHtml() {
-  return `${depositTabsHtml()}<div class="deposit-hub">${depositMethodCarouselHtml()}${depositAccountCarouselHtml()}${depositFormPanelHtml()}</div>`;
+  // PromptPay QR has its own source-bank picker inside the form, so hide the
+  // generic receiving-account carousel for it.
+  const accountCarousel = normalizeDepositMethodId(state.selectedDepositMethod) === "promptpay-qr" ? "" : depositAccountCarouselHtml();
+  return `${depositTabsHtml()}<div class="deposit-hub">${depositMethodCarouselHtml()}${accountCarousel}${depositFormPanelHtml()}</div>`;
 }
 
 function updateDepositModalBody() {
@@ -3128,7 +4430,7 @@ function giftSuccessModalHtml() { const item = state.lastGiftDeposit || { ref: "
 function withdrawSuccessModalHtml() { const item = state.lastWithdraw || { account: depositData().bank, amount: 0, datetime: nowText(), status: "รอตรวจสอบ" }; return modalShell("สร้างรายการถอนสำเร็จ", `<div class="modal-block field-stack success-modal-card"><div class="success-icon">✓</div>${transactionSummaryRows(item, [["จำนวนเงิน", money(item.amount)], ["บัญชีถอน", item.account], ["สถานะ", item.status, true], ["วันที่ทำรายการ", item.datetime]])}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="view-withdraw-history">ดูประวัติถอน</button></div></div>`); }
 function qrPaymentModalHtml() { const amount = Number(state.form.qrAmount || "0"); return modalShell("QR PAY mock", `<div class="modal-block field-stack qr-modal-card"><div class="qr-placeholder">QR<br>MOCK</div>${transactionSummaryRows(null, [["จำนวนเงิน", money(amount)], ["หมายเลขรายการ", state.qrPaymentRef || "QR-MOCK"], ["เวลาหมดอายุ", "10 นาที"]])}<div class="inline-actions"><button class="${state.loading.depositSubmit ? "disabled-btn" : "primary-btn"}" data-action="simulate-qr-paid" ${state.loading.depositSubmit ? "disabled" : ""}>${state.loading.depositSubmit ? "กำลังสร้างรายการ..." : "จำลองชำระสำเร็จ"}</button><button class="secondary-btn" data-action="close-modal">ปิด</button></div></div>`); }
 
-function bankCardHtml(account) { const status = bankStatusLabel(account.rawStatus || account.status); return `<div class="bank-card"><div class="bank-card-head"><div class="menu-title">${text(account.bank)}</div><span class="status-pill ${statusPillClass(status)}">${text(status)}</span></div><div class="menu-desc">${text(account.owner)}</div><div class="helper-text">${text(account.number || account.masked)}</div></div>`; }
+function bankCardHtml(account) { const raw = account.rawStatus || account.status; const status = bankStatusLabel(raw); const rejectHint = String(raw || "").toLowerCase() === "rejected" ? '<div class="helper-text bank-reject-hint">บัญชีถูกปฏิเสธ กรุณาเพิ่มบัญชีใหม่</div>' : ""; return `<div class="bank-card"><div class="bank-card-head"><div class="menu-title">${text(account.bank)}</div><span class="status-pill ${statusPillClass(status)}">${text(bankStatusThai(raw))}</span></div><div class="menu-desc">${text(account.owner)}</div><div class="helper-text">${text(account.number || account.masked)}</div>${rejectHint}</div>`; }
 function isLocalDebugHost() {
   return ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
 }
@@ -3140,10 +4442,74 @@ function localDebugInfoHtml() {
   const bankStatus = state.bankAccounts.length ? state.bankAccounts.map((account) => bankStatusLabel(account.rawStatus || account.status)).join(", ") : "-";
   return `<div class="local-debug-panel"><div class="menu-title">Local Debug Info</div><div class="debug-grid"><span>phone</span><strong>${text(phone)}</strong><span>username</span><strong>${text(username)}</strong><span>user id</span><strong>${text(userId)}</strong><span>bank status</span><strong>${text(bankStatus)}</strong><span>wallet balance</span><strong>${money(mock.user.balance)}</strong></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-debug-phone" ${phone === "-" ? "disabled" : ""}>Copy phone</button><button class="secondary-btn" data-action="copy-debug-user-id" ${userId === "-" ? "disabled" : ""}>Copy user id</button></div></div>`;
 }
+// Avatar shown in the profile header. Uses the member's chosen avatar image if
+// set (state.member.avatarUrl), else a letter badge fallback.
+function profileAvatarHtml() {
+  const url = String(state.member && state.member.avatarUrl ? state.member.avatarUrl : "").trim();
+  const initials = String(mock.user.username || "PG").slice(0, 2).toUpperCase();
+  if (url) {
+    return `<div class="avatar-badge avatar-badge-img"><img src="${text(url)}" alt="avatar" onerror="this.style.display='none';this.parentElement.textContent='${text(initials)}'" /></div>`;
+  }
+  return `<div class="avatar-badge">${text(initials)}</div>`;
+}
+
 function profileModalHtml() {
   const phone = state.member.phone || "-";
-  const bankList = state.loading.member || state.loading.bankAccounts ? '<div class="empty-box">กำลังโหลด...</div>' : mock.profileAccounts.length ? mock.profileAccounts.map(bankCardHtml).join("") : '<div class="empty-box">ไม่พบบัญชีธนาคาร</div>';
-  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user"><div class="avatar-badge">DM</div><div><div class="menu-title">${text(mock.user.username)}</div><div class="helper-text">โทรศัพท์: ${text(phone)}</div></div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div><div class="menu-title">รายการบัญชีธนาคาร</div><div class="bank-list">${bankList}</div><button class="secondary-btn" data-action="mock-add-bank">เพิ่มบัญชี</button>${localDebugInfoHtml()}</div>`);
+  const email = state.member.email || "";
+  const telegramId = state.member.telegramId || "";
+  // Contact lines: phone always; email + Telegram only when linked.
+  const contactRows = `<div class="helper-text">โทรศัพท์: ${text(phone)}</div>`
+    + (email ? `<div class="helper-text">อีเมล: ${text(email)}</div>` : "")
+    + (telegramId ? `<div class="helper-text">Telegram ID: ${text(telegramId)}</div>` : "");
+  const loadingBanks = state.loading.member || state.loading.bankAccounts;
+  const bankList = loadingBanks ? '<div class="empty-box">กำลังโหลด...</div>' : mock.profileAccounts.length ? mock.profileAccounts.map(bankCardHtml).join("") : '<div class="empty-box">ไม่พบบัญชีธนาคาร</div>';
+  const activeCount = activeBankAccountCount();
+  const atLimit = activeCount >= 3;
+  const addButton = atLimit
+    ? `<button class="disabled-btn" disabled>เพิ่มบัญชีได้สูงสุด 3 บัญชี</button>`
+    : `<button class="secondary-btn" data-action="open-add-bank" ${loadingBanks ? "disabled" : ""}>เพิ่มบัญชี</button>`;
+  const bankHeadRow = `<div class="bank-list-head"><div class="menu-title">รายการบัญชีธนาคาร</div><span class="bank-count-pill">${activeCount}/3</span></div>`;
+  // Show the "เปลี่ยนรูปโปรไฟล์" button only when the admin has published avatars.
+  const hasGallery = Array.isArray(state.siteAvatars) && state.siteAvatars.length > 0;
+  const changeAvatarBtn = hasGallery
+    ? `<button class="link-btn" data-action="open-avatar-picker" style="margin-top:4px">🖼️ เปลี่ยนรูปโปรไฟล์</button>`
+    : "";
+  return modalShell("ข้อมูลโปรไฟล์", `<div class="modal-block field-stack"><div class="drawer-user">${profileAvatarHtml()}<div><div class="menu-title">${text(mock.user.username)}</div>${contactRows}${changeAvatarBtn}</div></div><button class="${state.loading.profileRefresh ? "disabled-btn" : "secondary-btn"}" data-action="refresh-profile-bank" ${state.loading.profileRefresh ? "disabled" : ""}>${state.loading.profileRefresh ? "กำลังรีเฟรช..." : "Refresh Profile / Bank Accounts"}</button><div class="wallet-grid"><div class="stat-card"><div class="menu-title">แต้มของคุณ</div><div class="menu-desc">${money(mock.user.diamonds)}</div></div><div class="stat-card"><div class="menu-title">ยอดเงินคงเหลือ</div><div class="menu-desc">${money(mock.user.balance)}</div></div><div class="stat-card"><div class="menu-title">Ranking</div><div class="menu-desc">${text(mock.user.ranking)}</div></div></div>${bankHeadRow}<div class="helper-text">บัญชีที่เพิ่มใหม่ต้องรอแอดมินอนุมัติก่อนจึงจะใช้ถอนได้</div><div class="bank-list">${bankList}</div>${addButton}${localDebugInfoHtml()}</div>`);
+}
+
+// Modal: pick a ready-made avatar from the admin gallery (or remove current).
+function avatarPickerModalHtml() {
+  const avatars = Array.isArray(state.siteAvatars) ? state.siteAvatars : [];
+  const currentUrl = String(state.member && state.member.avatarUrl ? state.member.avatarUrl : "").trim();
+  const busy = state.savingAvatar;
+  const grid = avatars.length
+    ? `<div class="avatar-pick-grid">${avatars
+        .map((a) => {
+          const url = String(a.url || "").trim();
+          if (!url) return "";
+          const active = url === currentUrl ? " active" : "";
+          return `<button class="avatar-pick-item${active}" data-action="pick-avatar" data-avatar-url="${text(url)}" ${busy ? "disabled" : ""}><img src="${text(url)}" alt="avatar" onerror="this.style.opacity=0.25" />${active ? '<span class="avatar-pick-check">✓</span>' : ""}</button>`;
+        })
+        .join("")}</div>`
+    : '<div class="empty-box">ยังไม่มีรูปโปรไฟล์ให้เลือก</div>';
+  const removeBtn = currentUrl
+    ? `<button class="${busy ? "disabled-btn" : "secondary-btn"}" data-action="remove-avatar" ${busy ? "disabled" : ""}>เอารูปออก (ใช้ตัวอักษร)</button>`
+    : "";
+  const body = `<div class="modal-block field-stack"><div class="helper-text">เลือกรูปโปรไฟล์ที่ต้องการ</div>${grid}${removeBtn}</div>`;
+  return modalShell("เลือกรูปโปรไฟล์", body, { backAction: "open-profile" });
+}
+function bankPickerHtml(selected, error) {
+  const inv = error ? " field-invalid" : "";
+  const chips = REGISTRATION_BANK_CODES.map((code) => `<button type="button" class="bank-chip ${code === selected ? "active" : ""}" data-action="pick-add-bank" data-bank="${text(code)}">${text(code)}</button>`).join("");
+  return `<div><label class="field-label">เลือกธนาคาร *</label><div class="bank-chip-grid${inv}">${chips}</div>${error ? `<div class="validation">${text(typeof error === "string" ? error : "กรุณาเลือกธนาคาร")}</div>` : ""}</div>`;
+}
+
+function addBankModalHtml() {
+  const errors = state.errors.addBank || {};
+  const submitting = state.loading.addBankSubmit;
+  const formError = errors.form ? `<div class="validation">${text(errors.form)}</div>` : "";
+  const body = `<div class="modal-block field-stack"><div class="notice-alert warning">เพิ่มบัญชีธนาคารของคุณ ระบบจะส่งให้แอดมินตรวจสอบและอนุมัติก่อนใช้งาน</div>${formError}${bankPickerHtml(state.form.addBank, errors.bank)}${registerField("เลขบัญชีธนาคาร *", "addBankAccount", state.form.addBankAccount, errors.account)}${registerField("ชื่อบัญชี (ชื่อ-นามสกุล) *", "addBankName", state.form.addBankName, errors.name)}<button class="${submitting ? "disabled-btn" : "auth-submit"}" data-action="submit-add-bank" ${submitting ? "disabled" : ""}>${submitting ? "กำลังส่ง..." : "ส่งขออนุมัติบัญชี"}</button></div>`;
+  return modalShell("เพิ่มบัญชีธนาคาร", body, { backAction: "open-profile" });
 }
 
 function historyTabsHtml() { const tab = state.modalTabs.history; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "games" ? "active" : ""}" data-action="history-games">รายการเกม</button><button class="auth-toggle ${tab === "deposits" ? "active" : ""}" data-action="history-deposits">รายการฝาก</button><button class="auth-toggle ${tab === "withdraws" ? "active" : ""}" data-action="history-withdraws">รายการถอน</button><button class="auth-toggle ${tab === "bonus" ? "active" : ""}" data-action="history-bonus">รายการโบนัส</button></div>`; }
@@ -3172,8 +4538,20 @@ function promoThumbHtml(item, size = "") {
   return `<div class="promo-thumb-large promo-mock-thumb ${text(item.tone || "gold")} ${text(size)}"><span>${text(item.badge || "Promo")}</span><strong>${text(item.title)}</strong></div>`;
 }
 function promotionCardHtml(item) {
-  const selected = state.selectedPromotionId === item.id;
-  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(item.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></article>`;
+  // A promo card is LOCKED ("รับแล้ว", disabled) only when it is the promotion
+  // the member currently holds an active turnover for. Other cards stay
+  // clickable — tapping them shows a "you already have a promo" toast, but the
+  // claimed card's button collapses so they can't double-claim it.
+  const claimed = state.activePromotionId && state.activePromotionId === item.id;
+  const selected = claimed || state.selectedPromotionId === item.id;
+  const groupBadge = item.customerGroupLabel
+    ? `<span class="status-pill" style="background:#ff6b6b;color:#fff;font-size:11px">👥 ${text(item.customerGroupLabel)}</span>`
+    : "";
+  const claimedBadge = claimed ? '<span class="status-pill success">รับแล้ว · กำลังทำเทิร์น</span>' : (selected ? '<span class="status-pill success">เลือกแล้ว</span>' : "");
+  const btn = claimed
+    ? `<button class="disabled-btn" disabled>รับแล้ว</button>`
+    : `<button class="primary-btn" data-action="claim-promotion" data-id="${text(item.id)}">รับโปรโมชั่น</button>`;
+  return `<article class="promo-card promotion-card ${selected ? "active" : ""}">${promoThumbHtml(item)}<div class="promotion-card-body"><div class="promotion-card-title"><div class="menu-title">${text(item.title)}</div><span class="status-pill primary">${text(item.badge || "Promo")}</span></div><div class="helper-text">ฝากขั้นต่ำ ${text(item.min)} / สูงสุดไม่เกิน ${text(item.max)}</div>${groupBadge}${claimedBadge}<div class="promotion-card-actions"><button class="secondary-btn" data-action="open-promotion-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button>${btn}</div></div></article>`;
 }
 function promotionsModalHtml() {
   const cards = state.loading.promotions ? '<div class="empty-box promotion-empty">กำลังโหลด...</div>' : mock.promotions.length ? `<div class="promotion-grid">${mock.promotions.map(promotionCardHtml).join("")}</div>` : '<div class="empty-box promotion-empty"><div class="promotion-empty-icon">🎁</div><div>ยังไม่มีโปรโมชั่น</div></div>';
@@ -3194,7 +4572,82 @@ function promotionDetailModalHtml() {
     ? `<div style="margin-top:8px"><div class="helper-text" style="margin-bottom:4px">${text(label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${items.map((x) => `<span class="status-pill primary" style="font-size:12px">${text(x)}</span>`).join("")}</div></div>`
     : "";
   const extraChips = chipRow("วันที่ใช้ได้", promotion.days) + chipRow("เกมที่ร่วมรายการ", promotion.games) + chipRow("ค่ายที่ร่วมรายการ", promotion.brands) + chipRow("แท็ก", promotion.tags);
-  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div><div class="helper-text" style="white-space:pre-line">${text(promotion.detail)}</div></div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}${dateRange}</div>${extraChips}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
+  // Group badge + "ต้องฝากก่อนถอน" notice under the title.
+  const groupBadge = promotion.customerGroupLabel
+    ? `<span class="status-pill" style="background:#ff6b6b;color:#fff;font-size:12px;margin-top:6px;display:inline-block">👥 ${text(promotion.customerGroupLabel)}</span>`
+    : "";
+  const depositNote = promotion.requireDepositBeforeWithdraw
+    ? `<div class="helper-text" style="margin-top:6px;color:#ffb020">💳 ต้องฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนโปรนี้ได้</div>`
+    : "";
+  // The admin description is rich-text HTML (sanitized server-side). Render it
+  // as HTML; fall back to plain text when it looks like plain text.
+  const detailBody = promotion.detailHtml
+    ? `<div class="helper-text promo-rich-detail" style="line-height:1.6">${sanitizePromoDetailHtml(promotion.detailHtml)}</div>`
+    : `<div class="helper-text" style="white-space:pre-line">${text(promotion.detail)}</div>`;
+  return modalShell("รายละเอียดโปรโมชัน", `<div class="promotions-modal field-stack"><div class="modal-block field-stack promotion-detail-card">${promoThumbHtml(promotion, "large")}<div class="promotion-detail-head"><div><div class="menu-title">${text(promotion.title)}</div>${groupBadge}${detailBody}${depositNote}</div><span class="status-pill primary">${text(promotion.badge || "Promo")}</span></div><div class="promotion-condition-grid">${conditions.map(([label, value]) => `<div class="promotion-condition-card"><span>${text(label)}</span><strong>${text(value)}</strong></div>`).join("")}${dateRange}</div>${extraChips}${selected ? '<span class="status-pill success">เลือกแล้ว</span>' : ""}<div class="promotion-detail-actions"><button class="secondary-btn" data-action="back-promotions">ย้อนกลับ</button><button class="${selected ? "disabled-btn" : "primary-btn"}" data-action="claim-promotion" data-id="${text(promotion.id)}" ${selected ? "disabled" : ""}>${selected ? "เลือกแล้ว" : "รับโปรโมชั่น"}</button></div></div></div>`, { backAction: "back-promotions", panelClass: "modal-panel-wide promotion-modal-panel promotion-detail-panel" });
+}
+
+// Defense-in-depth client sanitizer for the promo rich-text (already sanitized
+// server-side). Strips script/style/iframe + on* handlers + javascript: URLs.
+function sanitizePromoDetailHtml(html) {
+  let s = String(html || "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
+  s = s.replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*\/?>/gi, "");
+  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  s = s.replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
+  return s;
+}
+
+// Confirmation popup shown BEFORE claiming a promo (guards against an
+// accidental tap locking the member's cash). Sits on top of everything, stays
+// until the member confirms / cancels / taps ×.
+function promoPopupHtml() {
+  const p = state.promotionConfirm;
+  if (!p) return "";
+  const busy = state.loading && state.loading.promotionClaim;
+  const row = (label, value) => `<div class="promo-confirm-row"><span>${text(label)}</span><strong>${text(value)}</strong></div>`;
+  const rows = [
+    ["ฝากขั้นต่ำ", p.min],
+    ["รับโบนัส", p.bonus],
+  ];
+  if (p.max && p.max !== "-") rows.push(["โบนัสสูงสุด", p.max]);
+  rows.push(["เทิร์น", p.turnover], ["ถอนสูงสุด", p.withdraw]);
+  const depositNote = p.requireDepositBeforeWithdraw
+    ? `<div class="promo-confirm-note">💳 ต้องฝากอย่างน้อย 1 ครั้งก่อน จึงจะถอนโปรนี้ได้</div>`
+    : "";
+  return `<div class="promo-confirm-wrap" data-action="promo-confirm-dismiss">
+    <div class="promo-confirm-card" data-stop="1">
+      <div class="promo-confirm-head">
+        <div class="promo-confirm-title">ยืนยันรับโปรโมชั่น</div>
+        <button class="promo-confirm-x" data-action="cancel-claim-promotion" aria-label="ปิด">×</button>
+      </div>
+      ${promoThumbHtml(p, "confirm")}
+      <div class="promo-confirm-name">${text(p.title)}</div>
+      <div class="promo-confirm-grid">${rows.map(([l, v]) => row(l, v)).join("")}</div>
+      ${depositNote}
+      <div class="promo-confirm-warn">⚠️ เมื่อยืนยัน ระบบจะหักเงินสดตามยอดฝากขั้นต่ำ + โบนัส เข้ากระเป๋าโบนัส และล็อกเงินสดที่เหลือจนกว่าจะทำเทิร์นครบ</div>
+      <div class="promo-confirm-actions">
+        <button class="secondary-btn" data-action="cancel-claim-promotion" ${busy ? "disabled" : ""}>ยกเลิก</button>
+        <button class="primary-btn" data-action="confirm-claim-promotion" ${busy ? "disabled" : ""}>${busy ? "กำลังรับ..." : "ยืนยันรับโบนัส"}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// Popup shown when a member taps a not-yet-live room (Evolution / Sexy /
+// Sportsbook = placeholder "-lobby" games). Shows the COMING SOON art.
+function comingSoonPopupHtml() {
+  const c = state.comingSoon;
+  if (!c) return "";
+  return `<div class="coming-soon-wrap" data-action="coming-soon-backdrop">
+    <div class="coming-soon-card" data-stop="1">
+      <button class="coming-soon-x" data-action="coming-soon-dismiss" aria-label="ปิด">×</button>
+      <img class="coming-soon-img" src="/member/vendor-logos/coming-soon-cover.svg" alt="Coming soon">
+      <div class="coming-soon-name">${text(c.provider || c.title || "")}</div>
+      <div class="coming-soon-note">เปิดให้บริการเร็ว ๆ นี้ ขออภัยในความไม่สะดวก</div>
+      <button class="primary-btn coming-soon-ok" data-action="coming-soon-dismiss">รับทราบ</button>
+    </div>
+  </div>`;
 }
 
 function rebatesTabsHtml() { const tab = state.modalTabs.rebate; return `<div class="auth-tabs"><button class="auth-toggle ${tab === "lossback" ? "active" : ""}" data-action="rebate-lossback">รับยอดเสีย</button><button class="auth-toggle ${tab === "commission" ? "active" : ""}" data-action="rebate-commission">คอมมิชชั่น</button></div>`; }
@@ -3275,7 +4728,39 @@ function revenueModalHtml() {
     ? `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้แนะนำเพื่อน</div><div class="menu-desc">${money(earned)} บาท</div></div><div class="stat-card"><div class="menu-title">ชวนแล้ว</div><div class="menu-desc">${r.summary.invited} คน</div></div><div class="stat-card"><div class="menu-title">ได้โบนัสแล้ว</div><div class="menu-desc">${r.summary.rewarded} คน</div></div></div>`
     : `<div class="wallet-grid"><div class="stat-card"><div class="menu-title">รายได้จากการแนะนำเพื่อน</div><div class="menu-desc">${money(earned)}</div></div></div>`;
   const rulesRow = r && r.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:8px">${text(r.rules)}</div>` : "";
-  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
+
+  // Referral wallet pocket: balance + a "โอนเข้ากระเป๋าหลัก" button. The button
+  // is disabled when empty or while a redeem is in flight. Withdraw min/max/cap
+  // hints come from the admin Tab 2 rule.
+  const refBal = r ? Number(r.referralBalance || 0) : 0;
+  const wr = (r && r.walletRule) || { enabled: false };
+  const wrHint = (wr.enabled && (wr.minWithdraw > 0 || wr.maxWithdraw > 0 || wr.withdrawCap > 0))
+    ? `<div class="helper-text" style="margin-top:4px">${[
+        wr.minWithdraw > 0 ? `ถอนขั้นต่ำ ${money(wr.minWithdraw)}` : "",
+        wr.maxWithdraw > 0 ? `สูงสุด ${money(wr.maxWithdraw)}/ครั้ง` : "",
+        wr.withdrawCap > 0 ? `เพดาน ${money(wr.withdrawCap)}` : "",
+      ].filter(Boolean).join(" · ")}</div>`
+    : "";
+  const redeeming = state.loading.referralRedeem;
+  const refWalletCard = r
+    ? `<div class="referral-wallet-card"><div class="referral-wallet-top"><div><div class="menu-desc">กระเป๋าแนะนำเพื่อน</div><div class="referral-wallet-amount">${money(refBal)} บาท</div></div><button class="primary-btn" data-action="redeem-referral-wallet"${(refBal <= 0 || redeeming) ? " disabled" : ""}>${redeeming ? "กำลังโอน..." : "โอนเข้ากระเป๋าหลัก"}</button></div>${wrHint}</div>`
+    : "";
+
+  // Tier ladder: show the member how much % they earn per tier and the deposit
+  // a referred friend must reach to unlock each tier.
+  const basisLabel = { deposit: "ยอดฝาก", loss: "ยอดเสีย", play: "ยอดเล่น" }[(r && r.calcBasis) || "deposit"] || "ยอดฝาก";
+  const ladder = (r && Array.isArray(r.tierLadder)) ? r.tierLadder : [];
+  const tierRows = ladder.length
+    ? `<div class="referral-tier-box"><div class="menu-title" style="margin-bottom:6px">🏆 ระดับขั้นรายได้ (คิดจาก${text(basisLabel)}ของเพื่อน)</div>${ladder.map((t) => `<div class="referral-tier-row"><span class="referral-tier-rank">ชั้น ${text(t.rank)}</span><span class="referral-tier-pct">${text(t.percent)}%</span><span class="referral-tier-need">${t.unlockDeposit > 0 ? `ปลดล็อคเมื่อฝากถึง ${money(t.unlockDeposit)}` : "ปลดล็อคทันที"}</span></div>`).join("")}</div>`
+    : "";
+
+  // Free-credit campaign banner (Tab 3): only when the campaign is active.
+  const fc = r && r.freeCredit;
+  const fcBanner = (fc && fc.active)
+    ? `<div class="referral-freecredit"><div class="referral-fc-tag">🎁 แคมเปญพิเศษ</div><div class="menu-title">${text(fc.bonusName)}</div><div class="referral-fc-grid"><div><span>รับทันที</span><strong>${money(fc.creditInstant)}</strong></div><div><span>รับเพิ่มเมื่อครบเงื่อนไข</span><strong>${money(fc.creditConditional)}</strong></div>${fc.turnover > 0 ? `<div><span>ทำเทิร์น</span><strong>x${text(fc.turnover)}</strong></div>` : ""}${fc.withdrawCap > 0 ? `<div><span>ถอนได้สูงสุด</span><strong>${money(fc.withdrawCap)}</strong></div>` : ""}</div>${fc.rules ? `<div class="helper-text" style="white-space:pre-line;margin-top:6px">${text(fc.rules)}</div>` : ""}</div>`
+    : "";
+
+  return modalShell("สร้างรายได้", `<div class="modal-block field-stack revenue-panel"><div class="menu-title">ลิงก์แนะนำเพื่อน</div>${bonusLabel ? `<div class="helper-text">${bonusLabel}</div>` : ""}<div class="referral-hero"><div class="qr-mock-box">QR</div><div class="field-stack"><div class="field-shell"><input class="field-input" value="${text(link)}" readonly></div><div class="inline-actions"><button class="secondary-btn" data-action="copy-link">คัดลอกลิงก์</button><button class="primary-btn" data-action="open-share-popup">แชร์</button></div>${codeRow}</div></div>${statRow}${refWalletCard}${fcBanner}${tierRows}<button class="menu-card" data-action="open-revenue-detail" data-target="members"><div class="menu-title">รายชื่อเพื่อนที่แนะนำ</div><div class="menu-desc">ดูสถานะ/โบนัสของแต่ละคน</div></button>${rulesRow}${state.sharePopupOpen ? revenueSharePopupHtml() : ""}</div>`);
 }
 
 function shopTabsHtml() {
@@ -3415,7 +4900,7 @@ function walletQuickCard(item) {
 }
 function walletModalHtml() {
   const wallet = mock.walletQuickMenu;
-  return modalShell("กระเป๋า", `<div class="wallet-summary wallet-summary-hero"><div class="wallet-balance-card"><div class="wallet-balance-head"><span class="menu-title">เครดิตคงเหลือ</span><span class="wallet-coin">🪙</span></div><div class="wallet-balance-value">${money(wallet.balance)}</div><button class="${state.loading.walletRefresh ? "disabled-btn" : "secondary-btn"} wallet-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "กำลังรีเฟรช..." : "Refresh Wallet"}</button></div><div class="wallet-status-card"><div class="helper-text">สถานะโปร</div><div class="menu-title">${text(wallet.promotionStatus)}</div><div class="helper-text">ติดเทิร์น</div><div class="menu-desc">${money(wallet.turnoverCurrent)}/${money(wallet.turnoverTarget)}</div></div></div><div class="wallet-quick-grid">${wallet.menuItems.map(walletQuickCard).join("")}</div>`, { panelClass: "wallet-modal-panel" });
+  return modalShell("กระเป๋า", `<div class="wallet-summary wallet-summary-hero"><div class="wallet-balance-card"><div class="wallet-balance-head"><span class="menu-title">เครดิตคงเหลือ</span><span class="wallet-coin">🪙</span></div><div class="wallet-balance-value">${money(wallet.balance)}</div><button class="${state.loading.walletRefresh ? "disabled-btn" : "secondary-btn"} wallet-refresh-btn" data-action="refresh-wallet" ${state.loading.walletRefresh ? "disabled" : ""}>${state.loading.walletRefresh ? "กำลังรีเฟรช..." : "Refresh Wallet"}</button></div><div class="wallet-status-card"><div class="helper-text">สถานะโปร</div><div class="menu-title">${text(wallet.promotionStatus)}</div><div class="helper-text">ติดเทิร์น</div><div class="menu-desc">${money(wallet.turnoverCurrent)}/${money(wallet.turnoverTarget)}</div></div></div><div class="wallet-breakdown-card"><div class="wallet-breakdown-title">กระเป๋าของฉัน</div><div class="wallet-breakdown-grid home-v2-wallet-grid">${walletBreakdownCells()}</div><div class="wallet-breakdown-note">💵 เงินสด ถอนได้อิสระ · 🎁 โบนัส ต้องทำเทิร์นให้ครบก่อนถึงถอนได้</div></div><div class="wallet-quick-grid">${wallet.menuItems.map(walletQuickCard).join("")}</div>`, { panelClass: "wallet-modal-panel" });
 }
 function rewardAmountFromTitle(title) { const match = String(title || "").match(/(\d+(?:\.\d+)?)/); return match ? Number(match[1]) : 0; }
 function freebiesResultHtml() { const item = state.rewardClaimResult; return item ? resultCardHtml(item.type === "diamonds" ? "รับเพชรสำเร็จ" : "รับเครดิตฟรีสำเร็จ", [["จำนวน", money(item.amount)], ["วันที่รับ", item.datetime], ["สถานะ", "สำเร็จ", true]]) : ""; }
@@ -3583,16 +5068,63 @@ function realBoxesHtml() {
   const result = state.boxOpenResult ? `<div class="real-box-result">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
   return `<div class="real-box-wrap"><div class="menu-title real-box-title">🎲 กล่องสุ่มจริง (ลุ้นรางวัล)</div>${result}${rows}</div>`;
 }
+// Return the box the member is currently looking at (defaults to the first).
+function selectedMysteryBox() {
+  const boxes = Array.isArray(state.mysteryBoxes) ? state.mysteryBoxes : [];
+  if (!boxes.length) return null;
+  let box = boxes.find((b) => b.id === state.selectedBoxId);
+  if (!box) { box = boxes[0]; state.selectedBoxId = box.id; }
+  return box;
+}
+// One 3D mystery box cell in the 3x3 gacha grid. Idle boxes face away (back
+// turned); the chosen box turns to face us; opening spreads two doors like arms.
+function mboxCellHtml(i) {
+  const opening = state.boxOpening && i === state.selectedBoxCell;
+  const selected = i === state.selectedBoxCell;
+  const core = state.boxRevealIcon || "✨";
+  return `<div class="mbox-cell${selected ? " selected" : ""}${opening ? " opening" : ""}" data-action="mbox-select-cell" data-cell="${i}">`
+    + `<div class="mbox-glow"></div>`
+    + `<div class="mbox-3d">`
+    + `<div class="mbox-face side"></div>`
+    + `<div class="mbox-face top"></div>`
+    + `<div class="mbox-face back"></div>`
+    + `<div class="mbox-face base"><span class="mbox-core">${core}</span></div>`
+    + `<div class="mbox-door left"><div class="mbox-panel-f"></div></div>`
+    + `<div class="mbox-door right"><div class="mbox-panel-f"></div></div>`
+    + `<div class="mbox-ribbon-h"></div>`
+    + `<div class="mbox-ribbon-v"></div>`
+    + `<div class="mbox-knot"></div>`
+    + `</div>`
+    + `</div>`;
+}
+// 3D gacha mystery box: pick a box type, choose one of nine 3D boxes, open it to
+// reveal a real server-picked prize. Uses the site's dark navy/gold/green theme
+// and the custom SP KanEng / Torsilp MangThoe display fonts.
 function randomBoxModalHtml() {
-  // Real boxes only (mock demo boxes removed to stay coherent with backoffice).
-  const real = realBoxCards();
-  const loading = !Array.isArray(state.mysteryBoxes);
-  const cards = real.length
-    ? `<div class="random-box-grid">${real.map(randomBoxCardHtml).join("")}</div>`
-    : (loading ? '<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>' : '<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่ม</div>');
-  const points = money(mock.user.points);
-  const resultBanner = state.boxOpenResult ? `<div class="random-box-win-banner">🎉 คุณได้รับ: <strong>${text(state.boxOpenResult)}</strong></div>` : "";
-  return modalShell("กิจกรรมกล่องสุ่ม", `<div class="random-box-modal field-stack"><div class="modal-block field-stack random-box-shell-card"><div class="random-box-summary"><div><div class="menu-title">กล่องสุ่มรางวัล</div><div class="helper-text">แต้มคงเหลือ: ${points}</div></div><span class="status-pill primary">Reward Box</span></div>${resultBanner}${cards}</div></div>`, { panelClass: "modal-panel-wide random-box-modal-panel" });
+  const boxes = Array.isArray(state.mysteryBoxes) ? state.mysteryBoxes : null;
+  const wrap = (inner) => modalShell("กล่องสุ่ม", `<div class="mbox-wrap">${inner}</div>`, { panelClass: "modal-panel-wide random-box-modal-panel mbox-panel" });
+  if (!boxes) return wrap('<div class="empty-box random-box-empty">กำลังโหลดกล่องสุ่ม...</div>');
+  if (!boxes.length) return wrap('<div class="empty-box random-box-empty">ยังไม่มีกล่องสุ่มในขณะนี้</div>');
+  const box = selectedMysteryBox();
+  const points = Number(mock.user.diamonds) || 0;
+  const price = Number(box.pricePoints) || 0;
+  const notEnough = points < price;
+  const busy = Boolean(state.loading.box);
+  const typePills = boxes.length > 1
+    ? `<div class="mbox-types">${boxes.map((b) => `<button class="mbox-type${b.id === box.id ? " on" : ""}" data-action="mbox-select-type" data-box="${text(b.id)}">${text(b.name)}<span>${Number(b.pricePoints) || 0} แต้ม</span></button>`).join("")}</div>`
+    : "";
+  const grid = `<div class="mbox-stage"><div class="mbox-grid">${Array.from({ length: 9 }, (_, i) => mboxCellHtml(i)).join("")}</div><div class="mbox-bigprize${state.boxRevealBig ? " show" : ""}">${state.boxRevealIcon || "💰"}</div></div>`;
+  const btnLabel = busy ? "กำลังเปิด..." : (notEnough ? `แต้มไม่พอ (ใช้ ${price} แต้ม)` : `เปิดกล่อง · ${price} แต้ม`);
+  const btn = `<button class="mbox-play" data-action="open-real-box" data-box="${text(box.id)}"${busy || notEnough ? " disabled" : ""}>${btnLabel}</button>`;
+  const overlay = state.boxRevealOn
+    ? `<div class="mbox-result on"><div class="mbox-rcard"><div class="mbox-rgift">${state.boxRevealTone === "lose" ? "🙏" : "🎉"}</div><div class="mbox-rwin">${state.boxRevealTone === "lose" ? "ครั้งหน้าเอาใหม่" : "YOU WON"}</div><div class="mbox-rprize">${text(state.boxRevealPrize)}</div><div class="mbox-rnote">${state.boxRevealTone === "lose" ? "ลองเปิดอีกครั้งเพื่อลุ้นรางวัล" : "รางวัลถูกโอนเข้ากระเป๋าแล้ว"}</div><button class="mbox-rok" data-action="mbox-close-result">${state.boxRevealTone === "lose" ? "ปิด" : "เยี่ยม! รับเลย"}</button></div></div>`
+    : "";
+  const inner = `<div class="mbox-topbar"><div class="mbox-name">${text(box.name)}</div><div class="mbox-pts">💎 ${money(points)}</div></div>`
+    + `<div class="mbox-sub">เลือกกล่องที่ชอบ แล้วกดเปิดเพื่อลุ้นรางวัล — ผลสุ่มจากเซิร์ฟเวอร์ ยุติธรรม 100%</div>`
+    + typePills + grid
+    + `<div class="mbox-foot">${btn}<div class="mbox-hint">สะสมแต้มจากการเล่นเพื่อเปิดกล่องเพิ่ม</div></div>`
+    + overlay;
+  return wrap(inner);
 }
 async function loadMysteryBoxes() {
   if (!getAuthHeaders().Authorization) return;
@@ -3601,36 +5133,60 @@ async function loadMysteryBoxes() {
     if (data) { state.mysteryBoxes = data; render(); }
   } catch (_e) { /* ignore */ }
 }
+// Pick the reveal emoji for a prize: diamond/point rewards -> 💎, a losing
+// segment (no value) -> 🙏, everything else (credit/cash) -> 💰.
+function boxPrizeIcon(prize) {
+  if (!prize) return "💰";
+  const type = String(prize.rewardType || "").toLowerCase();
+  const value = Number(prize.rewardValue) || 0;
+  if (value <= 0) return "🙏";
+  if (type === "diamond" || type === "point") return "💎";
+  return "💰";
+}
 async function openRealBox(boxId) {
   if (!requireProfile("box")) return;
   if (state.loading.box) return;
-  const box = (state.mysteryBoxes || []).find((b) => b.id === boxId) || null;
-  state.loading.box = true; state.boxOpenResult = "";
-  // Show the opening animation stage while the request is in flight.
+  state.loading.box = true;
+  state.boxOpenResult = "";
+  state.boxRevealOn = false;
+  state.boxRevealBig = false;
+  // Stay on the gacha modal and open the chosen box in place. The selected cell
+  // turns to face us and its two doors spread open like arms.
+  state.selectedBoxId = boxId;
   state.boxOpening = true;
-  state.openingBoxTitle = box ? box.name : "กล่องสุ่ม";
-  state.activeModal = "random-box-open";
+  state.activeModal = "random-box";
   render();
   const startedAt = Date.now();
   try {
     const data = await apiPost("/member/mystery-box/open", { boxId });
-    const label = data.prize.label || (data.prize.rewardType === "credit" ? `เครดิต ฿${money(data.prize.rewardValue)}` : `${money(data.prize.rewardValue)} ${data.prize.rewardType}`);
+    const prize = data.prize || {};
+    const label = prize.label || (prize.rewardType === "credit" ? `เครดิต ฿${money(prize.rewardValue)}` : `${money(prize.rewardValue)} ${prize.rewardType}`);
+    const tone = (Number(prize.rewardValue) || 0) <= 0 ? "lose" : "win";
+    const icon = boxPrizeIcon(prize);
     if (data.walletBalance !== undefined && data.walletBalance !== null) { mock.user.balance = data.walletBalance; if (state.loggedIn) loadWallet().catch(() => {}); }
-    if (data.pointsBalance !== undefined) mock.user.points = data.pointsBalance;
+    if (data.pointsBalance !== undefined) { mock.user.points = data.pointsBalance; mock.user.diamonds = data.pointsBalance; }
     await loadMysteryBoxes();
-    // Keep the opening animation on screen a minimum time so it feels like a reveal.
+    state.boxRevealPrize = label;
+    state.boxRevealTone = tone;
+    state.boxRevealIcon = icon;
+    // Sequence: let the doors finish opening, fly the big prize to the centre,
+    // then show the result card. Guarantee a minimum on-screen animation time.
     const elapsed = Date.now() - startedAt;
-    const wait = Math.max(0, 1300 - elapsed);
+    const openWait = Math.max(0, 620 - elapsed);
     window.setTimeout(() => {
-      state.boxOpening = false;
-      state.boxOpenResult = label;
-      state.loading.box = false;
-      state.boxResult = { reward: label, datetime: nowText(), status: "สำเร็จ" };
-      state.activeModal = "random-box-result";
+      state.boxOpening = true;
+      state.boxRevealBig = true;
       render();
-    }, wait);
+      window.setTimeout(() => {
+        state.boxRevealOn = true;
+        state.loading.box = false;
+        state.boxResult = { reward: label, datetime: nowText(), status: "สำเร็จ" };
+        render();
+      }, 1180);
+    }, openWait);
   } catch (error) {
     state.boxOpening = false;
+    state.boxRevealBig = false;
     state.loading.box = false;
     state.activeModal = "random-box";
     addToast(apiErrorMessage(error) || "เปิดกล่องไม่สำเร็จ");
@@ -3643,28 +5199,112 @@ function wheelPrizeIndex() { return Math.abs((state.form.wheelExchangeAmount || 
 // conic-gradient for the coloured slices and absolutely-positioned labels, and
 // rotates by state.wheelRotation (accumulated degrees) with a CSS transition so
 // it visibly spins and lands on the winning slot.
-function wheelDiscHtml() {
-  const rewards = Array.isArray(state.wheelRewards) && state.wheelRewards.length
+// Chinese-New-Year themed 2D wheel: alternating red/cream slices with a gold rim
+// of blinking bulbs and a red centre hub. The disc still rotates via
+// state.wheelRotation and shows the real backend rewards.
+const WHEEL_CNY_CREAM = "#fdf1d6";
+const WHEEL_CNY_RED = "#d81f26";
+// New 3D wheel palette: alternating dark-red / cream slices with gold dividers.
+const WHEEL_SEG_A = "#a8161a";
+const WHEEL_SEG_B = "#f7e6cf";
+const WHEEL_DIVIDER = "#e0ab3e";
+const WHEEL_DEFAULT_ICONS = ["💰", "🎁", "💎", "🧧", "⭐", "🍀", "💵", "👑", "🪙", "🎊", "🎈", "🏆"];
+function wheelRewardList() {
+  return Array.isArray(state.wheelRewards) && state.wheelRewards.length
     ? state.wheelRewards
-    : mock.wheel.prizes.map((p, i) => ({ label: p, shortLabel: p, color: WHEEL_FALLBACK_COLORS[i % WHEEL_FALLBACK_COLORS.length] }));
+    : mock.wheel.prizes.map((p) => ({ label: p, shortLabel: p }));
+}
+function wheelFrameHtml() {
+  // Static red rim ring with a row of glowing gold bulbs around the disc.
+  const bulbs = 20;
+  let html = "";
+  for (let b = 0; b < bulbs; b += 1) {
+    const angle = (360 / bulbs) * b;
+    const delay = (b * 0.07).toFixed(2);
+    html += `<i class="wheel-bulb" style="transform:rotate(${angle}deg) translateY(var(--wheel-bulb-radius));animation-delay:${delay}s"></i>`;
+  }
+  return `<div class="wheel-frame"><div class="wheel-frame-inner"></div>${html}</div>`;
+}
+function wheelDiscHtml() {
+  const rewards = wheelRewardList();
   const n = rewards.length;
   const seg = 360 / n;
-  // Coloured slices.
-  const stops = rewards.map((r, i) => `${r.color} ${(seg * i).toFixed(3)}deg ${(seg * (i + 1)).toFixed(3)}deg`).join(", ");
-  // Labels: each sits at the middle angle of its slice, rotated to read outward.
-  const labels = rewards.map((r, i) => {
-    const mid = seg * i + seg / 2;
-    const short = String(r.shortLabel || r.label || "").slice(0, 10);
-    return `<div class="wheel-seg-label" style="transform:rotate(${mid}deg)"><span>${text(short)}</span></div>`;
-  }).join("");
+  // Coloured slices: alternate dark-red / cream with thin gold divider lines.
+  const stops = [];
+  for (let i = 0; i < n; i += 1) {
+    const c = i % 2 === 0 ? WHEEL_SEG_A : WHEEL_SEG_B;
+    const a0 = seg * i;
+    const a1 = seg * (i + 1);
+    stops.push(`${WHEEL_DIVIDER} ${a0.toFixed(3)}deg ${(a0 + 1).toFixed(3)}deg`);
+    stops.push(`${c} ${(a0 + 1).toFixed(3)}deg ${a1.toFixed(3)}deg`);
+  }
   const spinningClass = state.wheelSpinning ? " is-spinning" : "";
-  const style = `background:conic-gradient(${stops});transform:rotate(${state.wheelRotation}deg);`;
-  return `<div class="wheel-disc${spinningClass}" style="${style}">${labels}<span class="wheel-center-icon">🎡</span></div>`;
+  const style = `background:conic-gradient(from 0deg,${stops.join(",")});transform:rotate(${state.wheelRotation}deg);`;
+  return `<div class="wheel-disc${spinningClass}" style="${style}"></div>`;
+}
+// Labels live in their OWN layer (not inside the spinning disc) so the icon +
+// text always stay upright: each label travels with its slice (rotate(mid+rot))
+// while its content counter-rotates by -(mid+rot) about its own centre.
+function wheelLabelsHtml() {
+  const rewards = wheelRewardList();
+  const n = rewards.length;
+  const seg = 360 / n;
+  const rot = state.wheelRotation || 0;
+  const spinningClass = state.wheelSpinning ? " is-spinning" : "";
+  const items = rewards.map((r, i) => {
+    const mid = seg * i + seg / 2;
+    const a = mid + rot;
+    const icon = r.icon || WHEEL_DEFAULT_ICONS[i % WHEEL_DEFAULT_ICONS.length];
+    const short = String(r.shortLabel || r.label || "").slice(0, 12);
+    return `<div class="wheel-seg-label" data-mid="${mid.toFixed(3)}" style="transform:rotate(${a}deg)">`
+      + `<span style="transform:rotate(${(-a).toFixed(3)}deg)">`
+      + `<span class="wheel-seg-ic" style="animation-delay:${(i * 0.16).toFixed(2)}s">${icon}</span>`
+      + `<span class="wheel-seg-tx">${text(short)}</span></span></div>`;
+  }).join("");
+  return `<div class="wheel-labels${spinningClass}">${items}</div>`;
 }
 function wheelModalHtml() {
-  const canSpin = mock.wheel.balance >= mock.wheel.costPerSpin && !state.wheelSpinning;
   const cost = money(mock.wheel.costPerSpin).replace(".00", "");
-  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card"><div class="wheel-stage"><div class="wheel-pointer"></div>${wheelDiscHtml()}</div><div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div><button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${state.wheelSpinning ? "กำลังหมุน..." : "หมุนกงล้อ"}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div></div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+  const enoughPoints = mock.wheel.balance >= mock.wheel.costPerSpin;
+  // remainingToday is null when the campaign has no daily limit (unlimited).
+  const limited = typeof mock.wheel.remainingToday === "number";
+  const outOfSpins = limited && mock.wheel.remainingToday <= 0;
+  const canSpin = enoughPoints && !outOfSpins && !state.wheelSpinning;
+  let btnText = "หมุนกงล้อ";
+  if (state.wheelSpinning) btnText = "กำลังหมุน...";
+  else if (outOfSpins) btnText = "วันนี้หมุนครบแล้ว";
+  else if (!enoughPoints) btnText = "แต้มไม่พอ";
+  const quotaLine = limited
+    ? (outOfSpins
+        ? `<div class="helper-text wheel-cost-note wheel-quota-note is-out">วันนี้หมุนครบโควต้าแล้ว • รีเซ็ตใหม่เวลา 07:00 น.</div>`
+        : `<div class="helper-text wheel-cost-note wheel-quota-note">วันนี้หมุนได้อีก <strong>${mock.wheel.remainingToday}</strong>${typeof mock.wheel.dailyLimit === "number" && mock.wheel.dailyLimit > 0 ? ` / ${mock.wheel.dailyLimit}` : ""} ครั้ง</div>`)
+    : "";
+  const t = wheelTuneCurrent();
+  const standStyle = `--stand-dx:${t.dx}px;--stand-dy:${t.dy}px`;
+  const tunerBtn = `<button class="wheel-tuner-toggle" data-action="wheel-tune-toggle">⚙ ${state.wheelTunerOpen ? "ปิดโหมดปรับตำแหน่ง" : "ปรับตำแหน่งลูกศร/ฐาน"}</button>`;
+  return modalShell("กงล้อ", `<div class="wheel-modal field-stack"><div class="modal-block field-stack wheel-shell-card wheel-shell-cny"><span class="cny-lantern l1">🏮</span><span class="cny-lantern l2">🏮</span><div class="cny-banner"><small>CHINESE NEW YEAR</small><strong>หมุนปั๊บ รับเฮง</strong></div><div class="wheel-stage wheel-stage-cny">${wheelFrameHtml()}${wheelDiscHtml()}${wheelLabelsHtml()}<div class="wheel-hub"><b>หมุน</b><small>SPIN</small></div><div class="wheel-stand" style="${standStyle}"><div class="wheel-pointer"></div></div></div>${wheelTunerHtml()}<div class="wheel-info-grid wheel-info-grid-2"><div class="wheel-info-card"><span>แต้มปัจจุบัน</span><strong>${money(mock.wheel.balance)}</strong></div><div class="wheel-info-card"><span>ค่าใช้จ่ายต่อครั้ง</span><strong>${cost} แต้ม</strong></div></div><div class="helper-text wheel-cost-note">ใช้ ${cost} แต้ม เพื่อหมุนกงล้อ 1 ครั้ง</div>${quotaLine}<button class="${canSpin ? "primary-btn" : "disabled-btn"} wheel-spin-btn" data-action="spin-wheel" ${canSpin ? "" : "disabled"}>${btnText}</button><div class="wheel-mini-actions"><button class="secondary-btn" data-action="open-wheel-history">ประวัติการหมุน</button><button class="link-btn" data-action="open-wheel-rules">อ่านกฎกติกา</button></div>${tunerBtn}</div></div>`, { panelClass: "modal-panel-wide wheel-modal-panel" });
+}
+// Which device slot the tuner edits/applies right now (mobile <=768px, else pc).
+function wheelDevice() {
+  const w = (typeof window !== "undefined" && window.innerWidth) || 1024;
+  return w <= 768 ? "mobile" : "pc";
+}
+function wheelTuneCurrent() {
+  const wt = state.wheelTune || (state.wheelTune = { pc: { dx: 0, dy: 0 }, mobile: { dx: 0, dy: 0 } });
+  const dev = wheelDevice();
+  if (!wt[dev]) wt[dev] = { dx: 0, dy: 0 };
+  return wt[dev];
+}
+// On-screen alignment tool for the wheel pointer/stand. Opens via the ⚙ button on
+// the wheel (or #tune in the URL). Edits the CURRENT device's offset (PC or mobile
+// are stored separately), saves live to localStorage, and shows the values to read
+// off and bake into the CSS defaults.
+function wheelTunerHtml() {
+  const hashOn = typeof window !== "undefined" && window.location && String(window.location.hash || "").indexOf("tune") !== -1;
+  if (!state.wheelTunerOpen && !hashOn) return "";
+  const t = wheelTuneCurrent();
+  const dev = wheelDevice() === "mobile" ? "มือถือ" : "คอมพิวเตอร์ (PC)";
+  return `<div class="wheel-tuner"><div class="wheel-tuner-title">ปรับตำแหน่งลูกศร/ฐาน — โหมด: ${dev}</div><div class="wheel-tuner-read">dx: <strong>${t.dx}px</strong> · dy: <strong>${t.dy}px</strong></div><div class="wheel-tuner-pad"><button data-action="wheel-tune-up">▲</button><div class="wheel-tuner-row"><button data-action="wheel-tune-left">◀</button><button data-action="wheel-tune-reset">รีเซ็ต</button><button data-action="wheel-tune-right">▶</button></div><button data-action="wheel-tune-down">▼</button></div><div class="wheel-tuner-row wheel-tuner-step"><span>ก้าวละ</span><button data-action="wheel-tune-step-1" class="${state.wheelTuneStep === 1 ? "is-on" : ""}">1px</button><button data-action="wheel-tune-step-5" class="${(state.wheelTuneStep || 2) === 5 ? "is-on" : ""}">5px</button><button data-action="wheel-tune-step-10" class="${state.wheelTuneStep === 10 ? "is-on" : ""}">10px</button></div><div class="wheel-tuner-hint">เลื่อนจนฐาน+ลูกศรอยู่กึ่งกลางใต้กงล้อ ระบบจำค่าให้อัตโนมัติ แล้วบอกเลข dx/dy (ทั้ง PC และมือถือ) ให้ผมครับ</div></div>`;
 }
 function wheelResultModalHtml() {
   const result = state.wheelResult || { reward: mock.wheel.prizes[0], datetime: nowText(), status: "สำเร็จ" };
@@ -3761,6 +5401,28 @@ async function loadReferral() {
     if (data) { state.referral = data; render(); }
   } catch (_e) { /* keep mock */ }
 }
+// Move the whole referral-pocket balance into the main cash wallet (subject to
+// the admin Tab 2 withdraw rules enforced server-side).
+async function redeemReferralWallet() {
+  if (!getAuthHeaders().Authorization) { addToast("เข้าสู่ระบบก่อนถอนกระเป๋าแนะนำเพื่อน"); return; }
+  const r = state.referral;
+  const bal = r ? Number(r.referralBalance || 0) : 0;
+  if (bal <= 0) { addToast("ยังไม่มียอดในกระเป๋าแนะนำเพื่อน"); return; }
+  if (state.loading.referralRedeem) return;
+  state.loading.referralRedeem = true; render();
+  try {
+    const data = await apiPost("/member/referral/redeem", { amount: bal });
+    if (data) {
+      addToast(`โอน ${money(data.moved)} เข้ากระเป๋าหลักแล้ว`);
+      await loadReferral();
+      if (typeof loadWallet === "function") { try { await loadWallet(); } catch (_e) {} }
+    }
+  } catch (e) {
+    addToast((e && e.message) || "ถอนกระเป๋าแนะนำเพื่อนไม่สำเร็จ");
+  } finally {
+    state.loading.referralRedeem = false; render();
+  }
+}
 async function loadRebate() {
   if (!getAuthHeaders().Authorization) return;
   try {
@@ -3848,10 +5510,11 @@ async function doCheckinReal() {
   try {
     const data = await apiPost("/member/checkin", {});
     if (data.completed) {
-      addToast(`เช็คอินครบ ${data.everyDays} วัน! รับเครดิต ฿${money(data.rewardCredit)} 🎉`);
+      const channelLabel = data.rewardChannel === "cash" ? "เงินสด" : "เครดิต";
+      addToast(`เช็คอินครบ ${data.everyDays} วัน! รับ${channelLabel} ฿${money(data.rewardCredit)} 🎉`);
       if (data.walletBalance !== undefined && data.walletBalance !== null) mock.user.balance = data.walletBalance;
       if (state.loggedIn) loadWallet().catch(() => {});
-      state.checkinCelebration = { amount: data.rewardCredit };
+      state.checkinCelebration = { amount: data.rewardCredit, channel: data.rewardChannel || "credit" };
       state.activeModal = "checkin-celebrate";
     } else {
       addToast(`เช็คอินวันที่ ${data.day}/${data.everyDays} สำเร็จ!`);
@@ -3959,7 +5622,8 @@ function checkinConfettiHtml() {
 function checkinCelebrateModalHtml() {
   const cel = state.checkinCelebration || {};
   const amount = cel.amount != null ? `฿${money(cel.amount).replace(/\.00$/, "")}` : "รางวัล";
-  return `<div class="modal-wrap"><div class="modal-panel checkin-celebrate-panel">${checkinConfettiHtml()}<button class="ck-cel-close" data-action="checkin-celebrate-claim">✕</button><div class="ck-cel-body"><div class="ck-cel-badge">💣</div><div class="ck-cel-title">เช็คอินครบรอบ!</div><div class="ck-cel-amt">${text(amount)}</div><div class="ck-cel-sub">ยังมีรางวัลอีกมากมายรอคุณ...</div><button class="ck-cel-btn" data-action="checkin-celebrate-claim">รับรางวัล</button></div></div></div>`;
+  const channelSub = cel.channel === "cash" ? "รับเป็นเงินสด ถอนได้เลย 💸" : "รับเป็นเครดิต ทำเทิร์นแล้วถอนได้";
+  return `<div class="modal-wrap"><div class="modal-panel checkin-celebrate-panel">${checkinConfettiHtml()}<button class="ck-cel-close" data-action="checkin-celebrate-claim">✕</button><div class="ck-cel-body"><div class="ck-cel-badge">💣</div><div class="ck-cel-title">เช็คอินครบรอบ!</div><div class="ck-cel-amt">${text(amount)}</div><div class="ck-cel-sub">${text(channelSub)}</div><button class="ck-cel-btn" data-action="checkin-celebrate-claim">รับรางวัล</button></div></div></div>`;
 }
 function checkinRulesModalHtml() {
   const rules = ["ฝากขั้นต่ำตามที่กำหนดในแต่ละวัน", "เช็คอินต่อเนื่องให้ครบรอบ", "ครบรอบรับเครดิต + เทิร์นโอเวอร์ตามเงื่อนไข", "เว้นวันจะเริ่มนับสตรีคใหม่"];
@@ -3967,6 +5631,97 @@ function checkinRulesModalHtml() {
 }
 function progressRow(item) { const percent = item.target > 0 ? Math.min(100, Math.round((item.current / item.target) * 100)) : 0; return `<div class="progress-row"><div class="progress-meta"><span>${text(item.label)}</span><strong>${money(item.current)} / ${money(item.target)}</strong></div><div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div></div>`; }
 // Real VIP tier display (from GET /member/ranking).
+// Gaming ranking palette: index 0 = lowest tier, last = highest tier.
+// Same mascot image recolored per rank via CSS filters.
+const RANK_MASCOT_SRC = "/member/rank-mascot.png?v=1.32.0-portal";
+const RANK_STYLES = [
+  { a: "#9fb2c9", b: "#5c6f88", f: "saturate(.25) brightness(1.12)" },                    // steel
+  { a: "#d79a5b", b: "#9c6224", f: "hue-rotate(270deg) saturate(1.3) brightness(.92)" },  // bronze
+  { a: "#cdd6e4", b: "#8b9bb5", f: "saturate(.12) brightness(1.25)" },                    // silver
+  { a: "#ffd76b", b: "#e0a626", f: "hue-rotate(290deg) saturate(1.6) brightness(1.12)" }, // gold
+  { a: "#54d1ff", b: "#2b7bd6", f: "hue-rotate(80deg) saturate(1.3)" },                   // diamond
+  { a: "#b06bff", b: "#7a34d6", f: "hue-rotate(160deg) saturate(1.5)" },                  // master
+  { a: "#ff6b8b", b: "#d61f4d", f: "hue-rotate(240deg) saturate(1.7) brightness(1.05)" }, // legend
+];
+function rankStyleFor(index, total) {
+  const n = Math.max(1, total);
+  const si = n <= 1 ? RANK_STYLES.length - 1 : Math.round((index / (n - 1)) * (RANK_STYLES.length - 1));
+  return RANK_STYLES[Math.min(RANK_STYLES.length - 1, Math.max(0, si))];
+}
+function rankMascotImg(style) {
+  return `<img src="${RANK_MASCOT_SRC}" alt="rank" loading="lazy" decoding="async" style="filter:${style.f}">`;
+}
+function rkgShort(n) {
+  const v = Number(n) || 0;
+  if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 ? 1 : 0).replace(/\.0$/, "") + "M";
+  if (v >= 1000) return (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, "") + "K";
+  return String(Math.round(v));
+}
+function rankingGamingHtml(rb) {
+  const isPower = rb.mode === "power";
+  // In power mode, order the ladder by tier power (server already sends tiers
+  // highest-first); we rebuild ascending by power for the progress index.
+  const asc = isPower
+    ? [...(rb.tiers || [])].sort((a, b) => (Number(a.power) || 0) - (Number(b.power) || 0))
+    : [...(rb.tiers || [])].sort((a, b) => (Number(a.deposit) || 0) - (Number(b.deposit) || 0));
+  const total = asc.length;
+  const curId = rb.currentTier ? rb.currentTier.id : null;
+  const curIdx = asc.findIndex((t) => t.id === curId);
+  const curStyle = rankStyleFor(curIdx < 0 ? 0 : curIdx, total);
+  // The hero XP bar reflects power in power mode, deposit otherwise. The server
+  // maps progress.deposit to power in power mode, so this stays consistent.
+  const dep = (rb.progress && rb.progress.deposit) || { current: 0, target: 0, percent: 0 };
+  const totals = rb.totals || { deposit: 0, play: 0, activity: 0 };
+  const curName = rb.currentTier ? rb.currentTier.name : "-";
+  const next = rb.nextTier;
+  const barUnit = isPower ? "⚡" : "฿";
+  const nextNote = next
+    ? `อีก <strong>${barUnit}${money(Math.max(0, dep.target - dep.current))}</strong> เพื่อขึ้น <strong>${text(next.name)}</strong> (${dep.percent}%)`
+    : `คุณอยู่ระดับสูงสุดแล้ว 👑`;
+  const hero = `<div class="rkg-hero" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
+      <div class="rkg-badge" style="--rk-a:${curStyle.a};--rk-b:${curStyle.b};--rk-glow:${curStyle.a}66">
+        ${rankMascotImg(curStyle)}
+        <span class="rkg-no">RANK ${curIdx < 0 ? 1 : curIdx + 1} / ${total}</span>
+      </div>
+      <div class="rkg-name">${text(curName)}</div>
+      <div class="rkg-xp">
+        <div class="rkg-xp-track"><div class="rkg-xp-fill" style="width:${dep.percent}%"></div></div>
+        <div class="rkg-xp-label"><span>${isPower ? "⚡ พลัง " : "฿"}${money(dep.current)}</span><span>เป้า ${barUnit}${money(dep.target)}</span></div>
+        <div class="rkg-xp-next">${nextNote}</div>
+      </div>
+      <div class="rkg-stats">
+        <div class="rkg-cell"><b>฿${rkgShort(totals.deposit)}</b><span>ฝากสะสม</span></div>
+        <div class="rkg-cell"><b>฿${rkgShort(totals.play)}</b><span>ยอดเล่น</span></div>
+        <div class="rkg-cell"><b>⚡${rkgShort(totals.activity || 0)}</b><span>แต้มกิจกรรม</span></div>
+      </div>
+    </div>`;
+  const rows = asc.map((t, i) => {
+    const st = rankStyleFor(i, total);
+    const active = t.id === curId;
+    const done = curIdx >= 0 && i < curIdx;
+    const locked = curIdx >= 0 && i > curIdx;
+    const tag = active ? '<span class="rkg-tag now">ระดับปัจจุบัน</span>'
+      : done ? '<span class="rkg-tag done">✓ ผ่านแล้ว</span>'
+        : '<span class="rkg-tag lock">🔒 ล็อก</span>';
+    const cond = isPower
+      ? `พลัง ⚡${rkgShort(t.power || 0)}`
+      : `ฝาก ฿${rkgShort(t.deposit)}${Number(t.play) ? ` · เล่น ฿${rkgShort(t.play)}` : ""}`;
+    return `<div class="rkg-row${active ? " active" : ""}${locked ? " locked" : ""}" style="--rk-a:${st.a};--rk-b:${st.b};--rk-glow:${st.a}66">
+        <div class="rkg-ico">${rankMascotImg(st)}</div>
+        <div class="rkg-mid"><div class="rkg-rn">${text(t.name)}</div><div class="rkg-cond">${cond}</div></div>
+        ${tag}
+      </div>`;
+  }).reverse().join("");
+  const subLine = isPower
+    ? "ยิ่งฝาก ยิ่งเล่น ยิ่งทำกิจกรรม · สะสมพลังไต่แรงค์"
+    : "ยิ่งเล่น ยิ่งฝาก ยิ่งไต่แรงค์ · ปลดล็อกทุกระดับ";
+  return `<div class="rkg-wrap">
+    <div class="rkg-banner"><small>${text(state.siteName || "")} RANKING SEASON</small><h3>เส้นทางนักล่าแรงค์ 🏆</h3><div class="rkg-sub">${text(subLine)}</div></div>
+    ${hero}
+    <div class="rkg-section-title">🏅 เส้นทางระดับทั้งหมด</div>
+    <div class="rkg-ladder">${rows}</div>
+  </div>`;
+}
 function rankingLeaderboardHtml() {
   const rb = state.rankingBoard;
   if (!rb) return `<div class="ranking-leaderboard-box"><div class="helper-text">กำลังโหลดระดับ VIP...</div></div>`;
@@ -3983,7 +5738,13 @@ function rankingLeaderboardHtml() {
   }).join("");
   return `<div class="ranking-leaderboard-box"><div class="section-head"><div class="menu-title">👑 ระดับ VIP ของคุณ: <strong>${text(cur)}</strong></div></div><div class="ranking-vip-summary"><div class="helper-text">ยอดฝากสะสม ฿${money(dep.current)}</div>${progressBar}${nextNote}</div><div class="ranking-tier-list">${tierRows}</div></div>`;
 }
-function rankingModalHtml() { return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide"><div class="promo-thumb-large">PG77 RANKING BANNER</div><div class="wallet-grid ranking-level-grid">${mock.ranking.levels.map((level, index) => `<div class="stat-card"><div class="menu-title">${index + 1}. ${text(level)}</div></div>`).join("")}</div><div class="ranking-stage"><div class="ranking-column"><div class="helper-text">ระดับปัจจุบัน</div><div class="ranking-icon silver">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.currentLevel)}</div><button class="secondary-btn" data-action="level-up">อัพเลเวล</button><div class="helper-text">แต้ม/เหรียญ: 0</div></div><div class="ranking-column"><div class="helper-text">ระดับถัดไป</div><div class="ranking-icon gold">🧜‍♀️</div><div class="menu-title">${text(mock.ranking.nextLevel)}</div></div></div>${rankingLeaderboardHtml()}<div class="field-stack">${mock.ranking.progress.map(progressRow).join("")}</div><div class="wallet-grid">${mock.ranking.progress.map((item) => `<div class="stat-card"><div class="menu-title">${text(item.label)}</div><div class="menu-desc">${money(item.current)}</div></div>`).join("")}</div></div>`, { panelClass: "modal-panel-wide" }); }
+function rankingModalHtml() {
+  const rb = state.rankingBoard;
+  const inner = rb
+    ? rankingGamingHtml(rb)
+    : `<div class="rkg-wrap"><div style="color:#93a1c4;text-align:center;padding:34px 0;font-size:14px">กำลังโหลดระบบแร๊งกิ้ง...</div></div>`;
+  return modalShell("Ranking", `<div class="modal-block field-stack ranking-modal-wide">${inner}</div>`, { panelClass: "modal-panel-wide" });
+}
 async function loadRankingBoard() {
   if (!getAuthHeaders().Authorization) return;
   try {
@@ -4008,27 +5769,146 @@ function filteredNotifications() {
   const filter = state.notificationFilter;
   return mock.notifications.filter((item) => {
     if (filter === "unread") return !notificationIsRead(item);
-    if (filter === "promotion") return item.tag === "โปรโมชั่น" || item.tag === "VIP";
-    if (filter === "system") return item.tag === "ระบบ";
+    if (filter === "promotion") return item.tag === "โปรโมชั่น" || item.tag === "VIP" || item.type === "promotion";
+    if (filter === "system") return item.tag === "ระบบ" || item.type === "system";
     return true;
   });
 }
 function notificationCardHtml(item) {
   const read = notificationIsRead(item);
-  return `<article class="notification-card ${read ? "read" : "unread"}"><button class="notification-card-main" data-action="open-notification-detail" data-id="${text(item.id)}"><div class="notification-cover">${text(item.cover)}</div><div class="notification-copy"><div class="notification-card-head"><span class="status-pill ${read ? "primary" : "warning"}">${read ? "อ่านแล้ว" : "ใหม่"}</span><span class="notification-tag">${text(item.tag)}</span></div><h4>${text(item.title)}</h4><p>${text(item.summary)}</p><div class="helper-text">${text(item.date)}</div></div></button><button class="link-btn notification-more" data-action="open-notification-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button></article>`;
+  // Small thumbnail: use the uploaded/promotion image when present, else the
+  // text/emoji cover (was always a brown gradient before).
+  const thumbSrc = item.coverImage ? (/^(https?:|\/)/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
+  const cover = thumbSrc
+    ? `<div class="notification-cover notification-cover-img"><img src="${text(thumbSrc)}" alt="${text(item.title || "")}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.classList.remove('notification-cover-img');this.parentElement.textContent='${text(item.cover)}'"></div>`
+    : `<div class="notification-cover">${text(item.cover)}</div>`;
+  return `<article class="notification-card ${read ? "read" : "unread"}"><button class="notification-card-main" data-action="open-notification-detail" data-id="${text(item.id)}">${cover}<div class="notification-copy"><div class="notification-card-head"><span class="status-pill ${read ? "primary" : "warning"}">${read ? "อ่านแล้ว" : "ใหม่"}</span><span class="notification-tag">${text(item.tag)}</span></div><h4>${text(item.title)}</h4><p>${text(item.summary)}</p><div class="helper-text">${text(item.date)}</div></div></button><button class="link-btn notification-more" data-action="open-notification-detail" data-id="${text(item.id)}">ดูเพิ่มเติม</button></article>`;
+}
+// ---- Web Push (แจ้งเตือนทะลุเว็บถึงมือถือ) ----
+function pushIsSupported() {
+  return typeof navigator !== "undefined" && "serviceWorker" in navigator
+    && typeof window !== "undefined" && "PushManager" in window && typeof Notification !== "undefined";
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
+async function pushGetPublicKey() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/push/public-key`, { headers: { Accept: "application/json", "X-Site-Code": "PG77" } });
+    const payload = await res.json().catch(() => ({}));
+    return (payload && payload.data && payload.data.publicKey) || "";
+  } catch (_e) { return ""; }
+}
+async function pushSendSubscription(sub) {
+  try {
+    await fetch(`${API_BASE_URL}/push/subscribe`, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json", "X-Site-Code": "PG77" }, getAuthHeaders ? getAuthHeaders() : {}),
+      body: JSON.stringify({ subscription: sub }),
+    });
+    state.pushSubscribed = true;
+  } catch (_e) { /* ignore */ }
+}
+// Member taps "เปิดแจ้งเตือน": ask permission, subscribe, POST to server.
+async function enablePush() {
+  if (!pushIsSupported()) { showToast("อุปกรณ์นี้ไม่รองรับการแจ้งเตือน", "warning"); return; }
+  state.loading.push = true; render();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { showToast(perm === "denied" ? "คุณปิดการแจ้งเตือนไว้" : "ยังไม่ได้เปิดแจ้งเตือน", "warning"); state.loading.push = false; render(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const key = await pushGetPublicKey();
+    if (!key) { showToast("ระบบแจ้งเตือนยังไม่พร้อม", "warning"); state.loading.push = false; render(); return; }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    await pushSendSubscription(sub.toJSON ? sub.toJSON() : sub);
+    showToast("เปิดแจ้งเตือนแล้ว 🔔", "success");
+  } catch (e) {
+    showToast("เปิดแจ้งเตือนไม่สำเร็จ", "warning");
+  }
+  state.loading.push = false; render();
+}
+// On load: if the member already granted permission, silently refresh the
+// subscription (keeps the server endpoint fresh, re-links userId after login).
+async function pushAutoResubscribe() {
+  if (!pushIsSupported() || Notification.permission !== "granted") return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const key = await pushGetPublicKey();
+      if (!key) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    }
+    await pushSendSubscription(sub.toJSON ? sub.toJSON() : sub);
+  } catch (_e) { /* ignore */ }
+}
+function pushEnableBannerHtml() {
+  // Only show when push is supported AND the member hasn't granted it yet.
+  if (!pushIsSupported()) return "";
+  const perm = (typeof Notification !== "undefined") ? Notification.permission : "default";
+  if (perm === "granted" && state.pushSubscribed) return "";
+  if (perm === "denied") return `<div class="push-enable-banner denied">🔕 การแจ้งเตือนถูกปิดในเบราว์เซอร์ — เปิดได้ที่ตั้งค่าเว็บไซต์</div>`;
+  return `<div class="push-enable-banner"><div><strong>🔔 รับแจ้งเตือนทะลุเว็บถึงมือถือ</strong><div class="helper-text">มีโปรใหม่/ข่าวสาร เด้งเตือนแม้ปิดเว็บ</div></div><button class="primary-btn" data-action="enable-push" ${state.loading.push ? "disabled" : ""}>${state.loading.push ? "กำลังเปิด..." : "เปิดแจ้งเตือน"}</button></div>`;
 }
 function notificationsModalHtml() {
   const list = filteredNotifications();
   const count = unreadCount();
-  const body = `<div class="notification-center"><div class="notification-summary"><div><div class="menu-title">ข่าวสาร</div><div class="helper-text">แจ้งเตือนจากระบบและโปรโมชัน mock</div></div><button class="${count > 0 ? "primary-btn" : "disabled-btn"}" data-action="read-all-notifications" ${count > 0 ? "" : "disabled"}>อ่านทั้งหมด</button></div>${notificationTabsHtml()}${list.length ? `<div class="notification-list">${list.map(notificationCardHtml).join("")}</div>` : `<div class="empty-box notification-empty"><div class="empty-icon">🔔</div><div class="menu-title">ไม่มีข่าวในหมวดนี้</div><div class="helper-text">ลองเปลี่ยน filter หรือกลับมาดูใหม่ภายหลัง</div></div>`}</div>`;
+  const body = `<div class="notification-center"><div class="notification-summary"><div><div class="menu-title">ข่าวสาร</div><div class="helper-text">แจ้งเตือนจากระบบและโปรโมชัน</div></div><button class="${count > 0 ? "primary-btn" : "disabled-btn"}" data-action="read-all-notifications" ${count > 0 ? "" : "disabled"}>อ่านทั้งหมด</button></div>${pushEnableBannerHtml()}${notificationTabsHtml()}${list.length ? `<div class="notification-list">${list.map(notificationCardHtml).join("")}</div>` : `<div class="empty-box notification-empty"><div class="empty-icon">🔔</div><div class="menu-title">ไม่มีข่าวในหมวดนี้</div><div class="helper-text">ลองเปลี่ยน filter หรือกลับมาดูใหม่ภายหลัง</div></div>`}</div>`;
   return modalShell("ศูนย์ข่าวสาร", body, { panelClass: "notification-panel" });
 }
+function notificationCtaButtonHtml(item) {
+  const type = item.ctaType || "none";
+  if (type === "external" && item.ctaUrl && /^https?:\/\//i.test(item.ctaUrl)) {
+    const label = item.ctaLabel || "เปิดลิงก์";
+    return `<button class="primary-btn" data-action="notification-cta-external" data-url="${text(item.ctaUrl)}">${text(label)} ↗</button>`;
+  }
+  if (type === "internal" && item.ctaTarget && NOTIF_CTA_ACTION[item.ctaTarget]) {
+    const label = item.ctaLabel || "ดูรายละเอียด";
+    return `<button class="primary-btn" data-action="notification-cta-internal" data-target="${text(item.ctaTarget)}">${text(label)}</button>`;
+  }
+  // Legacy fallback: promotion articles jump to the promotions page.
+  if (item.cta === "ไปยังโปรโมชั่น") return `<button class="primary-btn" data-action="open-promotions">ไปยังโปรโมชั่น</button>`;
+  return "";
+}
+function webAlertToNotification(id) {
+  const wa = (Array.isArray(state.webAlerts) ? state.webAlerts : []).find((a) => ("webalert-" + a.id) === id);
+  if (!wa) return null;
+  const hasUrl = wa.url && /^https?:\/\//i.test(wa.url);
+  return {
+    id,
+    title: wa.title || "ประกาศ",
+    tag: "ประกาศ",
+    date: "",
+    cover: "📢",
+    coverImage: /^(https?:\/\/|\/[^/])/.test(String(wa.image || "")) ? wa.image : "",
+    body: [wa.detail || ""],
+    ctaType: hasUrl ? "external" : "none",
+    ctaUrl: hasUrl ? wa.url : "",
+    ctaLabel: "ดูรายละเอียด",
+  };
+}
 function notificationDetailModalHtml() {
-  const item = mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
-  const hero = item.coverImage
-    ? `<div class="notification-hero" style="background-image:url('${text(item.coverImage)}');background-size:cover;background-position:center;min-height:120px"></div>`
+  const item = (String(state.selectedNotificationId).indexOf("webalert-") === 0 && webAlertToNotification(state.selectedNotificationId))
+    || mock.notifications.find((news) => news.id === state.selectedNotificationId) || mock.notifications[0];
+  if (!item) return modalShell("รายละเอียดข่าวสาร", `<div class="notification-detail"><div class="empty-box"><div class="empty-icon">🔔</div><div class="menu-title">ไม่พบข่าวนี้</div></div></div>`, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
+  // Use a real <img> (with alt = the announcement title) so the image is
+  // SEO-indexable, not a background-image. Fall back to the emoji cover.
+  const heroSrc = item.coverImage ? (/^(https?:|\/)/.test(item.coverImage) ? item.coverImage : (API_BASE_URL || "") + item.coverImage) : "";
+  const hero = heroSrc
+    ? `<div class="notification-hero notification-hero-img"><img src="${text(heroSrc)}" alt="${text(item.title || "ประกาศ")}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.textContent='📢'"></div>`
     : `<div class="notification-hero">${text(item.cover)}</div>`;
-  const detailBody = `<div class="notification-detail">${hero}<div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${item.body.map((line) => `<p>${text(line)}</p>`).join("")}<div class="inline-actions"><button class="secondary-btn" data-action="close-modal">ปิด</button><button class="primary-btn" data-action="${item.cta === "ไปยังโปรโมชั่น" ? "open-promotions" : "back-notifications"}">${text(item.cta || "ดูต่อ")}</button></div></div>`;
+  // Rich text when available (CMS content), else fall back to plain body lines.
+  const bodyHtml = item.content
+    ? `<div class="notification-richtext">${renderRichText(item.content)}</div>`
+    : item.body.map((line) => `<p>${text(line)}</p>`).join("");
+  const ctaBtn = notificationCtaButtonHtml(item);
+  const detailBody = `<div class="notification-detail">${hero}<div class="notification-detail-meta"><span class="notification-tag">${text(item.tag)}</span><span>${text(item.date)}</span></div><h3>${text(item.title)}</h3>${bodyHtml}<div class="inline-actions"><button class="secondary-btn" data-action="back-notifications">ปิด</button>${ctaBtn}</div></div>`;
   return modalShell("รายละเอียดข่าวสาร", detailBody, { backAction: "back-notifications", panelClass: "notification-detail-panel" });
 }
 function newsModalHtml() { return notificationsModalHtml(); }
@@ -4043,9 +5923,9 @@ function telegramOtpModalHtml() {
   if (s.phase === "expired") {
     body = `<div class="tg-otp-step"><p class="helper-text">เซสชันหมดอายุ กรุณาเริ่มใหม่</p><button class="auth-submit" data-action="telegram-login">เริ่มใหม่</button></div>`;
   } else if (s.phase === "code") {
-    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">กรอกรหัส 6 หลักที่บอทส่งให้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${verifyBusy ? "disabled" : ""} style="margin-top:10px">${verifyBusy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
+    body = `<div class="tg-otp-step"><div class="tg-otp-ok">✅ ส่งรหัสไปที่ Telegram แล้ว</div><p class="helper-text">💡 แตะลิงก์ <strong>"เข้าสู่ระบบอัตโนมัติ"</strong> ในข้อความบอทได้เลย — เข้าสู่ระบบทันทีไม่ต้องพิมพ์รหัส<br/>หรือกรอกรหัส 6 หลักที่นี่ก็ได้</p><div class="field-shell"><input class="field-input" inputmode="numeric" maxlength="6" data-field="telegramOtpCode" value="${text(state.form.telegramOtpCode || "")}" placeholder="กรอกรหัส 6 หลัก"></div><button class="auth-submit" data-action="telegram-otp-verify" ${verifyBusy ? "disabled" : ""} style="margin-top:10px">${verifyBusy ? "กำลังยืนยัน..." : "ยืนยันรหัส"}</button></div>`;
   } else {
-    body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) บอทจะส่งรหัสมาให้ นำมากรอกที่นี่</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
+    body = `<div class="tg-otp-step"><p class="helper-text">1) กดปุ่มด้านล่างเพื่อเปิด Telegram<br/>2) กด <strong>START</strong> ในบอท<br/>3) แตะลิงก์ <strong>"เข้าสู่ระบบอัตโนมัติ"</strong> ในข้อความบอท (หรือนำรหัสมากรอกที่นี่)</p><a class="auth-submit tg-open-btn" href="${text(s.botUrl || "#")}" target="_blank" rel="noopener">เปิด Telegram แล้วกด START</a><div class="tg-otp-waiting">⏳ รอคุณกด START ในบอท...</div></div>`;
   }
   return `<div class="modal-wrap" data-action="overlay-close"><div class="modal-card telegram-otp-modal">
     <div class="modal-head"><h3>เข้าสู่ระบบด้วย Telegram</h3><button class="modal-close" data-action="close-modal">✕</button></div>
@@ -4179,6 +6059,8 @@ function activeModalHtml() {
   if (state.activeModal === "withdraw-success") return withdrawSuccessModalHtml();
   if (state.activeModal === "playing-live") return playingLiveModalHtml();
   if (state.activeModal === "profile") return profileModalHtml();
+  if (state.activeModal === "avatar-picker") return avatarPickerModalHtml();
+  if (state.activeModal === "add-bank") return addBankModalHtml();
   if (state.activeModal === "history") return historyModalHtml();
   if (state.activeModal === "promotions") return promotionsModalHtml();
   if (state.activeModal === "promotion-detail") return promotionDetailModalHtml();
@@ -4216,7 +6098,7 @@ function activeModalHtml() {
 
 function playPageHtml() {
   const success = Boolean(state.playMessage);
-  return `<div class="play-page"><div class="play-wrap"><div class="topbar-card"><div class="top-row"><button class="icon-btn" data-action="back-home">←</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">PG77</span></div><button class="icon-btn" data-action="open-contact">?</button></div></div><div class="play-panel"><div class="play-card">${brandLogoHtml("error-logo")}<div class="play-icon">${success ? "✓" : "!"}</div><h2>${success ? "Launch mock สำเร็จ" : "มีบางอย่างผิดพลาด ไม่สามารถเชื่อมต่อได้"}</h2><p>${text(state.playMessage || "เกมทั้งหมดในระบบนี้เป็น mock data และไม่มีการเชื่อมต่อออกเว็บจริง")}</p>${state.playUrl ? `<div class="helper-text">${text(state.playUrl)}</div>` : ""}<button class="auth-submit" data-action="back-home">กลับหน้าแรก</button></div></div></div></div>`;
+  return `<div class="play-page"><div class="play-wrap"><div class="topbar-card"><div class="top-row"><button class="icon-btn" data-action="back-home">←</button><div class="logo-pill">${brandLogoHtml("site-logo")}<span class="logo-wordmark">${text(state.siteName || "")}</span></div><button class="icon-btn" data-action="open-contact">?</button></div></div><div class="play-panel"><div class="play-card">${brandLogoHtml("error-logo")}<div class="play-icon">${success ? "✓" : "!"}</div><h2>${success ? "Launch mock สำเร็จ" : "มีบางอย่างผิดพลาด ไม่สามารถเชื่อมต่อได้"}</h2><p>${text(state.playMessage || "เกมทั้งหมดในระบบนี้เป็น mock data และไม่มีการเชื่อมต่อออกเว็บจริง")}</p>${state.playUrl ? `<div class="helper-text">${text(state.playUrl)}</div>` : ""}<button class="auth-submit" data-action="back-home">กลับหน้าแรก</button></div></div></div></div>`;
 }
 // --- Render scheduler -------------------------------------------------------
 // The app re-renders by replacing innerHTML. render() is called from ~250 call
@@ -4255,7 +6137,18 @@ function renderNow() {
   // Only touch the DOM when the markup actually changed — this eliminates the
   // constant repaint from background timers/loaders that produce the same HTML.
   if (appHtml !== _lastAppHtml) { app.innerHTML = appHtml; _lastAppHtml = appHtml; }
-  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  const overlayHtml = `<div class="overlay ${overlayVisible() ? "show" : ""}" data-action="overlay-close"></div>${inPlay ? "" : activeModalHtml()}${inPlay ? "" : promoPopupHtml()}${inPlay ? "" : comingSoonPopupHtml()}${quickTakeoverHtml()}<div class="toast-stack">${state.toasts.map((item) => `<div class="toast">${text(item.message)}</div>`).join("")}</div>`;
+  // While the wheel is spinning, the disc animates via a CSS transition on a live
+  // node. Rebuilding overlay-root's innerHTML here (e.g. from a background loader
+  // or toast timer) would destroy that node and recreate it already at the final
+  // angle, killing the transition (wheel appears to "not spin" then jumps to the
+  // result). So we SKIP the overlay DOM write once the spinning disc is live; the
+  // reveal callback sets wheelSpinning=false and re-renders, which writes normally.
+  // NOTE: we key the guard on `.wheel-disc.is-spinning` (not just `.wheel-disc`)
+  // so the FIRST render after a spin starts still goes through — that render is
+  // what paints the disc with `is-spinning` at the start angle and flips the spin
+  // button to its "spinning" state. Only subsequent background renders are skipped.
+  if (state.wheelSpinning && document.querySelector(".wheel-disc.is-spinning")) return;
   if (overlayHtml !== _lastOverlayHtml) { overlayRoot.innerHTML = overlayHtml; _lastOverlayHtml = overlayHtml; }
 }
 function openRevenueDetail(target) { state.activeModal = "revenue-detail"; if (target === "members") state.revenueView = "members"; else if (target === "freebies") state.revenueView = "freebies"; else { state.revenueView = "metric"; state.revenueMetricType = target; state.modalTabs.revenueMetric = "overview"; } render(); }
@@ -4275,6 +6168,7 @@ function handleDrawerItem(item) {
   if (item === "Ranking") { requireLoginModal("ranking", () => loadRankingBoard()); return; }
   if (item === "ร้านค้า") { requireLoginModal("shop", () => loadShopItems()); return; }
   if (item === "ติดต่อเรา") { setModal("contact"); return; }
+  if (item === "ดาวน์โหลดแอป") { state.drawerOpen = false; window.open("/app", "_blank"); render(); return; }
   if (item === "เปลี่ยนภาษา") { setModal("language"); return; }
   if (item === "คู่มือ") { setModal("guide"); return; }
   if (item === "คู่มือการดาวน์โหลด") { setModal("download"); return; }
@@ -4483,11 +6377,25 @@ function pickSlipImage() {
 
 async function submitSlipDeposit() {
   if (state.loading.depositSubmit) return;
-  const amount = Number(state.form.slipAmount || "0");
+  // Guard: block a new slip while a previous one is still awaiting review.
+  if (state.hasPendingSlip) {
+    addToast("มีสลิปรอตรวจสอบอยู่ กรุณารอแอดมินยืนยันก่อน");
+    render();
+    return;
+  }
+  // รวมช่อง บาท : สตางค์ -> slipAmount (เช่น baht=12, satang=50 -> "12.50")
+  const baht = String(state.form.slipBaht || "").replace(/[^0-9]/g, "");
+  let satang = String(state.form.slipSatang || "").replace(/[^0-9]/g, "");
+  if (satang.length === 1) satang = satang + "0"; // "5" -> "50"
+  satang = satang.slice(0, 2);
+  const combinedAmount = baht ? (satang ? baht + "." + satang : baht) : "";
+  state.form.slipAmount = combinedAmount;
+  const amount = Number(combinedAmount || "0");
   state.errors.slip = {
     ownBank: state.form.slipOwnBank ? "" : "กรุณาเลือกบัญชีลูกค้า",
     targetBank: state.form.slipTargetBank ? "" : "กรุณาเลือกบัญชีที่ฝากเข้า",
-    amount: !String(state.form.slipAmount || "").trim() || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    amount: !baht || !Number.isFinite(amount) || amount <= 0 ? "กรุณากรอกจำนวนเงิน" : "",
+    date: !String(state.form.slipDate || "").trim() ? "กรุณาเลือกวันที่ตามสลิป" : "",
     time: !String(state.form.slipTime || "").trim() ? "กรุณากรอกเวลาตามสลิป" : "",
     file: state.form.slipUploaded ? "" : "กรุณาแนบสลิป"
   };
@@ -4509,21 +6417,28 @@ async function submitSlipDeposit() {
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
       state.activeModal = "deposit-ticket";
       if (credited && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; if (state.loggedIn) loadWallet().catch(() => {}); }
+      // Not auto-credited -> it's now pending admin review: lock further slips.
+      if (!credited) state.hasPendingSlip = true;
       await loadDeposits(true);
       addToast(credited ? `ฝาก ฿${money(amount)} เข้าเครดิตอัตโนมัติ 🎉` : "ส่งสลิปแล้ว ระบบกำลังตรวจสอบ");
     } else {
       // Manual (no-API) flow: send the slip image + the customer's own bank,
       // the target bank and the printed time so the admin can verify quickly.
       const slipUrl = await compressSlipDataUrl(state.form.slipImageData || "");
-      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; เวลาตามสลิป=${state.form.slipTime || "-"}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`, slipUrl);
+      const slipWhen = `${state.form.slipDate || "-"} ${state.form.slipTime || "-"} ${state.form.slipAmPm || ""}`.trim();
+      const created = await createDepositRequest("ฝากแนบสลิป", amount, `ฝากแนบสลิป; วันเวลาตามสลิป=${slipWhen}; ยอด=${amount}; จาก=${state.form.slipOwnBank}; เข้า=${state.form.slipTargetBank}`, slipUrl);
       const item = { ref: created.id || transactionRef("SLIP"), title: "ส่งรายการฝากแนบสลิปสำเร็จ", datetime: created.datetime || nowText(), channel: "ฝากแนบสลิป", customerAccount: state.form.slipOwnBank, targetAccount: state.form.slipTargetBank, amount, status: created.status || "pending", message: "รอแอดมินอนุมัติ" };
       state.lastDepositTicket = item;
       state.depositHistory.unshift({ datetime: item.datetime, channel: item.channel, amount: item.amount, status: item.status });
       state.activeModal = "deposit-ticket";
+      // Manual slip is now pending admin review: lock further slips.
+      state.hasPendingSlip = true;
       await loadDeposits(true);
       addToast("รายการฝากรอแอดมินอนุมัติ");
     }
   } catch (error) {
+    // 409 = a previous slip is still pending -> lock the form.
+    if (error && error.status === 409) { state.hasPendingSlip = true; }
     state.errors.slip.amount = apiErrorMessage(error);
     if (!isAuthExpiredError(error)) addToast(state.errors.slip.amount);
   }
@@ -4642,19 +6557,91 @@ async function submitWithdrawRequest() {
   render();
 }
 
-async function claimPromotion(id) {
+function openAddBankModal() {
+  if (activeBankAccountCount() >= 3) { addToast("เพิ่มบัญชีได้สูงสุด 3 บัญชี"); return; }
+  state.form.addBank = "";
+  state.form.addBankAccount = "";
+  state.form.addBankName = "";
+  state.errors.addBank = {};
+  setModal("add-bank");
+}
+async function submitAddBankAccount() {
+  if (state.loading.addBankSubmit) return;
+  if (activeBankAccountCount() >= 3) { addToast("เพิ่มบัญชีได้สูงสุด 3 บัญชี"); return; }
+  const bank = String(state.form.addBank || "").trim();
+  const accountNumber = String(state.form.addBankAccount || "").replace(/\s+/g, "");
+  const accountName = String(state.form.addBankName || "").trim();
+  const errors = {};
+  if (!bank) errors.bank = "กรุณาเลือกธนาคาร";
+  if (!/^\d{6,20}$/.test(accountNumber)) errors.account = "กรอกเลขบัญชี 6-20 หลัก";
+  if (!accountName) errors.name = "กรุณากรอกชื่อบัญชี";
+  state.errors.addBank = errors;
+  if (Object.keys(errors).length) { render(); return; }
+  state.loading.addBankSubmit = true;
+  render();
+  try {
+    await apiPost("/bank-accounts", {
+      bank_code: bank.toUpperCase(),
+      bank_account_number: accountNumber,
+      bank_account_name: accountName
+    });
+    state.form.addBank = "";
+    state.form.addBankAccount = "";
+    state.form.addBankName = "";
+    state.errors.addBank = {};
+    state.loading.addBankSubmit = false;
+    await loadBankAccounts(true);
+    setModal("profile");
+    addToast("ส่งบัญชีให้แอดมินตรวจสอบแล้ว รอการอนุมัติ");
+    return;
+  } catch (error) {
+    const message = apiErrorMessage(error);
+    state.errors.addBank = { form: message };
+    if (!isAuthExpiredError(error)) addToast(message);
+  }
+  state.loading.addBankSubmit = false;
+  render();
+}
+
+// Step 1: the member taps "รับโปรโมชั่น" on a card. Instead of claiming
+// immediately we OPEN a confirmation popup (so an accidental tap doesn't lock
+// their cash into a promo). If they already hold an active promo, a different
+// card just shows a toast — no popup, no state change.
+function claimPromotion(id) {
   if (!state.loggedIn) {
     requireLogin(() => {});
     return;
   }
   const promotion = mock.promotions.find((item) => item.id === id) || mock.promotions[0];
   if (!promotion) return;
+
+  // Already have an active promo on a DIFFERENT card -> just warn, don't touch.
+  if (state.hasActivePromotion && state.activePromotionId && state.activePromotionId !== promotion.id) {
+    addToast("คุณมีโปรโมชั่นที่ยังทำเทิร์นไม่ครบอยู่ กรุณาทำเทิร์นให้ครบหรือถอนก่อนรับโปรใหม่");
+    return;
+  }
+  // This card is the one they already claimed -> nothing to do.
+  if (state.activePromotionId && state.activePromotionId === promotion.id) {
+    addToast("คุณรับโปรโมชั่นนี้แล้ว");
+    return;
+  }
+  // Open the confirmation popup.
+  state.promotionConfirm = promotion;
+  render();
+}
+
+function cancelClaimPromotion() {
+  state.promotionConfirm = null;
+  render();
+}
+
+// Step 2: the member pressed "ยืนยันรับโบนัส" in the popup -> real claim.
+async function confirmClaimPromotion() {
+  const promotion = state.promotionConfirm;
+  if (!promotion) return;
   state.selectedPromotionId = promotion.id;
   state.form.depositPromo = promotion.title;
   state.form.promotionSelect = promotion.title;
-  // Real claim against the backend (creates a PromotionClaim, pays bonus, sets
-  // a turnover requirement, blocks duplicate claims). Falls back to a soft
-  // "selected" state when not logged in with a real token.
   if (getAuthHeaders().Authorization && promotion.id) {
     if (state.loading.promotionClaim) return;
     state.loading.promotionClaim = true; render();
@@ -4663,11 +6650,13 @@ async function claimPromotion(id) {
       const bonus = data && (data.claim && data.claim.bonusAmount != null ? data.claim.bonusAmount : data.bonusAmount);
       state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "รับแล้ว" };
       if (data && data.wallet && data.wallet.balance !== undefined) { mock.user.balance = data.wallet.balance; }
+      state.promotionConfirm = null;
       await loadWallet().catch(() => {});
       addToast(bonus && Number(bonus) > 0 ? `รับโปรโมชั่นสำเร็จ +${money(bonus)}` : "รับโปรโมชั่นสำเร็จ");
     } catch (error) {
       const msg = apiErrorMessage(error) || "รับโปรโมชั่นไม่สำเร็จ";
-      // Duplicate claim / conditions not met -> show the reason instead of a fake success.
+      // Show the backend reason (insufficient cash / already in promo / expired).
+      state.promotionConfirm = null;
       state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: msg, status: "ไม่สำเร็จ" };
       addToast(msg);
     } finally {
@@ -4675,6 +6664,7 @@ async function claimPromotion(id) {
     }
     return;
   }
+  state.promotionConfirm = null;
   state.promotionClaimResult = { title: promotion.title, min: promotion.min, detail: promotion.detail, status: "เลือกแล้ว" };
   addToast("เลือกโปรโมชั่นแล้ว");
   render();
@@ -4707,6 +6697,20 @@ async function submitCouponCode() {
     state.loading.coupon = true; render();
     try {
       const data = await apiPost("/code-center/redeem", { code });
+      // "credit" reward: backend credited the REAL wallet (data.credit) — no
+      // reward-wallet entry. Show it as เครดิตฟรี that landed in the wallet.
+      if (data && data.credit) {
+        const cAmount = (data.redeem && data.redeem.rewardAmount) != null ? data.redeem.rewardAmount : 0;
+        const req = data.credit.requiredAmount || 0;
+        state.couponResult = { status: "success", type: "credit", amount: cAmount, credited: true, requiredAmount: req };
+        state.bonusHistory.unshift({ title: `เครดิตฟรีจากโค้ด ${code}`, amount: cAmount, date: nowText(), status: "success" });
+        const turnMsg = req > 0 ? ` (ทำเทิร์น ฿${money(req)} ก่อนถอน)` : "";
+        addToast(`รับเครดิตฟรี ฿${money(cAmount)} เข้าเครดิตแล้ว 🎉${turnMsg}`);
+        await Promise.all([loadWallet().catch(() => {}), (typeof loadCurrentUser === "function" ? loadCurrentUser() : Promise.resolve()).catch(() => {})]);
+        if (state.loading) state.loading.coupon = false;
+        render();
+        return;
+      }
       const reward = (data && (data.reward || (data.redeem && data.redeem))) || {};
       const type = reward.type || (data.redeem && data.redeem.rewardType) || "reward";
       const amount = reward.amount != null ? reward.amount : (data.redeem && data.redeem.rewardAmount) || 0;
@@ -4818,6 +6822,11 @@ async function loadWheelConfig() {
     if (data.memberBalance && typeof data.memberBalance.points === "number") {
       mock.wheel.balance = data.memberBalance.points;
     }
+    // Track the per-day spin quota so the modal can show remaining spins and
+    // disable the button (with a clear Thai message) instead of letting the spin
+    // fail with a confusing 400 once the daily limit is reached.
+    if (typeof data.dailySpinLimit === "number") mock.wheel.dailyLimit = data.dailySpinLimit;
+    if (typeof data.remainingSpinsToday === "number") mock.wheel.remainingToday = data.remainingSpinsToday;
     // Store real reward segments (ordered by sortOrder) so the wheel renders the
     // actual prizes with their configured colours, and spins to the winning slot.
     if (Array.isArray(data.rewards) && data.rewards.length) {
@@ -4825,6 +6834,7 @@ async function loadWheelConfig() {
         id: r.id,
         label: r.displayValue || r.label || `รางวัล ${i + 1}`,
         shortLabel: r.label || r.displayValue || `รางวัล ${i + 1}`,
+        icon: r.icon || r.emoji || WHEEL_DEFAULT_ICONS[i % WHEEL_DEFAULT_ICONS.length],
         color: r.segmentColor || WHEEL_FALLBACK_COLORS[i % WHEEL_FALLBACK_COLORS.length],
       }));
     }
@@ -4843,6 +6853,9 @@ async function spinWheelReal() {
   state.wheelSpinning = true;
   state.wheelResult = null;
   state.wheelPending = null;
+  // This render paints the disc with `is-spinning` at the start angle and flips
+  // the button to "กำลังหมุน..."; renderNow() only starts skipping once that
+  // spinning disc is live (see the guard in renderNow).
   render();
   try {
     const data = await apiPost("/member/wheel/spin", {});
@@ -4851,6 +6864,9 @@ async function spinWheelReal() {
     // Reflect updated balance from the backend right away.
     if (data && data.balanceAfter && typeof data.balanceAfter.points === "number") {
       mock.wheel.balance = data.balanceAfter.points;
+    }
+    if (data && typeof data.remainingSpinsToday === "number") {
+      mock.wheel.remainingToday = data.remainingSpinsToday;
     }
     // Animate the wheel to the winning slot, THEN show the result.
     const n = (state.wheelRewards && state.wheelRewards.length) || mock.wheel.prizes.length || 6;
@@ -4872,20 +6888,69 @@ async function spinWheelReal() {
 // centred on slot `idx`. Calls done() after the CSS transition completes.
 function spinWheelToIndex(idx, n, done) {
   const seg = 360 / n;
-  // The pointer is at the top (0deg). Slot i spans [seg*i, seg*(i+1)); its centre
-  // is at seg*i + seg/2. To bring that centre under the top pointer we rotate the
-  // disc by -(centre) (mod 360), plus several full spins for effect.
+  // The pointer sits at the BOTTOM (180deg). Slot i spans [seg*i, seg*(i+1)); its
+  // centre is at seg*i + seg/2. After rotation R a slice at base angle `centre`
+  // appears at centre + R, so to land it on the bottom pointer we need
+  // centre + R ≡ 180 (mod 360) → R ≡ 180 - centre. Add full spins for effect.
   const centre = seg * idx + seg / 2;
   const base = state.wheelRotation || 0;
   const currentMod = ((base % 360) + 360) % 360;
-  const targetMod = (360 - centre) % 360;
+  const targetMod = (((180 - centre) % 360) + 360) % 360;
   let delta = targetMod - currentMod;
   if (delta < 0) delta += 360;
-  const TURNS = 6; // full spins before landing
-  state.wheelRotation = base + TURNS * 360 + delta;
-  render();
+  const TURNS = 8; // full spins before landing
+  const target = base + TURNS * 360 + delta;
+  // IMPORTANT: render() is rAF-batched (see render()), so the caller's render()
+  // is still pending when we get here. It rebuilds the disc from
+  // state.wheelRotation, so we must NOT bump wheelRotation to `target` yet — the
+  // rebuilt disc would appear already at the final angle and the CSS transition
+  // would never run (wheel hangs then jumps to the result).
+  //
+  // Instead: keep wheelRotation at `base` so the pending render draws the disc at
+  // the START angle with .is-spinning, then wait two frames (one for that render
+  // to commit the start transform, one to paint it) before setting the live
+  // node's transform to `target` so the 5.6s CSS transition actually plays.
+  const applyTarget = () => {
+    // Arm the transition and COMMIT the start angle, force a reflow, THEN set the
+    // target. Adding the .is-spinning class and changing the transform in the same
+    // frame does not animate reliably across browsers (the wheel appears frozen and
+    // jumps to the result); the explicit start + reflow guarantees the 5.6s
+    // transition plays from base → target.
+    const disc = document.querySelector(".wheel-disc");
+    if (disc) {
+      disc.classList.add("is-spinning");
+      disc.style.transform = `rotate(${base}deg)`;
+      void disc.offsetWidth; // force reflow so the start angle is committed
+      disc.style.transform = `rotate(${target}deg)`;
+    }
+    // Animate the separate label layer in perfect sync with the disc so each
+    // icon/text travels with its slice while staying upright.
+    const labels = document.querySelector(".wheel-labels");
+    if (labels) {
+      labels.classList.add("is-spinning");
+      const segs = labels.querySelectorAll(".wheel-seg-label");
+      segs.forEach((el) => {
+        const mid = parseFloat(el.getAttribute("data-mid")) || 0;
+        el.style.transform = `rotate(${mid + base}deg)`;
+        const span = el.firstElementChild;
+        if (span) span.style.transform = `rotate(${(-(mid + base)).toFixed(3)}deg)`;
+      });
+      void labels.offsetWidth; // force reflow before setting the target
+      segs.forEach((el) => {
+        const mid = parseFloat(el.getAttribute("data-mid")) || 0;
+        const a = mid + target;
+        el.style.transform = `rotate(${a}deg)`;
+        const span = el.firstElementChild;
+        if (span) span.style.transform = `rotate(${(-a).toFixed(3)}deg)`;
+      });
+    }
+    // Persist the final angle so the next spin continues smoothly from here.
+    state.wheelRotation = target;
+  };
+  const raf = (typeof requestAnimationFrame === "function") ? requestAnimationFrame : ((cb) => setTimeout(cb, 16));
+  raf(() => raf(applyTarget));
   // Match the CSS transition duration (see .wheel-disc.is-spinning).
-  window.setTimeout(() => { if (typeof done === "function") done(); }, 4200);
+  window.setTimeout(() => { if (typeof done === "function") done(); }, 5600);
 }
 
 // Choose real spin when logged in with a real token, otherwise the mock spin.
@@ -4958,6 +7023,28 @@ function lobbyCategoryFromHash() {
 function handleAction(action, element) {
   if (!action) return;
   if (action === "overlay-close") { overlayCloseAction(); return; }
+  if (action === "wheel-tune-toggle") {
+    state.wheelTunerOpen = !state.wheelTunerOpen;
+    render();
+    return;
+  }
+  if (action.startsWith("wheel-tune-step-")) {
+    state.wheelTuneStep = parseInt(action.slice("wheel-tune-step-".length), 10) || 2;
+    render();
+    return;
+  }
+  if (action.startsWith("wheel-tune-")) {
+    const t = wheelTuneCurrent();
+    const step = state.wheelTuneStep || 2;
+    if (action === "wheel-tune-left") t.dx -= step;
+    else if (action === "wheel-tune-right") t.dx += step;
+    else if (action === "wheel-tune-up") t.dy -= step;
+    else if (action === "wheel-tune-down") t.dy += step;
+    else if (action === "wheel-tune-reset") { t.dx = 0; t.dy = 0; }
+    try { window.localStorage.setItem("pg77WheelTune3", JSON.stringify(state.wheelTune)); } catch (e) {}
+    render();
+    return;
+  }
   if (action.startsWith("category-")) {
     const cat = action.slice(9);
     state.activeCategory = cat;
@@ -4990,13 +7077,63 @@ function handleAction(action, element) {
     render();
     return;
   }
-  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.search = ""; setLobbyHash(null); render(); return; }
-  if (action === "lobby-provider") { state.lobbyProvider = element.getAttribute("data-provider") || ""; state.lobbyLimit = 60; render(); return; }
+  if (action === "lobby-back") { state.lobbyCategory = null; state.lobbyProvider = ""; state.providerView = false; state.providerViewSearch = ""; state.search = ""; setLobbyHash(null); render(); return; }
+  if (action === "lobby-provider") {
+    const prov = element.getAttribute("data-provider") || "";
+    const raw = element.getAttribute("data-raw") || "";
+    state.lobbyProvider = prov;
+    if (prov && prov !== "__fav__" && raw) { state.lobbyCategory = rawCategoryToThaiTab(raw); state.activeCategory = state.lobbyCategory; }
+    state.search = "";
+    state.lobbyLimit = 60;
+    // Remember where the vendor rail was scrolled so re-render doesn't snap it
+    // back to the start — the chip the member just tapped must stay in view.
+    const railBefore = document.getElementById("lobby-vendor-rail");
+    const keepScroll = railBefore ? railBefore.scrollLeft : 0;
+    renderNow();
+    restoreVendorRailScroll(keepScroll, prov);
+    return;
+  }
   if (action === "lobby-more") { state.lobbyLimit += 60; render(); return; }
+  if (action === "lobby-rail-prev" || action === "lobby-rail-next") {
+    const rail = document.getElementById("lobby-vendor-rail");
+    if (rail) rail.scrollBy({ left: (action === "lobby-rail-next" ? 1 : -1) * Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
+    return;
+  }
+  // "🎰 ค่ายเกมทั้งหมด" now just opens the lobby (vendor rail is its header).
+  if (action === "open-provider") {
+    state.providerView = false;
+    state.lobbyCategory = state.lobbyCategory || "สล็อต";
+    state.activeCategory = state.lobbyCategory;
+    state.lobbyProvider = "";
+    state.lobbyLimit = 60;
+    state.search = "";
+    setLobbyHash(state.lobbyCategory);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+    return;
+  }
+  if (action === "open-provider-lobby") {
+    const prov = element.getAttribute("data-provider") || "";
+    const raw = element.getAttribute("data-raw") || "";
+    const thai = rawCategoryToThaiTab(raw);
+    state.providerView = false;
+    state.activeCategory = thai;
+    state.lobbyCategory = thai;
+    state.lobbyProvider = prov;
+    state.lobbyLimit = 60;
+    state.search = "";
+    setLobbyHash(thai);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+    return;
+  }
   if (/^banner-\d+$/.test(action)) { setActiveBanner(action.split("-")[1]); return; }
   const actions = {
     "toggle-drawer": () => { state.drawerOpen = !state.drawerOpen; render(); },
     "toggle-quick-menu": () => { state.quickMenuOpen = !state.quickMenuOpen; render(); },
+    "toggle-layout-switcher": () => { state.layoutSwitcherOpen = !state.layoutSwitcherOpen; render(); },
+    "set-layout-skin": () => { const skin = element && element.getAttribute("data-skin"); if (skin && LAYOUT_SKINS.some((s) => s.id === skin)) { state.layoutSkin = skin; state.layoutSkinUserSet = true; saveLayoutSkin(skin); } state.layoutSwitcherOpen = false; render(); },
+    "toggle-wallet-panel": () => { state.walletPanelOpen = !state.walletPanelOpen; render(); },
     "close-drawer": closeDrawer,
     "close-modal": closeModal,
     "open-login": () => openAuth("login"),
@@ -5007,10 +7144,19 @@ function handleAction(action, element) {
     "open-news": () => { state.activeModal = "notifications"; render(); },
     "open-notifications": () => { state.notificationFilter = "all"; state.activeModal = "notifications"; state.newsOpen = false; render(); },
     "notification-filter": () => { state.notificationFilter = element.getAttribute("data-filter") || "all"; render(); },
-    "open-notification-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) state.notificationRead[id] = true; state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
-    "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) state.notificationRead[id] = true; state.activeModal = "notification-detail"; render(); },
+    "open-notification-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
+    "open-announcement-detail": () => { const id = element.getAttribute("data-id") || ""; state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; render(); },
     "back-notifications": () => { state.selectedNotificationId = ""; state.activeModal = "notifications"; render(); },
-    "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); render(); },
+    "read-all-notifications": () => { mock.notifications.forEach((item) => { state.notificationRead[item.id] = true; }); saveNotificationRead(); render(); },
+    "enable-push": () => { enablePush(); },
+    "notification-cta-external": () => { const url = element && element.getAttribute("data-url"); if (state.promoPopup) dismissPromoPopup(); if (url && /^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); },
+    "notification-cta-internal": () => { const target = element && element.getAttribute("data-target"); const act = target && NOTIF_CTA_ACTION[target]; const inPopup = !!state.promoPopup; if (inPopup) dismissPromoPopup(); if (act && actions[act]) { if (!inPopup) closeModal(); actions[act](); } },
+    "close-promo-popup": () => { state.promoPopup = null; render(); },
+    "qtakeover-close": () => { dismissQuickTakeover(); },
+    "qtakeover-backdrop": () => { dismissQuickTakeover(); },
+    "qtakeover-cta": () => { const a = state.quickTakeover; dismissQuickTakeover(); if (a && a.url && /^https?:\/\//i.test(a.url)) window.open(a.url, "_blank", "noopener,noreferrer"); },
+    "promo-popup-suppress": () => { dismissPromoPopup(); },
+    "open-popup-detail": () => { const id = element.getAttribute("data-id") || ""; dismissPromoPopup(); state.selectedNotificationId = id; if (id) { state.notificationRead[id] = true; saveNotificationRead(); } state.activeModal = "notification-detail"; state.newsOpen = false; render(); },
     "confirm-news": () => { if (state.suppressNews) saveNewsPreference(); state.newsOpen = false; state.activeModal = ""; render(); },
     "toggle-suppress-news": () => { state.suppressNews = !state.suppressNews; render(); },
     "refresh-credit": refreshWallet,
@@ -5023,6 +7169,9 @@ function handleAction(action, element) {
     "open-wallet": () => requireLoginModal("wallet", () => loadMemberData(true)),
     "open-settings": () => setModal("settings"),
     "open-profile": () => requireLoginModal("profile", () => loadMemberData(true)),
+    "open-avatar-picker": () => { state.avatarPickerOpen = true; setModal("avatar-picker"); loadAvatars(); },
+    "pick-avatar": () => submitSetAvatar(element.getAttribute("data-avatar-url") || ""),
+    "remove-avatar": () => submitSetAvatar(""),
     "open-promotions": () => requireLoginModal("promotions", () => loadPromotions()),
     "open-rebates": () => requireLogin(() => { state.modalTabs.rebate = "lossback"; setModal("rebates"); loadRebate(); }),
     "open-tournaments": () => requireLogin(() => { setModal("tournaments"); loadTournaments(); }),
@@ -5036,15 +7185,37 @@ function handleAction(action, element) {
     "game-center": () => { setModal("provider"); loadProviders(); },
     "open-provider": () => { setModal("provider"); loadProviders(); },
     "play-game": () => launchGameMock(element),
+    "toggle-fav": () => {
+      const g = { vendorCode: element.getAttribute("data-vendor"), gameCode: element.getAttribute("data-game"), name: element.getAttribute("data-name"), provider: element.getAttribute("data-provider-name") };
+      const wasFav = isFavorite(g);
+      toggleFavorite(g);
+      addToast(wasFav ? "เอาออกจากเกมโปรดแล้ว" : "⭐ เพิ่มเป็นเกมโปรดแล้ว");
+      render();
+    },
     "home-v2-play-game": () => {
       const vendorCode = element.getAttribute("data-vendor");
       const gameCode = element.getAttribute("data-game");
+      // Seeded placeholder rooms ("<vendor>-lobby": Evolution/Sexy/Sportsbook) have
+      // no real launch URL yet -> show COMING SOON. A BARE "lobby" gameCode is the
+      // real live-casino entry (SA/Dream/Micro/PlayAce/Poker) and DOES launch, so
+      // it must NOT be gated here.
+      const gc = String(gameCode || "");
+      if (/-lobby$/.test(gc)) {
+        state.comingSoon = {
+          provider: element.getAttribute("data-provider-name") || "",
+          title: element.getAttribute("data-name") || "",
+        };
+        render();
+        return;
+      }
       if (vendorCode && gameCode) {
         requireLogin(() => launchCatalogGame(vendorCode, gameCode, element));
       } else {
         requireLogin(() => launchGameMock(element));
       }
     },
+    "coming-soon-dismiss": () => { state.comingSoon = null; render(); },
+    "coming-soon-backdrop": () => { state.comingSoon = null; render(); },
     "live-settle": () => settleLiveGameNow(),
     "live-reopen": () => { const url = state.liveGame && state.liveGame.launchUrl; if (url) window.open(url, "_blank", "noopener"); },
     "home-v2-focus-games": () => { const target = document.getElementById("home-v2-games"); if (target) target.scrollIntoView({ behavior: "smooth", block: "start" }); },
@@ -5054,6 +7225,9 @@ function handleAction(action, element) {
     "claim-point-reward": () => claimPointReward(element.getAttribute("data-row")),
     "redeem-shop-item": () => redeemShopItem(element.getAttribute("data-item")),
     "open-real-box": () => openRealBox(element.getAttribute("data-box")),
+    "mbox-select-type": () => { if (state.boxOpening || state.loading.box) return; state.selectedBoxId = element.getAttribute("data-box") || ""; render(); },
+    "mbox-select-cell": () => { if (state.boxOpening || state.loading.box) return; state.selectedBoxCell = Number(element.getAttribute("data-cell")) || 0; render(); },
+    "mbox-close-result": () => { state.boxRevealOn = false; state.boxRevealBig = false; state.boxOpening = false; state.boxRevealPrize = ""; state.boxRevealIcon = "💰"; loadMysteryBoxes(); render(); },
     "open-help-link": () => openHelpLink(element.getAttribute("data-help-index")),
     "home-v2-random-box": () => requireLoginModal("random-box", () => loadMysteryBoxes()),
     "home-v2-wheel": () => requireLoginModal("wheel", () => loadWheelConfig()),
@@ -5073,6 +7247,7 @@ function handleAction(action, element) {
     "forgot-password": () => { state.recovery = {}; setModal("recovery"); },
     "telegram-login": () => startTelegramLogin(),
     "line-login": () => startLineLogin(),
+    "google-login": () => startGoogleLogin(),
     "telegram-otp-verify": () => verifyTelegramOtp(),
     "complete-profile-submit": () => submitCompleteProfile(),
     "recovery-send": () => sendRecoveryLink(),
@@ -5084,6 +7259,12 @@ function handleAction(action, element) {
     "login-social": () => { const method = element.getAttribute("data-method") || "social"; completeDemoLogin(`เข้าสู่ระบบด้วย ${registerMethodLabel(method)} mock สำเร็จ`); },
     "register-method": () => {
       const method = element.getAttribute("data-method") || "";
+      // Google (when active) is a one-tap sign-up/login: the Google account
+      // creates the member on first return, profile (bank) completed later.
+      if (method === "google" && state.authConfig && state.authConfig.providers && state.authConfig.providers.google) {
+        startGoogleLogin();
+        return;
+      }
       // Telegram (when the real provider is active) is a one-tap login/sign-up —
       // no phone/password wizard. Launch the Telegram widget directly instead of
       // walking through the mock register form (which would demand a phone).
@@ -5137,8 +7318,11 @@ function handleAction(action, element) {
     "copy-deposit-account": () => {
       const accountId = element.getAttribute("data-account") || state.selectedDepositAccount;
       const account = depositAccountPool().find((item) => item.id === accountId);
-      if (account && navigator.clipboard) navigator.clipboard.writeText(account.number).catch(() => {});
-      addToast(account ? "คัดลอกเลขบัญชีแล้ว" : "ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้");
+      const number = account ? String(account.number || "").replace(/[^0-9]/g, "") : "";
+      if (!number) { addToast("ไม่มีบัญชีที่สามารถทำรายการได้ในตอนนี้"); return; }
+      copyToClipboardRobust(number).then((ok) => {
+        addToast(ok ? ("คัดลอกเลขบัญชีแล้ว: " + number) : "คัดลอกไม่สำเร็จ กรุณากดค้างที่เลขบัญชีเพื่อคัดลอก");
+      });
     },
     "deposit-back-main": () => { state.modalTabs.depositView = "main"; render(); },
     "deposit-back-drawer": () => { closeModal(); state.drawerOpen = true; render(); },
@@ -5162,6 +7346,12 @@ function handleAction(action, element) {
     "submit-gift": submitGiftDeposit,
     "upload-slip": pickSlipImage,
     "submit-slip": submitSlipDeposit,
+    "refresh-deposit-config": async () => { await loadDepositConfig(); if (!state.hasPendingSlip) addToast("แนบสลิปได้แล้ว"); render(); },
+    "ppqr-amount": () => { const v = element.getAttribute("data-value"); state.promptpayAmount = v; render(); },
+    "ppqr-create": createPromptpayQr,
+    "ppqr-refresh": pollPromptpayStatus,
+    "ppqr-download": downloadPromptpayQr,
+    "ppqr-reset": () => cancelPromptpayQr(),
     "submit-truemoney-deposit": submitTrueMoneyDeposit,
     "omise-create-qr": submitOmisePromptPay,
     "omise-poll": () => pollOmiseCharge(element.getAttribute("data-deposit")),
@@ -5177,6 +7367,9 @@ function handleAction(action, element) {
     "history-withdraw-bank": () => { state.modalTabs.historyWithdraw = "bank"; render(); },
     "history-withdraw-peer": () => { state.modalTabs.historyWithdraw = "peer"; render(); },
     "claim-promotion": () => claimPromotion(element.getAttribute("data-id") || state.promotionDetailId),
+    "confirm-claim-promotion": () => confirmClaimPromotion(),
+    "cancel-claim-promotion": () => cancelClaimPromotion(),
+    "promo-confirm-dismiss": () => cancelClaimPromotion(),
     "freebies-credits": () => { state.modalTabs.freebies = "credits"; render(); },
     "freebies-diamonds": () => { state.modalTabs.freebies = "diamonds"; render(); },
     "claim-free-credit": () => claimMemberReward("credits", element.getAttribute("data-index") || "0"),
@@ -5222,11 +7415,12 @@ function handleAction(action, element) {
     "level-up": () => addToast("ยังไม่ผ่านเงื่อนไขอัพเลเวล"),
     "copy-link": () => {
       const link = (state.referral && state.referral.link) || (mock.revenue && mock.revenue.link) || "";
-      try { if (navigator.clipboard && link) navigator.clipboard.writeText(link); } catch (_e) {}
-      addToast("คัดลอกลิงก์แล้ว");
+      if (!link) { addToast("ยังไม่มีลิงก์ให้คัดลอก"); return; }
+      copyToClipboardRobust(link).then((ok) => addToast(ok ? "คัดลอกลิงก์แล้ว" : "คัดลอกไม่สำเร็จ"));
     },
     "open-share-popup": () => { state.sharePopupOpen = true; render(); },
     "close-share-popup": () => { state.sharePopupOpen = false; render(); },
+    "redeem-referral-wallet": () => redeemReferralWallet(),
     "share-option": () => addToast(`แชร์ผ่าน ${element.getAttribute("data-label") || "SMS"} แบบ mock`),
     "revenue-bank": () => addToast("ส่งคำขอถอนเข้าบัญชีแบบ mock แล้ว"),
     "revenue-credit": () => addToast("ส่งคำขอถอนเข้าเครดิตแบบ mock แล้ว"),
@@ -5240,12 +7434,15 @@ function handleAction(action, element) {
     "toggle-chat-popup": () => { state.form.chatPopupEnabled = !state.form.chatPopupEnabled; addToast(state.form.chatPopupEnabled ? "เปิดแชทเด้งแล้ว" : "ปิดแชทเด้งแล้ว"); render(); },
     "save-settings": () => { closeModal(); addToast("บันทึกการตั้งค่าแล้ว"); },
     "language-toast": () => addToast(`เปลี่ยนภาษาเป็น ${element.getAttribute("data-label") || "ภาษาไทย"} แบบ mock แล้ว`),
-    "mock-add-bank": () => addToast("เพิ่มบัญชีแบบ mock"),
+    "open-add-bank": openAddBankModal,
+    "pick-add-bank": () => { state.form.addBank = element.getAttribute("data-bank") || ""; if (state.errors.addBank) state.errors.addBank.bank = ""; render(); },
+    "submit-add-bank": submitAddBankAccount,
     "copy-debug-phone": () => copyTextToClipboard(state.member.phone || mock.user.phone || "", "คัดลอก phone แล้ว"),
     "copy-debug-user-id": () => copyTextToClipboard(state.member.id || state.member.user_id || state.member.userId || "", "คัดลอก user id แล้ว"),
     "mock-toast": () => addToast("เมนูนี้เป็น mock"),
     "back-home": () => { location.hash = ""; },
     "open-contact": () => setModal("contact"),
+    "open-app-download": () => { state.drawerOpen = false; window.open("/app", "_blank"); render(); },
     "drawer-item": () => handleDrawerItem(element.getAttribute("data-item") || "")
   };
   const fn = actions[action];
@@ -5289,17 +7486,41 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const action = button.getAttribute("data-action");
   if (action === "overlay-close" && event.target !== button) return;
+  // The promo-confirm backdrop only dismisses when the backdrop itself is
+  // clicked (not a click that bubbled up from the card inside it).
+  if (action === "promo-confirm-dismiss" && event.target !== button) return;
+  // Same for the COMING SOON popup backdrop (the × / OK buttons use a separate
+  // "coming-soon-dismiss" action that always closes).
+  if (action === "coming-soon-backdrop" && event.target !== button) return;
+  if (action === "qtakeover-backdrop" && event.target !== button) return;
   handleAction(action, button);
 });
 document.addEventListener("touchstart", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; homeV2TouchStartX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
 document.addEventListener("touchend", (event) => { if (event.target.closest("input, textarea, select, option, label, button")) return; if (!event.target.closest(".home-v2-hero-main")) return; const endX = event.changedTouches[0]?.clientX || 0; const delta = endX - homeV2TouchStartX; if (Math.abs(delta) < 44) return; setActiveBanner(state.activeBanner + (delta < 0 ? 1 : -1)); }, { passive: true });
-const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
-const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2"]);
+const numericFieldKeys = new Set(["depositAmount", "walletAmount", "qrAmount", "slipAmount", "slipBaht", "slipSatang", "confirmAmount", "withdrawAmount", "shopCreditPoints", "shopCashPoints", "shopCreditAmount", "shopCashAmount", "revenueWithdrawAmount", "wheelExchangeAmount"]);
+const authFieldKeys = new Set(["loginPhone", "loginPassword", "loginRemember", "registerPhone", "registerEmail", "registerPassword", "registerConfirmPassword", "registerBank", "registerAccount", "registerName", "registerSource", "registerBonus", "registerAccepted", "otpCode", "telegramOtpCode", "cpPhone", "cpBank", "cpAccount", "cpName", "recoveryIdentifier", "resetPassword1", "resetPassword2", "recoveryCode", "recoveryNewPass1", "recoveryNewPass2", "addBank", "addBankAccount", "addBankName"]);
 // Fields that must keep the cursor / focus while typing (like a normal online
 // form). Typing here updates state silently — NO full re-render — so the input
 // is never rebuilt and the caret never jumps. Their preview/buttons don't need
 // to react on every keystroke, so this is safe.
-const noRerenderFieldKeys = new Set(["slipAmount", "slipTime"]);
+const noRerenderFieldKeys = new Set(["slipAmount", "slipBaht", "slipSatang", "slipTime", "promptpayAmount"]);
+// Bank/date <select> + date fields whose new value is already shown natively by
+// the control and that nothing else in the form reacts to. Changing them used to
+// trigger a full overlay re-render, which rebuilt the whole modal and made it
+// visibly jump/scroll to the top ("พิมพ์เด้ง"). We now skip the re-render for
+// these and just drop their inline validation message in place.
+const noRerenderChangeKeys = new Set(["slipOwnBank", "slipTargetBank", "confirmOwnBank", "confirmTargetBank", "confirmDate", "promptpaySourceBank"]);
+// Remove the inline `<div class="validation">` tied to a <select>/date control
+// without a full re-render. The node sits as a sibling a level or two above the
+// control depending on the field markup, so walk a few ancestors to find it.
+function removeFieldValidationNode(target) {
+  let node = target.closest(".select-shell") || target.closest("div");
+  for (let depth = 0; depth < 3 && node; depth++) {
+    const sibling = node.nextElementSibling;
+    if (sibling && sibling.classList && sibling.classList.contains("validation")) { sibling.remove(); return; }
+    node = node.parentElement;
+  }
+}
 function sanitizeAmountValue(value) { const clean = String(value || "").replace(/[^\d.]/g, ""); const parts = clean.split("."); return parts.length > 1 ? `${parts[0]}.${parts.slice(1).join("")}` : clean; }
 function fieldValue(target, key) {
   if (target.type === "checkbox") return target.checked;
@@ -5328,7 +7549,7 @@ function clearFieldError(key) {
   if (key === "depositAmount") state.errors.depositAmount = "";
   if (key === "walletAmount") state.errors.walletAmount = "";
   if (key === "qrPayment" || key === "qrAccount" || key === "qrAmount") state.errors.qr = "";
-  if (key === "slipAmount") state.errors.slip.amount = "";
+  if (key === "slipAmount" || key === "slipBaht" || key === "slipSatang") state.errors.slip.amount = "";
   if (key === "slipTime") state.errors.slip.time = "";
   if (key === "giftCode") { state.errors.gift = ""; state.giftCheckResult = null; }
   if (key === "confirmAmount") state.errors.confirm.amount = "";
@@ -5340,6 +7561,9 @@ function clearFieldError(key) {
 function updateFieldFromEvent(target, key) {
   const value = fieldValue(target, key);
   if (key === "search") state.search = value;
+  else if (key === "providerViewSearch") state.providerViewSearch = value;
+  else if (key === "promptpayAmount") state.promptpayAmount = value;
+  else if (key === "promptpaySourceBank") state.promptpaySourceBank = value;
   else state.form[key] = value;
   if (key === "registerBonus") updateAuthRadioState(target);
   if (key === "promotionSelect") selectPromotionMock(value);
@@ -5351,15 +7575,33 @@ function updateFieldFromEvent(target, key) {
   if (authFieldKeys.has(key) || noRerenderFieldKeys.has(key)) clearFieldValidation(target);
   return value;
 }
+// Enable/disable the PromptPay "create" button live as the member types the
+// amount — WITHOUT a full re-render (which would jump the caret). So the button
+// turns green from the first digit instead of only after blurring the field.
+function syncPromptpayCreateButton() {
+  const btn = document.querySelector('[data-action="ppqr-create"]');
+  if (!btn) return;
+  const ok = Number(state.promptpayAmount || "0") > 0 && !state.promptpayCreating;
+  btn.disabled = !ok;
+  btn.classList.toggle("auth-submit", ok);
+  btn.classList.toggle("disabled-btn", !ok);
+  // reflect the active quick-chip too
+  document.querySelectorAll('[data-action="ppqr-amount"]').forEach((chip) => {
+    chip.classList.toggle("active", chip.getAttribute("data-value") === String(state.promptpayAmount || ""));
+  });
+}
 document.addEventListener("input", (event) => {
   const target = event.target;
   const key = target.getAttribute("data-field");
   if (!key) return;
   const value = updateFieldFromEvent(target, key);
+  if (key === "promptpayAmount") syncPromptpayCreateButton();
   if (key === "musicType") addToast(`เปลี่ยนเพลงเป็น ${value}`);
   // Skip the full re-render for auth fields AND for the slip amount/time fields
   // so the caret stays put while the member types (normal online-form feel).
-  if (!authFieldKeys.has(key) && !noRerenderFieldKeys.has(key)) render();
+  // <select>/date controls fire `input` too — skip them here so they don't
+  // bounce the modal (their `change` handler does the in-place cleanup instead).
+  if (!authFieldKeys.has(key) && !noRerenderFieldKeys.has(key) && !noRerenderChangeKeys.has(key)) render();
 });
 
 // When an input/select gains focus (mobile keyboard opens), scroll it into
@@ -5386,7 +7628,13 @@ document.addEventListener("change", (event) => {
   if (key === "confirmOwnBank") state.errors.confirm.ownBank = "";
   if (key === "confirmTargetBank") state.errors.confirm.targetBank = "";
   if (key === "confirmDate") state.errors.confirm.date = "";
-  if (!authFieldKeys.has(key)) render();
+  if (authFieldKeys.has(key)) return;
+  // Bank/date selects already show their chosen value and nothing else in the
+  // form depends on it — skip the full overlay rebuild (which makes the modal
+  // jump) and just remove the inline validation message in place. Invalidate the
+  // overlay cache so any later render stays consistent with the mutated DOM.
+  if (noRerenderChangeKeys.has(key)) { removeFieldValidationNode(target); _lastOverlayHtml = ""; return; }
+  render();
 });
 document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (state.sharePopupOpen) { state.sharePopupOpen = false; render(); return; } if (state.drawerOpen) { closeDrawer(); return; } if (state.activeModal) { if (hasModalParent()) return; closeModal(); return; } if (state.newsOpen) { state.newsOpen = false; render(); } });
 window.addEventListener("hashchange", () => {
@@ -5414,7 +7662,90 @@ function resetPasswordFromHash() {
   return { token, uid };
 }
 
+// Parse a Telegram one-tap login link: #/tg-login?sid=...&code=...
+// Sent by the bot to the user who pressed START, so it can auto-verify the OTP
+// without the member typing the code by hand.
+function tgLoginFromHash() {
+  const hash = String(location.hash || "");
+  if (!hash.startsWith("#/tg-login")) return null;
+  const q = hash.split("?")[1] || "";
+  const params = new URLSearchParams(q);
+  const sid = params.get("sid");
+  const code = params.get("code");
+  if (!sid || !code) return null;
+  return { sid, code };
+}
+
+// Auto-login from a Telegram tap-back link. Verifies the OTP the bot embedded,
+// then logs the member in. Falls through (returns false) on any failure so
+// normal init can continue.
+async function handleTelegramTapLogin() {
+  const tap = tgLoginFromHash();
+  if (!tap || state.loggedIn) return false;
+  // Clear the deep-link out of the URL so a reload doesn't re-verify a spent code.
+  try { window.history.replaceState({}, document.title, location.origin + location.pathname); } catch (_e) {}
+  if (telegramOtpPollTimer) clearInterval(telegramOtpPollTimer);
+  state.telegramOtp = null;
+  try { localStorage.removeItem("pg77_tg_otp"); } catch (_e) {}
+  addToast("⏳ กำลังเข้าสู่ระบบด้วย Telegram...");
+  try {
+    const data = await apiRequest("POST", "/auth/telegram/otp/verify", { sessionId: tap.sid, code: tap.code }, { auth: false });
+    await handleTelegramLoginSuccess(data);
+    return true;
+  } catch (error) {
+    addToast("❌ " + (apiErrorMessage(error) || "ลิงก์เข้าสู่ระบบหมดอายุ กรุณาลองใหม่"));
+    return false;
+  }
+}
+
+// Admin "เข้าสู่ระบบแทนสมาชิก": the admin opens /member/#imp_token=<token> in a
+// new tab. We consume the token from the hash, store it as the member session,
+// and clean the URL so the token isn't left visible / re-usable on reload.
+function consumeImpersonateToken() {
+  try {
+    const hash = String(window.location.hash || "");
+    const m = /(?:^#|&)imp_token=([^&]+)/.exec(hash);
+    if (!m || !m[1]) return false;
+    const token = decodeURIComponent(m[1]);
+    if (!token) return false;
+    saveAuth(token);
+    // Mark THIS tab as an admin-impersonation session (used to show a banner so
+    // the operator knows they're viewing as the customer). sessionStorage keeps
+    // it per-tab, so a normal member tab is unaffected.
+    try { sessionStorage.setItem("pg77_impersonation", "1"); } catch (_e) {}
+    // Strip the token from the hash but keep the rest of the app working.
+    try {
+      const cleaned = hash.replace(/(?:^#|&)imp_token=[^&]*/, "").replace(/^#&/, "#");
+      const newHash = cleaned === "#" ? "" : cleaned;
+      window.history.replaceState(null, "", location.pathname + location.search + newHash);
+    } catch (_e) { /* ignore */ }
+    return true;
+  } catch (_e) { return false; }
+}
+
+// True when the current tab is an admin viewing-as-member (impersonation) tab.
+function isImpersonationTab() {
+  try { return sessionStorage.getItem("pg77_impersonation") === "1"; } catch (_e) { return false; }
+}
+
+// Fixed banner shown ONLY in an impersonation tab, so the operator never
+// mistakes it for a real customer session. Injected once, on init.
+function applyImpersonationBanner() {
+  try {
+    if (!isImpersonationTab()) return;
+    if (document.getElementById("pg77-impersonation-bar")) return;
+    var bar = document.createElement("div");
+    bar.id = "pg77-impersonation-bar";
+    bar.textContent = "👁️ โหมดแอดมินดูแทนสมาชิก (อ่านข้อมูลลูกค้า) · เซสชันหมดอายุอัตโนมัติใน 30 นาที";
+    bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font-size:13px;font-weight:700;text-align:center;padding:6px 10px;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.3)";
+    document.body.appendChild(bar);
+  } catch (_e) { /* ignore */ }
+}
+
 async function initApp() {
+  // Admin impersonation deep link -> log in as that member (troubleshooting).
+  consumeImpersonateToken();
+  applyImpersonationBanner();
   // Telegram recovery deep link -> show the reset-password page.
   const resetFromHash = resetPasswordFromHash();
   if (resetFromHash) {
@@ -5422,10 +7753,32 @@ async function initApp() {
     render();
     return;
   }
+  // Telegram one-tap login link -> auto-verify + log in. On success we stop init
+  // early (already logged into the lobby); on failure we continue normally.
+  if (tgLoginFromHash()) {
+    const ok = await handleTelegramTapLogin();
+    if (ok) return;
+  }
   // LINE OAuth redirect back to our page (?code&state) -> finish the login.
   // If handled, it logs the member in; we still continue init to load the lobby.
   if (!state.loggedIn) {
     try { await handleLineCallback(); } catch (_e) { /* ignore */ }
+  }
+  // One-tap LINE login deep link (?login=line or ?line=1). Distribute this URL
+  // via the LINE Official Account (rich menu / broadcast) so a member who taps
+  // it from inside the LINE app is logged in instantly — LINE already holds
+  // their session, so there is no email/password prompt. We auto-start the LINE
+  // login unless this same load is already a LINE OAuth callback.
+  if (!state.loggedIn) {
+    try {
+      const q = new URLSearchParams(location.search || "");
+      const wantLine = q.get("login") === "line" || q.get("line") === "1";
+      const isCallback = Boolean(q.get("code") && q.get("state"));
+      if (wantLine && !isCallback) {
+        await startLineLogin();
+        if (state.loading.lineLogin) return; // redirect to LINE in progress
+      }
+    } catch (_e) { /* fall through to normal init */ }
   }
   // Restore an in-progress Telegram OTP session (member came back from the
   // Telegram app and our tab reloaded). Only if not already logged in.
@@ -5459,8 +7812,11 @@ async function initApp() {
   loadWebAlerts();
   loadSiteConfig();
   loadProfileGates();
+  loadAvatars();
+  loadRegisterSources();
   loadDepositConfig();
   loadArticles();
+  pushAutoResubscribe();
   // Not silent: re-render the home once the admin-picked featured sections load
   // so the home highlight rows reflect the admin's selection.
   loadFeaturedSections();

@@ -33,4 +33,9 @@ router.post("/deposits/truemoney-gift", auth, depLimit, asyncHandler(truemoneyWe
 router.post("/deposits/omise/promptpay", auth, depLimit, asyncHandler(omiseDepositController.createCharge));
 router.post("/deposits/omise/poll", auth, asyncHandler(omiseDepositController.poll));
 
+// PromptPay QR (no-gateway, generated locally): create a QR deposit + poll status.
+router.post("/deposits/promptpay-qr", auth, depLimit, asyncHandler(depositController.promptpayCreate));
+router.get("/deposits/promptpay-qr/status", auth, asyncHandler(depositController.promptpayStatus));
+router.post("/deposits/promptpay-qr/cancel", auth, asyncHandler(depositController.promptpayCancel));
+
 module.exports = router;

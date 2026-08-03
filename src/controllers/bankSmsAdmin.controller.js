@@ -39,4 +39,29 @@ async function reviewEvent(req, res) {
   return success(res, r);
 }
 
-module.exports = { listDevices, setDeviceStatus, listAccounts, createAccount, updateAccount, removeAccount, listEvents, reviewEvent };
+function reqOrigin(req) {
+  const proto = req.get("X-Forwarded-Proto") || req.protocol || "https";
+  const host = req.get("X-Forwarded-Host") || req.get("Host") || "";
+  return host ? `${proto}://${host}` : "";
+}
+
+async function listWebhooks(req, res) {
+  return success(res, await bankSms.listWebhooks({ siteId: req.siteId, origin: reqOrigin(req) }));
+}
+async function createWebhook(req, res) {
+  const w = await bankSms.createWebhook({ siteId: req.siteId, body: req.body, origin: reqOrigin(req) });
+  await logAdminAction({ admin: req.admin, action: "bank_sms.webhook.create", targetType: "bank_sms_webhook", targetId: w.id, after: { id: w.id, label: w.label, matchMode: w.matchMode }, req, siteId: req.siteId });
+  return success(res, w, 201);
+}
+async function updateWebhook(req, res) {
+  const w = await bankSms.updateWebhook({ siteId: req.siteId, id: req.params.id, body: req.body, origin: reqOrigin(req) });
+  await logAdminAction({ admin: req.admin, action: "bank_sms.webhook.update", targetType: "bank_sms_webhook", targetId: w.id, after: { id: w.id, label: w.label, matchMode: w.matchMode, status: w.status }, req, siteId: req.siteId });
+  return success(res, w);
+}
+async function removeWebhook(req, res) {
+  const r = await bankSms.removeWebhook({ siteId: req.siteId, id: req.params.id });
+  await logAdminAction({ admin: req.admin, action: "bank_sms.webhook.delete", targetType: "bank_sms_webhook", targetId: req.params.id, req, siteId: req.siteId });
+  return success(res, r);
+}
+
+module.exports = { listDevices, setDeviceStatus, listAccounts, createAccount, updateAccount, removeAccount, listEvents, reviewEvent, listWebhooks, createWebhook, updateWebhook, removeWebhook };

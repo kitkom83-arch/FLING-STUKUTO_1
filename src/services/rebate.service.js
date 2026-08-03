@@ -106,6 +106,11 @@ async function getStatus({ siteId, userId }) {
 
 // Member-facing: claim the current period rebate (idempotent + atomic).
 async function claim({ siteId, userId, req = null }) {
+  // Site-level feature flag (operator can disable cashback/loss-rebate per-site).
+  if (!(await activityConfig.isFeatureEnabled(siteId, "cashback"))) {
+    const e = new Error("ระบบคืนยอดเสียปิดใช้งานอยู่");
+    e.statusCode = 403; throw e;
+  }
   const cfg = await getConfig(siteId);
   if (!cfg.enabled) {
     const e = new Error("ระบบคืนยอดเสียปิดใช้งานอยู่");

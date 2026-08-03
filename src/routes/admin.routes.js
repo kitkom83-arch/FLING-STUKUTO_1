@@ -1,7 +1,17 @@
 const express = require("express");
+const env = require("../config/env");
 const adminAuth = require("../middleware/adminAuth");
 const { siteAccess } = require("../middleware/siteAccess");
+
+// Gate the whole ซีเนีย (senior) control layer at the API. When SENIOR_ENABLED
+// is off (a child betting-only site), every /senior/* route 403s so the layer
+// cannot be reached even by hitting the API directly.
+function requireSenior(req, res, next) {
+  if (env.senior && env.senior.enabled) return next();
+  return res.status(403).json({ success: false, code: "SENIOR_DISABLED", message: "ระบบซีเนียถูกปิดใช้งานบนไซต์นี้" });
+}
 const { requirePermission } = require("../middleware/adminPermission");
+const { requireStepUp } = require("../middleware/requireStepUp");
 const adminController = require("../controllers/admin.controller");
 const adminAuditController = require("../controllers/adminAudit.controller");
 const adminPermissionController = require("../controllers/adminPermission.controller");
@@ -16,6 +26,7 @@ const withdrawController = require("../controllers/withdraw.controller");
 const promotionAdminDryRunController = require("../controllers/promotionAdminDryRun.controller");
 const promotionAdminController = require("../controllers/promotionAdmin.controller");
 const activityConfigController = require("../controllers/activityConfig.controller");
+const rankingController = require("../controllers/ranking.controller");
 const articleAdminController = require("../controllers/articleAdmin.controller");
 const tournamentAdminController = require("../controllers/tournamentAdmin.controller");
 const bankSmsAdminController = require("../controllers/bankSmsAdmin.controller");
@@ -79,6 +90,16 @@ const canAuditLogs = async (req, res, next) => {
 };
 
 router.get("/me", protectedSite, asyncHandler(adminController.me));
+
+// --- Two-factor authentication (2FA) self-management (any logged-in admin) ---
+router.get("/auth/2fa/status", protectedSite, asyncHandler(adminController.getTwoFactorStatus));
+router.post("/auth/2fa/setup", protectedSite, asyncHandler(adminController.setupTwoFactor));
+router.post("/auth/2fa/confirm", protectedSite, asyncHandler(adminController.confirmTwoFactor));
+router.post("/auth/2fa/disable", protectedSite, asyncHandler(adminController.disableTwoFactor));
+// Telegram-based 2FA
+router.post("/auth/2fa/telegram/setup", protectedSite, asyncHandler(adminController.setupTelegramTwoFactor));
+router.get("/auth/2fa/telegram/status", protectedSite, asyncHandler(adminController.telegramTwoFactorStatus));
+
 router.get("/permissions/me", protectedSite, asyncHandler(adminPermissionController.me));
 router.get("/permissions", protectedSite, canAny(["admin.roles.view", "admin.manage"]), asyncHandler(adminPermissionController.listPermissions));
 router.get(
@@ -184,7 +205,22 @@ router.patch(
 );
 
 router.get("/sites", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.listSites));
-router.get("/senior/overview", protectedSite, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
+router.get("/senior/overview", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorOverview));
+// Senior Control — win/lose + billing + lock/unlock + holders (owner-only control layer)
+router.get("/senior/control", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorControl));
+router.post("/senior/sites/:siteId/billing", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.setSeniorBilling));
+router.post("/senior/sites/:siteId/lock", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.setSeniorLock));
+router.get("/senior/sites/:siteId/holders", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorSiteHolders));
+// Central Wallet (ถังกลาง) — senior pays credit out to child sites
+router.get("/senior/wallet", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorWallet));
+router.post("/senior/wallet/topup", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorWalletTopup));
+router.post("/senior/wallet/transfer", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorWalletTransfer));
+router.get("/senior/sites/:siteId/credit-pool", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorSiteCreditPool));
+// Bills (ประวัติบิล + mark-paid)
+router.post("/senior/sites/:siteId/bill/issue", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorIssueBill));
+router.get("/senior/bills", protectedSite, requireSenior, can("settings.website.view"), asyncHandler(adminSiteController.seniorBills));
+router.post("/senior/bills/:billId/mark-paid", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorBillMarkPaid));
+router.post("/senior/bills/auto-lock", protectedSite, requireSenior, can("settings.website.update"), asyncHandler(adminSiteController.seniorAutoLockOverdue));
 // OroPlay admin dashboard (second control panel over the live agent)
 router.get("/oroplay/dashboard", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayDashboard));
 router.get("/oroplay/vendors", protectedSite, can("settings.website.view"), asyncHandler(adminController.oroplayVendors));
@@ -207,6 +243,7 @@ router.get("/games", protectedSite, canAny(["settings.website.view", "admin.mana
 router.get("/games/sync/status", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(gameCatalogController.syncStatus));
 router.post("/games/sync", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.sync));
 router.put("/games/:id/status", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.updateStatus));
+router.put("/games/:id/thumbnail", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(gameCatalogController.updateThumbnail));
 router.get("/sites/:id/game-providers", adminAuth, canForSite("settings.website.view"), asyncHandler(adminSiteController.listGameProviders));
 router.post("/sites/:id/game-providers", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.createGameProvider));
 router.put("/sites/:id/game-providers/:configId", adminAuth, canForSite("settings.website.update"), asyncHandler(adminSiteController.updateGameProvider));
@@ -219,11 +256,12 @@ router.get("/members/:id/history", protectedSite, can("members.view"), asyncHand
 router.get("/members/:id", protectedSite, can("members.view"), asyncHandler(adminController.getMember));
 router.post("/members/:id/block", protectedSite, can("members.update"), asyncHandler(adminController.blockMember));
 router.post("/members/:id/unblock", protectedSite, can("members.update"), asyncHandler(adminController.unblockMember));
-router.post("/members/:id/credit/add", protectedSite, can("members.update"), asyncHandler(adminController.addCredit));
-router.post("/members/:id/credit/remove", protectedSite, can("members.update"), asyncHandler(adminController.removeCredit));
+router.post("/members/:id/credit/add", protectedSite, can("members.update"), requireStepUp(), asyncHandler(adminController.addCredit));
+router.post("/members/:id/credit/remove", protectedSite, can("members.update"), requireStepUp(), asyncHandler(adminController.removeCredit));
 router.post("/members/:id/points/add", protectedSite, can("members.update"), asyncHandler(adminController.addPoints));
 router.post("/members/:id/points/remove", protectedSite, can("members.update"), asyncHandler(adminController.removePoints));
 router.delete("/members/:id", protectedSite, can("members.update"), asyncHandler(adminController.deleteMember));
+router.post("/members/:id/impersonate", protectedSite, can("members.update"), asyncHandler(adminController.impersonateMember));
 router.get("/members/:id/game-balance", protectedSite, can("members.view"), asyncHandler(adminController.checkMemberGameBalance));
 router.post("/members/:id/game-reclaim", protectedSite, can("members.update"), asyncHandler(adminController.reclaimMemberGameCredit));
 
@@ -244,16 +282,23 @@ router.post("/deposits/:id/reconcile", protectedSite, can("deposits.approve"), a
 router.post("/deposits/truemoney/reconcile-all", protectedSite, can("deposits.approve"), asyncHandler(truemoneyController.reconcileAll));
 router.post("/deposits/truemoney/mock-ingest", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(truemoneyController.mockIngest));
 router.post("/deposits/omise/mock-mark", protectedSite, canAny(["deposits.approve", "admin.manage"]), asyncHandler(omiseDepositController.mockMarkCharge));
+// PromptPay QR (no-gateway) config: manage PromptPay IDs + timer.
+router.get("/deposits/promptpay/config", protectedSite, canAny(["deposits.view", "settings.website.view", "admin.manage"]), asyncHandler(depositController.promptpayConfigGet));
+router.post("/deposits/promptpay/config", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(depositController.promptpayConfigSave));
 
 router.get("/withdrawals", protectedSite, can("withdrawals.view"), asyncHandler(withdrawController.listAdmin));
-router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.approve));
+router.post("/withdrawals/:id/approve", protectedSite, can("withdrawals.approve"), requireStepUp(), asyncHandler(withdrawController.approve));
 router.post("/withdrawals/:id/reject", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.reject));
-router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), asyncHandler(withdrawController.markPaid));
+router.post("/withdrawals/:id/mark-paid", protectedSite, can("withdrawals.approve"), requireStepUp(), asyncHandler(withdrawController.markPaid));
 
 router.get("/reports/summary", protectedSite, can("reports.view"), asyncHandler(adminController.reportSummary));
 router.get("/reports/deposits", protectedSite, can("reports.view"), asyncHandler(adminController.reportDeposits));
 router.get("/reports/withdrawals", protectedSite, can("reports.view"), asyncHandler(adminController.reportWithdrawals));
 router.get("/reports/wallet-ledger", protectedSite, can("reports.view"), asyncHandler(adminController.reportWalletLedger));
+router.get("/reports/reconciliation", protectedSite, can("reports.view"), asyncHandler(adminController.reportReconciliation));
+router.get("/reports/overview", protectedSite, can("reports.view"), asyncHandler(adminController.reportOverview));
+router.get("/reports/retention", protectedSite, can("reports.view"), asyncHandler(adminController.reportRetention));
+router.get("/reports/top-players", protectedSite, can("reports.view"), asyncHandler(adminController.reportTopPlayers));
 router.get("/promotions", protectedSite, can("settings.promotion.view"), asyncHandler(adminController.listPromotionConfigs));
 router.post("/promotions/:id/dry-run", protectedSite, canAny(["settings.promotion.write", "settings.promotion.manage"]), asyncHandler(promotionAdminDryRunController.promotionAdminDryRun));
 // Promotion admin CRUD (real write, local/mock, guarded + audited).
@@ -264,7 +309,14 @@ router.delete("/promotions/:id", protectedSite, canAny(["settings.promotion.writ
 // Activity config (check-in / free-credit / ranking) - admin managed, member reads.
 router.get("/activity-configs", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.list));
 router.get("/activity-configs/:key", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.getOne));
+router.get("/activity-configs/:key/history", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(activityConfigController.history));
 router.put("/activity-configs/:key", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(activityConfigController.update));
+router.post("/activity-configs/:key/rollback", protectedSite, canAny(["settings.website.update", "admin.manage"]), requireStepUp(), asyncHandler(activityConfigController.rollback));
+// Ranking activity power: grant points to a member ("แจกแต้มเอง") + view a
+// member's ranking (tier/power/activity breakdown). Tiers/weights/mode are
+// edited via activity-configs "ranking".
+router.post("/ranking/grant-points", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(rankingController.grantPoints));
+router.get("/ranking/member/:userId", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(rankingController.memberRankingAdmin));
 // Affiliate / referral list (config edited via activity-configs "referral").
 router.get("/referrals", protectedSite, canAny(["members.view", "admin.manage"]), asyncHandler(adminController.listReferrals));
 // Loss rebate claims list (config edited via activity-configs "loss_rebate").
@@ -290,6 +342,11 @@ router.put("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.up
 router.delete("/bank-sms/accounts/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.removeAccount));
 router.get("/bank-sms/events", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listEvents));
 router.post("/bank-sms/events/:id/review", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.reviewEvent));
+// Bank SMS generic webhooks (Flow B) - per-site ingest token management.
+router.get("/bank-sms/webhooks", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(bankSmsAdminController.listWebhooks));
+router.post("/bank-sms/webhooks", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.createWebhook));
+router.put("/bank-sms/webhooks/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.updateWebhook));
+router.delete("/bank-sms/webhooks/:id", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(bankSmsAdminController.removeWebhook));
 // Tenant authentication policy (phone signup / OTP / login mode) - admin managed.
 router.get("/auth/policy", protectedSite, canAny(["settings.website.view", "admin.manage"]), asyncHandler(authPolicyAdminController.getPolicy));
 router.put("/auth/policy", protectedSite, canAny(["settings.website.update", "admin.manage"]), asyncHandler(authPolicyAdminController.updatePolicy));
@@ -324,6 +381,7 @@ router.put("/free-credit/config", protectedSite, canAny(["settings.website.updat
 router.get("/code-center/campaigns", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCampaigns));
 router.post("/code-center/campaigns", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminCreateCampaign));
 router.post("/code-center/campaigns/:id/codes", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminGenerateCodes));
+router.get("/code-center/campaigns/:id/codes", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminListCodes));
 router.delete("/code-center/campaigns/:id", protectedSite, can("code_center.manage"), asyncHandler(codeCenterController.adminDeleteCampaign));
 router.get("/code-center/redeem-logs", protectedSite, can("code_center.view"), asyncHandler(codeCenterController.adminRedeemLogs));
 
