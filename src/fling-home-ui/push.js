@@ -121,7 +121,7 @@
     reload().catch(function () { render(false); });
   }
 
-  var feature = { open: open, reload: reload, title: "แจ้งเตือน / ติดตั้งแอป", icon: "🔔", group: "อื่นๆ", order: 30 };
+  var feature = { open: open, reload: reload, title: "เปิดแจ้งเตือน", icon: "🔔", group: "อื่นๆ", order: 30 };
   window.PG77_PUSH = feature;
   if (PG77.features) PG77.features.register("push", feature);
 })();

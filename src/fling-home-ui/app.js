@@ -37,13 +37,6 @@
   const TABS = ["Explore", "Popular Games", "Originals", "Slots"];
 
   // ---- ข่าวสาร / ประกาศ ----
-  const NEWS = [
-    { tag: "โปรโมชั่น", cls: "gold", title: "โบนัสฝากแรก 100% สูงสุด 5,000฿", text: "รับทันทีเมื่อฝากครั้งแรกวันนี้ ทำเทิร์นน้อย ถอนง่าย", time: "วันนี้ 10:30" },
-    { tag: "ประกาศ", cls: "blue", title: "ปิดปรับปรุงระบบ 04:00–04:30", text: "อาจเข้าเล่นบางเกมไม่ได้ชั่วคราว ขออภัยในความไม่สะดวก", time: "เมื่อวาน 21:00" },
-    { tag: "กิจกรรม", cls: "purple", title: "แจกเครดิตฟรีทุกวันศุกร์", text: "กดรับได้ที่เมนูกิจกรรม ลุ้นสูงสุด 777฿", time: "2 วันก่อน" },
-    { tag: "อัปเดต", cls: "", title: "เพิ่มเกมใหม่ 12 เกมจากค่าย PG", text: "ลองเล่นเกมมาใหม่ได้แล้วที่หมวดสล็อต", time: "3 วันก่อน" },
-  ];
-
   const menuHtml = (items) => items.map((m) =>
     `<a href="#" class="${m.active ? "active" : ""}"><span class="mi">${m.icon}</span>${m.label}</a>`
   ).join("");
@@ -64,14 +57,7 @@
       `<button class="ftab ${i === 0 ? "active" : ""}">${t}</button>`
     ).join("");
 
-    $("newsBody").innerHTML = NEWS.map((n) => `
-      <a href="#" class="news-item">
-        <span class="news-tag ${n.cls}">${n.tag}</span>
-        <div class="news-title">${n.title}</div>
-        <div class="news-text">${n.text}</div>
-        <div class="news-time">${n.time}</div>
-      </a>`
-    ).join("");
+    // แผงข่าว (#newsBody) ถูกเติมข้อมูลจริงโดย articles.js (ศูนย์ข่าวสาร)
   }
 
   // สลับ active ของแท็บกรองเมื่อคลิก
