@@ -44,7 +44,28 @@
     if (s.indexOf(slug) < 0) { s.push(slug); try { localStorage.setItem(RKEY, JSON.stringify(s)); } catch (e) {} }
   }
 
-  function normList(rows) { return Array.isArray(rows) ? rows : (rows && rows.articles) || []; }
+  // ข่าวจำลอง (แสดงเฉพาะตอนหลังบ้านยังไม่มีข่าวจริง — พอมีข่าวจริงจะหายเอง)
+  var DEMO = [
+    {
+      slug: "demo-welcome", category: "news", pinned: true,
+      title: "ยินดีต้อนรับสู่ FLING77", coverImage: "",
+      summary: "สมาชิกใหม่รับโบนัสต้อนรับทันที ฝาก-ถอนไว ตลอด 24 ชม.",
+      content: "<p>ขอบคุณที่เลือกเล่นกับ <b>FLING77</b> 🎉</p><p>เรามีเกมสล็อต คาสิโนสด และกีฬาครบทุกค่าย พร้อมโปรโมชั่นใหม่ทุกวัน ฝาก-ถอนอัตโนมัติรวดเร็วภายในไม่กี่วินาที</p><p>ทีมงานพร้อมดูแลคุณตลอด 24 ชั่วโมง</p>",
+      publishedAt: new Date().toISOString(), _demo: true
+    },
+    {
+      slug: "demo-promo", category: "promotion",
+      title: "โบนัสฝากแรก 100% สูงสุด 5,000฿", coverImage: "",
+      summary: "ฝากครั้งแรกวันนี้ รับโบนัสทันที ทำเทิร์นน้อย ถอนง่าย",
+      content: "<p>รับโบนัส <b>100%</b> จากยอดฝากครั้งแรก สูงสุด <b>5,000 บาท</b></p><p>เงื่อนไข: ทำเทิร์นโอเวอร์เพียง 3 เท่า ถอนได้ไม่อั้น เริ่มฝากขั้นต่ำ 100 บาท</p><p>โปรโมชั่นนี้สำหรับสมาชิกใหม่เท่านั้น</p>",
+      publishedAt: new Date(Date.now() - 86400000).toISOString(), _demo: true
+    }
+  ];
+
+  function normList(rows) {
+    var arr = Array.isArray(rows) ? rows : (rows && rows.articles) || [];
+    return arr.length ? arr : DEMO;
+  }
 
   function dt(s) {
     try { return new Date(s).toLocaleDateString("th-TH", { day: "2-digit", month: "short", year: "numeric" }); }
@@ -157,14 +178,20 @@
     });
   }
 
+  function showDetailWith(a) {
+    a = a || {};
+    m.setBody(detail(a));
+    bindDetail(m, a, function () { render(); });
+  }
+
   function showDetail(slug) {
     markRead(slug); paintPanel();
+    var cached = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].slug === slug) { cached = list[i]; break; } }
+    // list items already include full content; demo items never hit the API
+    if (cached && (cached._demo || cached.content || cached.summary)) { showDetailWith(cached); return; }
     m.setBody(ui.head("รายละเอียดข่าวสาร") + loading());
-    api.get("/site/articles/" + encodeURIComponent(slug)).then(function (a) {
-      a = a || {};
-      m.setBody(detail(a));
-      bindDetail(m, a, function () { render(); });
-    }).catch(function (err) {
+    api.get("/site/articles/" + encodeURIComponent(slug)).then(showDetailWith).catch(function (err) {
       m.setBody(ui.head("รายละเอียดข่าวสาร") + errHtml(err));
     });
   }
