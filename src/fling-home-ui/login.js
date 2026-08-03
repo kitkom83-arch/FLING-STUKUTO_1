@@ -90,6 +90,8 @@
           '<button data-submit style="width:100%;padding:13px;border:0;border-radius:12px;cursor:pointer;' +
             'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;' +
             'background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">เข้าสู่ระบบ</button>' +
+          '<div style="text-align:center;margin-top:10px">' +
+            '<a data-recover href="#" style="color:#8b93a4;text-decoration:none;font-size:13px">ลืมรหัสผ่าน?</a></div>' +
           '<div data-social></div>' +
           '<div style="text-align:center;margin-top:12px;color:#8b93a4;font-size:13px">ยังไม่มีบัญชี? ' +
             '<a data-toregister href="#" style="color:' + GOLD + ';text-decoration:none">สมัครสมาชิก</a></div>' +
@@ -132,6 +134,11 @@
     if (toReg) toReg.addEventListener("click", function (e) {
       e.preventDefault(); closeModal();
       if (window.PG77_REGISTER && window.PG77_REGISTER.open) window.PG77_REGISTER.open();
+    });
+    var toRecover = panel.querySelector("[data-recover]");
+    if (toRecover) toRecover.addEventListener("click", function (e) {
+      e.preventDefault(); closeModal();
+      if (window.PG77_RECOVERY && window.PG77_RECOVERY.open) window.PG77_RECOVERY.open();
     });
     submitEl.addEventListener("click", submit);
     passEl.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
