@@ -12,7 +12,19 @@
     return "/admin-hub";
   }
 
-  function token() { return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  // Durable across refresh/tab-close: keep the token in localStorage and mirror
+  // it into sessionStorage so the rest of the admin (which reads sessionStorage)
+  // keeps working without any change.
+  function saveToken(t) {
+    try { sessionStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+    try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+  }
+  function token() {
+    var t = "";
+    try { t = sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) {}
+    if (!t) { try { t = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) {} }
+    return t;
+  }
 
   // Already signed in this tab? Skip straight to the target.
   if (token()) { window.location.replace(redirectTarget()); return; }
@@ -55,7 +67,7 @@
       if (!res.ok || !payload.success || !t) {
         throw new Error(payload.message || "เข้าสู่ระบบไม่สำเร็จ");
       }
-      sessionStorage.setItem(TOKEN_KEY, t);
+      saveToken(t);
       window.location.assign(redirectTarget());
     } catch (err) {
       showError(err.message || "เข้าสู่ระบบไม่สำเร็จ");

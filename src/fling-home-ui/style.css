@@ -10,6 +10,13 @@
   --text: #e8ecf3;
   --muted: #7a8494;
   --radius: 14px;
+
+  /* ===== Template theme tokens (อ่านโดย core.js — เปลี่ยนที่นี่ = รีสกินทั้งเว็บ+โมดัล) ===== */
+  --brand-gold: #f5b301;            /* สีหลักของแบรนด์ (ปุ่ม/ขอบโมดัล/toast) — ค่าสีจริงให้ JS อ่านได้ */
+  --brand-gold-2: #ffcb45;          /* สีทองอ่อน (ไล่เฉด) */
+  --brand-radius: var(--radius);
+  --brand-panel: #12161f;           /* พื้นกล่องโมดัล */
+  --brand-panel-2: #0b0e15;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

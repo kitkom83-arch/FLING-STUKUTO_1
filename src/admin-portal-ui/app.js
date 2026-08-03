@@ -8278,13 +8278,14 @@ function apiPost(path,body={}){
 function saveAdminAuth(auth){
   const data=auth||{};
   const token=safeText(data.token||data.accessToken||data.access_token||data.adminToken,'');
-  if(token)sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY,token);
+  if(token){sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY,token);try{localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY,token);}catch(e){}}
   appState.coreAdmin=appState.coreAdmin||{};
   if(data.admin)appState.coreAdmin.admin=filterSensitiveFields(data.admin);
 }
 
 function clearAdminAuth(){
   sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+  try{localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);}catch(e){}
   appState.coreAdmin=appState.coreAdmin||{};
   appState.coreAdmin.admin=null;
 }
@@ -10723,6 +10724,439 @@ function requireAdminLogin(){
   })();
 
   setTimeout(ensureLoaded, 1300);
+})();
+
+/* =====================================================================
+ * wireRealGoogleProvider()
+ * Real "เข้าสู่ระบบด้วย Google" settings panel. Mirrors the LINE panel but for
+ * the per-tenant google provider config (/admin/auth/providers/google). Google
+ * needs only a Client ID to activate (needsSecret:false); the Client Secret is
+ * optional (server-side OAuth code exchange). Reuses the .lineprov-* stylesheet.
+ * ===================================================================== */
+(function wireRealGoogleProvider(){
+  "use strict";
+  var PROVIDER = "google";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded: false,
+    config: null,
+    form: { clientId: "", authorizedOrigin: "", callbackUrl: "", oneTap: false, showButton: true },
+    secretInput: "",
+    busy: false,
+    message: "",
+  };
+
+  var STATUS_LABEL = {
+    DRAFT: "ยังไม่ตั้งค่า", CONFIGURED: "ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED: "ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE: "เปิดใช้งานอยู่ ✓",
+    ERROR: "มีข้อผิดพลาด", DISABLED: "ปิดใช้งาน",
+  };
+
+  function suggestedOrigin(){ try { return location.origin; } catch (_e) { return ""; } }
+  function suggestedCallback(){ try { return location.origin + "/member"; } catch (_e) { return ""; } }
+
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var pub = (cfg && cfg.publicConfig) || {};
+    state.form.clientId = pub.clientId != null ? String(pub.clientId) : "";
+    state.form.authorizedOrigin = pub.authorizedOrigin != null ? String(pub.authorizedOrigin) : suggestedOrigin();
+    state.form.callbackUrl = pub.callbackUrl != null ? String(pub.callbackUrl) : suggestedCallback();
+    state.form.oneTap = Boolean(pub.oneTap);
+    state.form.showButton = pub.showButton !== false;
+  }
+
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/" + PROVIDER, { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) { applyConfig(payload.data); }
+    } catch (_e) { /* keep defaults */ }
+  }
+
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+
+  async function saveConfig(){
+    if (state.busy) return;
+    if (!state.form.clientId.trim()) { state.message = "กรุณากรอก Client ID"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึกการตั้งค่า..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER, {
+      publicConfig: {
+        clientId: state.form.clientId.trim(),
+        authorizedOrigin: state.form.authorizedOrigin.trim(),
+        callbackUrl: state.form.callbackUrl.trim(),
+        oneTap: Boolean(state.form.oneTap),
+        showButton: Boolean(state.form.showButton),
+      },
+      reason: "save Google login settings from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกการตั้งค่าสำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก Client Secret"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก Client Secret..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER + "/secret", {
+      secret: state.secretInput.trim(),
+      reason: "set Google client secret from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก Client Secret สำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && (r.payload.message || (r.payload.errors && r.payload.errors.reason))) || (state.config && state.config.lastTestError) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งาน Google Login สำเร็จ ✓ (ปุ่มโผล่หน้าสมาชิกแล้ว)"; }
+    else { state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งาน Google Login แล้ว"; }
+    else { state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = !!state.form.clientId.trim();
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>🔴 เข้าสู่ระบบด้วย Google</h3>'
+      + '<div class="meta">ตั้งค่า Google Identity ของเว็บคุณเอง — เอาค่าจาก Google Cloud Console (OAuth Client ID). สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Client ID</span>'
+      + '<input class="search-input" data-googleprov="clientId" value="' + esc(state.form.clientId) + '" placeholder="เช่น 1234567890-abc.apps.googleusercontent.com" /></label>'
+      + '<label class="lineprov-field"><span>Authorized JavaScript origin</span>'
+      + '<input class="search-input" data-googleprov="authorizedOrigin" value="' + esc(state.form.authorizedOrigin) + '" placeholder="https://โดเมนของคุณ" /></label>'
+      + '<label class="lineprov-field"><span>Callback URL <small>(redirect URI ต้องตรงกับใน Google Console)</small></span>'
+      + '<input class="search-input" data-googleprov="callbackUrl" value="' + esc(state.form.callbackUrl) + '" placeholder="https://โดเมนของคุณ/member" /></label>'
+      + '<label class="lineprov-check"><input type="checkbox" data-googleprov-check="oneTap" ' + (state.form.oneTap ? "checked" : "") + ' /> เปิด One Tap</label>'
+      + '<label class="lineprov-check"><input type="checkbox" data-googleprov-check="showButton" ' + (state.form.showButton ? "checked" : "") + ' /> แสดงปุ่ม Google</label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-googleprov-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Client Secret <small>(ไม่บังคับ — ใช้เฉพาะ server-side OAuth code exchange)' + (hasSecret ? ' · ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") : '') + '</small></span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-googleprov="secret" value="' + esc(state.secretInput) + '" placeholder="วาง Client Secret (ถ้ามี)" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-googleprov-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก Client Secret</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-googleprov-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบการตั้งค่า</button>'
+      + '<button class="btn btn-green" data-googleprov-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-danger" data-googleprov-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">ขั้นตอน: 1) กรอก Client ID (+origin/callback) → บันทึก · 2) (ถ้ามี) บันทึก Client Secret · 3) ทดสอบ · 4) เปิดใช้งาน · ปุ่ม "เข้าสู่ระบบด้วย Google" จะโผล่ที่หน้าสมาชิกอัตโนมัติ</div>'
+      + '</section>';
+  }
+
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website")
+      || location.hash.indexOf("settings-website") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function renderPanel(){
+    var existing = document.getElementById("googleprov-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "googleprov-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
+    renderPanel();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-googleprov-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-googleprov-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-googleprov-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-googleprov-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-googleprov-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 520);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-googleprov]");
+    if (f){
+      var key = f.getAttribute("data-googleprov");
+      if (key === "secret") state.secretInput = f.value || "";
+      else state.form[key] = f.value || "";
+    }
+  });
+  document.addEventListener("change", function(event){
+    var c = event.target.closest && event.target.closest("[data-googleprov-check]");
+    if (c){ state.form[c.getAttribute("data-googleprov-check")] = Boolean(c.checked); }
+  });
+
+  setTimeout(ensureLoaded, 1400);
+})();
+
+/* =====================================================================
+ * wireRealTelegramProvider()
+ * Real "เข้าสู่ระบบด้วย Telegram" settings panel. Mirrors the LINE panel but for
+ * the per-tenant telegram provider config (/admin/auth/providers/telegram).
+ * Requires botUsername + clientId + callbackUrl + Bot Token (secret) before
+ * activation. Reuses the .lineprov-* stylesheet.
+ * ===================================================================== */
+(function wireRealTelegramProvider(){
+  "use strict";
+  var PROVIDER = "telegram";
+  var TOKEN_KEY = "pg77_admin_token";
+  function token(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+  function headers(){
+    var h = { "Accept":"application/json", "X-Site-Code":"PG77", "Content-Type":"application/json" };
+    var t = token(); if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]; }); }
+
+  var state = {
+    loaded: false,
+    config: null,
+    form: { botUsername: "", clientId: "", callbackUrl: "", allowedUrl: "", recoveryEnabled: false },
+    secretInput: "",
+    busy: false,
+    message: "",
+  };
+
+  var STATUS_LABEL = {
+    DRAFT: "ยังไม่ตั้งค่า", CONFIGURED: "ตั้งค่าแล้ว (ยังไม่ทดสอบ)",
+    TESTED: "ทดสอบผ่าน (พร้อมเปิดใช้งาน)", ACTIVE: "เปิดใช้งานอยู่ ✓",
+    ERROR: "มีข้อผิดพลาด", DISABLED: "ปิดใช้งาน",
+  };
+
+  function suggestedCallback(){ try { return location.origin + "/member"; } catch (_e) { return ""; } }
+  function suggestedAllowed(){ try { return location.origin; } catch (_e) { return ""; } }
+
+  function applyConfig(cfg){
+    state.config = cfg || null;
+    var pub = (cfg && cfg.publicConfig) || {};
+    state.form.botUsername = pub.botUsername != null ? String(pub.botUsername) : "";
+    state.form.clientId = pub.clientId != null ? String(pub.clientId) : "";
+    state.form.callbackUrl = pub.callbackUrl != null ? String(pub.callbackUrl) : suggestedCallback();
+    state.form.allowedUrl = pub.allowedUrl != null ? String(pub.allowedUrl) : suggestedAllowed();
+    state.form.recoveryEnabled = Boolean(pub.recoveryEnabled);
+  }
+
+  async function loadConfig(){
+    if (!token()) return;
+    try {
+      var res = await fetch("/admin/auth/providers/" + PROVIDER, { headers: headers() });
+      if (!res.ok) return;
+      var payload = await res.json();
+      if (payload && payload.success) { applyConfig(payload.data); }
+    } catch (_e) { /* keep defaults */ }
+  }
+
+  async function call(method, url, body){
+    var opts = { method: method, headers: headers() };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    var res = await fetch(url, opts);
+    var payload = await res.json().catch(function(){ return {}; });
+    return { ok: res.ok && payload && payload.success, payload: payload };
+  }
+
+  async function saveConfig(){
+    if (state.busy) return;
+    if (!state.form.botUsername.trim() || !state.form.clientId.trim() || !state.form.callbackUrl.trim()) {
+      state.message = "กรุณากรอก Bot Username, Client ID (Bot ID) และ Callback URL"; renderPanel(); return;
+    }
+    state.busy = true; state.message = "กำลังบันทึกการตั้งค่า..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER, {
+      publicConfig: {
+        botUsername: state.form.botUsername.trim(),
+        clientId: state.form.clientId.trim(),
+        callbackUrl: state.form.callbackUrl.trim(),
+        allowedUrl: state.form.allowedUrl.trim(),
+        recoveryEnabled: Boolean(state.form.recoveryEnabled),
+      },
+      reason: "save Telegram login settings from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "บันทึกการตั้งค่าสำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function saveSecret(){
+    if (state.busy) return;
+    if (!state.secretInput.trim()) { state.message = "กรุณากรอก Bot Token"; renderPanel(); return; }
+    state.busy = true; state.message = "กำลังบันทึก Bot Token..."; renderPanel();
+    var r = await call("PUT", "/admin/auth/providers/" + PROVIDER + "/secret", {
+      secret: state.secretInput.trim(),
+      reason: "set Telegram bot token from backoffice",
+    });
+    if (r.ok) { applyConfig(r.payload.data); state.secretInput = ""; state.message = "บันทึก Bot Token สำเร็จ ✓"; }
+    else { state.message = "บันทึกไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function testConn(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังทดสอบ..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/test");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ทดสอบผ่าน ✓ พร้อมเปิดใช้งาน"; }
+    else { if (r.payload && r.payload.data) applyConfig(r.payload.data); state.message = "ทดสอบไม่ผ่าน: " + ((r.payload && (r.payload.message || (r.payload.errors && r.payload.errors.reason))) || (state.config && state.config.lastTestError) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function activate(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังเปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/activate");
+    if (r.ok) { applyConfig(r.payload.data); state.message = "เปิดใช้งาน Telegram Login สำเร็จ ✓ (ปุ่มโผล่หน้าสมาชิกแล้ว)"; }
+    else { state.message = "เปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  async function disable(){
+    if (state.busy) return;
+    state.busy = true; state.message = "กำลังปิดใช้งาน..."; renderPanel();
+    var r = await call("POST", "/admin/auth/providers/" + PROVIDER + "/status", { status: "DISABLED" });
+    if (r.ok) { applyConfig(r.payload.data); state.message = "ปิดใช้งาน Telegram Login แล้ว"; }
+    else { state.message = "ปิดใช้งานไม่สำเร็จ: " + ((r.payload && r.payload.message) || ""); }
+    state.busy = false; renderPanel();
+  }
+
+  function statusBadge(){
+    var s = (state.config && state.config.status) || "DRAFT";
+    var cls = s === "ACTIVE" ? "on" : (s === "TESTED" ? "test" : (s === "ERROR" ? "err" : "off"));
+    return '<span class="lineprov-badge lineprov-' + cls + '">' + esc(STATUS_LABEL[s] || s) + '</span>';
+  }
+
+  function panelHtml(){
+    var cfg = state.config;
+    var s = (cfg && cfg.status) || "DRAFT";
+    var hasSecret = cfg && cfg.hasSecret;
+    var canTest = state.form.botUsername.trim() && state.form.clientId.trim() && state.form.callbackUrl.trim() && hasSecret;
+    var canActivate = s === "TESTED" || (s === "DISABLED" && cfg && cfg.lastTestStatus === "PASS");
+    var isActive = s === "ACTIVE";
+    return '<section class="panel panel-body lineprov-panel" style="margin-top:16px">'
+      + '<div class="section-head"><div><h3>✈️ เข้าสู่ระบบด้วย Telegram</h3>'
+      + '<div class="meta">ตั้งค่า Telegram Login ของเว็บคุณเอง — เอาค่าจาก @BotFather (Bot Username, Bot ID, Bot Token). สถานะ: ' + statusBadge() + '</div></div></div>'
+      + (state.message ? '<div class="lineprov-msg">' + esc(state.message) + '</div>' : "")
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Bot Username</span>'
+      + '<input class="search-input" data-tgprov="botUsername" value="' + esc(state.form.botUsername) + '" placeholder="เช่น MyLoginBot (ไม่ต้องมี @)" /></label>'
+      + '<label class="lineprov-field"><span>Client ID <small>(Bot ID — ตัวเลขก่อนเครื่องหมาย : ใน token)</small></span>'
+      + '<input class="search-input" data-tgprov="clientId" value="' + esc(state.form.clientId) + '" placeholder="เช่น 7012345678" /></label>'
+      + '<label class="lineprov-field"><span>Callback URL <small>(ต้องตรงกับโดเมนที่ผูกกับบอทใน BotFather)</small></span>'
+      + '<input class="search-input" data-tgprov="callbackUrl" value="' + esc(state.form.callbackUrl) + '" placeholder="https://โดเมนของคุณ/member" /></label>'
+      + '<label class="lineprov-field"><span>Allowed URL <small>(โดเมนที่อนุญาตให้ widget ทำงาน)</small></span>'
+      + '<input class="search-input" data-tgprov="allowedUrl" value="' + esc(state.form.allowedUrl) + '" placeholder="https://โดเมนของคุณ" /></label>'
+      + '<label class="lineprov-check"><input type="checkbox" data-tgprov-check="recoveryEnabled" ' + (state.form.recoveryEnabled ? "checked" : "") + ' /> เปิดใช้กู้บัญชีผ่านบอท</label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-green" data-tgprov-save ' + (state.busy ? "disabled" : "") + '>💾 บันทึกการตั้งค่า</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-grid">'
+      + '<label class="lineprov-field"><span>Bot Token ' + (hasSecret ? '<small>(ตั้งไว้แล้ว: ' + esc(cfg.secretHint || "••••") + ' — กรอกใหม่เพื่อเปลี่ยน)</small>' : '<small>(ยังไม่ได้ตั้ง)</small>') + '</span>'
+      + '<input class="search-input" type="password" autocomplete="new-password" data-tgprov="secret" value="' + esc(state.secretInput) + '" placeholder="วาง Bot Token จาก BotFather" /></label>'
+      + '</div>'
+      + '<div class="lineprov-actions"><button class="btn btn-ghost" data-tgprov-secret ' + (state.busy ? "disabled" : "") + '>🔒 บันทึก Bot Token</button></div>'
+      + '<hr class="lineprov-hr" />'
+      + '<div class="lineprov-actions lineprov-lifecycle">'
+      + '<button class="btn btn-ghost" data-tgprov-test ' + (state.busy || !canTest ? "disabled" : "") + '>🧪 ทดสอบการตั้งค่า</button>'
+      + '<button class="btn btn-green" data-tgprov-activate ' + (state.busy || !canActivate ? "disabled" : "") + '>✅ เปิดใช้งาน</button>'
+      + (isActive ? '<button class="btn btn-danger" data-tgprov-disable ' + (state.busy ? "disabled" : "") + '>⛔ ปิดใช้งาน</button>' : "")
+      + '</div>'
+      + '<div class="lineprov-help">ขั้นตอน: 1) กรอก Bot Username + Bot ID + Callback URL → บันทึก · 2) บันทึก Bot Token · 3) ทดสอบ · 4) เปิดใช้งาน · ปุ่ม "เข้าสู่ระบบด้วย Telegram" จะโผล่ที่หน้าสมาชิกอัตโนมัติ</div>'
+      + '</section>';
+  }
+
+  function isSettingsWebsitePage(){
+    return (typeof appState !== "undefined" && appState.currentPage === "settings-website")
+      || location.hash.indexOf("settings-website") >= 0;
+  }
+  function mountPoint(){ return document.querySelector(".page-grid") || document.querySelector("main") || document.body; }
+
+  function renderPanel(){
+    var existing = document.getElementById("tgprov-panel");
+    if (!isSettingsWebsitePage()) { if (existing) existing.remove(); return; }
+    var host = mountPoint();
+    if (!host) return;
+    if (!existing) { existing = document.createElement("div"); existing.id = "tgprov-panel"; host.appendChild(existing); }
+    existing.innerHTML = panelHtml();
+  }
+
+  async function ensureLoaded(){
+    if (!isSettingsWebsitePage()) { renderPanel(); return; }
+    if (!state.loaded) { if (!token()) return; await loadConfig(); state.loaded = true; }
+    renderPanel();
+  }
+
+  document.addEventListener("click", function(event){
+    var t = event.target;
+    if (t.closest && t.closest("[data-tgprov-save]")) { saveConfig(); return; }
+    if (t.closest && t.closest("[data-tgprov-secret]")) { saveSecret(); return; }
+    if (t.closest && t.closest("[data-tgprov-test]")) { testConn(); return; }
+    if (t.closest && t.closest("[data-tgprov-activate]")) { activate(); return; }
+    if (t.closest && t.closest("[data-tgprov-disable]")) { disable(); return; }
+    var nav = t.closest && t.closest('[data-page="settings-website"]');
+    if (nav) setTimeout(ensureLoaded, 540);
+  });
+  document.addEventListener("input", function(event){
+    var f = event.target.closest && event.target.closest("[data-tgprov]");
+    if (f){
+      var key = f.getAttribute("data-tgprov");
+      if (key === "secret") state.secretInput = f.value || "";
+      else state.form[key] = f.value || "";
+    }
+  });
+  document.addEventListener("change", function(event){
+    var c = event.target.closest && event.target.closest("[data-tgprov-check]");
+    if (c){ state.form[c.getAttribute("data-tgprov-check")] = Boolean(c.checked); }
+  });
+
+  setTimeout(ensureLoaded, 1500);
 })();
 
 /* =====================================================================

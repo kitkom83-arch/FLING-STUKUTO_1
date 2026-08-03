@@ -151,10 +151,18 @@
       var panel = shell(head("ถอนเงิน") +
         '<div style="padding:14px;border-radius:12px;background:rgba(245,179,1,.08);border:1px solid rgba(245,179,1,.25);' +
         'color:#e7edf6;font-size:14px;line-height:1.6;text-align:center">' + esc(msg) + '</div>' +
-        '<button data-ok style="width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;cursor:pointer;' +
-        'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">รับทราบ</button>');
+        (hasPending ? '' :
+          '<button data-bank style="width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;cursor:pointer;' +
+          'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">➕ เพิ่ม/จัดการบัญชี</button>') +
+        '<button data-ok style="width:100%;margin-top:' + (hasPending ? '16' : '10') + 'px;padding:13px;border:1px solid #2a3240;border-radius:12px;cursor:pointer;' +
+        'font-weight:700;font-size:15px;font-family:inherit;color:#e7edf6;background:none">รับทราบ</button>');
       panel.querySelector("[data-x]").addEventListener("click", close);
       panel.querySelector("[data-ok]").addEventListener("click", close);
+      var bankBtn = panel.querySelector("[data-bank]");
+      if (bankBtn) bankBtn.addEventListener("click", function () {
+        close();
+        if (window.PG77_BANK && window.PG77_BANK.open) window.PG77_BANK.open();
+      });
       return;
     }
 

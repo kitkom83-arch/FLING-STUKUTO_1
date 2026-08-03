@@ -156,6 +156,10 @@
         'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">💰 ฝากเงิน</button>' +
         '<button data-withdraw style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
         'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">🏦 ถอนเงิน</button>' +
+        '<button data-bank style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">💳 จัดการบัญชี</button>' +
+        '<button data-history style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">📜 ประวัติถอน</button>' +
         '<button data-checkin style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
         'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">📅 เช็คอิน</button>' +
         '<button data-wheel style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
@@ -172,6 +176,14 @@
     menu.querySelector("[data-withdraw]").addEventListener("click", function () {
       menu.remove();
       if (window.PG77_WITHDRAW && window.PG77_WITHDRAW.open) window.PG77_WITHDRAW.open();
+    });
+    menu.querySelector("[data-bank]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_BANK && window.PG77_BANK.open) window.PG77_BANK.open();
+    });
+    menu.querySelector("[data-history]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_HISTORY && window.PG77_HISTORY.openWithdrawals) window.PG77_HISTORY.openWithdrawals();
     });
     menu.querySelector("[data-checkin]").addEventListener("click", function () {
       menu.remove();
