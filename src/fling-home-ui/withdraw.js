@@ -240,5 +240,11 @@
     toast("ยื่นคำขอถอน " + baht(amount) + " แล้ว");
   }
 
-  window.PG77_WITHDRAW = { open: open };
+  window.PG77_WITHDRAW = {
+    open: function () {
+      // ใช้โมดัลรวม "ฝาก – ถอน" (แท็บถอน) ถ้ามี — ให้ UX เหมือนต้นแบบ
+      if (window.PG77_DEPOSIT && window.PG77_DEPOSIT.openWithdraw) return window.PG77_DEPOSIT.openWithdraw();
+      return open();
+    }
+  };
 })();

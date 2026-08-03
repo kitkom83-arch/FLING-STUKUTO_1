@@ -119,6 +119,13 @@ button { font-family: inherit; cursor: pointer; }
   background: var(--gold); color: #1a1300;
   border: none; border-radius: 999px;
   padding: 7px 16px; font-weight: 700; font-size: 12px;
+  cursor: pointer;
+}
+.btn-withdraw {
+  background: transparent; color: var(--gold);
+  border: 1px solid var(--gold); border-radius: 999px;
+  padding: 6px 15px; font-weight: 700; font-size: 12px;
+  cursor: pointer;
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 .icon-btn {
