@@ -12,6 +12,21 @@
 
 ## 2026-08-03
 
+### รอบ 9 — /fling-home Stage 2: ฝากเงินผ่าน PromptPay QR (deposit.js)
+**ทำอะไร**
+- ปิดบั๊ก cold-load ของ Stage 1: หุ้ม init ของ `lobby-filter.js` ด้วย `Promise.all([PG77_API.ready, domReady()])` ให้ mock ของ app.js เรนเดอร์เสร็จก่อนเสมอ → default lock ที่ "ทั้งหมด" (deploy v1.3.2 ยืนยันบน prod แล้ว: heading = "เกมทั้งหมด (3393)")
+- สร้าง `src/fling-home-ui/deposit.js` — เชื่อมปุ่ม `.btn-deposit`:
+  - ยังไม่ล็อกอิน → เปิด modal เข้าสู่ระบบ (login.js); ล็อกอินแล้ว → เปิดแผงฝากเงิน
+  - แผงฝาก: กรอกจำนวน + ปุ่มลัด (+100/+300/+500/+1000) + เลือกโปรโมชั่น (จาก PG77_API.promotions)
+  - กด "รับ QR พร้อมเพย์" → `POST /deposits/promptpay-qr {amount}` → แสดง QR (qrDataUrl/payload), ยอด, ชื่อร้าน, เลขพร้อมเพย์, นับถอยหลังหมดเวลา
+  - poll `GET /deposits/promptpay-qr/status` ทุก 4 วิ → เจอ `approved` = ฝากสำเร็จ → refresh `GET /wallet` อัปเดต `#balance` + จอสำเร็จ; เจอ `auto_rejected/rejected` = หมดอายุ/ยกเลิก
+  - ปุ่ม "ยกเลิก" → `POST /deposits/promptpay-qr/cancel`
+- เพิ่ม `<script src="/fling-home/deposit.js?v=1">` ใน index.html (หลัง login.js) และ bump `lobby-filter.js?v=1→?v=2` กัน cache
+**ทำไม** — Stage 2 ตามแผน: ให้สมาชิกฝากเงินจริงได้จากหน้า /fling-home โดยไม่แตะ SPA /member (เสี่ยงต่ำ), ช่องทางเริ่มต้น = PromptPay QR (ยืนยันว่าเปิดใช้ + มีบัญชีรับเงินแล้ว)
+**แตะไฟล์** — `src/fling-home-ui/deposit.js` (ใหม่), `src/fling-home-ui/lobby-filter.js` (แก้ init), `src/fling-home-ui/index.html` (เพิ่มสคริปต์ + cache-bust)
+**ค้าง/ทำต่อ** — ทดสอบ flow เต็มบน prod ต้องล็อกอินสมาชิกที่ **มีบัญชีธนาคารอนุมัติแล้ว** (backend บังคับ: ไม่มีบัญชี approved → 403; สร้าง QR ได้ ≤2 ครั้ง/30 นาที) → ต่อ Stage 3 (สมัครสมาชิก + เพิ่มบัญชีธนาคาร) จะช่วยครบวงจร
+**deploy** — v1.3.2 (cold-load fix) ขึ้น prod แล้ว; Stage 2 จะออกเป็น v1.3.3
+
 ### รอบ 8 — /fling-home Stage 1: เรียกดูเกมได้จริง (แท็บกรอง + ค้นหา + เมนูซ้าย)
 **ทำอะไร**
 - เริ่มแผนใหญ่ "ต่อยอดเทมเพลต /fling-home ให้เป็นหน้าสมาชิกจริง fling77" (5 stage; รายละเอียดใน session plan.md) — Stage 1 = เกมเรียกดูได้จริง (frontend ล้วน เสี่ยงต่ำสุด)
