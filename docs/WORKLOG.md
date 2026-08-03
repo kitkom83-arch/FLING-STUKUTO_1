@@ -12,6 +12,23 @@
 
 ## 2026-08-03
 
+### รอบ 6 — ทำหน้า Promotions จริง (ปุ่ม Promotions มีปลายทาง + รับโปรได้)
+**ทำอะไร**
+- สร้าง `src/fling-home-ui/promotions.js` — คลิกปุ่ม `.ppill--blue` (Promotions แถบซ้าย) เปิดแผงเต็มจอแสดงโปรโมชั่นทั้งหมดจาก V1 API (`GET /promotions`); ถ้า `api.js` โหลด `PG77_API.promotions` ไว้แล้วใช้เลย ไม่งั้น fetch สด
+- แต่ละใบแสดง: ป้ายประเภท (type) + headline โบนัส (จาก bonusType/bonusValue) + ชื่อโปร + คำอธิบาย (metadata.description หรือ generate จาก minDeposit) + chips (ฝากขั้นต่ำ/สูงสุด, เทิร์นโอเวอร์ x, โบนัสสูงสุด) + ปุ่ม "รับโปรโมชั่น"
+- ปุ่มรับโปร: ยังไม่ล็อกอิน → ปิดแผงแล้วเปิด `window.PG77_LOGIN.open()`; ล็อกอินแล้ว → `POST /promotions/:id/claim` (Bearer token) → สำเร็จเปลี่ยนปุ่มเป็น "รับแล้ว ✓" + toast, ล้มเหลว toast ข้อความ error
+- expose `window.PG77_PROMOS.open()`; ปิดด้วย ✕/Escape/คลิกนอกกล่อง
+- เสียบ `<script>` ใน `index.html` (ต่อจาก login.js)
+- ทดสอบ: `node --check` ผ่าน, start server (PORT 4123) → `/api/health` 200, `/fling-home` 200, `/fling-home/promotions.js` 200, `/api/promotions` 200 (คืน data จริง shape: title/type/minDeposit/bonusType/bonusValue/turnoverMultiplier/metadata)
+
+**แตะไฟล์:** `src/fling-home-ui/promotions.js` (ใหม่), `src/fling-home-ui/index.html` (+promotions.js)
+
+**หมายเหตุ:** ปุ่ม `.ppill--blue` เดิม `api-bind.js` แค่เติมจำนวนโปร `(N)` แต่ไม่มี handler คลิก — รอบนี้เพิ่ม handler จริง. claim ใช้ endpoint auth (`POST /promotions/:id/claim`); guest กดจะถูกพาไป login ก่อน. รองรับทั้ง response แบบ `{success,data:[...]}` และ array ตรง
+
+**ค้าง / ทำต่อ:** สมัครสมาชิก (register) จากหน้า fling-home, รองรับ OTP login flow, bind โปรโมชั่นหลายอันเป็น carousel ที่ hero, แสดงเงื่อนไข/รายละเอียดโปรแบบเต็ม (turnoverMethod, endAt countdown), รวมแบรนด์ให้สอดคล้อง
+
+---
+
 ### รอบ 5 — หน้า login + bind โปรโมชั่น hero + แก้ช่องโหว่ + คู่มือกู้ session
 **ทำอะไร**
 - **แก้ปัญหา session ค้าง/โหลดไม่ขึ้น ("Failed to restore session"):** เพิ่มหัวข้อ `## 8) 🔄 กู้คืน session` ใน `AGENTS.md` — อธิบายว่าไม่เกี่ยวกับโค้ด (โค้ดอยู่บน git), ขั้นตอน Retry → Restart + ประโยค resume พร้อมวาง, และวิธีลดโอกาสเกิดซ้ำ (commit/push บ่อย, แยก session ต่องาน, จบรอบต้องมี WORKLOG)
