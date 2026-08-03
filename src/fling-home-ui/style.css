@@ -1,0 +1,264 @@
+/* ===== FLING77 Lobby — ธีมดำ-ทอง (อิงดีไซน์ SpinorHino) ===== */
+:root {
+  --bg: #0b0d12;
+  --sidebar: #12141c;
+  --panel: #161a24;
+  --card: #1b2030;
+  --line: #232a3a;
+  --gold: #f5b301;
+  --gold-2: #ffcb45;
+  --text: #e8ecf3;
+  --muted: #7a8494;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Kanit", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+h1, h2, .brand-name { font-family: "Bai Jamjuree", "Kanit", sans-serif; }
+button { font-family: inherit; cursor: pointer; }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: #2a3242; border-radius: 8px; }
+
+/* โครง 3 คอลัมน์ */
+.layout {
+  display: grid;
+  grid-template-columns: 240px 1fr 300px;
+  gap: 14px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 14px;
+  min-height: 100vh;
+}
+
+/* ---------- SIDEBAR ---------- */
+.sidebar {
+  background: var(--sidebar);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-logo {
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  background: var(--gold); color: #1a1300;
+  border-radius: 8px; font-weight: 700; font-size: 20px;
+}
+.brand-name { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
+.brand-name b { color: var(--gold); }
+
+.promo-pills { display: flex; gap: 8px; }
+.ppill {
+  flex: 1;
+  border: none; border-radius: 10px;
+  padding: 12px 6px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 600; color: #fff;
+}
+.ppill span { white-space: nowrap; }
+.ppill--blue { background: linear-gradient(160deg, #2f6bff, #1b3fae); }
+.ppill--gold { background: linear-gradient(160deg, #b9962f, #6e5a1c); }
+.ppill--purple { background: linear-gradient(160deg, #8a3bcf, #58197f); }
+
+.menu-group { display: flex; flex-direction: column; gap: 4px; }
+.menu-title {
+  font-size: 11px; letter-spacing: 1px;
+  color: var(--muted); margin: 4px 4px 6px;
+}
+.menu { display: flex; flex-direction: column; gap: 3px; }
+.menu a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 9px;
+  color: #c4ccd8; text-decoration: none; font-size: 14px;
+  transition: background .15s, color .15s;
+}
+.menu a .mi { width: 18px; text-align: center; opacity: .9; }
+.menu a:hover { background: var(--panel); color: #fff; }
+.menu a.active { background: rgba(245,179,1,.14); color: var(--gold); font-weight: 600; }
+
+.socials {
+  margin-top: auto;
+  display: flex; gap: 14px;
+  padding-top: 12px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 16px;
+}
+.socials a { color: var(--muted); text-decoration: none; }
+.socials a:hover { color: var(--gold); }
+
+/* ---------- CONTENT ---------- */
+.content { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--sidebar);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+.wallet { display: flex; align-items: center; gap: 10px; }
+.wallet-amount {
+  background: var(--panel); border: 1px solid var(--line);
+  padding: 7px 14px; border-radius: 999px; font-weight: 600;
+}
+.btn-deposit {
+  background: var(--gold); color: #1a1300;
+  border: none; border-radius: 999px;
+  padding: 7px 16px; font-weight: 700; font-size: 12px;
+}
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 9px;
+  background: var(--panel); border: 1px solid var(--line);
+  color: var(--text); font-size: 15px;
+}
+.user-pill {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 5px 12px 5px 6px; color: var(--text);
+}
+.avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold), #a86b1e);
+}
+.caret { color: var(--muted); }
+
+/* แถวไอคอนเกม */
+.quick-rail {
+  display: flex; gap: 12px; overflow-x: auto;
+  padding: 4px 2px 8px;
+}
+.quick-item {
+  flex: 0 0 auto;
+  width: 58px; height: 58px; border-radius: 14px;
+  display: grid; place-items: center;
+  font-weight: 700; font-size: 20px; color: #1a1300;
+  border: 2px solid rgba(255,255,255,.08);
+}
+
+/* HERO */
+.hero {
+  position: relative;
+  display: grid; grid-template-columns: 1fr 46%;
+  background: linear-gradient(120deg, #12161f 40%, #1a2130);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  min-height: 240px;
+}
+.hero-text { padding: 30px 34px; display: flex; flex-direction: column; gap: 12px; }
+.hero-badges { display: flex; gap: 8px; }
+.tag {
+  font-size: 11px; font-weight: 700; letter-spacing: .5px;
+  padding: 4px 9px; border-radius: 6px;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+}
+.tag--gold { background: rgba(245,179,1,.16); color: var(--gold); border-color: transparent; }
+.hero h1 { font-size: 34px; line-height: 1.15; }
+.hero .gold { color: var(--gold); }
+.hero p { color: var(--muted); font-size: 14px; }
+.btn-primary {
+  align-self: flex-start;
+  background: var(--gold); color: #1a1300;
+  border: none; border-radius: 10px;
+  padding: 12px 26px; font-weight: 700; font-size: 15px;
+  box-shadow: 0 8px 24px rgba(245,179,1,.25);
+}
+.hero-art {
+  display: grid; place-items: center;
+  font-size: 120px;
+  background: radial-gradient(circle at 60% 40%, rgba(245,179,1,.12), transparent 70%);
+}
+
+/* FILTERS */
+.filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ftab {
+  border: 1px solid var(--line); background: var(--panel);
+  color: #c4ccd8; border-radius: 9px; padding: 9px 16px; font-size: 13px; font-weight: 500;
+}
+.ftab.active { background: rgba(245,179,1,.14); color: var(--gold); border-color: transparent; font-weight: 600; }
+.search {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 16px; color: var(--text);
+  font-family: inherit; min-width: 220px;
+}
+
+/* RELEASES */
+.section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.section-head h2 { font-size: 18px; }
+.view-all { color: var(--muted); text-decoration: none; font-size: 13px; }
+.view-all:hover { color: var(--gold); }
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+.game-card {
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  display: grid; place-items: end center;
+  padding: 12px;
+  text-align: center;
+  color: #fff; font-weight: 700; font-size: 13px;
+  text-shadow: 0 1px 4px rgba(0,0,0,.6);
+  transition: transform .12s, border-color .12s;
+}
+.game-card:hover { transform: translateY(-4px); border-color: var(--gold); }
+
+/* NEWS (แถบขวา) */
+.news {
+  background: var(--sidebar);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.news-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 700; letter-spacing: .3px; color: var(--gold);
+}
+.news-all { color: var(--muted); font-weight: 400; font-size: 12px; text-decoration: none; }
+.news-all:hover { color: var(--gold); }
+.news-body { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.news-item {
+  display: block; text-decoration: none;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 13px;
+  transition: border-color .12s, transform .12s;
+}
+.news-item:hover { border-color: var(--gold); transform: translateY(-2px); }
+.news-tag {
+  display: inline-block;
+  font-size: 10px; font-weight: 700; letter-spacing: .3px;
+  padding: 2px 8px; border-radius: 6px; margin-bottom: 8px;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+}
+.news-tag.gold { background: rgba(245,179,1,.16); color: var(--gold); border-color: transparent; }
+.news-tag.blue { background: rgba(47,107,255,.18); color: #6f9bff; border-color: transparent; }
+.news-tag.purple { background: rgba(138,59,207,.20); color: #c084f5; border-color: transparent; }
+.news-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.news-text { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+.news-time { font-size: 11px; color: #5c6675; margin-top: 8px; }
+
+/* จอเล็ก */
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 220px 1fr; }
+  .news { display: none; }
+  .game-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .hero { grid-template-columns: 1fr; }
+  .hero-art { display: none; }
+  .game-grid { grid-template-columns: repeat(3, 1fr); }
+}

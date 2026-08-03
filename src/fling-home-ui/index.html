@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLING77 — Lobby</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/fling-home/style.css?v=3" />
+</head>
+<body>
+  <div class="layout">
+
+    <!-- ========== คอลัมน์ซ้าย: โลโก้ + เมนู ========== -->
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-logo">F</span>
+        <span class="brand-name">FLING<b>77</b></span>
+      </div>
+
+      <div class="promo-pills">
+        <button class="ppill ppill--blue">🎁<span>Promotions</span></button>
+        <button class="ppill ppill--gold">👑<span>VIP Club</span></button>
+        <button class="ppill ppill--purple">🎟️<span>Lottery</span></button>
+      </div>
+
+      <div class="menu-group">
+        <div class="menu-title">CASINO</div>
+        <nav class="menu" id="menuCasino"></nav>
+      </div>
+      <div class="menu-group">
+        <div class="menu-title">OTHER</div>
+        <nav class="menu" id="menuOther"></nav>
+      </div>
+
+      <div class="socials">
+        <a href="#" aria-label="twitter">𝕏</a>
+        <a href="#" aria-label="instagram">◎</a>
+        <a href="#" aria-label="telegram">✈</a>
+        <a href="#" aria-label="discord">🎮</a>
+      </div>
+    </aside>
+
+    <!-- ========== คอลัมน์กลาง ========== -->
+    <main class="content">
+      <!-- แถบบน -->
+      <header class="topbar">
+        <div class="wallet">
+          <span class="wallet-amount" id="balance">$ 50.00</span>
+          <button class="btn-deposit">DEPOSIT</button>
+        </div>
+        <div class="topbar-right">
+          <button class="icon-btn" aria-label="search">🔍</button>
+          <button class="icon-btn" aria-label="messages">💬</button>
+          <button class="user-pill">
+            <span class="avatar"></span>
+            <span>Coe Ermalov</span>
+            <span class="caret">▾</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- แถวไอคอนเกมด้านบน -->
+      <div class="quick-rail" id="quickRail"></div>
+
+      <!-- Hero แบนเนอร์ -->
+      <section class="hero">
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="tag tag--gold">PRIZES</span>
+            <span class="tag">FLING77</span>
+          </div>
+          <h1>GIVES <span class="gold">1000FS</span> +<br /><span class="gold">$50,000</span></h1>
+          <p>โบนัสต้อนรับสำหรับการฝากครั้งแรก</p>
+          <button class="btn-primary">Pay &amp; play</button>
+        </div>
+        <div class="hero-art" id="heroArt">🦏</div>
+      </section>
+
+      <!-- แท็บกรอง + ค้นหา -->
+      <div class="filters">
+        <div class="filter-tabs" id="filterTabs"></div>
+        <input class="search" type="search" placeholder="Search..." />
+      </div>
+
+      <!-- Latest Releases -->
+      <section class="releases">
+        <div class="section-head">
+          <h2>Latest Releases</h2>
+          <a href="#" class="view-all">View All</a>
+        </div>
+        <div class="game-grid" id="gameGrid"></div>
+      </section>
+    </main>
+
+    <!-- ========== คอลัมน์ขวา: ข่าวสาร ========== -->
+    <aside class="news">
+      <div class="news-head">
+        <span>ข่าวสาร &amp; ประกาศ</span>
+        <a href="#" class="news-all">ดูทั้งหมด</a>
+      </div>
+      <div class="news-body" id="newsBody"></div>
+    </aside>
+
+  </div>
+
+  <script src="/fling-home/app.js?v=3"></script>
+</body>
+</html>
+
