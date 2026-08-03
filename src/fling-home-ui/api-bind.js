@@ -86,6 +86,68 @@
     }
   }
 
+  /* ---------- promotions -> hero + Promotions pill ---------- */
+  function promoMeta(p) { return (p && p.metadata && typeof p.metadata === "object") ? p.metadata : {}; }
+
+  function promoHeadline(p) {
+    var bt = String(p.bonusType || "").toLowerCase();
+    var bv = p.bonusValue;
+    if (bv != null && (bt === "percentage" || bt === "percent" || bt === "pct")) {
+      return "โบนัส " + Number(bv) + "%";
+    }
+    if (bv != null && (bt === "fixed" || bt === "amount" || bt === "cash")) {
+      return "รับ " + baht(bv);
+    }
+    if (bv != null && (bt === "freespin" || bt === "free_spin" || bt === "fs")) {
+      return Number(bv) + " ฟรีสปิน";
+    }
+    return "";
+  }
+
+  function promoDesc(p) {
+    var m = promoMeta(p);
+    var d = m.description || m.subtitle || m.shortDescription || m.detail;
+    if (d) return String(d);
+    if (p.minDeposit != null && Number(p.minDeposit) > 0) return "ฝากขั้นต่ำ " + baht(p.minDeposit) + " รับโบนัสทันที";
+    return "โปรโมชั่นพิเศษสำหรับสมาชิก";
+  }
+
+  function bindPromotions(api) {
+    var promos = (api.promotions || []).filter(function (p) { return p && (p.title || p.bonusValue != null); });
+
+    // นับจำนวนโปรที่เปิดอยู่ -> ป้ายที่ปุ่ม Promotions ในแถบซ้าย
+    var pill = document.querySelector(".ppill--blue span");
+    if (pill && promos.length) pill.textContent = "Promotions (" + promos.length + ")";
+
+    if (!promos.length) return;
+    var p = promos[0];
+
+    var heroText = document.querySelector(".hero .hero-text");
+    if (!heroText) return;
+
+    // ป้ายที่สอง (.tag ที่ไม่ใช่ทอง) -> ประเภทโปร/ชื่อสั้น
+    var tags = heroText.querySelectorAll(".hero-badges .tag");
+    var typeTag = null;
+    for (var i = 0; i < tags.length; i++) {
+      if (!/tag--gold/.test(tags[i].className)) { typeTag = tags[i]; break; }
+    }
+    if (typeTag) typeTag.textContent = (p.type ? String(p.type).toUpperCase() : "PROMOTION");
+
+    // หัวข้อใหญ่: headline (ทอง) + ชื่อโปร
+    var h1 = heroText.querySelector("h1");
+    if (h1) {
+      var head = promoHeadline(p);
+      var title = p.title ? esc(p.title) : "";
+      if (head && title) h1.innerHTML = '<span class="gold">' + esc(head) + "</span><br />" + title;
+      else if (head) h1.innerHTML = '<span class="gold">' + esc(head) + "</span>";
+      else if (title) h1.innerHTML = title;
+    }
+
+    // คำอธิบาย
+    var pEl = heroText.querySelector("p");
+    if (pEl) pEl.textContent = promoDesc(p);
+  }
+
   /* ---------- brand / site name ---------- */
   function bindSite(api) {
     if (!api.site) return;
@@ -121,6 +183,7 @@
     console.info("[PG77] ต่อ V1 สำเร็จ · เกม " + (api.games || []).length + " · member=" + api.isMember);
     bindSite(api);
     bindGames(api);
+    bindPromotions(api);
     bindMember(api);
     bindLaunch(api);
   });

@@ -12,6 +12,22 @@
 
 ## 2026-08-03
 
+### รอบ 5 — หน้า login + bind โปรโมชั่น hero + แก้ช่องโหว่ + คู่มือกู้ session
+**ทำอะไร**
+- **แก้ปัญหา session ค้าง/โหลดไม่ขึ้น ("Failed to restore session"):** เพิ่มหัวข้อ `## 8) 🔄 กู้คืน session` ใน `AGENTS.md` — อธิบายว่าไม่เกี่ยวกับโค้ด (โค้ดอยู่บน git), ขั้นตอน Retry → Restart + ประโยค resume พร้อมวาง, และวิธีลดโอกาสเกิดซ้ำ (commit/push บ่อย, แยก session ต่องาน, จบรอบต้องมี WORKLOG)
+- **(1) หน้า login:** สร้าง `src/fling-home-ui/login.js` — modal เบอร์โทร+รหัสผ่าน → `POST /api/auth/login` → เก็บ token ที่ `pg77_member_token` แล้ว reload (api.js boot ใหม่พร้อม token). คลิก `.user-pill`: ยังไม่ล็อกอิน→เปิด modal / ล็อกอินแล้ว→เมนูออกจากระบบ. ปุ่ม deposit/pay&play ที่ยังไม่ล็อกอินก็เปิด modal. expose `window.PG77_LOGIN.open()`. เสียบ `<script>` ใน index.html (ต่อจาก api-bind.js)
+- **(2) bind โปรโมชั่นเข้า hero:** เพิ่ม `bindPromotions()` ใน `api-bind.js` — ดึง `api.promotions[0]` มาเติม hero (h1=headline ทองจาก bonusType/bonusValue + ชื่อโปร, p=คำอธิบายจาก metadata/minDeposit, tag ที่สอง=ประเภทโปร) + ป้ายจำนวนโปรที่ปุ่ม Promotions แถบซ้าย. เรียกใน ready handler
+- **(3) แก้ช่องโหว่:** `npm audit fix` (ไม่ใช้ --force) แก้ body-parser (low) + brace-expansion (high) → เหลือ **0 vulnerabilities**
+- ทดสอบ: `node --check` ผ่านทุกไฟล์ JS, start server (PORT 4123) → `/api/health` 200, `/fling-home` 200, `/fling-home/login.js` 200, `/fling-home/api-bind.js` 200
+
+**แตะไฟล์:** `AGENTS.md` (หัวข้อ 8 กู้ session), `src/fling-home-ui/login.js` (ใหม่), `src/fling-home-ui/api-bind.js` (+bindPromotions), `src/fling-home-ui/index.html` (+login.js), `package.json`/`package-lock.json` (audit fix)
+
+**หมายเหตุ:** login ใช้ password mode; ถ้าเว็บตั้ง `phoneLoginMode=OTP` backend จะตอบ error ให้ modal แสดงข้อความ (ยังไม่รองรับ OTP flow ในหน้านี้). token key = `pg77_member_token`. โปรโมชั่นที่ไม่มี metadata.description จะ generate คำอธิบายจาก minDeposit
+
+**ค้าง / ทำต่อ:** รองรับ OTP login flow, สมัครสมาชิก (register) จากหน้า fling-home, bind โปรโมชั่นหลายอันเป็น carousel, ทำหน้า Promotions จริง (ตอนนี้ปุ่มยังไม่มีปลายทาง), รวมแบรนด์ให้สอดคล้อง
+
+---
+
 ### รอบ 4 — merge origin/main (ตาม 286 commits) + push สำเร็จ
 **ทำอะไร**
 - push รอบ 3 ถูก reject (non-fast-forward, local ตาม origin 286 commits) → เลือกวิธี merge (`git pull origin main --no-rebase`)
