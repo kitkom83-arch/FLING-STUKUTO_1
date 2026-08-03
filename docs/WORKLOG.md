@@ -12,6 +12,21 @@
 
 ## 2026-08-03
 
+### รอบ 8 — /fling-home Stage 1: เรียกดูเกมได้จริง (แท็บกรอง + ค้นหา + เมนูซ้าย)
+**ทำอะไร**
+- เริ่มแผนใหญ่ "ต่อยอดเทมเพลต /fling-home ให้เป็นหน้าสมาชิกจริง fling77" (5 stage; รายละเอียดใน session plan.md) — Stage 1 = เกมเรียกดูได้จริง (frontend ล้วน เสี่ยงต่ำสุด)
+- สร้าง `src/fling-home-ui/lobby-filter.js` — รับช่วงเรนเดอร์ `#gameGrid` ต่อจาก api-bind.js:
+  - สร้างแท็บกรอง `#filterTabs` + เมนูซ้าย (`#menuCasino/#menuOther`) จากหมวดจริงใน `PG77_API.games[].category` (แสดงเฉพาะหมวดที่มีเกม; map ผ่านตาราง ALIAS→key: slot/live/fishing/card/lotto/sport)
+  - ค้นหาสด (`.search` input) กรองชื่อเกม/ค่าย; ปุ่มแว่นบน topbar โฟกัสช่องค้นหา
+  - ปุ่ม `.view-all` สลับ 18 เกม↔ทั้งหมด; หัวข้อ section โชว์จำนวน `หมวด (N)`; สถานะว่าง "ไม่พบเกม"
+  - การ์ดคง `data-vendor/data-game` เดิม → ระบบ launch (api-bind) ใช้ได้ต่อ; เรียงเกมมีรูปขึ้นก่อน
+  - ถ้าไม่ได้ต่อ V1 (mock) → ไม่ทำอะไร ปล่อยของเดิม
+- เสียบ `<script src="/fling-home/lobby-filter.js?v=1">` ใน `index.html` ต่อจาก api-bind.js (ให้รันทีหลัง = เป็นเจ้าของกริด)
+**ทดสอบ**
+- local PORT 4123: catalog 23 เกม (slot 14 / live 4 / fishing 2 / lotto 2 / card 1) หมวดถูก; หน้า /fling-home โหลด lobby-filter.js (200); `node --check` ผ่าน
+**ค้าง/ต่อไป**
+- Stage 2 ฝากเงิน (PromptPay QR — user ยืนยันเปิดใช้+มีบัญชีรับเงินแล้ว), Stage 3 สมัคร (ทำเผื่ออนาคต), Stage 4 ถอน, Stage 5 ข่าว/ฟีเจอร์เสริม
+
 ### รอบ 7 — แก้ /member ขึ้น "0 เกม" (หมวดเกมให้โชว์เกมจริง)
 **ทำอะไร**
 - ต้นเหตุ 2 ชั้น: (1) ตาราง `game` ในดาต้าเบสเก็บเกม ~3,381/3,393 เป็น category = "other" (proxy OroPlay ไม่จัดหมวดให้); (2) หมวดหน้าโฮม (`/api/site/featured-sections`) เป็น section ที่แอดมินเลือกเกมเอง — live config มี 3 sections แต่ `games: []` ว่างหมด (แม้ตั้ง `lobbyCategory` ไว้) → ไม่มี auto-fill เลยขึ้น 0 เกม
