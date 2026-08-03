@@ -10,6 +10,26 @@
 
 ---
 
+## 2026-08-03 — รอบ 13: auth ครบ 5 แบบ (config-driven) บน /fling-home
+**ทำอะไร:** เพิ่มการเข้าสู่ระบบ/สมัครด้วย Google / LINE / Telegram / เบอร์+OTP ในหน้า /fling-home
+โดยยึดหลัก **อ่าน config จริงจาก `GET /public/auth/config`** (เหมือนหน้า /member) — โชว์เฉพาะวิธีที่เปิดใช้
+**ทำไม:** ผู้ใช้อยากได้ครบทุกแบบ แต่ตรวจแล้ว PG77 ตอนนี้เปิดแค่ "เบอร์+รหัสผ่าน"
+(providers.google/line/telegram=false, phoneLogin=PASSWORD, signup otpMode=DISABLED) → ทำแบบ
+config-driven จึงดีสุด: เขียนโค้ดครบไว้ก่อน เมื่อแอดมินเปิด provider ในหลังบ้านปุ่มจะโผล่เองทั้ง
+/member และ /fling-home ไม่ต้องแก้โค้ดซ้ำ และไม่มีปุ่มกดแล้วพัง
+**แตะไฟล์:**
+- ใหม่ `src/fling-home-ui/auth-social.js` — `window.PG77_AUTH.mount(container,{context})`; cache config;
+  Google (GSI `POST /auth/google {credential}`), LINE (`/auth/line/start`→redirect→`/auth/line/callback`
+  จับ ?code&state ตอนโหลด), Telegram OTP (`/auth/telegram/otp/start`→เปิดบอท→`/verify`),
+  เบอร์+OTP login (`/auth/phone/login/otp/start|verify`). สำเร็จ→เก็บ pg77_member_token→reload
+- แก้ `login.js` (v4→v5) + `register.js` (v1→v2): ใส่ `<div data-social>` แล้วเรียก PG77_AUTH.mount
+- แก้ `index.html`: เสียบ `auth-social.js?v=1` ก่อน login/register, bump login v5 / register v2
+**ทดสอบ:** node --check ผ่านทั้ง 3 ไฟล์; local (PORT 4123) `/public/auth/config`=200 (providers off เหมือน prod),
+auth-social.js เสิร์ฟ 200, HTML มี auth-social + login v5 → เมื่อ providers off ไม่โชว์ปุ่มเพิ่ม (ถูกต้อง)
+**ค้าง/ต้องทำต่อ:** ปุ่ม Google/LINE/Telegram/OTP จะ **ใช้งานได้จริงเมื่อแอดมินตั้งค่าใน portal**
+(LINE Channel / Google Client ID / Telegram Bot + เปิด policy flag; และตั้ง signupOtpMode=REQUIRED
+หรือ phoneLoginMode=OTP สำหรับ OTP) — โค้ดฝั่งเว็บพร้อมแล้ว รอเปิดหลังบ้าน
+
 ## 2026-08-03
 
 ### รอบ 12 — /fling-home Stage 5: ข่าวจริง + เช็คอิน + กงล้อ (extras.js)

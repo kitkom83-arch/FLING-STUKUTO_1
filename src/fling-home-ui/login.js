@@ -90,6 +90,7 @@
           '<button data-submit style="width:100%;padding:13px;border:0;border-radius:12px;cursor:pointer;' +
             'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;' +
             'background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">เข้าสู่ระบบ</button>' +
+          '<div data-social></div>' +
           '<div style="text-align:center;margin-top:12px;color:#8b93a4;font-size:13px">ยังไม่มีบัญชี? ' +
             '<a data-toregister href="#" style="color:' + GOLD + ';text-decoration:none">สมัครสมาชิก</a></div>' +
         '</div>' +
@@ -101,6 +102,8 @@
     var passEl = panel.querySelector("[data-pass]");
     var errEl = panel.querySelector("[data-err]");
     var submitEl = panel.querySelector("[data-submit]");
+    var socialEl = panel.querySelector("[data-social]");
+    if (socialEl && window.PG77_AUTH) { try { window.PG77_AUTH.mount(socialEl, { context: "login" }); } catch (e) {} }
 
     function fail(msg) { errEl.textContent = msg || "เข้าสู่ระบบไม่สำเร็จ"; }
     function submit() {

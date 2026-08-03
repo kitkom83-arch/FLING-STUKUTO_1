@@ -115,6 +115,7 @@
           '<button data-submit style="width:100%;padding:14px;border:0;border-radius:12px;cursor:pointer;' +
             'font-weight:700;font-size:15px;font-family:inherit;color:#1a1204;' +
             'background:linear-gradient(180deg,#ffd45e,' + GOLD + ')">สมัครสมาชิก</button>' +
+          '<div data-social></div>' +
           '<div style="text-align:center;margin-top:12px;color:#8b93a4;font-size:13px">มีบัญชีอยู่แล้ว? ' +
             '<a data-tologin href="#" style="color:' + GOLD + ';text-decoration:none">เข้าสู่ระบบ</a></div>' +
         '</div>' +
@@ -126,6 +127,8 @@
     var errEl = $("[data-err]");
     var otpBox = $("[data-otp]");
     var submitEl = $("[data-submit]");
+    var socialEl = $("[data-social]");
+    if (socialEl && window.PG77_AUTH) { try { window.PG77_AUTH.mount(socialEl, { context: "register" }); } catch (e) {} }
     var otpNeeded = false;
 
     function fail(m) { errEl.textContent = m || "สมัครไม่สำเร็จ"; }
