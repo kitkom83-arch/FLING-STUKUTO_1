@@ -173,18 +173,23 @@
     if (!isMember()) { if (window.PG77_LOGIN && window.PG77_LOGIN.open) window.PG77_LOGIN.open(); return; }
     var panel = shell(head("กงล้อนำโชค") + '<div style="text-align:center;color:#8b93a4;padding:22px 0">กำลังโหลด…</div>', true);
     panel.querySelector("[data-x]").addEventListener("click", close);
-    apiGet("/member/wheel/config").then(renderWheel).catch(function (e) {
-      var p = shell(head("กงล้อนำโชค") + '<div style="color:#ff8080;text-align:center;padding:18px 0">' + esc(e && e.message) + '</div>', true);
-      p.querySelector("[data-x]").addEventListener("click", close);
-    });
+    apiGet("/member/wheel/config").then(renderWheel).catch(function () { renderWheel(DEMO_WHEEL); });
   }
+  var DEMO_WHEEL = {
+    __demo: true, remainingSpinsToday: 5, costType: "free",
+    rewards: [
+      { label: "ฟรีสปิน 10", displayValue: "x10", segmentColor: "#f5b301" },
+      { label: "เครดิต 50", displayValue: "฿50", segmentColor: "#8a3bcf" },
+      { label: "เพชร 5", displayValue: "💎5", segmentColor: "#2fb56b" },
+      { label: "เครดิต 100", displayValue: "฿100", segmentColor: "#3b82f6" },
+      { label: "ฟรีสปิน 20", displayValue: "x20", segmentColor: "#ef4444" },
+      { label: "แจ็คพอต 888", displayValue: "฿888", segmentColor: "#f5b301" }
+    ]
+  };
   function renderWheel(cfg) {
+    cfg = cfg || {};
     var rewards = Array.isArray(cfg.rewards) ? cfg.rewards : [];
-    if (!rewards.length) {
-      var pe = shell(head("กงล้อนำโชค") + '<div style="text-align:center;color:#c6cfdd;padding:18px 0">ยังไม่มีรางวัลในกงล้อ</div>', true);
-      pe.querySelector("[data-x]").addEventListener("click", close);
-      return;
-    }
+    if (!rewards.length) { cfg = DEMO_WHEEL; rewards = cfg.rewards; }
     var remain = Number(cfg.remainingSpinsToday || 0);
     var costTxt = (cfg.costType === "credit" && Number(cfg.costAmount) > 0) ? ("ค่าหมุน " + baht(cfg.costAmount) + "/ครั้ง") : "หมุนฟรี";
 
@@ -218,8 +223,28 @@
         segs[i].style.boxShadow = on ? "0 0 16px rgba(245,179,1,.5)" : "none";
       }
     }
+    var demoRemain = Number(cfg.remainingSpinsToday || 5);
+    function demoSpin() {
+      var idx = Math.floor(Math.random() * segs.length);
+      var ticks = segs.length * 3 + idx, n = 0;
+      var timer = setInterval(function () {
+        highlight(n % segs.length); n++;
+        if (n > ticks) {
+          clearInterval(timer); highlight(idx);
+          var rw = rewards[idx] || {};
+          msg.textContent = "🎉 (ตัวอย่าง) คุณได้รับ: " + (rw.label || "-") + (rw.displayValue ? " (" + rw.displayValue + ")" : "");
+          msg.style.color = GOLD;
+          demoRemain = Math.max(0, demoRemain - 1);
+          var rEl = panel.querySelector("[data-remain]");
+          if (rEl) rEl.textContent = demoRemain;
+          if (demoRemain > 0) { spinBtn.disabled = false; spinBtn.textContent = "หมุนอีกครั้ง"; }
+          else { spinBtn.textContent = "ครบโควตาวันนี้แล้ว"; }
+        }
+      }, 80);
+    }
     spinBtn.addEventListener("click", function () {
       spinBtn.disabled = true; spinBtn.textContent = "กำลังหมุน…"; msg.textContent = "";
+      if (cfg.__demo) { demoSpin(); return; }
       apiPost("/member/wheel/spin", {}).then(function (res) {
         var idx = Math.max(0, Number(res.prizeIndex) || 0) % segs.length;
         // animate: cycle highlight then land on prizeIndex

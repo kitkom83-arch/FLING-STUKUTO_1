@@ -48,7 +48,8 @@
         link: ""
       }],
       providerLogos: {},                 // vendorCode -> dataURL
-      featuredProvider: FEATURED_PROVIDER_DEFAULT
+      featuredProvider: FEATURED_PROVIDER_DEFAULT,
+      pillIcons: {}                      // promo|vip|wheel -> dataURL
     };
   }
   function load() {
@@ -58,6 +59,7 @@
       var s = JSON.parse(raw);
       if (!s || !Array.isArray(s.slides) || !s.slides.length) return defaultState();
       if (!s.providerLogos || typeof s.providerLogos !== "object") s.providerLogos = {};
+      if (!s.pillIcons || typeof s.pillIcons !== "object") s.pillIcons = {};
       if (!s.featuredProvider) s.featuredProvider = FEATURED_PROVIDER_DEFAULT;
       s.slides = s.slides.slice(0, MAX_SLIDES);
       return s;
@@ -360,6 +362,7 @@
         .map(function (nm) { return { key: nm.toLowerCase().replace(/\s+/g, ""), name: nm, thumb: "", count: 0 }; });
     }
     rail.innerHTML = list.map(providerLogoHtml).join("");
+    tagProviderOrder();
     setTimeout(updateAllArrows, 0);
   }
 
@@ -443,6 +446,147 @@
   }
 
   /* =======================================================
+     PROMO PILLS (รวมกับเมนู + อัพโหลดไอคอนได้)
+     ======================================================= */
+  function openFeature(id) {
+    if (window.PG77 && PG77.features && PG77.features.open) { PG77.features.open(id); return; }
+    var map = { promo: "PG77_PROMOS", vip: "PG77_RANKING", wheel: "PG77_WHEEL" };
+    var mod = window[map[id]];
+    if (mod && mod.open) mod.open();
+  }
+  var PILL_FEATURE = { promo: "promo", vip: "ranking", wheel: "wheel" };
+  function renderPillIcons() {
+    var pills = document.querySelectorAll(".promo-pills .ppill[data-pill]");
+    for (var i = 0; i < pills.length; i++) {
+      var key = pills[i].getAttribute("data-pill");
+      var ic = pills[i].querySelector(".pill-ic");
+      var url = STATE.pillIcons[key];
+      if (!ic) continue;
+      if (url) ic.innerHTML = '<img src="' + esc(url) + '" alt="">';
+      else if (ic.querySelector("img")) ic.textContent = "";
+    }
+  }
+  function wirePills() {
+    var pills = document.querySelectorAll(".promo-pills .ppill[data-pill]");
+    for (var i = 0; i < pills.length; i++) {
+      (function (pill) {
+        var key = pill.getAttribute("data-pill");
+        pill.addEventListener("click", function (e) {
+          if (editing) {
+            e.preventDefault(); e.stopPropagation();
+            pickResizedImage(160, 160, 0.85, function (dataUrl) {
+              STATE.pillIcons[key] = dataUrl; save(); renderPillIcons();
+              toast("อัพโหลดไอคอนแล้ว");
+            });
+            return;
+          }
+          // blue(promo) มี handler จาก promotions.js อยู่แล้ว
+          if (key === "promo") return;
+          e.preventDefault();
+          openFeature(PILL_FEATURE[key]);
+        });
+      })(pills[i]);
+    }
+    renderPillIcons();
+  }
+
+  /* =======================================================
+     PROVIDER RAIL — ขยับตามหมวดที่เลือก
+     ======================================================= */
+  var CAT_PREFIX = { slot: "slot-", live: "casino-", fishing: "fishing-", card: "card-", lotto: "lotto-", sport: "sport-" };
+  function reorderProvidersByCat(cat) {
+    var rail = $("providerRail");
+    if (!rail) return;
+    var items = Array.prototype.slice.call(rail.querySelectorAll(".prov-item"));
+    if (!items.length) return;
+    if (!cat || cat === "all") {
+      // เรียงกลับตามลำดับเดิม (data-order)
+      items.sort(function (a, b) { return (+a.getAttribute("data-order") || 0) - (+b.getAttribute("data-order") || 0); });
+      items.forEach(function (n) { rail.appendChild(n); });
+      updateAllArrows(); return;
+    }
+    var pre = CAT_PREFIX[cat] || (cat + "-");
+    var matched = [], rest = [];
+    items.forEach(function (n) {
+      var p = (n.getAttribute("data-prov") || "").toLowerCase();
+      (p.indexOf(pre) === 0 ? matched : rest).push(n);
+    });
+    matched.concat(rest).forEach(function (n) { rail.appendChild(n); });
+    rail.scrollLeft = 0;
+    updateAllArrows();
+  }
+  function tagProviderOrder() {
+    var rail = $("providerRail");
+    if (!rail) return;
+    var items = rail.querySelectorAll(".prov-item");
+    for (var i = 0; i < items.length; i++) {
+      if (!items[i].hasAttribute("data-order")) items[i].setAttribute("data-order", i);
+    }
+  }
+  function wireProviderReorder() {
+    document.addEventListener("click", function (e) {
+      var tab = e.target.closest("#filterTabs .ftab[data-cat]");
+      var link = tab ? null : e.target.closest(".menu a[data-cat]");
+      var cat = tab ? tab.getAttribute("data-cat") : (link ? link.getAttribute("data-cat") : null);
+      if (cat) setTimeout(function () { tagProviderOrder(); reorderProvidersByCat(cat); }, 0);
+    });
+  }
+
+  /* =======================================================
+     FLOATING CHAT (ปุ่มลอยมุมขวาล่าง แบบ aftership)
+     ======================================================= */
+  function buildChat() {
+    if ($("fhChat")) return;
+    var btn = el('<button type="button" id="fhChatBtn" class="fh-chat-btn" aria-label="แชท" title="ติดต่อเรา">💬</button>');
+    var panel = el(
+      '<div id="fhChat" class="fh-chat-panel" hidden>' +
+        '<div class="fh-chat-head"><span>💬 ติดต่อเรา</span>' +
+          '<button type="button" class="fh-chat-x" aria-label="ปิด">✕</button></div>' +
+        '<div class="fh-chat-body">' +
+          '<div class="fh-chat-msg bot">สวัสดีค่ะ ยินดีต้อนรับสู่ FLING77 มีอะไรให้ช่วยไหมคะ?</div>' +
+        '</div>' +
+        '<div class="fh-chat-quick">' +
+          '<button type="button">ฝาก-ถอน</button>' +
+          '<button type="button">โปรโมชั่น</button>' +
+          '<button type="button">ติดต่อแอดมิน</button>' +
+        '</div>' +
+        '<form class="fh-chat-input"><input type="text" placeholder="พิมพ์ข้อความ..." />' +
+          '<button type="submit">ส่ง</button></form>' +
+      '</div>'
+    );
+    document.body.appendChild(panel);
+    document.body.appendChild(btn);
+
+    function toggle(open) {
+      var show = open == null ? panel.hasAttribute("hidden") : open;
+      if (show) { panel.removeAttribute("hidden"); btn.classList.add("open"); }
+      else { panel.setAttribute("hidden", ""); btn.classList.remove("open"); }
+    }
+    btn.addEventListener("click", function () { toggle(); });
+    panel.querySelector(".fh-chat-x").addEventListener("click", function () { toggle(false); });
+
+    var body = panel.querySelector(".fh-chat-body");
+    function push(text, who) {
+      var m = el('<div class="fh-chat-msg ' + (who || "me") + '">' + esc(text) + '</div>');
+      body.appendChild(m); body.scrollTop = body.scrollHeight;
+    }
+    function reply() {
+      setTimeout(function () { push("ขอบคุณค่ะ ทีมงานจะติดต่อกลับโดยเร็วที่สุด 🙏", "bot"); }, 500);
+    }
+    panel.querySelector(".fh-chat-input").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var inp = this.querySelector("input");
+      var v = (inp.value || "").trim();
+      if (!v) return;
+      push(v, "me"); inp.value = ""; reply();
+    });
+    var quicks = panel.querySelectorAll(".fh-chat-quick button");
+    for (var i = 0; i < quicks.length; i++) {
+      quicks[i].addEventListener("click", function () { push(this.textContent, "me"); reply(); });
+    }
+  }
+
+  /* =======================================================
      BOOT
      ======================================================= */
   function boot() {
@@ -450,6 +594,9 @@
     wireHero();
     wireProviders();
     wireRailArrows();
+    wirePills();
+    wireProviderReorder();
+    buildChat();
     buildEditToggle();
 
     // ข้อมูลจริง (เกมแนะนำ + โลโก้ค่าย) เมื่อ API พร้อม; ถ้าไม่มี -> demo

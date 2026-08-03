@@ -84,11 +84,29 @@
       '</div>';
   }
 
+  var DEMO_TOURNAMENTS = [
+    { id: "demo-slot", name: "แข่งสล็อตประจำสัปดาห์", description: "ทำยอดเทิร์นสล็อตสูงสุดรับรางวัลใหญ่",
+      metricLabel: "ยอดเทิร์นสล็อต", status: "active", ended: false,
+      startAt: new Date().toISOString(), endAt: new Date(Date.now() + 6 * 864e5).toISOString(),
+      myRank: 12, myScore: 45200,
+      leaderboard: [
+        { rank: 1, name: "Nattapong", score: 1250000 }, { rank: 2, name: "Somchai", score: 980000 },
+        { rank: 3, name: "Ploy", score: 875000 }, { rank: 4, name: "Aof", score: 640000 },
+        { rank: 5, name: "คุณ", score: 45200, isMe: true }
+      ], claimable: false, claimed: false },
+    { id: "demo-fish", name: "ยิงปลาเก็บแต้ม", description: "สะสมแต้มจากเกมยิงปลาแลกรางวัล",
+      metricLabel: "แต้มยิงปลา", status: "active", ended: false,
+      startAt: new Date().toISOString(), endAt: new Date(Date.now() + 3 * 864e5).toISOString(),
+      myRank: 0, myScore: 0,
+      leaderboard: [
+        { rank: 1, name: "Bank", score: 52000 }, { rank: 2, name: "Mint", score: 41000 },
+        { rank: 3, name: "Golf", score: 38500 }
+      ], claimable: false, claimed: false }
+  ];
   function render(list) {
+    if (!list || !list.length) list = DEMO_TOURNAMENTS;
     var body = ui.head("ทัวร์นาเมนต์");
-    body += (list && list.length)
-      ? list.map(tCard).join("")
-      : '<div style="text-align:center;color:#8b93a4;padding:20px 0;font-size:14px">ยังไม่มีทัวร์นาเมนต์ตอนนี้</div>';
+    body += list.map(tCard).join("");
     m.setBody(body);
     wire();
   }

@@ -10,6 +10,26 @@
 
 ---
 
+## 2025-02 — FLING77 Home รอบ 17 (UX: pills/promo/wheel/tournament/chat)
+
+**ทำอะไร (ตาม feedback เจ้าของ):**
+1. **รวม promo-pills กับเมนู + เปลี่ยนชื่อ**: pill "Lottery" 🎟️ → "กงล้อ" 🎡. wire pills: blue=Promotions (เดิม), gold=VIP Club→feature `ranking`, purple=กงล้อ→feature `wheel`. เมนูซ้าย "โปรโมชั่น" (data-action=promo) เปิด panel เดียวกับ pill.
+2. **3 pills อัพโหลดไอคอนได้**: ในโหมดแก้ไข (🎨) คลิก pill = อัพโหลดรูปไอคอน เก็บ localStorage (`pillIcons`).
+3. **ตัวอย่างเมื่อ site ยังไม่มีข้อมูล (demo fallback — ไม่กระทบของจริง)**:
+   - `promotions.js`: ถ้า API ว่าง → โชว์ 4 โปรตัวอย่าง (welcome/daily/cashback/freespin). ปุ่มรับของ demo แสดง toast ไม่ยิง API.
+   - `tournament.js`: ถ้า API ว่าง → 2 ทัวร์นาเมนต์ตัวอย่าง (แข่งสล็อต/ยิงปลา) พร้อม leaderboard.
+   - `extras.js` (กงล้อ): ถ้ายังไม่ตั้งรางวัล → กงล้อ 6 ช่องตัวอย่าง หมุนได้แบบ local (ไม่ยิง API).
+4. **Provider rail ขยับตามหมวด**: คลิกแท็บ/เมนูหมวด (สล็อต/คาสิโนสด/ยิงปลา/...) → ค่ายที่ `data-prov` ขึ้นต้นด้วย prefix หมวด (slot-/casino-/fishing-/...) เลื่อนมาเป็นหัวแถว, "ทั้งหมด" คืนลำดับเดิม.
+5. **ย้ายแชทเป็นปุ่มลอยมุมขวาล่าง (แบบ aftership)**: เอา 💬 ออกจาก topbar → ปุ่มกลมส้มลอย + panel แชท (quick reply demo).
+
+**แตะไฟล์:** `src/fling-home-ui/` → index.html (pills/versions/ลบ 💬 topbar, style v6, extras/promotions v2, tournament v2, home-editor v3), home-editor.js (pillIcons + wirePills + reorderProvidersByCat + buildChat), promotions.js (DEMO_PROMOS), tournament.js (DEMO_TOURNAMENTS), extras.js (DEMO_WHEEL + demoSpin), style.css (+chat/pill CSS).
+
+**ตรวจแล้ว:** `node --check` ผ่านทุกไฟล์ · preview 4321 เสิร์ฟล่าสุด (home-editor v3/style v6/กงล้อ).
+
+**ค้าง/ต่อไป:** เจ้าของรีวิว preview → commit + push + deploy VPS (release.ps1 bump patch + ssh เจ้าของพิมพ์รหัสเอง). localStorage-first ยังไม่แตะ backend.
+
+---
+
 ## 2025 — FLING77 Home รอบ 16 (ปรับ UX: search ขึ้น topbar + ปุ่มลูกศรเรืองแสง)
 - **ทำอะไร:** feedback ต่อจากรอบ 15 (hero slider/เกมแนะนำ/โลโก้ค่าย)
  1. ย้ายช่องค้นหา `input.search` จาก `.filters` → ขึ้นไปบน `.topbar` `.topbar-right` (placeholder "ค้นหาเกม / ค่าย...")

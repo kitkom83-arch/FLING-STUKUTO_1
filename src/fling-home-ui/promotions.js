@@ -54,6 +54,15 @@
   }
 
   /* ---------- promo data ---------- */
+  var DEMO_PROMOS = [
+    { id: "demo-welcome", title: "โบนัสต้อนรับสมาชิกใหม่ 100%", type: "welcome", bonusType: "percent", bonusValue: 100, minDeposit: 100, turnoverMultiplier: 3, metadata: { maxBonus: 2000, description: "สมัครใหม่ ฝากครั้งแรกรับโบนัสทันที 100% สูงสุด 2,000 บาท" } },
+    { id: "demo-daily", title: "ฝากประจำวันรับเพิ่ม 20%", type: "daily", bonusType: "percent", bonusValue: 20, minDeposit: 300, turnoverMultiplier: 2, metadata: { maxBonus: 1000, description: "รับโบนัสเติมเงินได้ทุกวัน วันละ 1 ครั้ง" } },
+    { id: "demo-cashback", title: "คืนยอดเสีย 10% ทุกสัปดาห์", type: "cashback", bonusType: "percent", bonusValue: 10, turnoverMultiplier: 1, metadata: { description: "รับเงินคืนจากยอดเสียสุทธิทุกวันจันทร์ ไม่มีขั้นต่ำ" } },
+    { id: "demo-freespin", title: "แจกฟรีสปิน 50 ครั้ง", type: "freespin", bonusType: "freespin", bonusValue: 50, minDeposit: 200, metadata: { description: "ฝาก 200 บาทขึ้นไป รับฟรีสปินเกมสล็อตยอดนิยม 50 ครั้ง" } }
+  ];
+  function withDemo(list) {
+    return (Array.isArray(list) && list.length) ? list : DEMO_PROMOS.slice();
+  }
   function fetchPromotions() {
     // ใช้ที่ api.js โหลดไว้แล้วถ้ามี ไม่งั้นดึงสด
     if (window.PG77_API && window.PG77_API.promotions && window.PG77_API.promotions.length) {
@@ -65,8 +74,8 @@
         return r.json();
       })
       .then(function (d) {
-        if (Array.isArray(d)) return d;
-        return (d && (d.promotions || d.items || d.data)) || [];
+        var list = Array.isArray(d) ? d : ((d && (d.promotions || d.items || d.data)) || []);
+        return withDemo(list);
       });
   }
 
@@ -169,6 +178,12 @@
       var btn = e.target.closest("[data-claim]");
       if (!btn) return;
       var id = btn.getAttribute("data-claim");
+      if (id && id.indexOf("demo-") === 0) {
+        btn.disabled = true; btn.textContent = "รับแล้ว ✓";
+        btn.style.background = "#2e7d46"; btn.style.color = "#fff";
+        toast("นี่คือโปรโมชั่นตัวอย่าง 🎁");
+        return;
+      }
       if (!isMember()) {
         closePanel();
         if (window.PG77_LOGIN && window.PG77_LOGIN.open) window.PG77_LOGIN.open();
@@ -224,10 +239,7 @@
 
     fetchPromotions()
       .then(function (promos) { renderList(bodyEl, promos); })
-      .catch(function (err) {
-        bodyEl.innerHTML = '<div style="color:#ff8080;font-size:14px;text-align:center;padding:40px 0">' +
-          "โหลดโปรโมชั่นไม่สำเร็จ: " + esc(err && err.message ? err.message : "เกิดข้อผิดพลาด") + "</div>";
-      });
+      .catch(function () { renderList(bodyEl, DEMO_PROMOS.slice()); });
   }
 
   /* ---------- wire the page ---------- */
@@ -239,6 +251,11 @@
         openPanel();
       });
     }
+    // เมนูซ้าย "โปรโมชั่น" (data-action=promo) เปิด panel เดียวกัน
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest('[data-action="promo"]');
+      if (a) { e.preventDefault(); openPanel(); }
+    });
   }
 
   window.PG77_PROMOS = { open: openPanel };
