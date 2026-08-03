@@ -149,10 +149,23 @@
       'top:' + (rect.bottom + 8) + 'px;right:' + Math.max(12, window.innerWidth - rect.right) + 'px;' +
       'background:#12161f;border:1px solid #2a3240;border-radius:12px;padding:6px;' +
       'box-shadow:0 16px 44px rgba(0,0,0,.55);font-family:Kanit,sans-serif">' +
+        '<button data-deposit style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">💰 ฝากเงิน</button>' +
+        '<button data-withdraw style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
+        'padding:11px 14px;border-radius:8px;color:#e7edf6;font-size:14px;font-family:inherit">🏦 ถอนเงิน</button>' +
+        '<div style="height:1px;background:#2a3240;margin:4px 6px"></div>' +
         '<button data-logout style="width:100%;text-align:left;background:none;border:0;cursor:pointer;' +
         'padding:11px 14px;border-radius:8px;color:#ff8080;font-size:14px;font-family:inherit">ออกจากระบบ</button>' +
       '</div>'
     );
+    menu.querySelector("[data-deposit]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_DEPOSIT && window.PG77_DEPOSIT.open) window.PG77_DEPOSIT.open();
+    });
+    menu.querySelector("[data-withdraw]").addEventListener("click", function () {
+      menu.remove();
+      if (window.PG77_WITHDRAW && window.PG77_WITHDRAW.open) window.PG77_WITHDRAW.open();
+    });
     menu.querySelector("[data-logout]").addEventListener("click", function () {
       clearToken();
       window.location.reload();

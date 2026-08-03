@@ -12,6 +12,21 @@
 
 ## 2026-08-03
 
+### รอบ 11 — /fling-home Stage 4: ถอนเงิน (withdraw.js)
+**ทำอะไร**
+- สร้าง `src/fling-home-ui/withdraw.js` — แผงถอนเงิน:
+  - โหลด `GET /wallet` (ยอดคงเหลือ) + `GET /bank-accounts` พร้อมกัน
+  - เลือกบัญชีรับเงิน (โชว์เฉพาะบัญชี status=approved; ถ้ายังไม่มี/รออนุมัติ → แจ้งให้รอแอดมิน)
+  - กรอกจำนวน + ปุ่ม "ถอนทั้งหมด" + หมายเหตุ (ไม่บังคับ); validate จำนวน >0 และไม่เกินยอด
+  - `POST /withdrawals {user_bank_account_id, amount, note?}` → success "ยื่นคำขอถอนแล้ว รอแอดมินอนุมัติ" → refresh `#balance`
+- แก้ `login.js`: เพิ่มเมนู "💰 ฝากเงิน" + "🏦 ถอนเงิน" ใน dropdown ของ .user-pill (เดิมมีแค่ออกจากระบบ) → เรียก `PG77_DEPOSIT.open()` / `PG77_WITHDRAW.open()` (bump login.js v2→v3)
+- เสียบ `<script withdraw.js?v=1>` ใน index.html
+**ทำไม** — Stage 4 ตามแผน: ให้สมาชิกยื่นถอนเองได้จากหน้า /fling-home ผ่านบัญชีที่อนุมัติแล้ว
+**แตะไฟล์** — `src/fling-home-ui/withdraw.js` (ใหม่), `src/fling-home-ui/login.js` (เมนูฝาก/ถอน), `src/fling-home-ui/index.html`
+**ทดสอบ** — local: withdraw.js เสิร์ฟ 200, HTML มี tag, `/withdrawals` + `/bank-accounts` ตอบ 401 (auth-gated ไม่ใช่ 404 = mount ถูก)
+**ค้าง/ทำต่อ** — Stage 5 (ข่าวจริง/เช็คอิน/กงล้อ/โปรไฟล์)
+**deploy** — Stage 4 จะออกเป็น v1.3.5
+
 ### รอบ 10 — /fling-home Stage 3: สมัครสมาชิก + ผูกบัญชีธนาคาร (register.js)
 **ทำอะไр**
 - สร้าง `src/fling-home-ui/register.js` — ฟอร์มสมัครสมาชิก:
