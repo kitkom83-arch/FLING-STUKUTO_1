@@ -36,6 +36,7 @@ const mockGameUiDir = path.join(__dirname, "mock-game-ui");
 const adminGameCatalogUiDir = path.join(__dirname, "admin-game-catalog-ui");
 const adminMoneyUiDir = path.join(__dirname, "admin-money-ui");
 const adminHubUiDir = path.join(__dirname, "admin-hub-ui");
+const adminHomeConfigUiDir = path.join(__dirname, "admin-home-config-ui");
 const adminLoginUiDir = path.join(__dirname, "admin-login-ui");
 const flingHomeUiDir = path.join(__dirname, "fling-home-ui");
 const memberPortalUiDir = path.join(__dirname, "member-portal-ui");
@@ -154,6 +155,10 @@ function sendAdminHubUi(_req, res) {
   res.sendFile(path.join(adminHubUiDir, "index.html"));
 }
 
+function sendAdminHomeConfigUi(_req, res) {
+  res.sendFile(path.join(adminHomeConfigUiDir, "index.html"));
+}
+
 function sendAdminLoginUi(_req, res) {
   res.sendFile(path.join(adminLoginUiDir, "index.html"));
 }
@@ -220,6 +225,7 @@ app.get(["/member/games", "/member/games/"], sendMemberGameLobbyUi);
 app.get(["/admin-games", "/admin-games/"], sendAdminGameCatalogUi);
 app.get(["/admin-money", "/admin-money/"], sendAdminMoneyUi);
 app.get(["/admin-hub", "/admin-hub/"], sendAdminHubUi);
+app.get(["/admin-home-config", "/admin-home-config/"], sendAdminHomeConfigUi);
 app.get(["/admin-login", "/admin-login/"], sendAdminLoginUi);
 app.get(["/fling-home", "/fling-home/"], sendFlingHomeUi);
 staticGetHead("/admin/work-schedules", adminUiDir, { index: "index.html" });
@@ -238,6 +244,7 @@ staticGetHead("/member/games", memberGameLobbyUiDir, { index: "index.html" });
 staticGetHead("/admin-games", adminGameCatalogUiDir, { index: "index.html" });
 staticGetHead("/admin-money", adminMoneyUiDir, { index: "index.html" });
 staticGetHead("/admin-hub", adminHubUiDir, { index: "index.html" });
+staticGetHead("/admin-home-config", adminHomeConfigUiDir, { index: "index.html" });
 staticGetHead("/admin-login", adminLoginUiDir, { index: "index.html" });
 staticGetHead("/fling-home", flingHomeUiDir, { index: "index.html" });
 // PWA: service worker + manifest must NOT be hard-cached (so updates land) and

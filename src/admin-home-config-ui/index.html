@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ตั้งค่าหน้าแรก FLING77 | FLING STUKUTO</title>
+  <link rel="stylesheet" href="/admin-home-config/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">FS</span>
+      <div>
+        <strong>ตั้งค่าหน้าแรก FLING77</strong>
+        <small>Home Layout · แบนเนอร์ / ค่ายแนะนำ / โลโก้ / โซเชียล</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a class="pill pill-link" href="/admin-hub" target="_blank">← ศูนย์ควบคุม</a>
+      <span id="admin-status" class="pill pill-muted">ยังไม่เข้าสู่ระบบ</span>
+    </div>
+  </header>
+
+  <section id="login-card" class="card login">
+    <h2>เข้าสู่ระบบผู้ดูแล</h2>
+    <p class="muted">ใช้บัญชีแอดมินสำหรับ local demo เท่านั้น</p>
+    <label>ชื่อผู้ใช้ <input id="login-username" type="text" value="admin" /></label>
+    <label>รหัสผ่าน <input id="login-password" type="password" placeholder="กรอกรหัสผ่านแอดมิน" /></label>
+    <button id="login-btn" class="btn btn-primary">เข้าสู่ระบบ</button>
+    <p id="login-error" class="error" hidden></p>
+  </section>
+
+  <main id="panel" hidden>
+    <div class="panel-head">
+      <div>
+        <label class="switch">
+          <input id="cfg-enabled" type="checkbox" />
+          <span>เปิดใช้งาน layout นี้</span>
+        </label>
+        <small id="cfg-updated" class="muted"></small>
+      </div>
+      <div class="panel-actions">
+        <button id="reload-btn" class="btn">โหลดใหม่</button>
+        <button id="save-btn" class="btn btn-primary">💾 บันทึกทั้งหมด</button>
+      </div>
+    </div>
+
+    <!-- ทั่วไป -->
+    <section class="module">
+      <div class="module-head"><h2>ทั่วไป</h2></div>
+      <div class="grid-2">
+        <label>ชื่อ layout (ภายใน) <input id="cfg-name" type="text" placeholder="หน้าแรก FLING77" /></label>
+        <label>ค่ายแนะนำ (Featured provider) <input id="cfg-featured" type="text" placeholder="Popiplay" /></label>
+      </div>
+    </section>
+
+    <!-- สไลด์ Hero -->
+    <section class="module">
+      <div class="module-head">
+        <h2>สไลด์แบนเนอร์ (Hero) <small class="muted">สูงสุด 4 สไลด์</small></h2>
+        <button id="slide-add" class="btn btn-primary">+ เพิ่มสไลด์</button>
+      </div>
+      <div id="slides" class="slides"></div>
+      <p id="slides-empty" class="muted center" hidden>ยังไม่มีสไลด์ กด “เพิ่มสไลด์”</p>
+    </section>
+
+    <!-- โซเชียล -->
+    <section class="module">
+      <div class="module-head">
+        <h2>ลิงก์โซเชียล</h2>
+        <button id="social-add" class="btn">+ เพิ่มลิงก์</button>
+      </div>
+      <div id="socials" class="kv-list"></div>
+      <p id="socials-empty" class="muted center" hidden>ยังไม่มีลิงก์โซเชียล</p>
+    </section>
+
+    <!-- รูปภาพ (dataURL) -->
+    <section class="module">
+      <div class="module-head">
+        <h2>โลโก้ค่ายเกม (Provider logos)</h2>
+        <button class="btn" data-add-img="providerLogos">+ เพิ่มโลโก้</button>
+      </div>
+      <div id="providerLogos" class="img-list"></div>
+      <p class="muted center img-empty" data-empty="providerLogos" hidden>ยังไม่มีโลโก้</p>
+    </section>
+
+    <section class="module">
+      <div class="module-head">
+        <h2>ไอคอน Pill (promo / vip / wheel)</h2>
+        <button class="btn" data-add-img="pillIcons">+ เพิ่มไอคอน</button>
+      </div>
+      <div id="pillIcons" class="img-list"></div>
+      <p class="muted center img-empty" data-empty="pillIcons" hidden>ยังไม่มีไอคอน</p>
+    </section>
+
+    <section class="module">
+      <div class="module-head">
+        <h2>รูปโปรโมชั่น (Promo images)</h2>
+        <button class="btn" data-add-img="promoImages">+ เพิ่มรูป</button>
+      </div>
+      <div id="promoImages" class="img-list"></div>
+      <p class="muted center img-empty" data-empty="promoImages" hidden>ยังไม่มีรูป</p>
+    </section>
+
+    <p class="muted small">
+      หมายเหตุ: รูปถูกเก็บเป็น data URL ในตัว config (ยังไม่มี object storage) จึงไม่ควรใส่ไฟล์ใหญ่มาก
+      · การจัดอันดับ (ranking tiers) ยังใช้ค่าจาก API — ปรับผ่านเมนู “ranking” แยกต่างหาก
+    </p>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/admin-home-config/app.js"></script>
+</body>
+</html>

@@ -10,6 +10,25 @@
 
 ---
 
+## 2026-08-04 (รอบเย็น) — Admin UI แก้ `home_config` (หน้าแรก FLING77)
+
+**ทำอะไร:**
+- สร้างหน้า admin static ใหม่ `src/admin-home-config-ui/` (index.html + style.css + app.js) ให้แอดมิน login แล้วคลิกแก้ layout หน้าแรก FLING77 ได้จริง (เดิมแก้ผ่าน API `/admin/activity-configs/home_config` อย่างเดียว)
+- ฟอร์มแก้ได้: `enabled`, `name`, `featuredProvider`, `slides[]` (img/tag1/tag2/title/sub/btn/link, จำกัด 4 สไลด์), `socialLinks` (key→url), และรูป `providerLogos`/`pillIcons`/`promoImages` (อัปโหลดไฟล์ → แปลงเป็น data URL ฝั่ง client, จำกัด 400KB/ไฟล์) — `rankingTiers` ไม่แตะ (แก้ผ่านเมนู ranking แยก)
+- Auth ยึดรูปแบบเดิมของ `admin-hub-ui`: `POST /admin/auth/login` → token ใน sessionStorage (`pg77_admin_token`) → ทุก request ใส่ `X-Site-Code: PG77` + `Bearer`; โหลด `GET` / บันทึก `PUT /admin/activity-configs/home_config` body `{ enabled, value }`
+- Wire เข้า `src/app.js`: เพิ่ม dir const + send-fn + `app.get` route + `staticGetHead` path `/admin-home-config`
+- เพิ่มการ์ดลิงก์ 🏠 “หน้าแรก FLING77” ใน module launcher ของ `src/admin-hub-ui/index.html`
+
+**ทำไม:** งานค้างจาก WORKLOG รอบก่อน — home_config ยังไม่มี dashboard UI ให้แก้ ต้องยิง API เอง
+
+**แตะไฟล์:** `src/admin-home-config-ui/{index.html,style.css,app.js}` (ใหม่), `src/app.js`, `src/admin-hub-ui/index.html`
+
+**ทดสอบ:** `node --check` ผ่าน (app.js + UI app.js) · สตาร์ท server แล้ว `curl` ได้ 200 ทั้ง `/admin-home-config`, `/style.css` (text/css), `/app.js` (application/javascript), และยืนยันการ์ดลิงก์โผล่ใน `/admin-hub` · **ทดสอบ save/load เต็มรูปแบบต้องมี Postgres (staging)** — รอบนี้ยืนยันแค่หน้าเสิร์ฟได้ + syntax ผ่าน
+
+**ค้าง/ต้องทำต่อ:**
+- ทดสอบ save/load จริงบน staging ที่มี DB (กด login → แก้ → บันทึก → รีเฟรชหน้า member FLING77 ดูว่า layout เปลี่ยน)
+- (ถ้าจะเนียนขึ้น) เพิ่มปุ่มดู history/rollback ของ home_config (มี endpoint `/history` + `/rollback` อยู่แล้ว)
+
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
 **ทำอะไร:**
