@@ -10,6 +10,27 @@
 
 ---
 
+## 2026-08-04 (รอบ Phase B — commit เครื่องมือ OroPlay catalog sync ที่ค้าง)
+
+**ทำอะไร:** commit งานค้าง (untracked) ที่เป็นเครื่องมือ Phase B — CLI ดึงแคตตาล็อกเกมจริงจาก OroPlay ลง DB ปลายทาง (`game_providers`+`games`) เพื่อให้ v2 lobby โชว์เกมจริง (launch ยัง mock)
+
+**ทำไม:** ก้าวเตรียม cutover v1→v2 บน VPS — v2 ต้องมีเกมจริงก่อน ไม่งั้นลูกค้าเห็นเกมน้อยลงกว่า v1
+
+**แตะไฟล์:**
+- `src/staging-scripts/oroplayCatalogSync.js` (ใหม่) — CLI: dry-run เป็น default (ไม่เขียน DB), `--write` ถึงจะ upsert, `--json` output. Reuse guarded path เดียวกับ `POST /admin/games/sync` (`gameCatalogSync.service` → `OroplayCatalogSyncAdapter`). Mask client id + DB url, ไม่ print secret
+- `docs/OROPLAY_CATALOG_SYNC_RUNBOOK.md` (ใหม่) — runbook รันบน VPS (env read-only ครบ, dry-run → verify → --write)
+- `package.json` — เพิ่ม scripts `oroplay:catalog:sync:dry` + `oroplay:catalog:sync` (--write) + เพิ่ม `node --check` ไฟล์นี้เข้า `npm run check`
+
+**ทดสอบ (local, ไม่มี DB):**
+- `node --check src/staging-scripts/oroplayCatalogSync.js` → **PASS**
+- `npm run check` → ไฟล์ sync ผ่าน `node --check`. หมายเหตุ: `memberWheelRoute.test.js` FAIL เป็น **pre-existing** (ต้อง Prisma/DB local — `findUnique` undefined) ยืนยันด้วย git stash package.json เดิมแล้ว fail เหมือนกัน = ไม่เกี่ยวกับงานนี้
+- `npm run oroplay:catalog:sync:dry` (นอก VPS) → **DISABLED + exit 1** = fail-closed ถูกต้อง (ไม่ยิง provider, ไม่เขียน DB, secret masked)
+
+**ค้าง/ต้องทำต่อ (RUNBOOK ให้เจ้าของบน VPS — agent ไม่แตะ production):**
+- **Phase B (write):** SSH เข้า VPS `23.100.88.80` ตั้ง env OroPlay read-only + `DATABASE_URL`=staging → `oroplay:auth:diagnostic` (200) → `catalog:sync:dry` (นับ) → `catalog:sync` (--write, เกมจริง ~3,393). OroPlay ล็อก IP รันได้เฉพาะ VPS
+- **Phase C:** cutover nginx `proxy_pass 4001` (v1) → พอร์ต v2 (เก็บ config v1 rollback); ตั้ง `DATABASE_URL` ให้ v2 รันไม่ crash; verify `/admin` + `/fling-home` + `home-config` 200
+- **Phase D:** v2 นิ่งแล้วค่อยปลด pm2 v1 (เฝ้าดูก่อน), cleanup nginx/log, เก็บกวาด docs ฝั่ง repo
+
 ## 2026-08-04 (รอบ Q&A — อธิบายสถาปัตยกรรมให้เจ้าของ + ข้อค้นพบ VPS v1 มีเกมจริง)
 
 **เจ้าของถามเพื่อเข้าใจภาพรวม (ตอบเป็นภาษาบ้านๆ) — ไม่มีการแก้โค้ด:**
