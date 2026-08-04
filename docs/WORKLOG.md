@@ -10,6 +10,26 @@
 
 ---
 
+## 2026-08-04 (รอบทำสเปคกงล้อ V2 ให้ AI + เตรียมงานมุมมองมือถือ)
+
+**เจ้าของชี้:** popup กงล้อใน fling-home (ตาราง 8 ช่องไฟวิ่งใน extras.js `renderWheel`) **ไม่ใช่วงล้อจริง** — เป็นแค่กริดไฮไลต์ ไม่ใช่วงกลมหมุนได้. เจ้าของจะสร้างวงล้อรุ่นใหม่เอง (ผ่าน AI) เลยขอสเปค
+
+**ทำอะไร:** เขียนสเปค/prompt ให้ AI สร้างวงล้อ V2 ที่เสียบ backend FLING77 ได้ทันที
+- ไฟล์ใหม่: [docs/WHEEL_V2_BUILD_SPEC_FOR_AI.md](WHEEL_V2_BUILD_SPEC_FOR_AI.md) — มี API contract ครบ (config/spin request+response จริง), auth (Bearer token + X-Site-Code:FLING77), จุดเสียบ (extras.js renderWheel), acceptance, economy note
+- **หัวใจ anti-cheat:** frontend ห้ามเลือกผลเอง — POST /spin body ว่าง → รอ `prizeIndex` จาก backend → หมุนไปหยุดที่ index นั้น
+- backend + API พร้อมแล้ว (ทดสอบหมุนจริงผ่าน UI: ปุ่ม "หมุนเลย"→"กำลังหมุน…"→ได้ No reward, เหลือ 94→93) — ต้องแก้แค่ frontend
+
+**ยืนยันเพิ่ม:** มีเกมวงล้อ Phaser เก่าที่ `/member/lucky-wheel` (apps/lucky-wheel-game) หมุนได้จริง ต่อ API เดียวกัน — แต่เจ้าของเลิกใช้ (ผ่าน /member-money-demo เก่า) จะสร้างใหม่
+
+**สาเหตุที่เจ้าของเคยเห็น "กงล้อใช้ไม่ได้":** น่าจะสมัคร member ใหม่ (0 แต้ม) + costType=point (หมุน=10 แต้ม) → กดแล้ว "Not enough points". จริง ๆ API หมุนได้ (ทดสอบ member ที่มีแต้มผ่าน)
+
+**แตะไฟล์:** docs/WHEEL_V2_BUILD_SPEC_FOR_AI.md (ใหม่)
+
+**ค้าง/ต้องทำต่อ:**
+- เจ้าของเอาสเปคไปให้ AI สร้างวงล้อ V2 → กลับมาเสียบ extras.js
+- **งานถัดไป: จัดระเบียบมุมมองโทรศัพท์ (mobile responsive) ของ fling-home** — เจ้าของสั่งทำต่อ
+- ยังค้าง: ตั้งบัญชีธนาคารรับเงิน (เปิดสลิป/PromptPay), OroPlay credential FLING77
+
 ## 2026-08-04 (รอบแก้กงล้อหมุนได้จริง + แก้ placeholder HPXUFABET + อธิบาย payment)
 
 **ทำอะไร:** ตามที่เจ้าของฝาก 3 เรื่อง — (1) อธิบาย payment mock (2) แก้กงล้อ FLING77 ให้หมุนได้ (3) แก้ HPXUFABET-PRD ค้าง
