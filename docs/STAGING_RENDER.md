@@ -60,6 +60,25 @@ npm run check
 npm run staging:preflight
 ```
 
+## Provisioning the staging PostgreSQL + guarded migration (verified)
+
+Do this once, in the Render dashboard, to move `databaseConnected` from `false` to `true`.
+
+1. **Create the database** — Render → New → PostgreSQL. Free plan, same region as the web service (Singapore).
+   - ⚠️ **Critical:** the DB safety guard (`src/db-safety-tests/dbSafetyGuard.js`) blocks migration unless the connection string contains an explicit staging/test marker in the **host, database name, or user**. A default Render name like `pg77db` has no marker and is **BLOCKED**. Name the database (or the user) with a marker, e.g. database `pg77_staging` / user `pg77_staging`. Verified: name without `staging` → BLOCKED; name with `staging` → PASS.
+   - Never target a production DB, production clone, or read replica.
+2. **Wire `DATABASE_URL`** — copy the Internal Database URL into the web service Environment as `DATABASE_URL` (secret). Do not paste the value into logs, chat, or commits.
+3. **Run the guarded migration on deploy** — set the Render web service **Pre-Deploy Command** to:
+
+   ```bash
+   npm run db:migrate:staging
+   ```
+
+   This runs `dbSafetyGuard.js` (env + provider-mode + staging-marker checks) and then `prisma migrate deploy` against the Render `DATABASE_URL`. It only applies committed migrations — it never runs `migrate dev` or resets data. The guard requires `APP_ENV=staging` and all provider modes `mock`/`sandbox`/`disabled`, which are already set on this service.
+4. **Redeploy** — trigger a deploy (or push to GitLab). Watch the Pre-Deploy step log `DB safety guard: PASS` then the Prisma migration output.
+
+To run the migration manually from a trusted machine instead of Pre-Deploy, export the same staging env + the External Database URL as `DATABASE_URL`, then `npm run db:migrate:staging`. Confirm with `npm run staging:db:check` afterwards.
+
 ## During Deploy
 
 - Use Render Web Service deploy from branch `main`.
