@@ -847,7 +847,7 @@ if(appState.currentPage==='ledger-credit-management')renderPage();
 function createBackofficeMockState(){
   return {
     updatedAt:'29 เมษายน 2026, 18:12น.',
-    systemName:'HPXUFABET-PRD',
+    systemName:'FLING STUKUTO.',
     customers:[
       {id:'cust-001',username:'alpha99',name:'Alpha Tester'},
       {id:'cust-002',username:'beta168',name:'Beta Runner'},
@@ -4159,11 +4159,11 @@ function createSettingsRegisterState(){
       emailOptional:true,
       enabledRegisterChannels:'Telegram และ Email',
       primaryVerifyChannel:'Telegram Verify Code',
-      telegramBotUsername:'@hpxufabet_mock_bot',
+      telegramBotUsername:'@fling77_mock_bot',
       telegramBotToken:'',
-      telegramWebhookUrl:'https://mock.hpxufabet-prd.local/telegram/webhook',
-      telegramMiniAppUrl:'https://mock.hpxufabet-prd.local/telegram/miniapp',
-      telegramCallbackUrl:'https://mock.hpxufabet-prd.local/auth/telegram/callback',
+      telegramWebhookUrl:'https://mock.fling77.local/telegram/webhook',
+      telegramMiniAppUrl:'https://mock.fling77.local/telegram/miniapp',
+      telegramCallbackUrl:'https://mock.fling77.local/auth/telegram/callback',
       telegramStartMessage:'ยินดีต้อนรับสู่ FLING STUKUTO. สมัครผ่าน Telegram ได้ทันที',
       telegramVerifyMessage:'รหัสยืนยันของคุณคือ {{code}} ใช้งานภายใน 5 นาที',
       telegramVerifyCodeAge:'5 นาที',
