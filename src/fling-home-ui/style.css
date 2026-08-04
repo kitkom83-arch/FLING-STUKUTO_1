@@ -158,6 +158,9 @@ button { font-family: inherit; cursor: pointer; }
   cursor: pointer;
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
+/* ปุ่มสมาชิกไว้ซ้ายสุด, ช่องค้นหาดันไปชิดขวา */
+.topbar-right .user-pill { order: -1; }
+.topbar-right .search { margin-left: auto; }
 .icon-btn {
   width: 36px; height: 36px; border-radius: 9px;
   background: var(--panel); border: 1px solid var(--line);
