@@ -10,6 +10,34 @@
 
 ---
 
+## 2026-08-04 (รอบ Phase C สำเร็จ + แก้ 2 บั๊ก + ทดสอบระบบครบ member/admin)
+
+**ทำอะไร:** ปิด cutover v1→v2 บน VPS สำเร็จ, แก้ 2 บั๊กที่เจอตอนทดสอบ, แล้วไล่ทดสอบทั้ง member + admin บน live (`fling77.duckdns.org`) จนยืนยันว่า "ฟังก์ชันพื้นฐาน PG77 ใช้ได้" ตามที่เจ้าของต้องการ
+
+**Phase B/C สำเร็จ (VPS production — เจ้าของลงมือ, agent guide):**
+- Phase B: sync เกมจริง **3,393 เกม / 54 ค่าย** เข้า DB `127.0.0.1/pg77_real_core` (launch ยัง mock). top: pragmatic 725, cq9 175, pgsoft 156
+- Phase C: v2 (`pg77-api-v2`) รัน healthy **port 4002**, nginx `fling77.duckdns.org`+`maha1.duckdns.org` → v2 (staging/IP คงไว้ 4001 rollback), `pm2 save`. v2 = repo เดียวกับ v1 (ใหม่กว่า 21 commit) + DB เดียวกัน
+
+**2 บั๊กที่แก้ (commit `b2763e4`, pull VPS + `pm2 restart pg77-api-v2` แล้ว):**
+1. **Dashboard health-check timing** — `src/admin-portal-ui/app.js`: เพิ่ม `raCheckHealth()` ก่อน `raLoadPage` ใน login handler (password + 2FA). เดิม dashboard โหลดก่อน health check → ขึ้น "โหลดข้อมูลไม่สำเร็จ" ต้องกด Reload. **แก้แล้ว → ทดสอบ login สดผ่าน (dashboard โชว์ member 4 ทันที)**
+2. **CSP block inline script** — ย้าย inline `<script>` เป็นไฟล์ external: `src/admin-portal-ui/auth-gate.js` (ใหม่) + `src/fling-home-ui/scroll-bars.js` (ใหม่), แก้ index.html ทั้ง 2 ให้ `<script src=...>`. **ทดสอบแล้ว 0 CSP error**
+
+**ผลทดสอบ live `fling77.duckdns.org` (0 console error ทุกหน้า):**
+- **Admin** (`/admin`, login admin): Dashboard (member 4, ยอด/pending ครบ), จัดการสมาชิก (ตารางสมาชิกจริง + ค้นหา/OTP/heatmap), รายการฝาก (filter/ค้นหา/reload), รายงานกงล้อ (DB จริง) — submenu ครบทุกกลุ่ม
+- **Member** (`/fling-home`): 
+  - ✅ **สมัครสมาชิก END-TO-END จริง** — สมัครเบอร์ทดสอบ `0812481281` → ได้ `pg77_member_token` (auto-login) → **admin เห็นสมาชิกเพิ่มเป็น 5 คนทันที** (แถวบนสุด `081-***-1281` เวลาสมัครตรงกัน) = frontend↔backend↔DB เชื่อมกันจริง
+  - ✅ ฝากเงิน: dialog + `/api/site/deposit-config` 200, 5 ช่องทาง (PromptPay/Omise/สลิป/ทรูมันนี่/ซอง) ขึ้น "ยังไม่เปิด" = **ถูกต้อง** (payment provider = mock ตามดีไซน์)
+  - ✅ ถอนเงิน: `/api/bank-accounts` + `/api/wallet` 200, ขึ้น "บัญชีกำลังรอแอดมินอนุมัติ" = **logic ถูกต้อง** (กันถอนก่อนอนุมัติบัญชี)
+  - ⚠️ กงล้อ: route `/api/member/wheel/config` ทำงาน (ตอบ `"Wheel campaign not found"` 404 = query DB จริง) แต่ **ยังไม่มี wheel campaign ใน DB สำหรับ FLING77** → ต้อง admin สร้าง campaign ก่อน (data setup ไม่ใช่บั๊กโค้ด)
+
+**แตะไฟล์ (repo):** `src/admin-portal-ui/app.js`, `src/admin-portal-ui/auth-gate.js` (ใหม่), `src/admin-portal-ui/index.html`, `src/fling-home-ui/scroll-bars.js` (ใหม่), `src/fling-home-ui/index.html`
+
+**ค้าง/ต้องทำต่อ:**
+- **สร้าง wheel campaign FLING77** ในฝั่ง admin (เมนู Lucky Wheel/กงล้อ) เพื่อให้ member หมุนได้จริง
+- **จุดสังเกต:** header "รายการฝาก" ฝั่ง admin แสดง `HPXUFABET-PRD` (config/site-code เก่า?) — ตรวจทีหลัง ไม่บล็อก
+- **OroPlay credential** (เจ้าของฝาก ไว้วันหลัง): `OROPLAY_CLIENT_ID` MAHA289→FLING77, callback `https://fling77.duckdns.org/api/oroplay`, user ต่อจาก maha289 — ต้องขอ/whitelist IP จาก OroPlay ก่อน
+- **Phase D** (เก็บกวาด): v2 นิ่ง 1-2 วันแล้วค่อยปลด v1 (pm2 id 0), cleanup nginx/log — **ยังอย่าลบ v1** (safety net)
+
 ## 2026-08-04 (รอบ Phase B — commit เครื่องมือ OroPlay catalog sync ที่ค้าง)
 
 **ทำอะไร:** commit งานค้าง (untracked) ที่เป็นเครื่องมือ Phase B — CLI ดึงแคตตาล็อกเกมจริงจาก OroPlay ลง DB ปลายทาง (`game_providers`+`games`) เพื่อให้ v2 lobby โชว์เกมจริง (launch ยัง mock)
