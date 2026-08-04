@@ -34,6 +34,10 @@
   - **วิธีแก้ (เจ้าของรันใน Render Shell):** (1) migrate ถ้ายัง: `npm run db:migrate:staging` (ต้องมี `STAGING_DB_CONFIRMED=1`) (2) seed: ตั้ง `STAGING_DEMO_ADMIN_PASSWORD` + `STAGING_DEMO_MEMBER_PASSWORD` แล้ว `npm run seed` → login `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>`.
   - หมายเหตุ: `npm run staging:seed-demo` เป็นคนละตัว — สร้าง admin ที่ username เป็น **email** (`STAGING_DEMO_ADMIN_EMAIL`) ไม่ใช่ `admin` (ฟอร์ม login เติม `admin` ให้ → ใช้ path `npm run seed`).
 
+**อัปเดต #2 (blocker จริง + fix):** เจ้าของส่งรูป Render มา → service อยู่ **แผน Free** ซึ่ง **ไม่มี Shell/One-Off Jobs** (Free ไม่รองรับ SSH) → รัน seed บน Render ไม่ได้ ต้อง seed จากเครื่อง local ยิงเข้า Supabase แทน. **แต่เจอ blocker ที่ 2:** `prisma/seed.js` → `assertSafeDatabaseTarget()` บล็อก host generic ของ Supabase (ไม่มี staging marker) และ **ยังไม่มี opt-in `STAGING_DB_CONFIRMED`** เหมือนที่รอบ #2 แก้ให้ `dbSafetyGuard.js` (คนละ guard) → `npm run seed` จะเด้ง "Seed blocked" ทันที.
+  - **FIX:** เพิ่ม `isStagingDbConfirmed()` ใน `prisma/seed.js` + เงื่อนไข `&& !isStagingDbConfirmed()` (marker-only override, production markers ยังบล็อกเสมอ เพราะ check prod อยู่ก่อนหน้า). ทดสอบ 3 เคสผ่าน: supabase+flag=PASS, supabase ไม่มี flag=BLOCK, prod+flag=BLOCK. **แตะไฟล์:** `prisma/seed.js`.
+  - **วิธี seed จาก local (เจ้าของทำ):** สร้างไฟล์ `.env` ที่ repo root (gitignored) ใส่ `DATABASE_URL`=Supabase session pooler (พอร์ต 5432), `APP_ENV=staging`, `STAGING_DB_CONFIRMED=1`, `STAGING_DEMO_ADMIN_PASSWORD=<รหัส>`, `STAGING_DEMO_MEMBER_PASSWORD=<รหัส>` แล้วรัน `npm run seed` → login `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>`. (seed.js โหลด dotenv เอง; tables มีอยู่แล้วเพราะ login เด้ง "Invalid credentials" ไม่ใช่ 500 = migrate ทำแล้ว)
+
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
 **ทำอะไร:**

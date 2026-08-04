@@ -47,6 +47,18 @@ function isLoopbackHost(hostname) {
   return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
+// Explicit operator opt-in for managed Postgres providers (e.g. Supabase, Neon)
+// whose connection URLs are generic — host/db/user never contain a "staging"
+// token even on a genuinely disposable staging project. Setting
+// STAGING_DB_CONFIRMED=1 (or true/yes) lets such a DB satisfy the staging-marker
+// check. Marker-only override: the production-marker block above still applies,
+// so a prod/live/main URL is rejected regardless of this flag. Mirrors the same
+// opt-in in src/db-safety-tests/dbSafetyGuard.js used by db:migrate:staging.
+function isStagingDbConfirmed() {
+  const raw = typeof process.env.STAGING_DB_CONFIRMED === "string" ? process.env.STAGING_DB_CONFIRMED.trim().toLowerCase() : "";
+  return ["1", "true", "yes", "y", "on"].includes(raw);
+}
+
 function assertSafeDatabaseTarget() {
   const rawUrl = process.env.DATABASE_URL;
   const appEnv = String(process.env.APP_ENV || "local-test").trim().toLowerCase();
@@ -73,8 +85,8 @@ function assertSafeDatabaseTarget() {
   }
 
   const hasSafeMarker = targetParts.some((part) => hasAnyToken(part, SAFE_TARGET_MARKERS));
-  if (!isLoopbackHost(parsed.hostname) && !hasSafeMarker) {
-    throw new Error("Seed blocked: DATABASE_URL must target local/staging/test PostgreSQL. Value is not printed.");
+  if (!isLoopbackHost(parsed.hostname) && !hasSafeMarker && !isStagingDbConfirmed()) {
+    throw new Error("Seed blocked: DATABASE_URL must target local/staging/test PostgreSQL, or set STAGING_DB_CONFIRMED=1 for a managed staging DB (e.g. Supabase). Value is not printed.");
   }
 
   if (["prod", "production", "live"].includes(appEnv)) {
