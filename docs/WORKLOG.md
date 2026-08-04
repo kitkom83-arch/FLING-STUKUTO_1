@@ -29,6 +29,11 @@
 - ทดสอบ save/load จริงบน staging ที่มี DB (กด login → แก้ → บันทึก → รีเฟรชหน้า member FLING77 ดูว่า layout เปลี่ยน)
 - (ถ้าจะเนียนขึ้น) เพิ่มปุ่มดู history/rollback ของ home_config (มี endpoint `/history` + `/rollback` อยู่แล้ว)
 
+**อัปเดต (deploy+login):** push ครบ 2 remote (`8b0ebad`), Render deploy สำเร็จ, `/api/health` = `databaseConnected: true` (env staging, provider mock/disabled ครบ). แต่ login `/admin-home-config` ด้วย `admin` เจอ **"Invalid admin credentials"** → แปลว่า **staging DB migrate แล้วแต่ยังไม่ได้ seed** (ไม่มีแถว admin) หรือรหัสไม่ตรง.
+  - **รหัสแอดมินไม่ได้ fix ในโค้ด** — มาจาก env ตอน seed. `prisma/seed.js` สร้าง admin `username: "admin"`, password = `LOCAL_ADMIN_PASSWORD` หรือ `STAGING_DEMO_ADMIN_PASSWORD` (เก็บแค่ bcrypt hash, ไม่ print).
+  - **วิธีแก้ (เจ้าของรันใน Render Shell):** (1) migrate ถ้ายัง: `npm run db:migrate:staging` (ต้องมี `STAGING_DB_CONFIRMED=1`) (2) seed: ตั้ง `STAGING_DEMO_ADMIN_PASSWORD` + `STAGING_DEMO_MEMBER_PASSWORD` แล้ว `npm run seed` → login `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>`.
+  - หมายเหตุ: `npm run staging:seed-demo` เป็นคนละตัว — สร้าง admin ที่ username เป็น **email** (`STAGING_DEMO_ADMIN_EMAIL`) ไม่ใช่ `admin` (ฟอร์ม login เติม `admin` ให้ → ใช้ path `npm run seed`).
+
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
 **ทำอะไร:**
