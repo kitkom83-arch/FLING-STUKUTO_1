@@ -48,6 +48,7 @@
   - **การเชื่อมต่อ:** `/fling-home` (เสิร์ฟจาก `src/fling-home-ui`) → `home-editor.js:syncFromServer()` (บรรทัด 110) ดึง public endpoint **`GET /api/site/home-config`** (route `src/routes/index.js:58` → `siteController.homeConfig`) ตอนโหลด → ถ้ามี slide ≥ 1 เขียนทับ STATE + localStorage แล้วเรียก `renderHero()` (บรรทัด 757-759) วาดใหม่ทันที. **เงื่อนไข:** ต้องมีอย่างน้อย 1 สไลด์ ไม่งั้น (บรรทัด 119) ไม่ sync กลับไปใช้ default.
   - **เชื่อมสไลด์ชุดแรกให้แล้ว:** PUT `/admin/activity-configs/home_config` (auth admin) เซ็ต slides[0] = ข้อความไทย (tag1 "โบนัสต้อนรับ", tag2 "FLING77", title "สมัครใหม่รับโบนัส 100%", sub, btn "สมัครเลย"). ยืนยันผ่าน public endpoint: enabled=true, slides=1, title ตรง. หน้า FLING77 รีเฟรชแล้วขึ้นสไลด์ใหม่.
   - **ยังไม่ได้ใส่:** รูปแบนเนอร์/โลโก้ค่าย/โซเชียล (เจ้าของเติมผ่านหน้า admin ได้ · รูปเก็บเป็น data URL ≤400KB).
+  - **เพิ่มสไลด์ครบชุด 3 อัน (หมุนอัตโนมัติ):** #1 โบนัสต้อนรับ "สมัครใหม่รับโบนัส 100%", #2 คืนยอดเสีย "รับเครดิตคืนสูงสุด 10%", #3 สมาชิก VIP "ยิ่งเล่นยิ่งได้ อัปเลเวล VIP" — บันทึกผ่าน PUT API, ยืนยัน public endpoint slides=3. ปุ่มยังไม่ผูกลิงก์ (เจ้าของใส่ "ลิงก์ปุ่ม" เองได้). รูปแบนเนอร์ยังว่าง (hero ใช้ gradient fallback).
 
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
