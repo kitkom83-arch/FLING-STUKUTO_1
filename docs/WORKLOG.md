@@ -10,6 +10,14 @@
 
 ---
 
+## 2026-08-04 (รอบตรวจ A1 — หน้าลูกค้า /fling-home ต่อ home_config)
+
+**ตรวจ A1 บน Render — ผ่าน ไม่ต้องแก้โค้ด:**
+- ยืนยัน pipeline ครบ 2 ทาง: `/admin-home-config` เขียน `home_config` ลง DB จริง (มี 3 สไลด์ + featuredProvider=Popiplay, updatedAt วันนี้) → `/api/site/home-config` คืนครบทุกฟิลด์ (slides/featuredProvider/providerLogos/pillIcons/socialLinks/promoImages/rankingTiers) → `home-editor.js` ฝั่งลูกค้า consume ครบ → `/fling-home` โหลด 200
+- ช่องที่ยังว่าง (โลโก้ค่าย/ไอคอน pill/โซเชียล/รูปโปร) = **เนื้อหาที่เจ้าของต้องอัปโหลดเองผ่าน `/admin-home-config`** ไม่ใช่บั๊ก
+- กรณีสไลด์ไม่มีรูป (img ว่าง): `.hero-slide` มี `background: linear-gradient(...)` เป็นฐาน → degrade เป็นแบนเนอร์เฉดสี+tag+หัวข้อ+ปุ่ม สวยงาม ไม่พัง
+- **สรุป:** โค้ด A1 สมบูรณ์ ไม่มีช่องโหว่ที่ต้องปิด — เหลือแค่งานกรอกเนื้อหา (ดุลพินิจเจ้าของ)
+
 ## 2026-08-04 (รอบสำรวจ VPS + Admin โปรโมชั่นต่อ DB)
 
 **สำรวจ VPS `23.100.88.80` (read-only, mask secret) — ไขปริศนา `fling77.duckdns.org`:**
