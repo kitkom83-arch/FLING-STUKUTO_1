@@ -29,7 +29,8 @@
 **3) HPXUFABET-PRD ที่ header รายการฝาก ✅ (commit `3de96ca`, push 2 remote):**
 - เป็น **mock placeholder ค้างเก่า** ใน `createBackofficeMockState().systemName` ([app.js](src/admin-portal-ui/app.js#L850)) — ไม่ใช่ site-code/config จริง (ค่าอื่นทั้งหมดเป็น `FLING STUKUTO.` อยู่แล้ว). บรรทัด 967-969 ก็อป state.systemName ทับ `mockData.ledger.systemName` → header รายการฝากเลยโชว์ HPXUFABET-PRD
 - แก้: `HPXUFABET-PRD` → `FLING STUKUTO.` + Telegram mock URL `hpxufabet-prd.local` → `fling77.local` (bot `@fling77_mock_bot`). `node --check` ผ่าน, เหลือ HPXUFABET=0
-- ⏳ **ต้อง pull VPS + `pm2 restart pg77-api-v2`** ถึงจะเห็นผลบน live
+- **ติด browser cache:** index.html โหลด `app.js?v=3.74.0-flingneo-skin` (version query ตายตัว) → browser cache app.js เก่า ไม่โหลดใหม่แม้ไฟล์ server เปลี่ยน. แก้เพิ่ม (commit `1cee915`): bump `3.74.0`→`3.74.1` ทั้ง app.js + style.css
+- ✅ **deploy แล้ว (pull VPS + restart v2) — ยืนยัน live: header รายการฝาก = FLING STUKUTO., hasHPXU=false, app.js?v=3.74.1 โหลดถูก**
 
 **แตะไฟล์:** `src/admin-portal-ui/app.js` (systemName + telegram mock placeholder)
 
