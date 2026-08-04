@@ -38,6 +38,12 @@
   - **FIX:** เพิ่ม `isStagingDbConfirmed()` ใน `prisma/seed.js` + เงื่อนไข `&& !isStagingDbConfirmed()` (marker-only override, production markers ยังบล็อกเสมอ เพราะ check prod อยู่ก่อนหน้า). ทดสอบ 3 เคสผ่าน: supabase+flag=PASS, supabase ไม่มี flag=BLOCK, prod+flag=BLOCK. **แตะไฟล์:** `prisma/seed.js`.
   - **วิธี seed จาก local (เจ้าของทำ):** สร้างไฟล์ `.env` ที่ repo root (gitignored) ใส่ `DATABASE_URL`=Supabase session pooler (พอร์ต 5432), `APP_ENV=staging`, `STAGING_DB_CONFIRMED=1`, `STAGING_DEMO_ADMIN_PASSWORD=<รหัส>`, `STAGING_DEMO_MEMBER_PASSWORD=<รหัส>` แล้วรัน `npm run seed` → login `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>`. (seed.js โหลด dotenv เอง; tables มีอยู่แล้วเพราะ login เด้ง "Invalid credentials" ไม่ใช่ 500 = migrate ทำแล้ว)
 
+**อัปเดต #3 (seed สำเร็จ — ปิดงาน login):** เจ้าของกรอกค่าใน `.env.staging.local` (gitignored: DATABASE_URL Supabase พอร์ต 5432 + STAGING_DB_CONFIRMED=1 + APP_ENV=staging + รหัส 2 ตัว). รันจากเครื่อง local (โหลด env จากไฟล์นั้นเข้า process แล้วสั่งตรง):
+  - `npx prisma migrate deploy` → สมมติฐาน #2 ที่ว่า "migrate ทำแล้ว" **ผิด** — DB ว่างเปล่า (error `public.admins does not exist`). deploy สำเร็จ ครบ **38 migrations** บน Supabase.
+  - `node prisma/seed.js` (โหลด env จาก `.env.staging.local`) → **Seed completed** สร้าง admin username `admin` role `super_admin`.
+  - **Verify end-to-end:** POST `https://fling-stukuto-1-zp3o.onrender.com/admin/auth/login` (X-Site-Code PG77, admin/<รหัส>) → **HTTP 200 `success:true`** มี `data.token`, admin.username=`admin`, role=`super_admin`. ฝั่ง UI `src/admin-home-config-ui/app.js:49` อ่าน `p.data.token` ตรง field → login ผ่านชัวร์.
+  - **สรุป:** เจ้าของเข้า `/admin-home-config` ด้วย `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>` ได้แล้ว. **แตะไฟล์:** `.gitignore` (เพิ่ม `.env.local`, `.env.*.local` กันไฟล์ลับหลุด). `.env.staging.local` เป็น local-only ไม่ commit.
+
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
 **ทำอะไร:**
