@@ -10,6 +10,34 @@
 
 ---
 
+## 2026-08-04 (รอบแก้กงล้อหมุนได้จริง + แก้ placeholder HPXUFABET + อธิบาย payment)
+
+**ทำอะไร:** ตามที่เจ้าของฝาก 3 เรื่อง — (1) อธิบาย payment mock (2) แก้กงล้อ FLING77 ให้หมุนได้ (3) แก้ HPXUFABET-PRD ค้าง
+
+**1) payment mock หมายถึงอะไร (อธิบาย ไม่แก้โค้ด):** หน้าฝากมี 5 ช่องทาง เปิดจาก "สวิตช์คนละตัว" ([site.controller.js](src/controllers/site.controller.js#L362)):
+- 🧾 **ฝากแนบสลิป** + 📱 **PromptPay QR** = **ไม่ต้องต่อ payment provider** แค่ตั้งบัญชีธนาคารรับเงิน/PromptPay ID ในแอดมิน → เปิดใช้ได้เลย (ลูกค้าโอน แอดมินอนุมัติ)
+- ⚡ Omise / 👛 ทรูมันนี่ / 🎁 ซองทรูมันนี่ = **ต้องต่อ gateway จริง** (สมัคร merchant + ตั้ง env `OMISE_MODE/TRUEMONEY_MODE=live` + ผูก key) — นี่คือส่วนที่ "ยัง mock"
+- สรุป: "ยังไม่เปิด" ทุกช่อง = ยังไม่ตั้งบัญชีรับเงิน + ยังไม่ต่อ gateway (คนละเรื่องกัน)
+
+**2) กงล้อ FLING77 หมุนได้จริงแล้ว ✅ (root cause + วิธีแก้):**
+- **Root cause:** wheel campaign `wheel_main` + 8 รางวัล seed อยู่ที่ `site_pg77` แต่ลูกค้า FLING77 = `site_fling77` (คนละ site) → member เรียก wheel config ด้วย siteId=site_fling77 → `activeCampaign` หา `{id:wheel_main, siteId:site_fling77}` ไม่เจอ → 404 "Wheel campaign not found"
+- **สาเหตุลึก:** seed.js บรรทัด 470 `if(site.code!=="PG77")return;` + `id:"wheel_main"` ตายตัว (unique global, `DEFAULT_CAMPAIGN_ID` hardcode) → มี campaign ได้ site เดียว
+- **วิธีแก้ (ทางเลือก A ที่เจ้าของเลือก):** ย้าย `wheel_main.siteId` จาก site_pg77 → site_fling77 (UPDATE แถวเดียว, รางวัล 8 ตัวผูก campaignId ตามไปเอง). เจ้าของรันบน VPS: `p.wheelCampaign.update({where:{id:'wheel_main'},data:{siteId:'site_fling77'}})` → AFTER siteId=site_fling77, rewards=8, active
+- **ทดสอบจริงผ่าน browser (member 0812481281):** เติม 100 แต้มทดสอบ (`p.user.update points +100` — points อยู่ตาราง User ไม่ใช่ wallet) → หมุน 3 ครั้ง status 201 ได้ No reward/Credit 10/Points 20, **แต้มหักจริง 100→70** (10/ครั้ง), remainingSpins 100→97, **admin `/admin/wheel/spins` เห็น 3 spin ตรงกัน** = end-to-end + frontend↔admin เชื่อมจริง
+- **หมายเหตุ economy:** costType=point costAmount=10 → ต้องมีแต้มถึงหมุนได้ (business logic ถูก). ถ้าจะให้ลูกค้าใหม่หมุนฟรีต้องเปลี่ยน costType=free หรือแจกแต้ม — เจ้าของตัดสินใจภายหลัง
+
+**3) HPXUFABET-PRD ที่ header รายการฝาก ✅ (commit `3de96ca`, push 2 remote):**
+- เป็น **mock placeholder ค้างเก่า** ใน `createBackofficeMockState().systemName` ([app.js](src/admin-portal-ui/app.js#L850)) — ไม่ใช่ site-code/config จริง (ค่าอื่นทั้งหมดเป็น `FLING STUKUTO.` อยู่แล้ว). บรรทัด 967-969 ก็อป state.systemName ทับ `mockData.ledger.systemName` → header รายการฝากเลยโชว์ HPXUFABET-PRD
+- แก้: `HPXUFABET-PRD` → `FLING STUKUTO.` + Telegram mock URL `hpxufabet-prd.local` → `fling77.local` (bot `@fling77_mock_bot`). `node --check` ผ่าน, เหลือ HPXUFABET=0
+- ⏳ **ต้อง pull VPS + `pm2 restart pg77-api-v2`** ถึงจะเห็นผลบน live
+
+**แตะไฟล์:** `src/admin-portal-ui/app.js` (systemName + telegram mock placeholder)
+
+**ค้าง/ต้องทำต่อ:**
+- **pull VPS + restart v2** เพื่อให้ commit 3de96ca (HPXUFABET fix) ขึ้น live
+- (เสริม) ตั้งบัญชีธนาคารรับเงินในแอดมิน → เปิดช่องฝากแนบสลิป/PromptPay (ใช้ได้โดยไม่ต้องต่อ gateway)
+- โครงสร้าง wheel: ถ้าอนาคตต้องมีกงล้อทั้ง PG77+FLING77 พร้อมกัน ต้องแก้ `DEFAULT_CAMPAIGN_ID` ให้ resolve per-site (ตอนนี้ A ย้ายให้ fling77 site เดียวพอ)
+
 ## 2026-08-04 (รอบ Phase C สำเร็จ + แก้ 2 บั๊ก + ทดสอบระบบครบ member/admin)
 
 **ทำอะไร:** ปิด cutover v1→v2 บน VPS สำเร็จ, แก้ 2 บั๊กที่เจอตอนทดสอบ, แล้วไล่ทดสอบทั้ง member + admin บน live (`fling77.duckdns.org`) จนยืนยันว่า "ฟังก์ชันพื้นฐาน PG77 ใช้ได้" ตามที่เจ้าของต้องการ
