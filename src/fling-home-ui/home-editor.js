@@ -79,6 +79,51 @@
     }
   }
 
+  /* ---------- backend sync (สเต็ป 2: ยกconfig ขึ้น backend) ----------
+     source of truth = /site/home-config (แก้จาก admin dashboard). localStorage
+     กลายเป็นแค่ cache/preview ในเครื่อง. ถ้า API ล่ม -> ใช้ cache/default ต่อได้ */
+  function apiBase() {
+    if (window.PG77_API && window.PG77_API.base) return String(window.PG77_API.base).replace(/\/$/, "");
+    if (window.PG77_API_BASE) return String(window.PG77_API_BASE).replace(/\/$/, "");
+    var origin = window.location.origin || "";
+    var isLocalPreview =
+      origin === "" ||
+      /localhost:(5599|5500|3000|8080)$/.test(origin) ||
+      /127\.0\.0\.1:(5599|5500|3000|8080)$/.test(origin);
+    return isLocalPreview ? "http://localhost:4000/api" : origin + "/api";
+  }
+
+  function normalizeConfig(v) {
+    var d = defaultState();
+    if (!v || typeof v !== "object") return d;
+    return {
+      slides: (Array.isArray(v.slides) && v.slides.length) ? v.slides.slice(0, MAX_SLIDES) : d.slides,
+      providerLogos: (v.providerLogos && typeof v.providerLogos === "object") ? v.providerLogos : {},
+      featuredProvider: v.featuredProvider || FEATURED_PROVIDER_DEFAULT,
+      pillIcons: (v.pillIcons && typeof v.pillIcons === "object") ? v.pillIcons : {},
+      socialLinks: (v.socialLinks && typeof v.socialLinks === "object") ? v.socialLinks : {},
+      promoImages: (v.promoImages && typeof v.promoImages === "object") ? v.promoImages : {},
+      rankingTiers: Array.isArray(v.rankingTiers) ? v.rankingTiers : null
+    };
+  }
+
+  function syncFromServer(done) {
+    var url;
+    try { url = apiBase() + "/site/home-config"; } catch (e) { if (done) done(false); return; }
+    if (typeof fetch !== "function") { if (done) done(false); return; }
+    var headers = { Accept: "application/json", "X-Site-Code": (window.PG77_SITE_CODE || "PG77") };
+    fetch(url, { headers: headers, credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var v = j && (j.data || j);
+        if (!v || !Array.isArray(v.slides) || !v.slides.length) { if (done) done(false); return; }
+        STATE = normalizeConfig(v);
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(STATE)); } catch (e) {}
+        if (done) done(true);
+      })
+      .catch(function () { if (done) done(false); });
+  }
+
   var STATE = load();
   var editing = false;
   var heroIdx = 0;
@@ -705,6 +750,17 @@
       renderFeatured(null);
       renderProviders(null);
     }
+
+    // สเต็ป 2: source of truth = backend. วาดจาก cache/local ไปก่อน (เร็ว) แล้ว
+    // ดึง /site/home-config เบื้องหลัง; ถ้าได้ layout ใหม่ -> วาดส่วนที่ผูกกับ
+    // STATE ใหม่ (ยกเว้นตอนกำลังแก้ไข จะไม่ทับของที่ผู้ใช้กำลังจัด)
+    syncFromServer(function (ok) {
+      if (!ok || editing) return;
+      renderHero();
+      wireProviders();
+      wirePills();
+      wireSocials();
+    });
   }
 
   if (document.readyState === "loading") {

@@ -10,6 +10,27 @@
 
 ---
 
+## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
+
+**ทำอะไร:**
+- เพิ่ม activityConfig key ใหม่ `home_config` (DEFAULTS ใน `activityConfig.service.js`) = โครง layout หน้าแรก FLING77: hero slides, featuredProvider, providerLogos, pillIcons, socialLinks, promoImages, rankingTiers
+- อนุญาต key นี้ให้ admin แก้ได้ผ่าน `ALLOWED_KEYS` (`activityConfig.controller.js`)
+- เพิ่ม public endpoint `GET /site/home-config` (`routes/index.js` + `siteController.homeConfig` ใน `site.controller.js`) — sanitize + safeUrl + จำกัด 4 slides, source of truth ให้ member
+- ต่อฝั่ง member `home-editor.js`: เพิ่ม `apiBase()`, `normalizeConfig()`, `syncFromServer()` และ **wire เข้า `boot()`** — วาดจาก localStorage cache ก่อน แล้ว sync `/site/home-config` เบื้องหลัง ได้ layout ใหม่ค่อยวาด hero/providers/pills/socials ซ้ำ (ยกเว้นตอน editing จะไม่ทับ)
+
+**ทำไม:** เดิม home-editor เก็บ layout ไว้แค่ localStorage ในเครื่อง คนอื่นเปิดไม่เห็น → ยกขึ้น backend เป็น source of truth แก้จาก admin ได้ ทุกเครื่องเห็นตรงกัน
+
+**แตะไฟล์:** `src/services/activityConfig.service.js`, `src/controllers/activityConfig.controller.js`, `src/controllers/site.controller.js`, `src/routes/index.js`, `src/fling-home-ui/home-editor.js`
+
+**สถานะ:** โค้ดครบ ผ่าน `node --check` ทุกไฟล์ · syncFromServer wire เข้า boot แล้ว (จุดที่ session ก่อนหน้าค้างค้างไว้)
+
+**ค้าง/ต้องทำต่อ:**
+- ยังไม่มี admin dashboard UI สำหรับแก้ `home_config` (ตอนนี้แก้ได้ผ่าน API `/admin/activity-configs/home_config` เท่านั้น)
+- ทดสอบจริงต้องมี Postgres (smoke ต้องรันบน staging/local ที่มี DB)
+- push ขึ้น GitHub + GitLab (GitLab จะ trigger Render deploy)
+
+---
+
 ## 2026-08-04 — Deploy FLING77 ขึ้น Render staging สำเร็จ (ผ่าน GitLab)
 
 **ทำอะไร (ตามที่เจ้าของสั่ง):**

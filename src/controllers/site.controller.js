@@ -562,8 +562,45 @@ async function articleBySlug(req, res) {
   return success(res, await articleService.getPublicBySlug({ siteId: req.siteId, slug: req.params.slug }));
 }
 
+// Public FLING77 home-lobby layout (hero slides, curated featured provider,
+// per-vendor logo/pill/promo images, social links, optional ranking override).
+// Admin-configurable via /admin/activity-configs/home_config; the member
+// home-editor.js reads this as its source of truth (localStorage is only an
+// offline cache/fallback now). Defaults come from the activityConfig store so a
+// site that has never been edited still returns a usable layout.
+async function homeConfig(req, res) {
+  const cfg = await activityConfig.get(req.siteId, "home_config");
+  const value = cfg && cfg.value && typeof cfg.value === "object" ? cfg.value : {};
+  const asObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const slides = Array.isArray(value.slides) ? value.slides : [];
+  return success(res, {
+    enabled: cfg.enabled !== false,
+    name: value.name || "หน้าแรก FLING77",
+    slides: slides.slice(0, 4).map((s) => {
+      const slide = asObject(s);
+      return {
+        img: String(slide.img || ""),
+        tag1: String(slide.tag1 || ""),
+        tag2: String(slide.tag2 || ""),
+        title: String(slide.title || ""),
+        sub: String(slide.sub || ""),
+        btn: String(slide.btn || ""),
+        link: slide.link ? safeUrl(slide.link) : "",
+      };
+    }),
+    featuredProvider: String(value.featuredProvider || ""),
+    providerLogos: asObject(value.providerLogos),
+    pillIcons: asObject(value.pillIcons),
+    socialLinks: asObject(value.socialLinks),
+    promoImages: asObject(value.promoImages),
+    rankingTiers: Array.isArray(value.rankingTiers) ? value.rankingTiers : null,
+    updatedAt: cfg.updatedAt || null,
+  });
+}
+
 module.exports = {
   config,
+  homeConfig,
   helpLinks,
   webAlerts,
   featuredSections,

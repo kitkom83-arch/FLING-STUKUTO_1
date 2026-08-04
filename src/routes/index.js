@@ -55,6 +55,7 @@ const bankSmsController = require("../controllers/bankSms.controller");
 router.post("/bank-sms/hook/:token", express.text({ type: ["text/*"], limit: "64kb" }), asyncHandler(bankSmsController.postHook));
 router.use(siteResolver);
 router.get("/site/config", asyncHandler(siteController.config));
+router.get("/site/home-config", asyncHandler(siteController.homeConfig));
 router.get("/site/help-links", asyncHandler(siteController.helpLinks));
 router.get("/site/web-alerts", asyncHandler(siteController.webAlerts));
 router.get("/site/featured-sections", asyncHandler(siteController.featuredSections));

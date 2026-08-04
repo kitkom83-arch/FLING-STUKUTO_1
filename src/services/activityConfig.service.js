@@ -334,6 +334,34 @@ const DEFAULTS = {
     maxPerUser: 0, // lifetime cap of points earnable via this feature (0 = unlimited)
     rules: "",
   },
+  // FLING77 Home Lobby layout ("ยก editor config → backend"). Mirrors the shape
+  // the member home-editor.js used to keep only in localStorage: hero slides,
+  // curated featured provider, per-vendor logo overrides, pill icons, social
+  // links, promo images, and an optional ranking-tier override. Images stay as
+  // data URLs (Render free-tier disk is ephemeral + no object storage yet), so
+  // the config is fully self-contained. Admin edits it via
+  // /admin/activity-configs/home_config; members read it via /site/home-config.
+  home_config: {
+    enabled: true,
+    name: "หน้าแรก FLING77 (แบนเนอร์/ค่ายแนะนำ/โลโก้/โซเชียล)",
+    slides: [
+      {
+        img: "",
+        tag1: "PRIZES",
+        tag2: "FLING77",
+        title: "GIVES 1000FS + $50,000",
+        sub: "โบนัสต้อนรับสำหรับการฝากครั้งแรก",
+        btn: "Pay & play",
+        link: "",
+      },
+    ],
+    featuredProvider: "Popiplay",
+    providerLogos: {}, // vendorCode -> dataURL
+    pillIcons: {}, // promo|vip|wheel -> dataURL
+    socialLinks: {}, // telegram|x|tiktok|... -> url
+    promoImages: {}, // promoId -> dataURL
+    rankingTiers: null, // [{id,name,power,icon}] override (null = ใช้ของ API)
+  },
 };
 
 function defaultFor(key) {
