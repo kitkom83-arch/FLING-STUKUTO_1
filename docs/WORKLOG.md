@@ -10,6 +10,23 @@
 
 ---
 
+## 2026-08-04 (รอบ A3 — ตกแต่ง home_config ครบทุกช่องเป็นเทมเพลตตัวอย่าง)
+
+**เจ้าของอนุญาตให้ใส่ตัวอย่างครบทุกช่อง เพื่อให้เห็นว่าแต่ละส่วนคือตรงไหน/ใส่รูปแบบไหน — ทำบน Render (staging):**
+- ล็อกอิน admin API ของ Render (`POST /admin/auth/login`, X-Site-Code PG77) → `PUT /admin/activity-configs/home_config` (ผ่าน validate + audit log ปกติ ไม่เขียน DB ตรง)
+- เติมครบทุกฟิลด์ที่หน้าลูกค้า `home-editor.js` ใช้จริง:
+  - **name**, **slides ×4** (แต่ละสไลด์มีรูปแบนเนอร์ SVG ไล่เฉดสี + tag1/tag2/title/sub/btn/link จริง, ปุ่มลิงก์ไป /register /promotions /rewards /referral)
+  - **featuredProvider** = Popiplay
+  - **providerLogos ×8** (key ตรง vendorCode: popiplay/pgsoft/pragmatic/jili/joker/habanero/spadegaming/cq9)
+  - **pillIcons ×3** (promo/vip/wheel)
+  - **socialLinks ×8** (telegram/x/tiktok/facebook/line/discord/instagram/whatsapp — URL ตัวอย่าง เปลี่ยนเป็นของจริงภายหลัง)
+  - **promoImages ×3** (ผูกกับ promotion id จริงในระบบ: Welcome/Cashback/Daily First Deposit)
+  - **rankingTiers ×5** (Bronze→Diamond)
+- ทุกรูปเป็น **inline SVG data-URI** (มีป้ายกำกับบอกขนาด/หน้าที่ เช่น "แบนเนอร์ 900x340", "การ์ดโปร 640x300") — ไม่พึ่งไฟล์ภายนอก, ไม่ต้อง sanitize (controller ปล่อย img ผ่าน, บังคับ http(s) เฉพาะ link)
+- **verify:** `/api/site/home-config` คืนครบ (slides 4 มี img ครบ, logos 8, pill 3, social 8, promoImages 3, ranking 5); `/fling-home` + `/admin-home-config` โหลด 200; updatedAt รีเฟรช
+- สคริปต์ seed เก็บใน session files (ไม่ commit — มี demo cred), รันซ้ำได้
+- **หมายเหตุ:** เป็นข้อมูลตัวอย่างบน Render DB (ไม่ใช่โค้ด repo) — เจ้าของแก้/ลบผ่าน `/admin-home-config` ได้ทุกช่อง
+
 ## 2026-08-04 (รอบตรวจ A1 — หน้าลูกค้า /fling-home ต่อ home_config)
 
 **ตรวจ A1 บน Render — ผ่าน ไม่ต้องแก้โค้ด:**
