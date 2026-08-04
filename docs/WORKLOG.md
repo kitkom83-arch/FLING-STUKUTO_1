@@ -10,6 +10,26 @@
 
 ---
 
+## 2026-08-04 (รอบสำรวจ VPS + Admin โปรโมชั่นต่อ DB)
+
+**สำรวจ VPS `23.100.88.80` (read-only, mask secret) — ไขปริศนา `fling77.duckdns.org`:**
+- VPS รัน 3 pm2: `pg77-api` (v1, repo เก่า `FLING-STUKUTO`, พอร์ต **4001**), `pg77-api-v2` (v2, **repo เดียวกับเรา**, crash วนเพราะ `DATABASE_URL` ว่าง), `pg77-oroplay-catalog-readonly` (127.0.0.1:4400, เกมจริง 3,393 เกม — ห้ามแตะ)
+- nginx: `fling77.duckdns.org` (+ maha1/staging-api/IP) → ทั้งหมด `proxy_pass 127.0.0.1:4001` = **v1** → เลยไม่มี route home-config (404 ตามที่เจอ)
+- v2 ตกรุ่น: HEAD `12d0dc9` (v1.3.13) ส่วน origin/main = `d6641ca` → pull fast-forward ได้
+- **แผนยาว** อยู่ใน session plan.md: PHASE A ทำครบบน Render → B ทำ v2 ให้รัน+เป็นปัจจุบัน → C cutover nginx 4001→v2 (เก็บ v1 rollback) → D เก็บกวาด
+
+**Admin โปรโมชั่น (PHASE A2) — ยกระดับ `/admin-hub` ให้ต่อ DB เต็มรูปแบบ:**
+- เดิมฟอร์มมีแค่ title/bonusType/bonusValue/minDeposit/turnover/maxWithdraw + toggle → **เพิ่มครบตาม backend**: type, status, maxDeposit, turnoverMethod (credit/overturn), maxWithdrawMultiplier, startAt/endAt, และ metadata (description/image/maxBonus)
+- **เพิ่มปุ่มแก้ไข (PUT) + ลบ (DELETE)** ในตาราง + คอลัมน์ ฝากขั้นต่ำ/ช่วงเวลา; modal เดียวใช้ทั้งสร้าง+แก้ไข (prefill จากข้อมูลจริง), แปลง datetime-local ↔ ISO
+- กันข้อมูลหาย: ตอนแก้ไข **merge metadata เดิม** (tags/games/brands/conditions ที่ตั้งจากที่อื่นไม่ถูกล้าง)
+- validate เทิร์นฝั่ง client (>1 หรือ 0) ให้ตรงกฎ backend
+
+**แตะไฟล์:** `src/admin-hub-ui/{index.html,app.js,style.css}`
+
+**ทดสอบ (มี Postgres local จริง):** boot server พอร์ต 4009 → สร้าง admin ทดสอบชั่วคราวใน DEV DB → รัน CRUD ครบ: login 200 · create 201 (metadata sanitize `<b>` ผ่าน) · edit 200 (bonusValue เปลี่ยน) · toggle 200 · **สร้างเทิร์น x1 ถูก reject 400** · delete 200 (hard-delete) → **ลบ admin ทดสอบ + promo ทดสอบออกหมดแล้ว** · `node --check` ผ่าน
+
+**ค้าง/ต้องทำต่อ:** push 2 remote (GitHub+GitLab) → เห็นผลบน Render · ต่อ PHASE A3 (admin โมดูลถัดไป) หรือเข้า PHASE B (ทำ v2 บน VPS ให้รัน) เมื่อเจ้าของพร้อม
+
 ## 2026-08-04 (รอบเย็น) — Admin UI แก้ `home_config` (หน้าแรก FLING77)
 
 **ทำอะไร:**

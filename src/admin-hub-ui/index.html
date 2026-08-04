@@ -67,7 +67,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>ชื่อโปร</th><th>ประเภท</th><th>โบนัส</th><th>เทิร์น</th><th>สถานะ</th><th class="right">จัดการ</th></tr></thead>
+          <thead><tr><th>ชื่อโปร</th><th>ประเภท</th><th>โบนัส</th><th>เทิร์น</th><th>ฝากขั้นต่ำ</th><th>ช่วงเวลา</th><th>สถานะ</th><th class="right">จัดการ</th></tr></thead>
           <tbody id="promo-body"></tbody>
         </table>
         <p id="promo-empty" class="muted center" hidden>ยังไม่มีโปรโมชั่น</p>
@@ -75,11 +75,24 @@
     </section>
   </main>
 
-  <!-- Create promo modal -->
+  <!-- Create / edit promo modal -->
   <div id="promo-modal" class="modal" hidden>
     <div class="modal-card">
-      <h3>สร้างโปรโมชั่นใหม่</h3>
+      <h3 id="pm-heading">สร้างโปรโมชั่นใหม่</h3>
       <label>ชื่อโปรโมชั่น <input id="pm-title" type="text" placeholder="เช่น โบนัสฝากแรก 100%" /></label>
+      <div class="modal-row">
+        <label>ประเภทโปร
+          <select id="pm-type">
+            <option value="deposit">ฝากรับโบนัส</option>
+            <option value="cashback">คืนยอดเสีย</option>
+            <option value="bonus">โบนัสพิเศษ</option>
+            <option value="freebie">รับฟรี / เครดิตฟรี</option>
+          </select>
+        </label>
+        <label>สถานะ
+          <select id="pm-status"><option value="active">เปิดใช้งาน</option><option value="inactive">ปิดไว้ก่อน</option></select>
+        </label>
+      </div>
       <div class="modal-row">
         <label>ประเภทโบนัส
           <select id="pm-bonusType"><option value="percent">เปอร์เซ็นต์ (%)</option><option value="fixed">จำนวนคงที่ (฿)</option></select>
@@ -87,10 +100,34 @@
         <label>ค่าโบนัส <input id="pm-bonusValue" type="number" value="100" /></label>
       </div>
       <div class="modal-row">
-        <label>ฝากขั้นต่ำ <input id="pm-minDeposit" type="number" value="100" /></label>
-        <label>ทำเทิร์น (เท่า) <input id="pm-turnover" type="number" value="3" /></label>
+        <label>ฝากขั้นต่ำ (฿) <input id="pm-minDeposit" type="number" value="100" /></label>
+        <label>ฝากสูงสุด (฿, 0 = ไม่จำกัด) <input id="pm-maxDeposit" type="number" value="0" /></label>
       </div>
-      <label>ถอนสูงสุด <input id="pm-maxWithdraw" type="number" value="5000" /></label>
+      <div class="modal-row">
+        <label>ทำเทิร์น (เท่า, >1 หรือ 0=ไม่ต้องเทิร์น) <input id="pm-turnover" type="number" step="0.1" value="3" /></label>
+        <label>วิธีทำเทิร์น
+          <select id="pm-turnoverMethod">
+            <option value="">— ไม่ระบุ —</option>
+            <option value="credit">เทิร์นเครดิต</option>
+            <option value="overturn">เทิร์นโอเวอร์</option>
+          </select>
+        </label>
+      </div>
+      <div class="modal-row">
+        <label>ถอนสูงสุด (฿, 0 = ไม่จำกัด) <input id="pm-maxWithdraw" type="number" value="0" /></label>
+        <label>ถอนสูงสุด (เท่าของยอดฝาก) <input id="pm-maxWithdrawMultiplier" type="number" step="0.1" value="0" /></label>
+      </div>
+      <div class="modal-row">
+        <label>เริ่มโปร <input id="pm-startAt" type="datetime-local" /></label>
+        <label>สิ้นสุดโปร <input id="pm-endAt" type="datetime-local" /></label>
+      </div>
+      <label>รายละเอียด / เงื่อนไข (แสดงหน้าลูกค้า)
+        <textarea id="pm-description" rows="3" placeholder="อธิบายเงื่อนไขโปรโมชั่น..."></textarea>
+      </label>
+      <div class="modal-row">
+        <label>รูปแบนเนอร์ (URL) <input id="pm-image" type="text" placeholder="https://..." /></label>
+        <label>โบนัสสูงสุด (฿, 0 = ไม่จำกัด) <input id="pm-maxBonus" type="number" value="0" /></label>
+      </div>
       <p id="pm-error" class="error" hidden></p>
       <div class="modal-actions">
         <button id="pm-cancel" class="btn">ยกเลิก</button>

@@ -63,9 +63,13 @@ tbody tr:hover { background: rgba(255,255,255,.02); }
 .act.off { color: #fca5a5; border-color: var(--red); }
 
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 40; }
-.modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px; width: 440px; max-width: 92vw; display: flex; flex-direction: column; gap: 14px; }
+.modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px; width: 520px; max-width: 94vw; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .modal-card h3 { margin: 0; }
 .modal label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+.modal textarea { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); resize: vertical; }
+.act.edit { color: #93c5fd; border-color: #3b82f6; }
+.act.del { color: #fca5a5; border-color: var(--red); }
+.cell-muted { color: var(--muted); font-size: 13px; }
 .modal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 
