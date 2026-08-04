@@ -170,21 +170,7 @@
   <script src="/fling-home/sidebar-menu.js?v=1"></script>
   <script src="/fling-home/status-card.js?v=1"></script>
   <script src="/fling-home/home-editor.js?v=4"></script>
-  <script>
-    /* แถบบน-ล่าง: จางพื้นตอนเลื่อน พอหยุดเข้มคืน (เฉพาะพื้นแถบ) */
-    (function () {
-      var bars = [document.querySelector(".app-header"), document.querySelector(".app-footer")].filter(Boolean);
-      if (!bars.length) return;
-      var t = null;
-      window.addEventListener("scroll", function () {
-        bars.forEach(function (b) { b.classList.add("is-scrolling"); });
-        if (t) clearTimeout(t);
-        t = setTimeout(function () {
-          bars.forEach(function (b) { b.classList.remove("is-scrolling"); });
-        }, 220);
-      }, { passive: true });
-    })();
-  </script>
+  <script src="/fling-home/scroll-bars.js?v=1"></script>
 </body>
 </html>
 

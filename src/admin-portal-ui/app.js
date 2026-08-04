@@ -23333,6 +23333,9 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       unmount();
       renderLayout();
       if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      // Confirm backend health first, else raLoadPage short-circuits to the mock
+      // fallback ("โหลดข้อมูลไม่สำเร็จ") on first login.
+      if (typeof raCheckHealth === "function"){ try { await raCheckHealth(); } catch(_e){} }
       if (typeof raLoadPage === "function" && appState.currentPage){
         try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
       }
@@ -23365,6 +23368,8 @@ window.pg77ShowBannerDim = function (imgEl, targetId) {
       unmount();
       renderLayout();
       if (typeof showToast === "function") showToast("เข้าสู่ระบบสำเร็จ");
+      // Confirm backend health first (see password-step note above).
+      if (typeof raCheckHealth === "function"){ try { await raCheckHealth(); } catch(_e){} }
       if (typeof raLoadPage === "function" && appState.currentPage){
         try { await raLoadPage(appState.currentPage, { silent: true }); } catch(_e){}
       }
