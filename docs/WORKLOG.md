@@ -27,7 +27,22 @@
 **ค้าง/ต้องทำต่อ:**
 - ยังไม่มี admin dashboard UI สำหรับแก้ `home_config` (ตอนนี้แก้ได้ผ่าน API `/admin/activity-configs/home_config` เท่านั้น)
 - ทดสอบจริงต้องมี Postgres (smoke ต้องรันบน staging/local ที่มี DB)
-- push ขึ้น GitHub + GitLab (GitLab จะ trigger Render deploy)
+
+## 2026-08-04 (รอบบ่าย #2) — ต่อ Supabase Postgres เป็น staging DB
+
+**บริบท:** เจ้าของเลือกใช้ **Supabase** (project `pg77_staging`, region ap-south-1 Mumbai, Project ID `gbhhayefspyytfiwgchp`) เป็น staging DB แทน Render Postgres (Supabase อยู่ถาวร ไม่หมดอายุ 90 วันเหมือน Render free)
+
+**เจอ 2 blocker + วิธีแก้:**
+1. **พอร์ต pooler** — ต้องใช้ *session pooler* พอร์ต `5432` (ไม่ใช่ `6543 ?pgbouncer=true` transaction pooler) เพราะ 6543 รัน Prisma migration ไม่ได้ · แอปเป็น Node server ตัวเดียว ใช้ 5432 ได้ทั้ง runtime+migrate → `DATABASE_URL=postgresql://postgres.<ref>:<pw>@aws-1-ap-south-1.pooler.supabase.com:5432/postgres`
+2. **dbSafetyGuard บล็อก** — guard บังคับให้ URL มี staging marker ใน host/db/user แต่ Supabase generic หมด (`pooler.supabase.com`/db `postgres`/user `postgres.<ref>`) → **แก้ guard** เพิ่ม opt-in `STAGING_DB_CONFIRMED=1` (marker-only override, **ยังบล็อก production markers เหมือนเดิม**)
+
+**แตะไฟล์:** `src/db-safety-tests/dbSafetyGuard.js` — เพิ่ม `isStagingDbConfirmed()` + เงื่อนไข override · ทดสอบ 3 เคส (supabase+flag=pass, supabase ไม่มี flag=block, prod+flag=block) ผ่านหมด
+
+**Render env ที่เจ้าของต้องตั้ง:** `DATABASE_URL` (พอร์ต 5432) + เพิ่ม `STAGING_DB_CONFIRMED=1` (APP_ENV=staging + provider modes mock/disabled มีอยู่แล้ว)
+
+**ค้าง/ต้องทำต่อ:**
+- เจ้าของตั้ง env บน Render แล้ว Save+deploy → รัน `npm run db:migrate:staging` ใน Render Shell → ตรวจ `/api/health` ให้ `databaseConnected: true`
+- (แนะนำ) reset รหัส Supabase หลังใช้เสร็จ เพราะรหัสเคยโผล่ในสกรีนช็อต
 
 ---
 

@@ -53,6 +53,17 @@ function providerMode(env, key) {
   return typeof value === "string" && value.trim() ? value.trim().toLowerCase() : "";
 }
 
+// Explicit operator opt-in for managed Postgres providers (e.g. Supabase, Neon)
+// whose connection URLs are generic — host/db/user never contain a "staging"
+// token even on a genuinely disposable staging project. Setting
+// STAGING_DB_CONFIRMED=1 (or true/yes) lets such a DB satisfy the staging-marker
+// check. This is a marker-only override: the production-marker block below still
+// applies, so a prod/live/main URL is rejected regardless of this flag.
+function isStagingDbConfirmed(env) {
+  const raw = typeof env.STAGING_DB_CONFIRMED === "string" ? env.STAGING_DB_CONFIRMED.trim().toLowerCase() : "";
+  return ["1", "true", "yes", "y", "on"].includes(raw);
+}
+
 function evaluateDbSafetyGuard(env = process.env) {
   const reasons = [];
   const nodeEnv = typeof env.NODE_ENV === "string" ? env.NODE_ENV.trim().toLowerCase() : "";
@@ -85,8 +96,10 @@ function evaluateDbSafetyGuard(env = process.env) {
     if (databaseLooksProduction(parsedDatabaseUrl)) {
       reasons.push("DATABASE_URL appears to target a production-like database. Value is not printed.");
     }
-    if (!databaseLooksStagingOrTest(parsedDatabaseUrl)) {
-      reasons.push("DATABASE_URL must include an explicit staging/test marker in host, database, or user. Value is not printed.");
+    if (!isStagingDbConfirmed(env) && !databaseLooksStagingOrTest(parsedDatabaseUrl)) {
+      reasons.push(
+        "DATABASE_URL must include an explicit staging/test marker in host, database, or user, or set STAGING_DB_CONFIRMED=1 for a managed staging DB (e.g. Supabase). Value is not printed."
+      );
     }
   }
 
