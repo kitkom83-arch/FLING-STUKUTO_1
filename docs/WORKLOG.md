@@ -44,6 +44,11 @@
   - **Verify end-to-end:** POST `https://fling-stukuto-1-zp3o.onrender.com/admin/auth/login` (X-Site-Code PG77, admin/<รหัส>) → **HTTP 200 `success:true`** มี `data.token`, admin.username=`admin`, role=`super_admin`. ฝั่ง UI `src/admin-home-config-ui/app.js:49` อ่าน `p.data.token` ตรง field → login ผ่านชัวร์.
   - **สรุป:** เจ้าของเข้า `/admin-home-config` ด้วย `admin` / `<STAGING_DEMO_ADMIN_PASSWORD>` ได้แล้ว. **แตะไฟล์:** `.gitignore` (เพิ่ม `.env.local`, `.env.*.local` กันไฟล์ลับหลุด). `.env.staging.local` เป็น local-only ไม่ commit.
 
+**อัปเดต #4 (ยืนยันเส้นทาง admin → FLING77 + เชื่อมสไลด์ชุดแรก):** ตรวจว่า admin home_config เชื่อมกับหน้า member FLING77 (`/fling-home`) จริงไหม:
+  - **การเชื่อมต่อ:** `/fling-home` (เสิร์ฟจาก `src/fling-home-ui`) → `home-editor.js:syncFromServer()` (บรรทัด 110) ดึง public endpoint **`GET /api/site/home-config`** (route `src/routes/index.js:58` → `siteController.homeConfig`) ตอนโหลด → ถ้ามี slide ≥ 1 เขียนทับ STATE + localStorage แล้วเรียก `renderHero()` (บรรทัด 757-759) วาดใหม่ทันที. **เงื่อนไข:** ต้องมีอย่างน้อย 1 สไลด์ ไม่งั้น (บรรทัด 119) ไม่ sync กลับไปใช้ default.
+  - **เชื่อมสไลด์ชุดแรกให้แล้ว:** PUT `/admin/activity-configs/home_config` (auth admin) เซ็ต slides[0] = ข้อความไทย (tag1 "โบนัสต้อนรับ", tag2 "FLING77", title "สมัครใหม่รับโบนัส 100%", sub, btn "สมัครเลย"). ยืนยันผ่าน public endpoint: enabled=true, slides=1, title ตรง. หน้า FLING77 รีเฟรชแล้วขึ้นสไลด์ใหม่.
+  - **ยังไม่ได้ใส่:** รูปแบนเนอร์/โลโก้ค่าย/โซเชียล (เจ้าของเติมผ่านหน้า admin ได้ · รูปเก็บเป็น data URL ≤400KB).
+
 ## 2026-08-04 (รอบบ่าย) — สเต็ป 2: ยก FLING77 home layout ขึ้น backend (config-driven)
 
 **ทำอะไร:**
